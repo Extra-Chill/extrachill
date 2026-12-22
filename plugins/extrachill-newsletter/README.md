@@ -33,18 +33,17 @@ The build artifact is `build/extrachill-newsletter.zip`.
 
 CI runs `phpunit.xml.dist` through Homeboy's managed WP Codebox PHPUnit
 bootstrap on PHP 8.5 with multisite MySQL. Validation loads `extrachill-network`
-and `data-machine`; the test runtime maps the events and newsletter sites to
-blog 1, matching the delegated campaign fixtures. `tests/bootstrap-integration.php`
-is preloaded for integration helpers, not for installing WordPress.
+`data-machine` and `data-machine-business`. `tests/support/NewsletterSiteFixtures.php`
+creates the newsletter, events and community sites at their production blog IDs
+and answers every Sendy request, so tests need no credentials or network access.
 `WP_TESTS_DIR` and `DATAMACHINE_PATH` are not required.
 
 Standalone checks are listed in `homeboy.json` under `self_checks.test`. Run
 these from this plugin directory, for example:
 
 ```sh
-php tests/member-subscriptions-smoke.php
-php tests/sendy-campaign-consumer-smoke.php
-php tests/sendy-single-config-smoke.php
+php tests/newsletter-site-detection-smoke.php
+php tests/newsletter-form-tracking-smoke.php
 ```
 
 These smokes stub Sendy and need neither provider credentials nor an external

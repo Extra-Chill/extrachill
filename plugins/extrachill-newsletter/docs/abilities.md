@@ -234,4 +234,4 @@ REST routes in `extrachill-api` are documented in [subscription](../../extrachil
 
 ## Notes
 
-- `extrachill/subscriber-status` was removed from this plugin, and `tests/sendy-campaign-consumer-smoke.php` asserts it is no longer registered. The `extrachill-api` `GET /newsletter/subscriber-status` route and the `wp extrachill newsletter subscriber-status` command that wrapped it were deleted too. `extrachill/newsletter-get-my-subscriptions` is not a replacement: it only reports the current account's own aggregate newsletter state and accepts no email or list ID.
+- `extrachill/subscriber-status` was removed from this plugin, and `tests/Integration/SendyProviderTest.php` asserts it is no longer registered. The `extrachill-api` `GET /newsletter/subscriber-status` route and the `wp extrachill newsletter subscriber-status` command that wrapped it were deleted too. `extrachill/newsletter-get-my-subscriptions` is not a replacement: it only reports the current account's own aggregate newsletter state and accepts no email or list ID.

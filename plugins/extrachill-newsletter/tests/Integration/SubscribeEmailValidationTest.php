@@ -20,7 +20,13 @@
  * @package ExtraChillNewsletter\Tests\Integration
  */
 
+require_once dirname( __DIR__ ) . '/support/NewsletterSiteFixtures.php';
+
 final class SubscribeEmailValidationTest extends WP_UnitTestCase {
+
+	use NewsletterSiteFixtures {
+		set_up as private set_up_newsletter_sites;
+	}
 
 	/**
 	 * Real payload from
@@ -30,12 +36,9 @@ final class SubscribeEmailValidationTest extends WP_UnitTestCase {
 	 */
 	private const SCANNER_PAYLOAD = "testing@example.com'||DBMS_PIPE.RECEIVE_MESSAGE(CHR(98)||CHR(98)||CHR(98),15)||'";
 
-	private int $subscribe_calls = 0;
-	private bool $registered_fake_ability = false;
-	private bool $registered_fake_analytics_ability = false;
-
 	public function set_up(): void {
-		parent::set_up();
+		$this->set_up_newsletter_sites();
+		$this->sendy_responses['/subscribe'] = '1';
 
 		update_site_option(
 			'extrachill_newsletter_settings',
@@ -44,64 +47,6 @@ final class SubscribeEmailValidationTest extends WP_UnitTestCase {
 				'homepage_list_id'   => 'list-homepage',
 			)
 		);
-
-		if ( function_exists( 'wp_has_ability' ) && wp_has_ability( 'datamachine/sendy-subscribe' ) ) {
-			$this->markTestSkipped( 'The integration environment already provides the Sendy transport ability.' );
-		}
-
-		WP_Abilities_Registry::get_instance()->register(
-			'datamachine/sendy-subscribe',
-			array(
-				'label'               => 'Fake Sendy subscribe transport',
-				'description'         => 'Integration-only provider success.',
-				'category'            => 'extrachill-newsletter',
-				'input_schema'        => array( 'type' => 'object' ),
-				'output_schema'       => array( 'type' => 'object' ),
-				'permission_callback' => '__return_true',
-				'execute_callback'    => function ( $input ) {
-					++$this->subscribe_calls;
-					return array(
-						'success' => true,
-						'status'  => 'subscribed',
-						'email'   => $input['email'] ?? '',
-					);
-				},
-			)
-		);
-		$this->registered_fake_ability = true;
-
-		// extrachill-analytics is not loaded in this integration runtime.
-		// Stand in for its ability so subscribe()'s optional analytics call
-		// doesn't trip a "Ability not found" doing_it_wrong notice -- that
-		// plugin's real presence/absence is outside this issue's scope.
-		if ( ! ( function_exists( 'wp_has_ability' ) && wp_has_ability( 'extrachill/track-analytics-event' ) ) ) {
-			WP_Abilities_Registry::get_instance()->register(
-				'extrachill/track-analytics-event',
-				array(
-					'label'               => 'Fake analytics event transport',
-					'description'         => 'Integration-only no-op.',
-					'category'            => 'extrachill-newsletter',
-					'input_schema'        => array( 'type' => 'object' ),
-					'output_schema'       => array( 'type' => 'object' ),
-					'permission_callback' => '__return_true',
-					'execute_callback'    => static function () {
-						return array( 'success' => true );
-					},
-				)
-			);
-			$this->registered_fake_analytics_ability = true;
-		}
-	}
-
-	public function tear_down(): void {
-		if ( $this->registered_fake_ability ) {
-			WP_Abilities_Registry::get_instance()->unregister( 'datamachine/sendy-subscribe' );
-		}
-		if ( $this->registered_fake_analytics_ability ) {
-			WP_Abilities_Registry::get_instance()->unregister( 'extrachill/track-analytics-event' );
-		}
-		delete_site_option( 'extrachill_newsletter_settings' );
-		parent::tear_down();
 	}
 
 	/**
@@ -116,8 +61,8 @@ final class SubscribeEmailValidationTest extends WP_UnitTestCase {
 		$this->assertFalse( $result['success'] );
 		$this->assertSame( 'invalid', $result['status'] );
 		$this->assertSame(
-			0,
-			$this->subscribe_calls,
+			array(),
+			$this->sendy_requests,
 			'The Sendy transport must never be reached once the address is rejected -- no scanner residue should reach the list.'
 		);
 	}
@@ -133,6 +78,7 @@ final class SubscribeEmailValidationTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result );
 		$this->assertTrue( $result['success'], 'Expected ' . $email . ' to be accepted: ' . wp_json_encode( $result ) );
 		$this->assertSame( 'subscribed', $result['status'] );
+		$this->assertSame( array( $email ), array_column( $this->sendy_bodies( '/subscribe' ), 'email' ) );
 	}
 
 	/**
@@ -152,7 +98,7 @@ final class SubscribeEmailValidationTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result );
 		$this->assertFalse( $result['success'] );
 		$this->assertSame( 'invalid', $result['status'] );
-		$this->assertSame( 0, $this->subscribe_calls );
+		$this->assertSame( array(), $this->sendy_requests );
 	}
 
 	/**
