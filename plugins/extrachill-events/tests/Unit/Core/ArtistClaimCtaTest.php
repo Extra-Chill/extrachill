@@ -73,15 +73,18 @@ final class ArtistClaimCtaTest extends WP_UnitTestCase {
 	}
 
 	public function test_form_and_confirmation_offer_an_instagram_dm(): void {
-		$html = html_entity_decode( $this->render_as( 0, $this->term() ), ENT_QUOTES );
+		$html = html_entity_decode( $this->render_as( 0, $this->term ), ENT_QUOTES );
 		$text = "No website? Send @extrachill a DM on Instagram from your band's account and mention your claim.";
+		$id   = 'artist-claim-evidence-' . $this->term->term_id . '-instagram';
 
 		$this->assertStringContainsString( '(optional, helps us verify you)', $html );
-		$this->assertStringContainsString( 'aria-describedby="artist-claim-evidence-314-instagram"', $html );
-		$this->assertStringContainsString( '<p id="artist-claim-evidence-314-instagram">' . $text . '</p>', $html );
+		$this->assertStringContainsString( 'aria-describedby="' . $id . '"', $html );
+		$this->assertStringContainsString( '<p id="' . $id . '">' . $text . '</p>', $html );
+
+		$this->assertSame( 1, preg_match( '/ecArtistClaim = (\{.*\});/', (string) wp_scripts()->get_data( self::SCRIPT, 'data' ), $data ) );
 		$this->assertSame(
 			'Claim #%d is pending review by the Extra Chill team. ' . $text,
-			$GLOBALS['artist_claim_cta_localized']['ecArtistClaim']['messages']['submitted']
+			json_decode( $data[1], true )['messages']['submitted']
 		);
 	}
 
