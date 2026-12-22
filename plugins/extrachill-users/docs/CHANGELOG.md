@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.99.0] - 2026-12-22
+
+### Added
+- verify artists by Instagram DM and show reviewers only what matched
+
 ## [0.98.0] - 2026-12-22
 
 ### Added
