@@ -2,7 +2,7 @@
 Theme Name: Extra Chill
 Author: Chris Huber
 Author URI: https://chubes.net
-Version: 2.33.1
+Version: 2.34.0
 Requires PHP: 8.4
 Text Domain: extrachill
 License: GNU General Public License v2 or later
@@ -854,7 +854,8 @@ body {
 	display: flex;
 	flex-direction: column;
 	background: var(--background-color);
-	overflow-x: hidden;
+	/* clip, not hidden: hidden makes <body> a scroll container and breaks the sticky header. */
+	overflow-x: clip;
 }
 
 .extrachill-content {
@@ -1062,9 +1063,60 @@ body {
     padding-right: max(var(--spacing-lg), env(safe-area-inset-right));
 }
 
-body.sticky-header #masthead {
+/* Masthead + secondary header pin together (see header.php). */
+body.sticky-header .site-header-sticky {
     position: sticky;
     top: 0;
+    z-index: 1000;
+}
+
+body.admin-bar.sticky-header .site-header-sticky {
+    top: var(--wp-admin--admin-bar--height, 0px);
+}
+
+@media (max-width: 480px) {
+    /* The admin bar scrolls away on small phones. */
+    body.admin-bar.sticky-header .site-header-sticky {
+        top: 0;
+    }
+}
+
+@media (max-width: 767px) {
+    /*
+     * Slide away on scroll down, return on scroll up (assets/js/ui/header.js).
+     * No transform at rest: the fixed search overlay lives inside the header
+     * and must keep resolving against the viewport.
+     */
+    body.sticky-header .site-header-sticky {
+        transition: transform var(--transition-normal);
+    }
+
+    body.sticky-header .site-header-sticky.is-scrolled-away {
+        transform: translateY(-100%);
+    }
+
+    body.sticky-header .site-header-sticky.is-scrolled-away:has(:focus-visible),
+    body.sticky-header.search-overlay-open .site-header-sticky {
+        transform: none;
+    }
+
+    /* Compact pinned header on phones; the logo keeps its size. */
+    body.sticky-header h1.site-title,
+    body.sticky-header p.site-title {
+        line-height: 1;
+        margin: var(--spacing-xs) 0;
+    }
+
+    body.sticky-header .secondary-header {
+        padding-top: var(--spacing-xs);
+        padding-bottom: var(--spacing-xs);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.sticky-header .site-header-sticky {
+        transition: none;
+    }
 }
 
 
@@ -1256,6 +1308,11 @@ body.sticky-header #masthead {
 }
 
 body.search-overlay-open {
+    overflow: clip;
+}
+
+/* Lock page scroll on the root scroller so the pinned header stays put. */
+html:has(> body.search-overlay-open) {
     overflow: hidden;
 }
 
@@ -1332,6 +1389,40 @@ p.site-title {
 
 .search-icon.menu-open svg {
     transform: rotate(45deg);
+}
+
+@media (max-width: 767px) {
+    /*
+     * Phone masthead: account left, logo centered, (cart and) search right.
+     * Equal side columns keep the logo centered whatever each side holds.
+     */
+    header#masthead.site-header {
+        --header-avatar-size: 32px;
+        --header-search-size: 1.25em;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: center;
+        gap: 0;
+    }
+
+    #masthead > .site-branding {
+        grid-area: 1 / 2;
+    }
+
+    #masthead > .user-avatar-container {
+        grid-area: 1 / 1;
+        justify-self: start;
+    }
+
+    #masthead > .search-icon,
+    #masthead > .cart-icon {
+        grid-area: 1 / 3;
+        justify-self: end;
+    }
+
+    #masthead > .cart-icon {
+        margin-right: calc(var(--header-search-size) + var(--spacing-md));
+    }
 }
 
 /* Account icon toggle (rendered by the extrachill-users plugin with

@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Users
  * Plugin URI: https://extrachill.com
  * Description: Single source of truth for user management across the ExtraChill Platform network. Handles authentication, user creation, team members, profile URL resolution, custom avatars, avatar menu, online user tracking, and lifetime memberships.
- * Version: 0.95.1
+ * Version: 0.96.0
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Network: true
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_USERS_VERSION', '0.95.1' );
+define( 'EXTRACHILL_USERS_VERSION', '0.96.0' );
 define( 'EXTRACHILL_USERS_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_USERS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_USERS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -238,8 +238,8 @@ function extrachill_users_init() {
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/notifications/comment-notify.php';
 	// Click-to-read redirect: marks a single notification read on click.
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/notifications/read-redirect.php';
-	// Header notification bell — renders network-wide via the theme header hook.
-	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/notifications/bell.php';
+	// Unread count for the avatar menu's dot and Notifications item.
+	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/notifications/unread-count.php';
 
 	// Private, network-wide entity update subscriptions.
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/entity-subscriptions/service.php';

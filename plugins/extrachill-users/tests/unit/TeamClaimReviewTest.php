@@ -73,8 +73,13 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		return 'review-team@example.org';
 	}
 
-	/** A fake adapter, with or without the optional per-type claim copy. */
-	private static function adapter( bool $with_messages ): TeamOnboardingAdapter {
+	/**
+	 * A fake adapter, with or without the optional per-type claim copy.
+	 *
+	 * @param bool  $with_messages Whether it implements TeamClaimMessages.
+	 * @param array $extra         Extra decision copy, such as sections.
+	 */
+	private static function adapter( bool $with_messages, array $extra = array() ): TeamOnboardingAdapter {
 		$base = new class( self::TYPE ) implements TeamOnboardingAdapter {
 			private $type;
 			public function __construct( string $type ) {
@@ -114,10 +119,12 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		if ( ! $with_messages ) {
 			return $base;
 		}
-		return new class( $base ) implements TeamOnboardingAdapter, TeamClaimMessages {
+		return new class( $base, $extra ) implements TeamOnboardingAdapter, TeamClaimMessages {
 			private $base;
-			public function __construct( TeamOnboardingAdapter $base ) {
-				$this->base = $base;
+			private $extra;
+			public function __construct( TeamOnboardingAdapter $base, array $extra ) {
+				$this->base  = $base;
+				$this->extra = $extra;
 			}
 			public function team_type(): string {
 				return $this->base->team_type();
@@ -160,13 +167,14 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 			}
 			public function claim_decision_email( array $claim, string $reason ) {
 				$approved = TeamOnboardingRepository::CLAIM_APPROVED === $claim['status'];
-				return array(
+				$copy     = array(
 					'subject'   => $approved ? 'Approved: The Fakes' : 'Not approved: The Fakes',
 					'intro'     => $approved ? 'You manage The Fakes now.' : 'We could not approve The Fakes.',
 					'cta_url'   => $approved ? 'https://example.test/manage/the-fakes' : '',
 					'cta_label' => 'Manage The Fakes',
 					'from_name' => 'Fake Team Sender',
 				);
+				return array_merge( $copy, $this->extra );
 			}
 		};
 	}
@@ -310,6 +318,95 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		$this->assertSame( 'approved@example.org', $this->mail[0]['to'] );
 		$this->assertSame( 'Approved: The Fakes', $this->mail[0]['subject'] );
 		$this->assertSame( 'https://example.test/manage/the-fakes', $this->mail[0]['context']['cta_url'] );
+	}
+
+	/** The decision email body for one status and set of extra adapter copy. */
+	private function decision_body( string $status, array $extra = array(), string $reason = '' ): string {
+		$this->mail = array();
+		$claimant   = self::factory()->user->create();
+		$claim      = array(
+			'id'               => 1,
+			'team_id'          => self::TEAM_ID,
+			'claimant_user_id' => $claimant,
+			'status'           => $status,
+		);
+		$this->assertTrue( ( new TeamClaimNotifier( self::adapter( true, $extra ) ) )->decided( $claim, $reason ) );
+		$this->assertCount( 1, $this->mail );
+		$this->assertSame( 'extrachill/branded', $this->mail[0]['template'] );
+		return $this->mail[0]['context']['body_html'];
+	}
+
+	private static function playbill(): array {
+		return array(
+			'sections'        => array(
+				array(
+					'heading'  => 'Shows <script>alert(1)</script>',
+					'text'     => 'Tickets & RSVP <b>here</b>',
+					'link_url' => 'https://example.test/shows?a=1&b="2',
+				),
+				array(
+					'heading'    => 'Own page',
+					'text'       => 'Your page.',
+					'link_url'   => 'https://example.test/own',
+					'link_label' => 'Yours <i>:',
+				),
+				array(
+					'heading'  => 'Unsafe link',
+					'text'     => 'Still listed.',
+					'link_url' => 'javascript:alert(1)',
+				),
+				array( 'heading' => 'No text' ),
+				'not a section',
+			),
+			'secondary_url'   => 'https://example.test/tour',
+			'secondary_label' => 'See <all>',
+		);
+	}
+
+	public function test_approval_sections_render_in_order_and_are_escaped(): void {
+		$body = $this->decision_body( TeamOnboardingRepository::CLAIM_APPROVED, self::playbill() );
+
+		$this->assertStringContainsString( '<strong>Shows &lt;script&gt;alert(1)&lt;/script&gt;</strong><br>Tickets &amp; RSVP &lt;b&gt;here&lt;/b&gt;</p>', $body );
+		$this->assertStringContainsString( '<p>Example: <a href="' . esc_url( 'https://example.test/shows?a=1&b="2' ) . '">', $body );
+		$this->assertStringContainsString( '<p>Yours &lt;i&gt;: <a href="https://example.test/own">https://example.test/own</a></p>', $body );
+		$this->assertStringContainsString( '<a href="https://example.test/tour">See &lt;all&gt;</a>', $body );
+		$this->assertStringContainsString( 'Still listed.', $body );
+		$this->assertStringNotContainsString( 'javascript:', $body );
+		$this->assertStringNotContainsString( 'No text', $body );
+		$this->assertStringNotContainsString( 'not a section', $body );
+		$this->assertLessThan( strpos( $body, 'Own page' ), strpos( $body, 'You manage The Fakes now.' ) );
+		$this->assertLessThan( strpos( $body, 'example.test/tour' ), strpos( $body, 'Own page' ) );
+		$this->assertSame( 'https://example.test/manage/the-fakes', $this->mail[0]['context']['cta_url'] );
+	}
+
+	public function test_intro_only_adapters_and_rejections_are_unchanged(): void {
+		$this->assertSame(
+			'<p>You manage The Fakes now.</p><p>Powered by Extra Chill.</p>',
+			$this->decision_body( TeamOnboardingRepository::CLAIM_APPROVED )
+		);
+		$this->assertSame(
+			'<p>We could not approve The Fakes.</p><p><strong>Reason:</strong> No proof.</p><p>Reply to this email if you think this is a mistake.</p><p>Powered by Extra Chill.</p>',
+			$this->decision_body( TeamOnboardingRepository::CLAIM_REJECTED, self::playbill(), 'No proof.' ),
+			'Rejections ignore sections.'
+		);
+	}
+
+	public function test_example_links_are_filterable(): void {
+		$this->assertSame( 'https://extrachill.link/gavin-hamilton', ec_users_team_claim_example_url( 'link_page' ) );
+		$this->assertSame( '', ec_users_team_claim_example_url( 'door' ) );
+
+		$swap = static function ( array $links ): array {
+			$links['link_page'] = 'https://extrachill.link/another-artist';
+			$links['door']      = 'https://example.test/door';
+			return $links;
+		};
+		add_filter( 'extrachill_team_claim_example_links', $swap );
+		try {
+			$this->assertSame( 'https://extrachill.link/another-artist', ec_users_team_claim_example_url( 'link_page' ) );
+			$this->assertSame( 'https://example.test/door', ec_users_team_claim_example_url( 'door' ) );
+		} finally {
+			remove_filter( 'extrachill_team_claim_example_links', $swap );
+		}
 	}
 
 	public function test_failed_review_sends_nothing_and_non_reviewers_are_refused(): void {

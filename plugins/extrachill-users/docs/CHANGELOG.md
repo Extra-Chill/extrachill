@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.96.0] - 2026-12-22
+
+### Added
+- center the logo on phones and replace the notification bell with an avatar dot
+
 ## [0.95.1] - 2026-12-21
 
 ### Changed

@@ -120,6 +120,10 @@ class TeamClaimNotifier {
 		}
 		$approved = TeamOnboardingRepository::CLAIM_APPROVED === $claim['status'];
 		$body     = '<p>' . esc_html( (string) ( $copy['intro'] ?? '' ) ) . '</p>';
+		if ( $approved ) {
+			$body .= $this->sections_html( $copy['sections'] ?? array() );
+			$body .= $this->link_html( '', (string) ( $copy['secondary_url'] ?? '' ), (string) ( $copy['secondary_label'] ?? '' ) );
+		}
 		if ( ! $approved && '' !== $reason ) {
 			$body .= '<p><strong>' . esc_html__( 'Reason:', 'extrachill-users' ) . '</strong> ' . esc_html( $reason ) . '</p>';
 		}
@@ -165,6 +169,45 @@ class TeamClaimNotifier {
 	/** Human label for the claim type. */
 	public function label(): string {
 		return $this->adapter instanceof TeamClaimMessages ? $this->adapter->claim_label() : $this->adapter->team_type();
+	}
+
+	/**
+	 * Escaped HTML for the optional approval sections.
+	 *
+	 * @param mixed $sections Adapter-supplied sections; see TeamClaimMessages::claim_decision_email().
+	 * @return string
+	 */
+	private function sections_html( $sections ): string {
+		$html = '';
+		foreach ( is_array( $sections ) ? $sections : array() as $section ) {
+			$heading = is_array( $section ) ? trim( (string) ( $section['heading'] ?? '' ) ) : '';
+			$text    = is_array( $section ) ? trim( (string) ( $section['text'] ?? '' ) ) : '';
+			if ( '' === $heading || '' === $text ) {
+				continue;
+			}
+			$html .= '<p><strong>' . esc_html( $heading ) . '</strong><br>' . esc_html( $text ) . '</p>';
+			$html .= $this->link_html(
+				(string) ( $section['link_label'] ?? __( 'Example:', 'extrachill-users' ) ),
+				(string) ( $section['link_url'] ?? '' )
+			);
+		}
+		return $html;
+	}
+
+	/**
+	 * One escaped link paragraph, or '' when the URL is missing or unsafe.
+	 *
+	 * @param string $prefix Text before the link; may be empty.
+	 * @param string $url    Link URL.
+	 * @param string $label  Link text; the URL itself when empty.
+	 * @return string
+	 */
+	private function link_html( string $prefix, string $url, string $label = '' ): string {
+		$href = esc_url( $url );
+		if ( '' === $href ) {
+			return '';
+		}
+		return '<p>' . ( '' !== $prefix ? esc_html( $prefix ) . ' ' : '' ) . '<a href="' . $href . '">' . esc_html( '' !== $label ? $label : $url ) . '</a></p>';
 	}
 
 	/** Generic decision copy for adapters without TeamClaimMessages. */

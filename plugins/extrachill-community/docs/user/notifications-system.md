@@ -4,7 +4,7 @@ Notifications help you return to conversations that involve you. The bell shows 
 
 ## Check your notifications
 
-1. Sign in and choose the notification bell or open **Notifications** from the community navigation.
+1. Sign in, open the account menu, and choose **Notifications**. A red dot on the account icon means something is unread.
 2. Review **New Notifications** first, then **Previously Viewed**.
 3. Open an item to visit the related conversation. Opening a notification marks it as read; viewing the list alone does not.
 4. Choose **Mark all as read** when you want to clear the unread count.

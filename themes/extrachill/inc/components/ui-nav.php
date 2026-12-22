@@ -50,7 +50,7 @@ function extrachill_ui_header_search( $form = null ) {
 	$placeholder = '<!--extrachill-ui-search-form-->';
 
 	$html = sprintf(
-		'<button type="button" class="search-icon header-right-icon" aria-haspopup="dialog" aria-expanded="false" aria-controls="header-search-panel" data-wp-interactive="%1$s" data-wp-bind--aria-expanded="state.searchOpen" data-wp-on--click="actions.openSearch"><span class="screen-reader-text">%2$s</span>%3$s</button>'
+		'<button type="button" class="search-icon header-right-icon" aria-haspopup="dialog" aria-expanded="false" aria-controls="header-search-panel" data-ec-track="header-search" data-wp-interactive="%1$s" data-wp-bind--aria-expanded="state.searchOpen" data-wp-on--click="actions.openSearch"><span class="screen-reader-text">%2$s</span>%3$s</button>'
 		. '<div id="header-search-panel" class="header-search-panel" role="dialog" aria-modal="true" aria-label="%4$s" data-wp-interactive="%1$s" data-wp-class--is-visible="state.searchOpen" data-wp-watch="callbacks.syncSearchPanel" data-wp-on--click="actions.closeSearchOnBackdrop" data-wp-on-document--keydown="actions.closeSearchOnEscape"><div class="header-search-panel__inner"><button type="button" class="search-close-button" data-wp-on--click="actions.closeSearch"><span class="screen-reader-text">%5$s</span>%6$s</button>%7$s</div></div>',
 		$store,
 		esc_html__( 'Open site search', 'extrachill' ),

@@ -40,7 +40,9 @@ clicking or submitting grants nothing.
    listing never makes a network call.
    `wp extrachill users claims recheck <id>` fetches a pending claim's evidence
    page again. A rejection may carry a
-   `reason`, stored on the claim. The claimant is emailed the decision.
+   `reason`, stored on the claim. The claimant is emailed the decision; an
+   approval lists every artist tool, and the city line is left out when the
+   artist has no shows with a known city.
 4. **Binding on approval** — before the review transaction,
    `ec_artist_claim_bind()` binds the Events term to an `artist_profile`: the
    one named by `artist_id` (it must be managed by the claimant), the profile
@@ -71,6 +73,10 @@ added by JavaScript or hidden by a host's email protection are not seen.
 
 ## Filters
 
+- `extrachill_team_claim_example_links` — example URLs in artist and venue
+  approval emails, keyed by tool (owned by extrachill-users). Artist keys:
+  `shows`, `discovery`, `link_page`, `merch`, `profile`. Venue keys: `events`,
+  `booking`, `door`, `tickets`.
 - `extrachill_artist_claim_service` — replace the claim service (tests).
 - `extrachill_artist_claim_free_email_domains` — mail hosts that never count as
   an email-domain match.
