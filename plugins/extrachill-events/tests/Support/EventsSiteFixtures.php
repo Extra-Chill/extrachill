@@ -52,10 +52,26 @@ trait EventsSiteFixtures {
 		// Other test classes re-register the venue taxonomy for posts only.
 		register_taxonomy_for_object_type( 'venue', 'data_machine_events' );
 		$this->attached_taxonomies = array_diff( get_object_taxonomies( 'data_machine_events' ), $before );
+		add_filter( 'query', array( $this, 'nest_transaction' ) );
+	}
+
+	/**
+	 * Run production transactions as a savepoint, so the per-test rollback still undoes them.
+	 *
+	 * @param string $query SQL about to run.
+	 */
+	public function nest_transaction( $query ) {
+		$nested = array(
+			'START TRANSACTION' => 'SAVEPOINT ec_events_nested',
+			'COMMIT'            => 'RELEASE SAVEPOINT ec_events_nested',
+			'ROLLBACK'          => 'ROLLBACK TO SAVEPOINT ec_events_nested',
+		);
+		return $nested[ $query ] ?? $query;
 	}
 
 	/** Leave the Events site and undo the taxonomy attachments. */
 	public function tear_down(): void {
+		remove_filter( 'query', array( $this, 'nest_transaction' ) );
 		foreach ( $this->attached_taxonomies as $taxonomy ) {
 			unregister_taxonomy_for_object_type( $taxonomy, 'data_machine_events' );
 		}

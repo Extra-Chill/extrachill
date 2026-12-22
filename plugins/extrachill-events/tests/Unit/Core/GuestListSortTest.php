@@ -10,11 +10,7 @@
  * @package ExtraChillEvents\Tests
  */
 
-require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-sort.php';
-
-use PHPUnit\Framework\TestCase;
-
-final class GuestListSortTest extends TestCase {
+final class GuestListSortTest extends WP_UnitTestCase {
 
 	/**
 	 * Display names of sorted rows.

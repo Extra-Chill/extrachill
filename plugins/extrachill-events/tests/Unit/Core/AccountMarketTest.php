@@ -105,6 +105,7 @@ final class AccountMarketTest extends TestCase {
 		} else {
 			$GLOBALS['ec_test_ability_resolver'] = $this->original_ability_resolver;
 		}
+		unset( $GLOBALS['test_current_user_id'] );
 		parent::tearDown();
 	}
 

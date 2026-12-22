@@ -53,6 +53,12 @@
             "slug": "extrachill-analytics",
             "pluginFile": "extrachill-analytics/inc/core/event-types.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-cache",
+            "slug": "extrachill-cache",
+            "pluginFile": "extrachill-cache/extrachill-cache.php",
+            "activate": false
           }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed",
@@ -93,48 +99,8 @@
             "runtime": "host"
           },
           {
-            "name": "commerce-seller-unit",
-            "config": "phpunit-commerce-seller-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "managed-events-unit",
-            "config": "phpunit-managed-events-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "tickets-unit",
-            "config": "phpunit-tickets-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "ticket-sales-unit",
-            "config": "phpunit-ticket-sales-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "eventbrite-import-unit",
-            "config": "phpunit-eventbrite-import-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "rsvp-perks-unit",
-            "config": "phpunit-rsvp-perks-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "schema-lifecycle-unit",
             "config": "phpunit-schema-lifecycle-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "guest-list-pass-image-unit",
-            "config": "phpunit-guest-list-pass-image-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "guest-list-image-unit",
-            "config": "phpunit-guest-list-image-unit.xml.dist",
             "runtime": "host"
           },
           {
@@ -185,11 +151,6 @@
           {
             "name": "events-calendar-unit",
             "config": "phpunit-events-calendar-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "venue-door-shows-unit",
-            "config": "phpunit-venue-door-shows-unit.xml.dist",
             "runtime": "host"
           },
           {
