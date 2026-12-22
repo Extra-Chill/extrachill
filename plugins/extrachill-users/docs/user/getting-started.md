@@ -1,19 +1,21 @@
 # Set up your account
 
-A few choices help make your Extra Chill profile yours and make it easier to find music and people near you.
+A short setup form gets your profile ready if you joined to make a Link Page or an artist or industry profile. If you signed up the regular way, you can skip the form. Your account is ready to use.
 
 ## Complete first-time setup
 
-You may see the setup form when you join to create an artist or industry profile. A regular sign-up does not require this form; you can personalize your profile later.
+You need to be signed in.
 
-1. Choose a username. Use 3–60 characters made from letters, numbers, hyphens, or underscores.
-2. Add a **Local Scene** if you want. Search for a city or region. This helps you find live music nearby, and you can change it later.
+1. Choose a username. Use 3–60 characters: letters, numbers, hyphens, or underscores. Pick one you want to keep, because there is no setting to change it later. It also becomes your display name, which you can change.
+2. Add a **Local Scene** if you want, to find people and live music nearby. Can't find your city? Leave it blank and add it later in **Settings**.
 3. Choose whether your Local Scene is **Public** or **Private**.
-4. If you are joining to create an artist or industry profile, choose what your Link Page is for when that choice appears. Otherwise, choose whether you are a musician or work in the music industry, if those options appear.
+4. If you're asked **What's your Link Page for?**, you need to choose one answer. The first one is already picked, so change it if you run a venue or promote shows. If you see **I am a musician** and **I work in the music industry** instead, they're optional unless you joined to make an artist or industry profile.
 5. Select **Complete Setup**.
 
-You can skip the Local Scene. If you do not add one during setup, you can add it later in **Settings**. If you do not see search suggestions, you can return to this choice later.
+You then go to the next page for what you came to do, or to the community site.
 
-## What happens next
+## If you didn't see the form
 
-After you complete the form, you can continue to the page you were trying to visit, or to the community site. If you signed up without seeing the form, your account is ready and you can personalize it later. You need to be signed in to complete setup or change your personal settings.
+We made a username for you from your email address or the name on the account you signed up with. To change the name people see, open **Settings** and use **Display Name** on the **Account Details** tab. To add a picture and bio, see [Your profile and avatar](profile-and-avatar.md).
+
+If there is a problem with your username, [contact the Extra Chill team](https://extrachill.com/contact-us/).
