@@ -1,12 +1,13 @@
 /**
  * Journey selection contract for .github/workflows/journeys.yml (extrachill#2830).
  *
- * Runs the workflow's own shell scripts for each event, so a change that puts
- * journeys back on pull requests, or drops them from the merge queue, fails here.
+ * Evaluates the workflow's own expressions and runs its shell scripts for each
+ * event, against a temporary git repo and a stub `gh`, so a change that puts
+ * journeys back on pull requests, or drops them from main, fails here.
  */
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -37,9 +38,64 @@ function script(source) {
   return body.slice(0, end === -1 ? undefined : end).map((line) => line.slice(10)).join('\n');
 }
 
+/** The `if:` of a step, including the folded form. */
+function condition(source) {
+  const match = source.match(/^        if: (?:>-\n((?: {10}.*\n)+)|(.*)$)/m);
+  assert.ok(match, 'the step has an if');
+  return (match[1] ?? match[2]).replace(/\s+/g, ' ').trim();
+}
+
+/** Evaluates a GitHub expression; its operators match JavaScript's for the strings used here. */
+function evaluate(expression, context) {
+  const functions = {
+    always: () => true,
+    startsWith: (value, prefix) => String(value ?? '').toLowerCase().startsWith(prefix.toLowerCase()),
+    format: (template, ...values) => template.replace(/\{(\d)\}/g, (_, index) => values[index]),
+  };
+  const names = { ...functions, ...context };
+  return new Function(...Object.keys(names), `return (${expression});`)(...Object.values(names));
+}
+
+/** Evaluates a workflow value such as `group: a-${{ b }}` found by `pattern`. */
+function value(pattern, context) {
+  const source = workflow.match(pattern)?.[1];
+  assert.ok(source, `journeys.yml matches ${pattern}`);
+  return source.replace(/\$\{\{(.*?)\}\}/g, (_, expression) => String(evaluate(expression, context)));
+}
+
+const baselineStep = step('plan', 'id: baseline');
 const changesStep = step('plan', 'id: changes');
 const selectStep = step('plan', 'id: select');
 const resultStep = step('result', 'SELECTED:');
+const alertStep = step('result', 'ALERT_URL:');
+
+const MERGE = 'feat: something (#1)';
+const RELEASES = ['release(extrachill-events): v1.0.0', 'release: v1.0.0'];
+
+const github = (event, message, ref = event === 'pull_request' ? 'refs/pull/1/merge' : 'refs/heads/main') => (
+  { event_name: event, ref, event: { head_commit: message ? { message } : {} } });
+const releasePush = (context) => value(/^  RELEASE_PUSH: (.+)$/m, { github: context });
+const concurrency = (context) => ({
+  group: value(/^  group: (.+)$/m, { github: context }),
+  cancel: value(/^  cancel-in-progress: (.+)$/m, { github: context }),
+});
+
+// A stub `gh api` that serves $GH_FIXTURE/runs.json and $GH_FIXTURE/jobs-<run id>.json.
+const bin = path.join(temporary, 'bin');
+await mkdir(bin);
+await writeFile(path.join(bin, 'gh'), `#!/usr/bin/env bash
+for argument; do url="$argument"; done
+case "$url" in
+  */workflows/journeys.yml/runs\\?branch=main\\&event=push*) cat "$GH_FIXTURE/runs.json" ;;
+  */actions/runs/*/jobs*) id="\${url#*/actions/runs/}"; cat "$GH_FIXTURE/jobs-\${id%%/*}.json" ;;
+  *) echo "unexpected gh call: $*" >&2; exit 1 ;;
+esac
+`);
+// A stub `curl` that records the alert payload.
+await writeFile(path.join(bin, 'curl'), `#!/usr/bin/env bash
+while [ $# -gt 0 ]; do [ "$1" = --data ] && printf '%s' "$2" > "$CURL_PAYLOAD"; shift; done
+`);
+await Promise.all(['gh', 'curl'].map((name) => chmod(path.join(bin, name), 0o755)));
 
 let runs = 0;
 async function run(source, env, cwd = temporary) {
@@ -48,75 +104,216 @@ async function run(source, env, cwd = temporary) {
   const result = spawnSync('bash', ['-e', '-c', script(source)], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: `${output}-summary`, ...env },
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      REPO: 'example/repo',
+      DEFAULT_JOURNEYS: JSON.stringify(defaults),
+      GITHUB_OUTPUT: output,
+      GITHUB_STEP_SUMMARY: `${output}-summary`,
+      ...env,
+    },
   });
   const outputs = Object.fromEntries((await readFile(output, 'utf8')).split('\n').filter(Boolean)
     .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
   return { ...result, outputs };
 }
 
-async function select(env) {
-  const result = await run(selectStep, { JOURNEYS: '', RELEVANT: '', DEFAULT_JOURNEYS: JSON.stringify(defaults), ...env });
+const repo = path.join(temporary, 'repo');
+await mkdir(repo);
+function git(...args) {
+  const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+git('init', '-q');
+git('commit', '-q', '--allow-empty', '-m', 'base');
+
+async function commit(file) {
+  await mkdir(path.dirname(path.join(repo, file)), { recursive: true });
+  await writeFile(path.join(repo, file), `${runs++}`);
+  git('add', '.');
+  git('commit', '-q', '-m', file);
+  return git('rev-parse', 'HEAD');
+}
+
+const BOOT = 'Boot the network and run journeys';
+const job = (journey, conclusion = 'success', boot = conclusion) => (
+  { name: `Journey ${journey}`, conclusion, steps: [{ name: BOOT, conclusion: boot }] });
+const fullRun = () => defaults.map((journey) => job(journey));
+
+/** Writes API fixtures for earlier main push runs, newest first. */
+async function history(entries) {
+  const fixture = await mkdtemp(path.join(temporary, 'gh-'));
+  const workflowRuns = entries.map(({ sha, message = MERGE }, index) => (
+    { id: 900 - index, run_number: 90 - index, head_sha: sha, head_commit: { message } }));
+  // The current run is listed too and must not be its own baseline.
+  workflowRuns.unshift({ id: 1000, run_number: 100, head_sha: git('rev-parse', 'HEAD'), head_commit: { message: MERGE } });
+  await writeFile(path.join(fixture, 'runs.json'), JSON.stringify({ workflow_runs: workflowRuns }));
+  await writeFile(path.join(fixture, 'jobs-1000.json'), JSON.stringify({ jobs: fullRun() }));
+  await Promise.all(entries.map(({ jobs }, index) => jobs
+    && writeFile(path.join(fixture, `jobs-${900 - index}.json`), JSON.stringify({ jobs }))));
+  return fixture;
+}
+
+/** Runs the plan job for an event, honouring each step's `if`, and returns the selected journeys. */
+async function plan(context, { fixture = '/nonexistent', JOURNEYS = '' } = {}) {
+  const RELEASE_PUSH = releasePush(context);
+  const active = (source) => evaluate(condition(source), { github: context, env: { RELEASE_PUSH } });
+  const outputs = { sha: '', relevant: '' };
+  assert.equal(active(step('plan', 'actions/checkout@')), active(changesStep), 'change detection has a checkout');
+  for (const [source, env] of [
+    [baselineStep, () => ({ GH_FIXTURE: fixture, RUN_NUMBER: '100' })],
+    [changesStep, () => ({ BASE_SHA: outputs.sha, HEAD_SHA: git('rev-parse', 'HEAD') })],
+  ]) {
+    if (!active(source)) continue;
+    const result = await run(source, env(), repo);
+    assert.equal(result.status, 0, result.stderr);
+    Object.assign(outputs, result.outputs);
+  }
+  const result = await run(selectStep, { EVENT: context.event_name, JOURNEYS, RELEASE_PUSH, RELEVANT: outputs.relevant });
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.outputs.journeys);
 }
 
 test('pull requests select no journeys', async () => {
   assert.match(workflow, /^  pull_request:$/m, 'the required check still reports on pull requests');
-  for (const RELEVANT of ['', 'true', 'false']) {
-    assert.deepEqual(await select({ EVENT: 'pull_request', RELEVANT }), []);
-  }
+  await commit('plugins/a/pull-request.php');
+  assert.deepEqual(await plan(github('pull_request')), []);
 });
 
-test('the merge queue selects every default journey for relevant changes only', async () => {
+test('a push to main runs every default journey for relevant changes only', async () => {
   assert.ok(defaults.length > 1);
-  assert.deepEqual(await select({ EVENT: 'merge_group', RELEVANT: 'true' }), defaults);
-  assert.deepEqual(await select({ EVENT: 'merge_group', RELEVANT: 'false' }), []);
+  for (const [file, expected] of [
+    ['plugins/a/a.php', defaults],
+    ['plugins/a/tests/e2e/fixture.md', defaults],
+    ['plugins/a/README.md', []],
+    ['plugins/a/tests/a.php', []],
+    ['tools/other.mjs', []],
+  ]) {
+    const fixture = await history([{ sha: git('rev-parse', 'HEAD'), jobs: fullRun() }]);
+    await commit(file);
+    assert.deepEqual(await plan(github('push', MERGE), { fixture }), expected, file);
+  }
 });
 
-test('push, schedule and manual runs keep their selections', async () => {
-  assert.deepEqual(await select({ EVENT: 'push' }), ['anonymous-event-submission']);
-  assert.deepEqual(await select({ EVENT: 'schedule' }), defaults);
-  assert.deepEqual(await select({ EVENT: 'workflow_dispatch' }), defaults);
-  assert.deepEqual(await select({ EVENT: 'workflow_dispatch', JOURNEYS: '["ticket-web"]' }), ['ticket-web']);
+test('a push covers the changes of the pending run it replaced', async () => {
+  const sha = git('rev-parse', 'HEAD');
+  const replaced = await commit('plugins/a/replaced.php');
+  const released = await commit('plugins/a/CHANGELOG.md');
+  await commit('README.md');
+  const fixture = await history([
+    { sha: released, message: RELEASES[0], jobs: [job('anonymous-event-submission')] },
+    { sha: replaced, jobs: [] },
+    { sha, jobs: fullRun() },
+  ]);
+  assert.deepEqual(await plan(github('push', MERGE), { fixture }), defaults);
 });
 
-test('change detection serves the merge queue and classifies queued paths', async () => {
-  for (const source of [changesStep, step('plan', 'actions/checkout@')]) {
-    assert.match(source, /^        if: github\.event_name == 'merge_group'$/m);
+test('only a run that started every default journey is the baseline', async () => {
+  const sha = git('rev-parse', 'HEAD');
+  const later = await commit('plugins/a/later.php');
+  await commit('README.md');
+  const [first, ...rest] = defaults;
+  const others = rest.map((journey) => job(journey));
+  const select = async (entry) => plan(github('push', MERGE), {
+    fixture: await history([{ sha: later, ...entry }, { sha, jobs: fullRun() }]),
+  });
+  // A failed journey still ran, so its commit was tested.
+  assert.deepEqual(await select({ jobs: [job(first, 'failure'), ...others] }), []);
+  for (const [name, entry] of Object.entries({
+    'one journey': { jobs: [job('anonymous-event-submission')] },
+    'cancelled partway': { jobs: [job(first, 'cancelled'), ...others] },
+    'failed before the network booted': { jobs: [job(first, 'failure', 'skipped'), ...others] },
+    'release commit': { message: RELEASES[1], jobs: fullRun() },
+  })) {
+    assert.deepEqual(await select(entry), defaults, name);
   }
-  const repo = path.join(temporary, 'repo');
-  await mkdir(repo);
-  const git = (...args) => {
-    const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.trim();
-  };
-  git('init', '-q');
-  git('commit', '-q', '--allow-empty', '-m', 'base');
-  for (const [file, relevant] of [['plugins/a/a.php', 'true'], ['plugins/a/README.md', 'false'], ['tools/other.mjs', 'false']]) {
-    const BASE_SHA = git('rev-parse', 'HEAD');
-    await mkdir(path.dirname(path.join(repo, file)), { recursive: true });
-    await writeFile(path.join(repo, file), 'x');
-    git('add', '.');
-    git('commit', '-q', '-m', file);
-    const result = await run(changesStep, { BASE_SHA, HEAD_SHA: git('rev-parse', 'HEAD') }, repo);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.outputs.relevant, relevant, file);
+});
+
+test('an unknown baseline runs every default journey', async () => {
+  const sha = git('rev-parse', 'HEAD');
+  await commit('README.md');
+  const push = github('push', MERGE);
+  assert.deepEqual(await plan(push, { fixture: await history([{ sha, jobs: fullRun() }]) }), [], 'control');
+  assert.deepEqual(await plan(push), defaults, 'the API is unavailable');
+  assert.deepEqual(await plan(push, { fixture: await history([]) }), defaults, 'no earlier run');
+  assert.deepEqual(await plan(push, { fixture: await history([{ sha }]) }), defaults, 'jobs are unavailable');
+  assert.deepEqual(await plan(push, { fixture: await history([{ sha: 'f'.repeat(40), jobs: fullRun() }]) }), defaults, 'commit is not on main');
+});
+
+test('a release commit push runs one journey', async () => {
+  await commit('plugins/a/release.php');
+  for (const message of RELEASES) {
+    assert.deepEqual(await plan(github('push', message)), ['anonymous-event-submission']);
   }
+  assert.equal(releasePush(github('push', 'fix: release(x) wording')), 'false');
+  assert.equal(releasePush(github('push', 'released: wording')), 'false');
+});
+
+test('schedule and manual runs keep their selections', async () => {
+  assert.deepEqual(await plan(github('schedule')), defaults);
+  assert.deepEqual(await plan(github('workflow_dispatch')), defaults);
+  assert.deepEqual(await plan(github('workflow_dispatch'), { JOURNEYS: '["ticket-web"]' }), ['ticket-web']);
+});
+
+test('started merge runs finish, and nothing else shares their group', () => {
+  const merge = concurrency(github('push', MERGE));
+  assert.equal(merge.cancel, 'false');
+  assert.deepEqual(concurrency(github('push', 'fix: another (#2)')), merge);
+  const releases = RELEASES.map((message) => concurrency(github('push', message)));
+  assert.deepEqual(releases[0], releases[1]);
+  const others = [releases[0], ...['schedule', 'workflow_dispatch', 'pull_request'].map((event) => concurrency(github(event)))];
+  assert.ok(others.every(({ cancel }) => cancel === 'true'));
+  assert.equal(new Set([merge, ...others].map(({ group }) => group)).size, 5);
 });
 
 test('the required check passes on an empty selection and says why', async () => {
   const skipped = { PLAN: 'success', JOURNEYS: 'skipped', SELECTED: '[]' };
   const pullRequest = await run(resultStep, { ...skipped, EVENT: 'pull_request' });
   assert.equal(pullRequest.status, 0, pullRequest.stderr);
-  assert.match(pullRequest.stdout, /merge queue.*workflow_dispatch on the branch/);
+  assert.match(pullRequest.stdout, /on main after the merge.*workflow_dispatch on the branch/);
 
-  const queued = await run(resultStep, { ...skipped, EVENT: 'merge_group' });
-  assert.equal(queued.status, 0, queued.stderr);
-  assert.match(queued.stdout, /no journey-relevant changes/);
+  const push = await run(resultStep, { ...skipped, EVENT: 'push' });
+  assert.equal(push.status, 0, push.stderr);
+  assert.match(push.stdout, /no journey-relevant changes/);
 
   for (const env of [{ PLAN: 'failure' }, { JOURNEYS: 'failure', SELECTED: '["ticket-web"]' }, { SELECTED: '["ticket-web"]' }]) {
-    assert.notEqual((await run(resultStep, { ...skipped, EVENT: 'merge_group', ...env })).status, 0);
+    assert.notEqual((await run(resultStep, { ...skipped, EVENT: 'push', ...env })).status, 0);
   }
+});
+
+test('failed nightly and full main runs alert', async () => {
+  const alerts = (context, journey, planned = 'success') => evaluate(condition(alertStep), {
+    github: context,
+    env: { RELEASE_PUSH: releasePush(context) },
+    needs: { plan: { result: planned }, journey: { result: journey } },
+  });
+  const push = github('push', MERGE);
+  assert.equal(alerts(push, 'failure'), true);
+  assert.equal(alerts(push, 'skipped', 'failure'), true);
+  for (const result of ['success', 'skipped', 'cancelled']) assert.equal(alerts(push, result), false, result);
+  assert.equal(alerts(push, 'skipped', 'cancelled'), false);
+  assert.equal(alerts(github('push', RELEASES[0]), 'failure'), false);
+  assert.equal(alerts(github('schedule'), 'failure'), true);
+  assert.equal(alerts(github('schedule'), 'success'), false);
+  for (const event of ['pull_request', 'workflow_dispatch']) assert.equal(alerts(github(event), 'failure'), false);
+
+  const send = async (EVENT, jobs) => {
+    const fixture = await mkdtemp(path.join(temporary, 'gh-'));
+    await writeFile(path.join(fixture, 'jobs-1.json'), JSON.stringify({ jobs }));
+    const CURL_PAYLOAD = path.join(fixture, 'payload.json');
+    const result = await run(alertStep, {
+      EVENT, CURL_PAYLOAD, GH_FIXTURE: fixture, RUN_ID: '1', RUN_URL: 'https://example.com/1', SHA: 'abc',
+      PLAN: 'success', JOURNEYS: 'failure', ALERT_URL: 'https://example.com/alert', ALERT_TOKEN: 't', WEBHOOK: '',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return readFile(CURL_PAYLOAD, 'utf8').then(JSON.parse, () => null);
+  };
+  const failed = [job('ticket-web', 'failure'), job('ticket-night')];
+  const main = await send('push', failed);
+  assert.match(main.title, /on main after a merge/);
+  assert.match(main.failed_journeys, /^- Journey ticket-web: failure$/);
+  assert.equal((await send('schedule', failed)).title, 'Nightly network journeys failed');
+  assert.equal(await send('push', [...failed, job('fan-buys-tickets', 'cancelled')]), null, 'a cancelled run stays quiet');
 });

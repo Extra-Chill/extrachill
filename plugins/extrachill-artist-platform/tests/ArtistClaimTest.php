@@ -331,6 +331,75 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( $email['cta_url'], extrachill_artist_platform_manager_url_for_events_term( $term ) );
 	}
 
+	private function decision_email( int $term, string $status ): array {
+		return ( new \ExtraChillArtistPlatform\ArtistClaimAdapter() )->claim_decision_email(
+			array(
+				'id'               => 1,
+				'team_id'          => $term,
+				'claimant_user_id' => 1,
+				'status'           => $status,
+			),
+			''
+		);
+	}
+
+	public function test_approval_email_lists_the_tools_and_omits_an_unknown_city(): void {
+		$term  = $this->events_term( 'Playbill Artist' );
+		$email = $this->decision_email( $term, 'approved' );
+
+		$this->assertSame(
+			array( 'List your shows on Extra Chill', 'Link page with fan email signups', 'Merch shop', 'Artist profile' ),
+			array_column( $email['sections'], 'heading' )
+		);
+		$this->assertSame( ec_artist_claim_term_url( $term ), $email['sections'][0]['link_url'] );
+		$this->assertSame( 'https://extrachill.link/gavin-hamilton', $email['sections'][1]['link_url'] );
+		$this->assertSame( untrailingslashit( ec_get_site_url( 'artist' ) ) . '/tour', $email['secondary_url'] );
+		$this->assertSame( 'See how it all works', $email['secondary_label'] );
+	}
+
+	public function test_approval_email_names_the_most_frequent_show_city(): void {
+		$term = $this->events_term( 'City Artist' );
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		try {
+			$country = wp_insert_term( 'Playbill United States', 'location' );
+			$state   = wp_insert_term( 'South Carolina', 'location', array( 'parent' => (int) $country['term_id'] ) );
+			$cities  = array();
+			foreach ( array( 'Playbill Columbia', 'Playbill Charleston' ) as $name ) {
+				$city     = wp_insert_term( $name, 'location', array( 'parent' => (int) $state['term_id'] ) );
+				$cities[] = (int) $city['term_id'];
+			}
+			foreach ( array( $cities[0], $cities[1], $cities[1] ) as $city ) {
+				$event = self::factory()->post->create(
+					array(
+						'post_type'   => 'data_machine_events',
+						'post_status' => 'publish',
+					)
+				);
+				wp_set_object_terms( $event, array( $term ), 'artist' );
+				wp_set_object_terms( $event, array( (int) $state['term_id'], $city ), 'location' );
+			}
+		} finally {
+			restore_current_blog();
+		}
+
+		$headings = array_column( $this->decision_email( $term, 'approved' )['sections'], 'heading' );
+		$this->assertSame( 'Get found by people searching for live music in Playbill Charleston, SC', $headings[1] );
+		$this->assertCount( 5, $headings );
+	}
+
+	public function test_rejection_email_copy_is_unchanged(): void {
+		$this->assertSame(
+			array(
+				'subject'   => 'Your claim on Declined Artist was not approved',
+				'intro'     => 'We reviewed your claim on Declined Artist and could not approve it.',
+				'cta_url'   => '',
+				'cta_label' => '',
+				'from_name' => 'Extra Chill Community',
+			),
+			$this->decision_email( $this->events_term( 'Declined Artist' ), 'rejected' )
+		);
+	}
+
 	public function test_review_and_list_refuse_claimants(): void {
 		$claimant = (int) self::factory()->user->create();
 		$other    = (int) self::factory()->user->create();

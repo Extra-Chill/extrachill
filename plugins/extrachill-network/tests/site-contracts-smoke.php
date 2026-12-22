@@ -529,6 +529,7 @@ ec_sc_check( 'https://events.extrachill.com/submit?submit_venue=The%20Room&submi
 
 ec_sc_check( 'Charleston, SC' === extrachill_events_artist_home_city_for_term( 50 ), 'Home city: the most frequent city-depth event location, labelled with the state code.' );
 ec_sc_check( array( 'city' => 'Charleston, SC' ) === ( $GLOBALS['ec_sc_transients'][7]['ec_artist_home_city_50'] ?? null ) && empty( $GLOBALS['ec_sc_transients'][4] ), 'Home city: cached on the Events blog, not the caller blog.' );
+ec_sc_check( 'Charleston, SC' === extrachill_events_artist_top_show_city( 50 ) && '' === extrachill_events_artist_top_show_city( 0 ), 'Top show city: the most played city, empty for an invalid term.' );
 ec_sc_check( '' === extrachill_events_artist_home_city_for_term( 0 ), 'Home city: empty for an invalid term.' );
 ec_sc_check( array( 'total_shows' => 3 ) === extrachill_events_concert_stats( 70 ), 'Concert stats delegates to the network-active Users callback on Events.' );
 ec_sc_check( null === extrachill_events_concert_stats( 71 ), 'Concert stats returns null instead of exposing a WP_Error.' );

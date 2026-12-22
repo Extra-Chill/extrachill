@@ -363,6 +363,33 @@ if ( ! function_exists( 'extrachill_events_artist_home_city_for_term' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_events_artist_top_show_city' ) ) {
+	/**
+	 * The city an Events artist term plays most, from any blog.
+	 *
+	 * Unlike extrachill_events_artist_home_city_for_term(), this never falls
+	 * back to the profile's hometown and is not cached.
+	 *
+	 * @param int $artist_term_id Events artist term ID.
+	 * @return string City label such as "Charleston, SC", or '' when unknown.
+	 */
+	function extrachill_events_artist_top_show_city( int $artist_term_id ): string {
+		if ( $artist_term_id < 1 ) {
+			return '';
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $artist_term_id ): string {
+				$city_id = extrachill_events_pick_home_city_term(
+					extrachill_events_artist_location_counts( $artist_term_id ),
+					'extrachill_events_location_is_city'
+				);
+				return $city_id > 0 ? extrachill_events_location_city_label( $city_id ) : '';
+			}
+		);
+	}
+}
+
 if ( ! function_exists( 'extrachill_events_concert_stats' ) ) {
 	/**
 	 * Concert stats visible to the current viewer, or null when unavailable.

@@ -32,6 +32,7 @@ See the [README](../README.md) for the publishing path and deployment sequence. 
   - Creates or updates doc pages through MDI.
   - May create, or update the status of, the managed platform parent pages (`_extrachill_docs_platform_parent`).
   - The cron wrapper, not the ability, records successful per-repo fingerprints in the `extrachill_docs_published_fingerprints` option.
+  - The cron wrapper also logs mapped repos whose published docs are no longer installed, and tracks them in the `extrachill_docs_missing_docs_repos` option. See [Docs Agent Runner](docs-agent-runner.md#when-packaged-docs-disappear).
 
 ### `extrachill-docs/adopt-mdi-pages`
 

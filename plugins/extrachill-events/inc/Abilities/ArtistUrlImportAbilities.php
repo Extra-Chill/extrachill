@@ -699,7 +699,7 @@ class ArtistUrlImportAbilities {
 			'detected_format'           => $source['handler_slug'],
 			'source_kind'               => $kind,
 			'classification_confidence' => $binding ? 'high' : 'low',
-			'scope_evidence'            => array( 'source_handler' => $source['handler_slug'] ),
+			'scope_evidence'            => $this->claimedScopeEvidence( $url, (string) $source['handler_slug'], $binding ),
 			'entity_candidates'         => $binding ? array( $binding ) : array(),
 			'existing_coverage'         => array(
 				'covered' => false,
@@ -714,6 +714,21 @@ class ArtistUrlImportAbilities {
 			'suggested_artist_term_id'  => 'artist' === $kind ? $binding['term_id'] : null,
 			'handler_slug'              => $source['handler_slug'],
 			'handler_config'            => $source['handler_config'],
+		);
+	}
+
+	/**
+	 * Scope evidence for a claimed (handler-backed) source such as an Instagram account.
+	 *
+	 * Matches the shared qualification output schema: the account is bounded when it
+	 * resolves to one canonical entity, and its type is the handler that reads it.
+	 */
+	private function claimedScopeEvidence( string $url, string $handler_slug, array $binding ): array {
+		return array(
+			'bounded'        => ! empty( $binding ),
+			'type'           => $handler_slug,
+			'host'           => strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ),
+			'source_handler' => $handler_slug,
 		);
 	}
 

@@ -34,9 +34,16 @@ interface TeamClaimMessages {
 	/**
 	 * Decision email copy for the claimant.
 	 *
+	 * An approval may also carry these optional keys, which the notifier escapes
+	 * and renders between the intro and the CTA. Rejections ignore them.
+	 *
+	 * - `sections`: list of {heading, text, link_url?, link_label?}, all plain
+	 *   text. `link_label` is the text before the link (default "Example:").
+	 * - `secondary_url`, `secondary_label`: one closing link after the sections.
+	 *
 	 * @param array  $claim  Reviewed claim (status approved or rejected).
 	 * @param string $reason Reviewer's reason; may be empty.
-	 * @return array|\WP_Error {subject, intro, cta_url, cta_label, from_name}
+	 * @return array|\WP_Error {subject, intro, cta_url, cta_label, from_name, sections?, secondary_url?, secondary_label?}
 	 */
 	public function claim_decision_email( array $claim, string $reason );
 }

@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.17.3] - 2026-12-22
+
+### Fixed
+- report when packaged plugin docs disappear
+
 ## [0.17.2] - 2026-12-17
 
 ### Fixed

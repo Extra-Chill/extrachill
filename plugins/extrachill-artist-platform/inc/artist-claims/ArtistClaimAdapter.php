@@ -191,7 +191,7 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver, Te
 	 *
 	 * @param array  $claim  Reviewed claim.
 	 * @param string $reason Reviewer reason.
-	 * @return array {subject, intro, cta_url, cta_label, from_name}
+	 * @return array {subject, intro, cta_url, cta_label, from_name}, plus sections, secondary_url and secondary_label on approval.
 	 */
 	public function claim_decision_email( array $claim, string $reason ) {
 		unset( $reason );
@@ -216,15 +216,88 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver, Te
 			$artist_url = (string) ec_get_site_url( 'artist' );
 			$manage_url = '' !== $artist_url ? trailingslashit( $artist_url ) . 'manage-artist/' : '';
 		}
+		$artist_site = (string) ec_get_site_url( 'artist' );
 		return array(
 			/* translators: %s: artist name. */
-			'subject'   => sprintf( __( 'Your claim on %s was approved', 'extrachill-artist-platform' ), $name ),
+			'subject'         => sprintf( __( 'Your claim on %s was approved', 'extrachill-artist-platform' ), $name ),
 			/* translators: %s: artist name. */
-			'intro'     => sprintf( __( 'Good news: you now manage %s on Extra Chill. Update the profile, link page and shows from your artist manager.', 'extrachill-artist-platform' ), $name ),
-			'cta_url'   => '' !== $manage_url ? $manage_url : $subject['url'],
-			'cta_label' => __( 'Manage your artist profile', 'extrachill-artist-platform' ),
-			'from_name' => 'Extra Chill Community',
+			'intro'           => sprintf( __( 'Good news: you now manage %s on Extra Chill. Here is what you can do, all in one place.', 'extrachill-artist-platform' ), $name ),
+			'sections'        => $this->approval_sections( (int) ( $claim['team_id'] ?? 0 ), $subject['url'] ),
+			'secondary_url'   => '' !== $artist_site ? untrailingslashit( $artist_site ) . '/tour' : '',
+			'secondary_label' => __( 'See how it all works', 'extrachill-artist-platform' ),
+			'cta_url'         => '' !== $manage_url ? $manage_url : $subject['url'],
+			'cta_label'       => __( 'Manage your artist profile', 'extrachill-artist-platform' ),
+			'from_name'       => 'Extra Chill Community',
 		);
+	}
+
+	/**
+	 * The artist tools listed in the approval email.
+	 *
+	 * @param int    $events_term_id Claimed Events artist term.
+	 * @param string $artist_url     The artist's public Events page.
+	 * @return array[]
+	 */
+	private function approval_sections( int $events_term_id, string $artist_url ): array {
+		$sections = array(
+			$this->section(
+				'shows',
+				__( 'List your shows on Extra Chill', 'extrachill-artist-platform' ),
+				__( 'Each show gets a full listing with a ticket link, Going/RSVP, invite a friend and add to calendar. Or choose Import a show source in the Shows tab of your artist manager and give us your tour-dates page URL. Once we review it, new shows import automatically.', 'extrachill-artist-platform' ),
+				$artist_url,
+				__( 'Your shows page:', 'extrachill-artist-platform' )
+			),
+		);
+		$city     = function_exists( 'extrachill_events_artist_top_show_city' ) ? extrachill_events_artist_top_show_city( $events_term_id ) : '';
+		if ( '' !== $city ) {
+			$sections[] = $this->section(
+				'discovery',
+				/* translators: %s: city, e.g. "Charleston, SC". */
+				sprintf( __( 'Get found by people searching for live music in %s', 'extrachill-artist-platform' ), $city ),
+				__( 'Your shows appear on the city calendar next to everything else happening there.', 'extrachill-artist-platform' )
+			);
+		}
+		$sections[] = $this->section(
+			'link_page',
+			__( 'Link page with fan email signups', 'extrachill-artist-platform' ),
+			__( 'One page for all your links, where fans can also join your email list.', 'extrachill-artist-platform' )
+		);
+		$sections[] = $this->section(
+			'merch',
+			__( 'Merch shop', 'extrachill-artist-platform' ),
+			__( 'Sell shirts, stickers and posters. Connect Stripe and payouts go straight to you.', 'extrachill-artist-platform' )
+		);
+		$sections[] = $this->section(
+			'profile',
+			__( 'Artist profile', 'extrachill-artist-platform' ),
+			__( 'Your bio, photos, links and upcoming shows on one public page.', 'extrachill-artist-platform' )
+		);
+		return $sections;
+	}
+
+	/**
+	 * One tool in the approval email, with its example link when there is one.
+	 *
+	 * @param string $tool      Tool key in the `extrachill_team_claim_example_links` filter.
+	 * @param string $heading   Tool name.
+	 * @param string $text      One line on what it does.
+	 * @param string $own_url   The claimant's own page, linked when the tool has no example.
+	 * @param string $own_label Text before the own-page link.
+	 * @return array{heading: string, text: string, link_url?: string, link_label?: string}
+	 */
+	private function section( string $tool, string $heading, string $text, string $own_url = '', string $own_label = '' ): array {
+		$section = array(
+			'heading' => $heading,
+			'text'    => $text,
+		);
+		$example = function_exists( 'ec_users_team_claim_example_url' ) ? ec_users_team_claim_example_url( $tool ) : '';
+		if ( '' !== $example ) {
+			$section['link_url'] = $example;
+		} elseif ( '' !== $own_url ) {
+			$section['link_url']   = $own_url;
+			$section['link_label'] = $own_label;
+		}
+		return $section;
 	}
 
 	/** The forbidden error for member management. */

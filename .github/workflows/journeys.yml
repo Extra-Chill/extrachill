@@ -11,10 +11,10 @@ name: Network journeys
 # open issue, or when a pinned finding starts passing (unpin it so the case
 # guards the fix). Known-open findings do not fail the run.
 #
-# Journeys gate merges in the merge queue, which tests the commit that lands.
-# Pull request runs select no journeys, so the required check passes without
-# booting the network (#2830). To run journeys before queueing, dispatch this
-# workflow on the branch.
+# Journeys run on main after a merge, so a broken journey is found after the
+# merge and can already have been released. Pull request runs select no
+# journeys, so the required check passes without booting the network (#2830).
+# To run journeys before merging, dispatch this workflow on the branch.
 #
 # This is deliberately separate from deploy.yml's pre-deploy gate: journeys
 # take ~15 minutes each and judge product behaviour, not whether the
@@ -23,17 +23,15 @@ name: Network journeys
 on:
   schedule:
     - cron: '23 9 * * *'
-  # Every merge refreshes the caches queue and manual runs restore from: a run
-  # can only restore caches saved on its own ref or on main, so a main cache
-  # that refreshes once a day makes every run rebuild every component (#428).
-  # The push run boots one journey, which builds every component, and doubles
-  # as a post-merge smoke.
+  # A merge runs every default journey when anything journey-relevant changed
+  # since the last full run on main. A release commit runs one journey, which
+  # builds every component, to refresh the package cache: a run can only restore
+  # caches saved on its own ref or on main, so a main cache that refreshes once
+  # a day makes every run rebuild every component (#428).
   push:
     branches: [main]
   # Selects no journeys; reports the required `Journeys on the network rig` check.
   pull_request:
-  merge_group:
-    types: [checks_requested]
   workflow_dispatch:
     inputs:
       journeys:
@@ -53,12 +51,18 @@ permissions:
   actions: write
 
 concurrency:
-  # Nightlies and manual runs must not be cancelled by main's cache-warm pushes.
+  # Nightlies and manual runs must not be cancelled by pushes to main.
   # Manual runs group per ref so dispatches on different branches don't cancel each other.
-  group: network-journeys-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'workflow_dispatch' && format('manual-{0}', github.ref) || github.ref }}
-  cancel-in-progress: true
+  # Merges to main share a run: a started one always finishes, and GitHub keeps
+  # only the newest pending one. Release commits have their own group so they
+  # never replace a pending merge run; a newer release commit supersedes them.
+  group: network-journeys-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'workflow_dispatch' && format('manual-{0}', github.ref) || github.event_name == 'push' && ((startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) && 'main-release' || 'main-merge') || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' || startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:') }}
 
 env:
+  # 'true' for a push of a release commit. Same rule as `concurrency` above,
+  # which cannot read env.
+  RELEASE_PUSH: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) }}
   # Use the runner's Chrome with the WP Codebox release provisioned by Homeboy.
   WP_CODEBOX_BROWSER_CHANNEL: chrome
   # Same Homeboy pair as deploy.yml.
@@ -79,20 +83,62 @@ jobs:
       journeys: ${{ steps.select.outputs.journeys }}
     steps:
       - uses: actions/checkout@v6
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'push' && env.RELEASE_PUSH != 'true'
         with:
-          ref: ${{ github.event.merge_group.head_sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Detect journey-relevant changes
-        id: changes
-        # Diff the queued commit against the base the queue built it on.
-        if: github.event_name == 'merge_group'
+      - name: Find the last full run on main
+        id: baseline
+        # A pending merge run can be replaced by a newer one, so the previous
+        # push may never have been tested. Diff against the last commit whose
+        # push run started every default journey. A packaging failure or a
+        # cancellation before that point does not count.
+        if: github.event_name == 'push' && env.RELEASE_PUSH != 'true'
         env:
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
+          find_baseline() {
+            local runs candidates run_id sha jobs
+            runs="$(gh api "repos/${REPO}/actions/workflows/journeys.yml/runs?branch=main&event=push&per_page=100")" || return 1
+            candidates="$(jq -r --argjson current "${RUN_NUMBER}" '
+              .workflow_runs[] | select(.run_number < $current)
+              | select((.head_commit.message // "") | test("^release[(:]") | not)
+              | "\(.id) \(.head_sha)"' <<<"${runs}")" || return 1
+            while read -r run_id sha; do
+              [ -n "${run_id}" ] || continue
+              jobs="$(gh api "repos/${REPO}/actions/runs/${run_id}/jobs?per_page=100")" || return 1
+              if jq -e --argjson full "${DEFAULT_JOURNEYS}" '
+                [.jobs[] | select(any(.steps[]?; .name == "Boot the network and run journeys"
+                  and (.conclusion == "success" or .conclusion == "failure"))) | .name] as $ran
+                | ($full | map("Journey " + .)) - $ran == []' <<<"${jobs}" >/dev/null; then
+                echo "${sha}"
+                return 0
+              fi
+            done <<<"${candidates}"
+            return 1
+          }
+          if sha="$(find_baseline)" && git merge-base --is-ancestor "${sha}" HEAD; then
+            echo "Last full run on main: ${sha}"
+          else
+            sha=''
+            echo "::notice::The last full run on main could not be determined; running every journey."
+          fi
+          echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
+      - name: Detect journey-relevant changes
+        id: changes
+        if: github.event_name == 'push' && env.RELEASE_PUSH != 'true'
+        env:
+          BASE_SHA: ${{ steps.baseline.outputs.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASE_SHA}" ]; then
+            echo 'relevant=true' >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
           # Compare from the merge base. Treat renames as delete + add so
           # moves into or out of relevant paths are both detected.
           changed_paths="$(mktemp)"
@@ -116,13 +162,13 @@ jobs:
           RELEVANT: ${{ steps.changes.outputs.relevant }}
         run: |
           set -euo pipefail
-          # Pull requests never run journeys; the merge queue does when relevant.
-          if [ "${EVENT}" = "pull_request" ] || { [ "${EVENT}" = "merge_group" ] && [ "${RELEVANT}" = "false" ]; }; then
+          if [ "${EVENT}" = push ] && [ "${RELEASE_PUSH}" = true ]; then
+            # Cache refresh: the shortest journey still builds every component.
+            JOURNEYS='["anonymous-event-submission"]'
+          elif [ "${EVENT}" = pull_request ] || { [ "${EVENT}" = push ] && [ "${RELEVANT}" = false ]; }; then
             echo 'journeys=[]' >> "${GITHUB_OUTPUT}"
             exit 0
           fi
-          # Cache warm on main: the shortest journey still builds every component.
-          if [ "${EVENT}" = "push" ]; then JOURNEYS='["anonymous-event-submission"]'; fi
           journeys="$(jq -c . <<<"${JOURNEYS:-$DEFAULT_JOURNEYS}")"
           jq -e 'type == "array" and length > 0 and all(type == "string")' <<<"${journeys}" >/dev/null \
             || { echo "::error::journeys must be a non-empty JSON array of journey IDs, got: ${journeys}"; exit 1; }
@@ -230,8 +276,9 @@ jobs:
           echo "Settings: ${HOMEBOY_SETTINGS_JSON}"
           node rigs/extrachill-network/run.mjs > /dev/null
 
+      # Every journey builds the same packages, so one job of a full run saves them.
       - name: Save Homeboy package cache
-        if: always() && github.event_name == 'push' && steps.package.outcome == 'success'
+        if: always() && github.event_name == 'push' && matrix.journey == 'anonymous-event-submission' && steps.package.outcome == 'success'
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
@@ -372,15 +419,19 @@ jobs:
           if [ "${PLAN}" = success ] && [ "${JOURNEYS}" = skipped ] && [ "${SELECTED}" = '[]' ]; then
             message='no journey-relevant changes'
             if [ "${EVENT}" = pull_request ]; then
-              message='Journeys run in the merge queue, not on pull requests. To run them early, start this workflow with workflow_dispatch on the branch.'
+              message='Journeys run on main after the merge, not on pull requests. To run them early, start this workflow with workflow_dispatch on the branch.'
             fi
             echo "${message}" | tee -a "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
           [ "${PLAN}" = success ] && [ "${JOURNEYS}" = success ]
 
-      - name: 'Alert #alerts on nightly failure'
-        if: always() && github.event_name == 'schedule' && (needs.plan.result != 'success' || needs.journey.result != 'success')
+      - name: 'Alert #alerts on nightly or main failure'
+        # Main pushes alert on failures only, not on cancelled runs or release commits.
+        if: >-
+          always() && (
+          github.event_name == 'schedule' && (needs.plan.result != 'success' || needs.journey.result != 'success') ||
+          github.event_name == 'push' && env.RELEASE_PUSH != 'true' && (needs.plan.result == 'failure' || needs.journey.result == 'failure'))
         # Trigger WordPress triage first, with Discord as a fallback if WordPress is down.
         # Notification failures must not replace the plan/journey result above.
         continue-on-error: true
@@ -393,10 +444,13 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
           PLAN: ${{ needs.plan.result }}
           JOURNEYS: ${{ needs.journey.result }}
         run: |
           set -euo pipefail
+          title='Nightly network journeys failed'
+          if [ "${EVENT}" = push ]; then title='Network journeys failed on main after a merge'; fi
           if { [ -z "${ALERT_URL:-}" ] || [ -z "${ALERT_TOKEN:-}" ]; } && [ -z "${WEBHOOK:-}" ]; then
             echo "Neither WordPress triage nor Discord fallback is configured; skipping."
             exit 0
@@ -406,6 +460,11 @@ jobs:
           # still send the aggregate failure with a link to investigate.
           failed=""
           if jobs="$(gh api --paginate "repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100")"; then
+            # A journey can fail before someone cancels the rest of the run.
+            if [ "${EVENT}" = push ] && jq -es 'any(.[].jobs[]; .conclusion == "cancelled")' <<<"${jobs}" >/dev/null; then
+              echo "The run was cancelled; not alerting."
+              exit 0
+            fi
             failed="$(jq -rs '[.[].jobs[] | select(.name | startswith("Journey ")) | select(.conclusion != "success") | "- \(.name): \(.conclusion // .status)"] | join("\n")' <<<"${jobs}")"
           else
             echo "::warning::Could not fetch journey job conclusions."
@@ -413,12 +472,13 @@ jobs:
           failed="${failed:-No unsuccessful journey details available; see the run (planning may have failed).}"
           if [ -n "${ALERT_URL:-}" ] && [ -n "${ALERT_TOKEN:-}" ]; then
             payload="$(jq -n \
+              --arg title "${title}" \
               --arg failed "${failed}" \
               --arg url "${RUN_URL}" \
               --arg run_id "${RUN_ID}" \
               --arg sha "${SHA}" \
-              '{title: "Nightly network journeys failed", failed_journeys: $failed, run_url: $url, run_id: $run_id, sha: $sha}')"
-            echo "Sending nightly failure to WordPress triage."
+              '{title: $title, failed_journeys: $failed, run_url: $url, run_id: $run_id, sha: $sha}')"
+            echo "Sending failure to WordPress triage."
             if curl --fail --silent --show-error --connect-timeout 10 --max-time 30 --retry 2 \
               -H "Authorization: Bearer ${ALERT_TOKEN}" \
               -H 'Content-Type: application/json' --data "${payload}" "${ALERT_URL}"; then
@@ -430,11 +490,12 @@ jobs:
             echo "WordPress triage is unconfigured; trying Discord fallback."
           fi
           [ -n "${WEBHOOK:-}" ] || { echo "No Discord fallback configured; skipping."; exit 0; }
-          echo "Sending nightly failure via Discord fallback."
+          echo "Sending failure via Discord fallback."
           body="Plan: ${PLAN}. Journeys: ${JOURNEYS}."$'\n\n'"${failed}"
           payload="$(jq -n \
+            --arg title "${title}" \
             --arg url "${RUN_URL}" \
             --arg body "${body}" \
-            '{content: "@here Nightly network journeys failed", allowed_mentions: {parse: ["everyone"]}, embeds: [{title: "Nightly network journeys failed", color: 15158332, description: $body, url: $url}]}')"
+            '{content: "@here \($title)", allowed_mentions: {parse: ["everyone"]}, embeds: [{title: $title, color: 15158332, description: $body, url: $url}]}')"
           curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
             -H 'Content-Type: application/json' --data "${payload}" "${WEBHOOK}"

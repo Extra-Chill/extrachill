@@ -24,9 +24,13 @@ The [documentation map](docs/README.md) defines where user help, developer refer
 
 ## CI
 
-`homeboy.yml` runs each changed component's own lint and tests (homeboy-action `components: changed`), reported as one `homeboy / Components` check, plus a `Site infrastructure` job for `deploy/` and the rig. `journeys.yml` boots the network from this checkout and runs the user journeys in the merge queue when a change touches `plugins/`, `themes/`, `packages/` or the rig. Other queued changes pass its `Journeys on the network rig` check with "no journey-relevant changes". On pull requests that check always passes without running journeys; to run them early, use `gh workflow run journeys.yml --ref <branch>`.
+`homeboy.yml` runs each changed component's own lint and tests (homeboy-action `components: changed`), reported as one `homeboy / Components` check, plus a `Site infrastructure` job for `deploy/` and the rig. `journeys.yml` boots the network from this checkout and runs the user journeys.
 
-`main` merges through a squash merge queue. `homeboy / Components`, `Site infrastructure` and `Journeys on the network rig` are required, and each runs again on the queued merge commit (`merge_group`), so a PR can't land on results from a stale base. Queue a PR with **Merge when ready** on GitHub. From a script, use the `enqueuePullRequest` GraphQL mutation: `gh api graphql -f query='mutation{enqueuePullRequest(input:{pullRequestId:"<node id>"}){mergeQueueEntry{position}}}'`. `gh pr merge` calls the auto-merge API, which is off for this repo. Changes outside the journey paths skip the journeys in the queue. Direct merges to `main` are for the ruleset's bypass list only.
+PRs squash-merge directly into `main` once the three required checks pass: `homeboy / Components`, `Site infrastructure` and `Journeys on the network rig`. A PR does not have to be up to date with `main`, so two PRs can pass separately and break together. The `homeboy.yml` run on `main` is there to catch that. A newer push cancels one still in progress.
+
+Journeys run on `main` after the merge, not on PRs, where `Journeys on the network rig` passes without running any. **A broken journey is therefore found after the merge and can already have been released.** For a change that could break one, run them before merging: `gh workflow run journeys.yml --ref <branch>`.
+
+A push to `main` runs every default journey when `plugins/`, `themes/`, `packages/` or the rig changed since the last full run on `main`. Merges that land close together share a run. A failed run alerts `#alerts`, as the nightly run does. Release commits run one journey to refresh the package cache.
 
 ## Deploy model
 

@@ -20,6 +20,8 @@ function extrachill_docs_load_platform_map() {
 		array( 'repo' => 'plugins/team', 'docs_subpath' => 'docs/user', 'parent_slug' => 'team', 'parent_title' => 'Team', 'post_status' => 'private' ),
 	);
 }
+function get_option( $name, $default = false ) { return $GLOBALS['options'][ $name ] ?? $default; }
+function update_option( $name, $value, $autoload = null ) { $GLOBALS['options'][ $name ] = $value; return true; }
 function markdown_db_register_content_layout_profile( $id, $profile ) { $GLOBALS['profile'] = $profile; }
 function check( $ok, $message ) { if ( ! $ok ) { throw new RuntimeException( $message ); } }
 class WP_Query { public $posts = array(); }
@@ -27,6 +29,7 @@ class WP_Markdown_CLI {
 	static function import( $options ) {
 		check( $options['path'] === WP_PLUGIN_DIR && $options['profile'] === 'markdown-h1-title' && $options['layout_profile'] === EXTRACHILL_DOCS_MDI_LAYOUT, 'import options' );
 		check( count( ($GLOBALS['profile']['enumerate'])( WP_PLUGIN_DIR ) ) === 1, 'repo filter' );
+		$GLOBALS['imports'][] = $GLOBALS['extrachill_docs_mdi_repo'];
 		return array( 'success' => true, 'skipped_count' => 0 );
 	}
 }
@@ -91,6 +94,64 @@ try {
 	check( extrachill_docs_execute_publish_plugin_docs( array( 'repo' => 'plugins/team', 'dry_run' => true ) )['success'], 'wrapper' );
 	check( ! isset( $GLOBALS['extrachill_docs_mdi_importing'] ), 'import scope cleaned' );
 	check( extrachill_docs_mdi_source( 'plugins/team/docs/user/../evil.md' ) === null, 'reject traversal' );
+
+	// Hourly publisher: docs that vanish after publishing are reported once.
+	$log          = WP_PLUGIN_DIR . '/error.log';
+	$previous_log = ini_set( 'error_log', $log );
+	$reports      = static fn() => is_file( $log ) ? file( $log, FILE_IGNORE_NEW_LINES ) : array();
+	$flagged      = static fn() => get_option( EXTRACHILL_DOCS_MISSING_DOCS_OPTION, array() );
+	$published    = static fn() => get_option( EXTRACHILL_DOCS_PUBLISHED_FINGERPRINTS_OPTION, array() );
+	$public_dir   = WP_PLUGIN_DIR . '/public';
+	$start        = $public_dir . '/docs/user/start.md';
+	$deleted      = $GLOBALS['deleted'];
+
+	// Never had docs: team has no publishable file and no stored fingerprint.
+	rename( WP_PLUGIN_DIR . '/team/docs/user/start.md', WP_PLUGIN_DIR . '/start.held' );
+	$GLOBALS['imports'] = array();
+	extrachill_docs_publish_changed_plugin_docs();
+	check( array( 'plugins/public' ) === $GLOBALS['imports'], 'only the repo with docs publishes' );
+	check( array() === $reports() && array() === $flagged(), 'never-had-docs repo stays quiet' );
+	rename( WP_PLUGIN_DIR . '/team', WP_PLUGIN_DIR . '/team.held' );
+	extrachill_docs_publish_changed_plugin_docs();
+	check( array() === $reports() && array() === $flagged(), 'never-published missing plugin stays quiet' );
+	rename( WP_PLUGIN_DIR . '/team.held', WP_PLUGIN_DIR . '/team' );
+	rename( WP_PLUGIN_DIR . '/start.held', WP_PLUGIN_DIR . '/team/docs/user/start.md' );
+	extrachill_docs_publish_changed_plugin_docs();
+	$before = $published();
+	check( array( 'plugins/public', 'plugins/team' ) === array_keys( $before ), 'both repos published' );
+
+	// Vanish: missing docs folder, missing plugin directory, only an unpublishable README left.
+	$count = 0;
+	foreach ( array( $public_dir . '/docs/user' => 'no publishable docs files', $public_dir => 'plugin directory is missing', $start => 'no publishable docs files' ) as $path => $reason ) {
+		$GLOBALS['imports'] = array();
+		rename( $path, WP_PLUGIN_DIR . '/held' );
+		extrachill_docs_publish_changed_plugin_docs();
+		extrachill_docs_publish_changed_plugin_docs();
+		$lines = $reports();
+		check( ++$count === count( $lines ), 'one report across two runs' );
+		check( str_contains( end( $lines ), 'plugins/public' ) && str_contains( end( $lines ), $reason ), 'report names repo and reason' );
+		check( array( 'plugins/public' ) === $flagged(), 'vanished repo flagged' );
+		check( $before === $published(), 'fingerprint kept' );
+		check( array() === $GLOBALS['imports'] && $deleted === $GLOBALS['deleted'], 'pages untouched' );
+
+		// Return unchanged: the flag clears without a republish.
+		rename( WP_PLUGIN_DIR . '/held', $path );
+		extrachill_docs_publish_changed_plugin_docs();
+		check( array() === $flagged() && $before === $published(), 'flag clears when docs return' );
+		check( array() === $GLOBALS['imports'] && $count === count( $reports() ), 'unchanged docs do not republish' );
+	}
+
+	// Return changed: the flag clears and the repo publishes.
+	rename( $start, WP_PLUGIN_DIR . '/held' );
+	extrachill_docs_publish_changed_plugin_docs();
+	check( array( 'plugins/public' ) === $flagged(), 'flagged before changed return' );
+	rename( WP_PLUGIN_DIR . '/held', $start );
+	file_put_contents( $start, "# Start\n\nUpdated.\n" );
+	extrachill_docs_publish_changed_plugin_docs();
+	check( array( 'plugins/public' ) === $GLOBALS['imports'] && array() === $flagged(), 'changed docs republish and clear flag' );
+	check( $before['plugins/public'] !== $published()['plugins/public'] && $before['plugins/team'] === $published()['plugins/team'], 'only the changed fingerprint updates' );
+	ini_set( 'error_log', (string) $previous_log );
+	unlink( $log );
 } finally {
 	foreach ( array( 'public', 'team' ) as $c ) {
 		unlink( WP_PLUGIN_DIR . '/' . $c . '/docs/user/start.md' );
