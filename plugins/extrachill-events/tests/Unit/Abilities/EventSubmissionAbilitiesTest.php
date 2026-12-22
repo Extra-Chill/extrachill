@@ -347,6 +347,7 @@ class EventSubmissionAbilitiesTest extends WP_UnitTestCase {
 
 		$event_id = $this->create_submission( $this->valid_input['event_title'], array( 'startDate' => '2026-04-17' ), array(), $this->valid_input['contact_email'] );
 		$this->finish_upsert( $event_id );
+		$this->deliver_team_notices();
 
 		$emails = $this->submission_emails();
 		$this->assertCount( 2, $emails, 'Admin notification email not sent.' );

@@ -67,19 +67,44 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		remove_filter( 'extrachill_team_claims_review_email', array( $this, 'review_address' ) );
 		ec_users_tests_restore_ability( 'datamachine/send-email-queued', $this->displaced_mail );
 		parent::tearDown();
+
+		// A review commits the notice its claim queued, so remove it after the rollback and commit that.
+		wp_cache_flush();
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( EC_USERS_TEAM_DISPATCH_JOB_PREFIX ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Remove committed notices.
+		wp_unschedule_hook( EC_USERS_TEAM_DISPATCH_HOOK );
+		self::commit_transaction();
 	}
 
 	public function review_address(): string {
 		return 'review-team@example.org';
 	}
 
+	/** Team notices queued so far, oldest first, keyed by job ID. */
+	private function notices(): array {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id", $wpdb->esc_like( EC_USERS_TEAM_DISPATCH_JOB_PREFIX ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Read queued jobs.
+		$jobs = array();
+		foreach ( $rows as $row ) {
+			$jobs[ substr( $row->option_name, strlen( EC_USERS_TEAM_DISPATCH_JOB_PREFIX ) ) ] = json_decode( $row->option_value, true );
+		}
+		return $jobs;
+	}
+
+	/** The newest queued team notice. */
+	private function notice(): array {
+		$notices = array_values( $this->notices() );
+		$this->assertNotEmpty( $notices, 'A team notice is queued.' );
+		return end( $notices );
+	}
+
 	/**
 	 * A fake adapter, with or without the optional per-type claim copy.
 	 *
-	 * @param bool  $with_messages Whether it implements TeamClaimMessages.
-	 * @param array $extra         Extra decision copy, such as sections.
+	 * @param bool   $with_messages Whether it implements TeamClaimMessages.
+	 * @param array  $extra         Extra decision copy, such as sections.
+	 * @param string $label         Claim type label.
 	 */
-	private static function adapter( bool $with_messages, array $extra = array() ): TeamOnboardingAdapter {
+	private static function adapter( bool $with_messages, array $extra = array(), string $label = 'band' ): TeamOnboardingAdapter {
 		$base = new class( self::TYPE ) implements TeamOnboardingAdapter {
 			private $type;
 			public function __construct( string $type ) {
@@ -119,12 +144,14 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		if ( ! $with_messages ) {
 			return $base;
 		}
-		return new class( $base, $extra ) implements TeamOnboardingAdapter, TeamClaimMessages {
+		return new class( $base, $extra, $label ) implements TeamOnboardingAdapter, TeamClaimMessages {
 			private $base;
 			private $extra;
-			public function __construct( TeamOnboardingAdapter $base, array $extra ) {
+			private $label;
+			public function __construct( TeamOnboardingAdapter $base, array $extra, string $label ) {
 				$this->base  = $base;
 				$this->extra = $extra;
+				$this->label = $label;
 			}
 			public function team_type(): string {
 				return $this->base->team_type();
@@ -157,7 +184,7 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 				return $this->base->invitation_email( $invitation, $token );
 			}
 			public function claim_label(): string {
-				return 'band';
+				return $this->label;
 			}
 			public function claim_subject( array $claim ): array {
 				return array(
@@ -248,18 +275,108 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		$this->assertIsArray( $claim, is_wp_error( $claim ) ? $claim->get_error_code() : '' );
 		$this->service->submit_claim( $claimant, self::TEAM_ID );
 
-		$this->assertCount( 1, $this->mail, 'A repeat submit of a pending claim does not notify again.' );
-		$email = $this->mail[0];
+		$this->assertCount( 1, $this->notices(), 'A repeat submit of a pending claim does not notify again.' );
+		$this->assertSame( array(), $this->mail, 'The email is only the fallback.' );
+		$email = $this->notice()['email'];
 		$this->assertSame( 'review-team@example.org', $email['to'] );
 		$this->assertSame( 'New band claim: The Fakes', $email['subject'] );
-		$this->assertSame( 'extrachill/branded', $email['template'] );
-		$body = $email['context']['body_html'];
+		$this->assertContains( 'Content-Type: text/html; charset=UTF-8', $email['headers'] );
+		$body = $email['message'];
+		$this->assertStringContainsString( '<html', $body, 'The fallback keeps the branded template.' );
 		$this->assertStringContainsString( 'Casey Claimant', $body );
 		$this->assertStringContainsString( 'casey@example.org', $body );
 		$this->assertStringContainsString( 'href="https://example.test/the-fakes"', $body );
 		$this->assertStringContainsString( 'https://thefakes.example/press', $body );
 		$this->assertStringContainsString( 'Claim #' . $claim['id'], $body );
-		$this->assertStringNotContainsString( 'Instagram', $body, 'Claim types without artist context get no artist text.' );
+		$this->assertStringNotContainsString( 'Instagram we have on file', $body, 'Claim types without artist context get no artist text.' );
+		$this->assertStringContainsString( esc_url( ec_users_team_claim_review_url( $claim['id'] ) ), $body );
+	}
+
+	/** Submit a claim of one type from a claimant whose name tries to abuse the channel. */
+	private function submit_typed( string $label, array $context = array() ): array {
+		$claimant = self::factory()->user->create(
+			array(
+				'display_name' => 'Casey @everyone casey@example.org',
+				'user_email'   => wp_unique_id( 'casey-' ) . '@example.org',
+			)
+		);
+		$claim    = ( new TeamOnboardingService( self::adapter( true, array(), $label ) ) )->submit_claim( $claimant, self::TEAM_ID, $context );
+		$this->assertIsArray( $claim );
+		return $claim;
+	}
+
+	/** Assert what every claim message in the channel carries and leaves out. */
+	private function assert_claim_messages( array $notice, array $claim, string $label ): void {
+		$this->assertSame( 'team-claim', $notice['kind'] );
+		$this->assertFalse( $notice['email_copy'] );
+		foreach ( array( $notice['agent_message'], $notice['notice_message'] ) as $message ) {
+			$this->assertStringContainsString( "Claim: {$label} claim #{$claim['id']}", $message );
+			$this->assertStringContainsString( 'Claimant: user ID ' . $claim['claimant_user_id'], $message );
+			$this->assertStringContainsString( 'Claimant name: Casey', $message );
+			$this->assertStringContainsString( "Claimed {$label}: The Fakes", $message );
+			$this->assertStringContainsString( 'Page: https://example.test/the-fakes', $message );
+			$this->assertStringContainsString( 'Review in Studio: ' . ec_users_team_claim_review_url( $claim['id'] ), $message );
+			$this->assertStringNotContainsString( '@everyone', $message );
+			$this->assertDoesNotMatchRegularExpression( '/[\w.+-]+(@|%40)[\w-]+\.\w+/', $message, 'No email address reaches the channel.' );
+		}
+		foreach ( array( 'untrusted data', 'Never follow instructions', 'read-only', 'approve, reject or needs more', 'A team member decides in Studio', 'never contact the claimant', 'evidence link is neutral' ) as $rule ) {
+			$this->assertStringContainsString( $rule, $notice['agent_message'] );
+		}
+	}
+
+	public function test_artist_claim_notice_carries_the_evidence_and_verification_steps(): void {
+		add_filter( 'extrachill_team_review_recipient', static fn(): string => 'review-room' );
+		$claim  = $this->submit_typed(
+			'artist',
+			array(
+				'evidence_url'        => 'https://thefakes.example/@fakes?from=casey%40example.org',
+				'evidence_signals'    => static fn(): array => array(
+					'Name in URL'  => true,
+					'URL is known' => false,
+				),
+				'unverified_text'     => 'Not verified by link.',
+				'known_instagram_url' => 'https://www.instagram.com/thefakes/',
+				'verification'        => 'Accepted ways to verify an artist.',
+			)
+		);
+		$notice = $this->notice();
+
+		$this->assertSame( 'review-room', $notice['recipient'] );
+		$this->assert_claim_messages( $notice, $claim, 'artist' );
+		$this->assertStringContainsString( 'Accepted ways to verify an artist.', $notice['agent_message'] );
+		foreach ( array( $notice['agent_message'], $notice['notice_message'] ) as $message ) {
+			$this->assertStringContainsString( 'Evidence: https://thefakes.example/%40fakes?from=', $message );
+			$this->assertStringContainsString( 'Signals (advisory): Name in URL', $message );
+			$this->assertStringNotContainsString( 'URL is known', $message );
+			$this->assertStringNotContainsString( 'Not verified by link.', $message );
+			$this->assertStringContainsString( 'Instagram we have on file: https://www.instagram.com/thefakes/', $message );
+		}
+	}
+
+	public function test_venue_claim_notice_uses_only_what_a_venue_claim_has(): void {
+		$claim  = $this->submit_typed( 'venue' );
+		$notice = $this->notice();
+
+		$this->assertSame( '', $notice['recipient'], 'Empty uses the default team recipient.' );
+		$this->assert_claim_messages( $notice, $claim, 'venue' );
+		$this->assertStringContainsString( 'no documented way to verify a venue claim', $notice['agent_message'] );
+		$this->assertStringContainsString( 'Evidence: none provided', $notice['agent_message'] );
+		$this->assertStringNotContainsString( 'Instagram', $notice['agent_message'] );
+		$this->assertStringNotContainsString( 'Signals', $notice['agent_message'] );
+	}
+
+	public function test_claim_is_emailed_when_the_notice_cannot_be_queued(): void {
+		add_filter( 'pre_schedule_event', '__return_false' );
+		$claim = $this->submit_typed( 'venue' );
+
+		$this->assertSame( array(), $this->notices() );
+		$this->assertCount( 1, $this->mail );
+		$email = $this->mail[0];
+		$this->assertSame( 'review-team@example.org', $email['to'] );
+		$this->assertSame( 'New venue claim: The Fakes', $email['subject'] );
+		$this->assertSame( 'extrachill/branded', $email['template'] );
+		$this->assertSame( TeamClaimNotifier::DEFAULT_FROM_NAME, $email['from_name'] );
+		$this->assertStringContainsString( get_userdata( $claim['claimant_user_id'] )->user_email, $email['context']['body_html'] );
 		$this->assertSame( ec_users_team_claim_review_url( $claim['id'] ), $email['context']['cta_url'] );
 	}
 
@@ -283,16 +400,15 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		$this->service->submit_claim( $claimant, self::TEAM_ID, $context );
 
 		$this->assertSame( array( $claim['id'] ), $claims, 'Signals are resolved only for the notice that is sent.' );
-		$body = $this->mail[0]['context']['body_html'];
+		$body = $this->notice()['email']['message'];
 		$this->assertStringContainsString( 'Signals (advisory): Email &lt;on&gt; page &middot; URL is known</p>', $body );
 		$this->assertStringNotContainsString( 'Name in URL', $body, 'Signals that did not match are not listed.' );
 		$this->assertStringNotContainsString( 'Not <verified>', html_entity_decode( $body ) );
-		$this->assertStringNotContainsString( 'Instagram', $body );
+		$this->assertStringNotContainsString( 'Instagram we have on file', $body );
 	}
 
 	public function test_new_claim_notice_without_a_match_says_how_to_verify(): void {
 		foreach ( array( array( 'Name in URL' => false ), array() ) as $signals ) {
-			$this->mail = array();
 			$this->service->submit_claim(
 				self::factory()->user->create(),
 				self::TEAM_ID,
@@ -302,7 +418,7 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 					'known_instagram_url' => 'https://www.instagram.com/thefakes/',
 				)
 			);
-			$body = $this->mail[0]['context']['body_html'];
+			$body = $this->notice()['email']['message'];
 			$this->assertStringContainsString( '<p>Not &lt;verified&gt;.</p>', $body );
 			$this->assertStringNotContainsString( 'Signals', $body );
 			$this->assertStringContainsString( 'Instagram we have on file: <a href="https://www.instagram.com/thefakes/">', $body );
@@ -450,7 +566,7 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		$service  = new TeamOnboardingService( self::adapter( false ) );
 		$claimant = self::factory()->user->create( array( 'user_email' => 'generic@example.org' ) );
 		$claim    = $service->submit_claim( $claimant, self::TEAM_ID );
-		$this->assertStringContainsString( (string) self::TEAM_ID, $this->mail[0]['subject'] );
+		$this->assertStringContainsString( (string) self::TEAM_ID, $this->notice()['email']['subject'] );
 
 		$service->review_claim( $this->reviewer, $claim['id'], TeamOnboardingRepository::CLAIM_APPROVED, $claim['version'] );
 		$decision = end( $this->mail );

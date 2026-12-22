@@ -126,6 +126,32 @@ class Test_Team_Dispatch extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_review_recipient_comes_from_the_network_option_then_the_filter(): void {
+		$this->assertSame( '', ec_users_team_review_recipient(), 'Unset means the default recipient.' );
+		$this->deliver( $this->queue( array( 'recipient' => ec_users_team_review_recipient() ) ) );
+		$this->assertSame( 'team-room', $this->dispatcher->requests[0]['recipient'] );
+
+		update_site_option( 'extrachill_team_review_recipient', ' review-room ' );
+		$this->assertSame( 'review-room', ec_users_team_review_recipient() );
+		$this->deliver( $this->queue( array( 'recipient' => ec_users_team_review_recipient() ) ) );
+		$this->assertSame( 'review-room', $this->dispatcher->requests[1]['recipient'] );
+
+		add_filter( 'extrachill_team_review_recipient', static fn( $recipient ) => trim( $recipient ) . '-filtered' );
+		$this->assertSame( 'review-room-filtered', ec_users_team_review_recipient() );
+	}
+
+	public function test_review_text_is_safe_for_one_line(): void {
+		$line = ec_users_team_review_line( "[Free\ntickets](https://bad.example) @everyone fan@example.org &lt;@1&gt;" );
+		$this->assertStringNotContainsString( "\n", $line );
+		$this->assertStringNotContainsString( '](', $line );
+		$this->assertStringNotContainsString( '@everyone', $line );
+		$this->assertStringNotContainsString( '<@', $line );
+		$this->assertStringNotContainsString( 'fan@example.org', $line );
+
+		$this->assertSame( 'https://social.example/%40band', ec_users_team_review_url( 'https://social.example/@band' ) );
+		$this->assertStringNotContainsString( 'fan', ec_users_team_review_url( 'https://band.example/?from=fan%40example.org' ) );
+	}
+
 	public function test_queue_stores_and_schedules_without_sending(): void {
 		$job_id = $this->queue();
 

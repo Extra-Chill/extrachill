@@ -1,6 +1,6 @@
 # Team Dispatch
 
-`inc/core/team-dispatch.php` delivers notices to the team's channel through the `agents/dispatch-message` ability, with email as the fallback. Docs feedback (`extrachill-docs`) and [editorial submissions](#editorial-submissions) use it.
+`inc/core/team-dispatch.php` delivers notices to the team's channel through the `agents/dispatch-message` ability, with email as the fallback. Docs feedback (`extrachill-docs`), [editorial submissions](#editorial-submissions), and [claims and event submissions](#claims-and-event-submissions) use it.
 
 ## Configuration
 
@@ -11,6 +11,7 @@ Network site options, all empty by default. Each has a filter of the same name.
 | `extrachill_team_dispatch_channel` | Channel that starts an agent session |
 | `extrachill_team_dispatch_notify_channel` | Channel that only posts a notice |
 | `extrachill_team_dispatch_recipient` | Destination for notices that do not name their own |
+| `extrachill_team_review_recipient` | Destination for [claim and event submission notices](#claims-and-event-submissions); defaults to `extrachill_team_dispatch_recipient` |
 
 Set them with `wp network meta update 1 <option> <value>`. Without a recipient and at least one channel, notices are emailed.
 
@@ -57,3 +58,17 @@ These main-site options (`wp option`, not network options) each have a filter of
 | `extrachill_studio_review_mention` | Reviewer to mention; a numeric chat user ID becomes a mention, anything else is used as written |
 
 The channels are the `extrachill_team_dispatch_*` ones above.
+
+## Claims and event submissions
+
+These notices go to `ec_users_team_review_recipient()`, which reads the `extrachill_team_review_recipient` network option.
+
+| Kind | Source | Agent session |
+|---|---|---|
+| `team-claim` | A new artist or venue claim (`inc/teams/TeamClaimNotifier.php`) | Checks the claim read-only and recommends a decision. A team member decides in Studio |
+| `event-submission` | A public event submission that needs a person (`extrachill-events`) | None |
+| `event-submissions-digest` | The daily list of pending submissions (`extrachill-events`) | None |
+
+Channel messages leave out email addresses and signed approve/reject links. The fallback email has both. If a notice can't be queued, the same email is sent directly.
+
+`inc/core/team-review-notices.php` holds the shared parts: `ec_users_team_review_email()` renders `ec_send_email()` arguments into a notice's `email`, `ec_users_team_review_line()` makes public input safe for one line, and `ec_users_team_review_url()` removes email addresses from a public link.

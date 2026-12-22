@@ -517,6 +517,17 @@ function ec_artist_claim_unverified_text(): string {
 	return __( "Not verified by link. Check for an Instagram DM from the band's real account, or confirm with someone who knows them.", 'extrachill-artist-platform' );
 }
 
+/** The accepted ways to verify an artist, for the agent that checks a claim. See docs/artist-claims.md. */
+function ec_artist_claim_verification_text(): string {
+	return 'Any one of these verifies an artist (plugins/extrachill-artist-platform/docs/artist-claims.md): '
+		. "an Instagram DM from the band's account, once that account is confirmed as real; "
+		. 'someone we trust who knows them (team, venue or promoter); '
+		. 'or the claim email on a page the artist controls. '
+		. "To confirm the Instagram account, find it independently of the claim: a venue, promoter or festival tagged it for one of the band's shows, "
+		. "or the band's Spotify, Bandcamp, YouTube or existing Extra Chill links point to it. "
+		. 'You cannot see DMs or ask people, so say which of these a team member still needs to check.';
+}
+
 /**
  * The Instagram profile we already hold for a claimed artist.
  *

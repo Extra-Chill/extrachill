@@ -111,6 +111,36 @@ trait EventsSiteFixtures {
 		parent::tear_down();
 	}
 
+	/** Team notices queued on the main site, oldest first, keyed by job ID. */
+	private function team_notices(): array {
+		global $wpdb;
+		$options = $wpdb->get_blog_prefix( (int) ec_get_blog_id( 'main' ) ) . 'options';
+		$rows    = $wpdb->get_results( $wpdb->prepare( 'SELECT option_name, option_value FROM %i WHERE option_name LIKE %s ORDER BY option_id', $options, $wpdb->esc_like( EC_USERS_TEAM_DISPATCH_JOB_PREFIX ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Read queued jobs.
+		$notices = array();
+		foreach ( $rows as $row ) {
+			$notices[ substr( $row->option_name, strlen( EC_USERS_TEAM_DISPATCH_JOB_PREFIX ) ) ] = json_decode( $row->option_value, true );
+		}
+		return $notices;
+	}
+
+	/** Run the queued deliveries. No channel is configured here, so each notice is emailed. */
+	private function deliver_team_notices(): void {
+		foreach ( array_keys( $this->team_notices() ) as $job_id ) {
+			ec_with_blog( (int) ec_get_blog_id( 'main' ), fn() => $this->assertSame( 'delivered', ec_users_team_dispatch_deliver( $job_id ) ) );
+		}
+	}
+
+	/**
+	 * Assert a notice keeps private details out of the channel and starts no agent session.
+	 *
+	 * @param array $notice Queued notice.
+	 */
+	private function assert_notify_only_and_private( array $notice ): void {
+		$this->assertSame( '', $notice['agent_message'] );
+		$this->assertFalse( $notice['email_copy'] );
+		$this->assertDoesNotMatchRegularExpression( '/[\w.+-]+@[\w-]+\.\w+/', $notice['notice_message'], 'No email address reaches the channel.' );
+	}
+
 	/**
 	 * Point Data Machine's workflow abilities at the Events site until teardown.
 	 *

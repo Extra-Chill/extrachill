@@ -187,7 +187,12 @@ final class EventSubmissionApproval {
 		( new EventSubmissionAutoReview() )->escalateIfUnresolved( $id, 'not queued' );
 	}
 
-	/** The review email with signed links; an Events Bot escalation puts its notes first. */
+	/**
+	 * Ask the team to review a submission; an Events Bot escalation adds its notes.
+	 *
+	 * Goes to the team channel, with the email as its fallback. Only the email has
+	 * the signed links, because anyone holding one can approve or reject.
+	 */
 	public static function notifyReviewer( int $id, ?array $review = null ): void {
 		$post = get_post( $id );
 		if ( ! $post || 'data_machine_events' !== $post->post_type || 'pending' !== $post->post_status
@@ -200,16 +205,22 @@ final class EventSubmissionApproval {
 		}
 		try {
 			$links   = self::approvalLinks( $id );
+			$public  = array(
+				'title'     => $post->post_title,
+				'submitter' => (string) get_post_meta( $id, '_datamachine_submitter_name', true ),
+			);
 			$date    = class_exists( '\DataMachineEvents\Core\EventDatesTable' ) ? \DataMachineEvents\Core\EventDatesTable::get( $id ) : null;
 			$venues  = wp_get_post_terms( $id, 'venue', array( 'fields' => 'names' ) );
+			$when    = $date->start_datetime ?? 'Not specified';
+			$venue   = ! is_wp_error( $venues ) && $venues ? implode( ', ', $venues ) : 'Not specified';
 			$subject = sprintf( '[%s] Review event submission: %s', get_bloginfo( 'name' ), $post->post_title );
 			$body    = $review ? self::reviewNotes( $review ) : '';
 			$body   .= '<p>A public event submission is ready for review.</p><ul>';
 			foreach ( array(
-				'Event'     => $post->post_title,
-				'Date'      => $date->start_datetime ?? 'Not specified',
-				'Venue'     => ! is_wp_error( $venues ) && $venues ? implode( ', ', $venues ) : 'Not specified',
-				'Submitter' => get_post_meta( $id, '_datamachine_submitter_name', true ) . ' (' . get_post_meta( $id, '_datamachine_submitter_email', true ) . ')',
+				'Event'     => $public['title'],
+				'Date'      => $when,
+				'Venue'     => $venue,
+				'Submitter' => $public['submitter'] . ' (' . get_post_meta( $id, '_datamachine_submitter_email', true ) . ')',
 			) as $label => $value ) {
 				$body .= '<li>' . esc_html( $label . ': ' . $value ) . '</li>';
 			}
@@ -221,22 +232,37 @@ final class EventSubmissionApproval {
 			} else {
 				$body .= '<p>Signed review links are unavailable. Please review in wp-admin.</p>';
 			}
-			EventSubmissionAbilities::dispatchEmail(
-				array(
-					'to'       => $to,
-					'subject'  => $subject,
-					'template' => 'extrachill/minimal',
-					'context'  => array(
-						'subject_html' => esc_html( $subject ),
-						'preheader'    => 'Event submission ready for review.',
-						'body_html'    => $body,
-						'cta_url'      => self::pendingUrl(),
-						'cta_label'    => 'Review pending events',
-					),
+			$email = array(
+				'to'       => $to,
+				'subject'  => $subject,
+				'template' => 'extrachill/minimal',
+				'context'  => array(
+					'subject_html' => esc_html( $subject ),
+					'preheader'    => 'Event submission ready for review.',
+					'body_html'    => $body,
+					'cta_url'      => self::pendingUrl(),
+					'cta_label'    => 'Review pending events',
 				),
-				'admin'
 			);
-			update_post_meta( $id, self::NOTIFIED_META, time() );
+			$text  = static fn(): string => implode(
+				"\n",
+				array(
+					'**Event submission ready for review**',
+					'',
+					'Date: ' . $when,
+					'View event: ' . get_permalink( $id ),
+					'Edit event: ' . $edit,
+					'',
+					\ec_users_team_dispatch_untrusted_block(
+						'SUBMISSION',
+						html_entity_decode( "Event: {$public['title']}\nVenue: {$venue}\nSubmitter: " . ( '' !== $public['submitter'] ? $public['submitter'] : 'Not specified' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' )
+						. ( $review ? "\n\n" . self::reviewNotesText( $review ) : '' )
+					),
+				)
+			);
+			if ( self::queueTeamNotice( 'event-submission', $text, $email ) || EventSubmissionAbilities::dispatchEmail( $email, 'admin' ) ) {
+				update_post_meta( $id, self::NOTIFIED_META, time() );
+			}
 		} catch ( \Throwable $error ) {
 			// Review notifications must never turn a persisted submission into a failed job.
 			do_action(
@@ -253,6 +279,42 @@ final class EventSubmissionApproval {
 		}
 	}
 
+	/**
+	 * Queue a notice for the team channel. Never starts an agent session.
+	 *
+	 * @param string   $kind  Notice kind.
+	 * @param callable $text  Returns the channel message. Called only when extrachill-users can make it safe to post.
+	 * @param array    $email Fallback email, as EventSubmissionAbilities::dispatchEmail() arguments.
+	 * @return bool Whether it was queued. If not, the caller must send the email.
+	 */
+	public static function queueTeamNotice( string $kind, callable $text, array $email ): bool {
+		if ( ! function_exists( 'ec_users_queue_team_notice' ) || ! function_exists( 'ec_users_team_review_email' ) ) {
+			return false;
+		}
+		try {
+			$mail = \ec_users_team_review_email( $email );
+			return $mail && true === \ec_users_queue_team_notice(
+				array(
+					'kind'           => $kind,
+					'recipient'      => \ec_users_team_review_recipient(),
+					'notice_message' => $text(),
+					'email'          => $mail,
+				)
+			);
+		} catch ( \Throwable $error ) {
+			do_action(
+				'datamachine_log',
+				'warning',
+				'Team notice could not be queued.',
+				array(
+					'kind'  => $kind,
+					'error' => $error->getMessage(),
+				)
+			);
+			return false;
+		}
+	}
+
 	public static function pendingUrl(): string {
 		return admin_url( 'edit.php?post_status=pending&post_type=data_machine_events' );
 	}
@@ -260,13 +322,31 @@ final class EventSubmissionApproval {
 	/** @param array $review Events Bot verdict. */
 	private static function reviewNotes( array $review ): string {
 		$html = '<p><strong>Events Bot escalated this submission.</strong> ' . esc_html( (string) ( $review['rationale'] ?? '' ) ) . '</p>';
-		$rows = '';
+		$rows = array_map( static fn( string $row ): string => '<li>' . esc_html( $row ) . '</li>', self::openChecks( $review ) );
+		return $html . ( $rows ? '<p>Checks that did not pass:</p><ul>' . implode( '', $rows ) . '</ul>' : '' );
+	}
+
+	/** @param array $review Events Bot verdict. */
+	private static function reviewNotesText( array $review ): string {
+		$rows = self::openChecks( $review );
+		return 'Events Bot escalated this submission. ' . (string) ( $review['rationale'] ?? '' )
+			. ( $rows ? "\n\nChecks that did not pass:\n- " . implode( "\n- ", $rows ) : '' );
+	}
+
+	/**
+	 * The checks that did not pass, one line each.
+	 *
+	 * @param array $review Events Bot verdict.
+	 * @return string[]
+	 */
+	private static function openChecks( array $review ): array {
+		$rows = array();
 		foreach ( (array) ( $review['checks'] ?? array() ) as $name => $check ) {
 			if ( 'pass' !== ( $check['status'] ?? '' ) ) {
-				$rows .= '<li>' . esc_html( $name . ' (' . ( $check['status'] ?? 'unknown' ) . '): ' . ( $check['detail'] ?? '' ) ) . '</li>';
+				$rows[] = $name . ' (' . ( $check['status'] ?? 'unknown' ) . '): ' . ( $check['detail'] ?? '' );
 			}
 		}
-		return $html . ( '' !== $rows ? '<p>Checks that did not pass:</p><ul>' . $rows . '</ul>' : '' );
+		return $rows;
 	}
 
 	/** Stage the submission's pending action once; returns its ID or ''. */

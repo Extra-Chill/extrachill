@@ -1239,8 +1239,9 @@ class EventSubmissionAbilities {
 	 *
 	 * @param array  $args  Arguments forwarded to the ability.
 	 * @param string $audience Tag used in log context ("submitter" | "admin").
+	 * @return bool Whether the email was sent.
 	 */
-	public static function dispatchEmail( array $args, string $audience ): void {
+	public static function dispatchEmail( array $args, string $audience ): bool {
 		$result = null;
 
 		// The workflow job already exists when this runs. A notification
@@ -1277,5 +1278,7 @@ class EventSubmissionAbilities {
 				)
 			);
 		}
+
+		return $sent;
 	}
 }
