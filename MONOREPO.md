@@ -34,11 +34,11 @@ A push to `main` runs every default journey when `plugins/`, `themes/`, `package
 
 ## Deploy model
 
-Merging to `main` does not deploy by itself. Merged changes are released hourly, and each successful Release run starts `deploy.yml`, which ships every component whose latest release differs from production. Production runs releases, not `main`'s tip. GitHub schedules can run late, so a merge can take longer than an hour to go live. To release and deploy right away, run `gh workflow run release.yml`. Roll forward by releasing a fix; an emergency rollback deploys an older commit with `unreleased_ref` ([deploy/README.md](deploy/README.md)).
+Merging to `main` does not deploy by itself. Merged changes are released about an hour after the merge, and each successful Release run starts `deploy.yml`, which ships every component whose latest release differs from production. Production runs releases, not `main`'s tip. A merge that lands while a release is running waits for that release and then its own hour. To release and deploy without the wait, run `gh workflow run release.yml`. Roll forward by releasing a fix; an emergency rollback deploys an older commit with `unreleased_ref` ([deploy/README.md](deploy/README.md)).
 
 ## Releases and changelogs
 
-Every component keeps its own version, `CHANGELOG.md` and GitHub Releases. Every hour, `release.yml` releases each component that has unreleased commits since its own `<component-id>-vX.Y.Z` tag. Releases run one after another in a single job (homeboy-action `components: all`), and only commits under that component's directory count toward its release. An hour with nothing unreleased changes nothing. GitHub schedules can run late; `gh workflow run release.yml` releases right away. Deploys ship these releases, so a change is not live until its component is released.
+Every component keeps its own version, `CHANGELOG.md` and GitHub Releases. A merge starts `release.yml`, which waits 60 minutes and then releases main's tip: each component that has unreleased commits since its own `<component-id>-vX.Y.Z` tag. Releases run one after another in a single job (homeboy-action `components: all`), and only commits under that component's directory count toward its release. Merges during the wait join that release, and one more run stays pending behind it for the newest merge. A run with nothing unreleased changes nothing. The wait is the timer on the `release-window` environment (repository settings); without it every merge releases right away. `gh workflow run release.yml` skips the wait. A failed release is not retried until the next merge or manual run. Deploys ship these releases, so a change is not live until its component is released.
 
 ## Layout and where each component runs
 

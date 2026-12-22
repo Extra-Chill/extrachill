@@ -6,10 +6,10 @@
 # queue keeps only one pending run, so every eligible trigger must cover both
 # scopes (#2147). Production runs releases only (#2465): unreleased monorepo
 # code ships only through the explicit unreleased_ref override. Merged changes
-# are released hourly (release.yml), and each successful Release run starts a
-# deploy. Unattended runs defer the monorepo scope while a release train is
-# unfinished, so one merge's components ship together (#2714). Production never
-# builds or polls.
+# are released about an hour after the merge (release.yml), and each successful
+# Release run starts a deploy. Unattended runs defer the monorepo scope while a
+# release train is unfinished, so one merge's components ship together (#2714).
+# Production never builds or polls.
 
 name: Deploy
 
@@ -75,9 +75,12 @@ env:
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
 
-# Keep the gate and both deploys under the same production lock.
+# Keep the gate and both deploys under the same production lock. A Release run
+# that did not succeed deploys nothing (see route), so it stays out of the queue:
+# every release commit ends in a skipped Release run, and as the newest pending
+# entry it would replace a real deploy (#2871).
 concurrency:
-  group: deploy-main
+  group: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success' && format('deploy-skipped-{0}', github.run_id) || 'deploy-main' }}
   cancel-in-progress: false
 
 jobs:
@@ -98,8 +101,9 @@ jobs:
   route:
     name: Route dispatched component
     # A Release run that was cancelled mid-batch (or failed) leaves releases
-    # half-published; only a successful Release run starts a deploy. The
-    # schedule tick covers complete releases a skipped run leaves behind (#2465).
+    # half-published, and a release commit's Release run is skipped; only a
+    # successful Release run starts a deploy. The schedule tick covers complete
+    # releases a skipped run leaves behind (#2465).
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -368,7 +372,7 @@ jobs:
       # for components with unreleased commits on main, and while a merge stays
       # half released because a run failed, was cancelled or released a single
       # component. External releases still ship. Commits simply waiting for the
-      # next hourly Release run never defer (#2846). Unreleased means Release's
+      # next Release run, or for its timer, never defer. Unreleased means Release's
       # own rule, read from homeboy-action's run-monorepo-releases.py, not a
       # second copy (deploy/release-train.py).
       - name: Check out Release's component rule

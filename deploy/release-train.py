@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Defer the monorepo deploy while a release train is unfinished (#2714).
 
-Merged changes are released hourly, one component at a time in one Release run
-(#2846). A deploy that runs before every component a merge touched is released
-ships a partial train. On 2026-12-19 that sent the consumer extrachill-users
-v0.93.0 to production 15 minutes before its providers (extrachill-events
-v0.186.0 and extrachill-network v2.57.0), and about 850 page loads returned 500.
+Merged changes are released after a 60 minute wait, one component at a time in
+one Release run (#2871). A deploy that runs before every component a merge
+touched is released ships a partial train. On 2026-12-19 that sent the consumer
+extrachill-users v0.93.0 to production 15 minutes before its providers
+(extrachill-events v0.186.0 and extrachill-network v2.57.0), and about 850 page
+loads returned 500.
 
 "Unreleased" uses Release's own rule rather than a copy of it. The functions
 come from homeboy-action's run-monorepo-releases.py (discover, last_tag,
@@ -16,17 +17,18 @@ That rule is broader than what Homeboy will actually release. A component
 whose only commits since its tag are docs (no-releasable-commits), or that holds
 back a breaking change (major-requires-flag), keeps "unreleased" commits
 forever. Treating those as pending would block every monorepo deploy, so a
-component counts only when its unreleased commits are newer than the head of the
-latest successful full Release run. Those are commits Release has not evaluated
-yet. Single-component and dry runs evaluate nothing for the other components.
+component counts only when its unreleased commits are newer than what the latest
+successful full Release run evaluated. That is main's tip when its release job
+ran, not the commit that triggered it (see evaluated_head). Single-component and
+dry runs evaluate nothing for the other components.
 
 With pending components, the monorepo deploy is deferred when either holds:
   - A Release run is queued or running. Its completion triggers the Deploy that
-    ships the train.
+    ships the train. A run waiting for its timer does not count (see HELD).
   - A pending commit is already released for another component it touched: a
     Release run failed, was cancelled, or released a single component. The next
     full Release run finishes the train.
-Otherwise the pending commits are just waiting for the next hourly Release run.
+Otherwise the pending commits are just waiting for the next Release run.
 Nothing released depends on them, so the latest releases ship as usual.
 
 Inputs (environment):
@@ -47,6 +49,12 @@ import tempfile
 
 RULES = 'scripts/release/run-monorepo-releases.py'
 FULL_RUN_TITLE = 'Release all'
+# Run statuses that release nothing yet. GitHub reports `waiting` while a job
+# waits for an environment's protection rules, such as the release window's timer,
+# and `pending` while a run waits for a concurrency group. A release job that is
+# pending waits for another release, and that run counts itself.
+HELD = {'waiting', 'pending'}
+RELEASE_SUBJECTS = ('release(', 'release:')
 
 
 def load_release_rules(action_dir):
@@ -76,7 +84,7 @@ def release_runs():
         return json.loads(Path(override).read_text())
     found = subprocess.run(
         ['gh', 'api', f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/release.yml/runs"
-         '?branch=main&per_page=50', '--jq', '.workflow_runs'],
+         '?branch=main&per_page=100', '--jq', '.workflow_runs'],
         capture_output=True, text=True, timeout=60)
     if found.returncode != 0:
         raise RuntimeError(found.stderr.strip() or 'gh api failed')
@@ -84,16 +92,30 @@ def release_runs():
 
 
 def evaluated_head(runs):
-    """Head commit of the latest successful full Release run, if known locally."""
+    """Newest commit on main that a successful full Release run evaluated, if known.
+
+    A run releases main's tip when its release job starts, up to an hour after
+    head_sha, the commit that triggered it. The API does not report that tip, but
+    releases are serial: every release commit made before a full run completed was
+    either made by that run or was already on main when it started. A successful
+    run evaluated everything below its last release commit.
+    """
     # Manual runs may cover one component or be dry runs; release.yml's run-name tells.
     done = [r for r in runs if r.get('status') == 'completed' and r.get('conclusion') == 'success'
             and (r.get('event') != 'workflow_dispatch' or r.get('display_title') == FULL_RUN_TITLE)]
-    done.sort(key=lambda r: (r.get('run_number') or 0, r.get('created_at') or ''), reverse=True)
-    for run in done:
-        sha = run.get('head_sha') or ''
-        if sha and git('cat-file', '-e', f'{sha}^{{commit}}', check=False).returncode == 0:
-            return sha
-    return None
+    heads = [sha for sha in {r.get('head_sha') for r in done}
+             if sha and git('cat-file', '-e', f'{sha}^{{commit}}', check=False).returncode == 0]
+    if not heads:
+        return None
+    # main is linear, so this is the newest one, whatever order the runs finished in.
+    head = git('rev-list', '--topo-order', '--max-count=1', *heads).stdout.strip()
+    completed = max(r.get('updated_at') or '' for r in done)
+    if completed:
+        for line in git('log', f'--before={completed}', '--format=%H %s', f'{head}..HEAD').stdout.splitlines():
+            sha, _, subject = line.partition(' ')
+            if subject.startswith(RELEASE_SUBJECTS):
+                return sha
+    return head
 
 
 def commits(revision, head, path):
@@ -139,7 +161,7 @@ def decide(rules, runs_loader=release_runs):
         return False, [], (f'release train settled: Release already evaluated the unreleased commits '
                            f'of {held} and did not release them')
     ids = list(pending)
-    if any(r.get('status') != 'completed' for r in runs):
+    if any(r.get('status') not in {'completed', *HELD} for r in runs):
         return True, ids, f"release train in flight: {', '.join(ids)}; deferring monorepo deploy"
     partial = partly_released(rules, pending, head)
     if partial:
