@@ -834,9 +834,9 @@ function ec_users_build_show_data( WP_Post $post, array $row ): array {
  *     @type string $date_to   End date (Y-m-d).
  *     @type int    $blog_id   Blog ID (default: events blog).
  * }
- * @return array Stats data.
+ * @return array|WP_Error Stats data, or an error when attendance cannot be read.
  */
-function ec_users_get_user_concert_stats( int $user_id, array $args = array() ): array {
+function ec_users_get_user_concert_stats( int $user_id, array $args = array() ): array|WP_Error {
 	global $wpdb;
 
 	$blog_id       = ! empty( $args['blog_id'] ) ? (int) $args['blog_id'] : ec_users_get_events_blog_id();
@@ -872,7 +872,7 @@ function ec_users_get_user_concert_stats( int $user_id, array $args = array() ):
 
 	// Total shows.
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table names from trusted helpers, placeholders live inside $where_sql fragments which are interpolated.
-	$total_shows = (int) $wpdb->get_var(
+	$total_shows = $wpdb->get_var(
 		$wpdb->prepare(
 			"SELECT COUNT(*)
 			FROM {$table} ct
@@ -884,6 +884,11 @@ function ec_users_get_user_concert_stats( int $user_id, array $args = array() ):
 	);
 	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 
+	if ( null === $total_shows ) {
+		return new WP_Error( 'concert_stats_unavailable', 'Concert stats are temporarily unavailable.', array( 'status' => 503 ) );
+	}
+
+	$total_shows = (int) $total_shows;
 	if ( 0 === $total_shows ) {
 		return array(
 			'total_shows'    => 0,

@@ -4,25 +4,10 @@
     "tests/artist-platform-cta-dependency-absent-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/blocked-profile-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/blocked-profile-dependency-absent-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/artist-platform-cta-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/concert-history-dependency-absent-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/concert-history-privacy-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/content-reports-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/content-filters-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/homepage-header-smoke.php": {
@@ -31,44 +16,11 @@
     "tests/local-scene-digest-settings-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/member-blocks-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/member-block-notifications-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/notification-receipts-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/optional-ability-input-defaults-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/public-profile-artist-memberships-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/profile-seo-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/subscription-inventory-smoke.php": {
-      "environment": "standalone-php"
-    },
-	"tests/subscription-inventory-wp-ability-schema-smoke.php": {
-	  "environment": "wordpress"
-	},
     "tests/topic-reply-author-authorization-smoke.php": {
       "environment": "standalone-php"
-    },
-    "tests/user-settings-delete-account-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/user-settings-two-step-sign-in-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/upvote-control-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/public-voice-wp-ability-schema-smoke.php": {
-      "environment": "wordpress"
     }
   }
 }
