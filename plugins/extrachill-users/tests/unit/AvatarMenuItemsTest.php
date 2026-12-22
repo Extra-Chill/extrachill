@@ -155,6 +155,49 @@ class Test_Avatar_Menu_Items extends WP_UnitTestCase {
 		$this->assertSame( 'Manage Shop', $this->index_items_by_id( $items )['manage_shop']['label'] );
 	}
 
+	/** Verify the rendered menu shows unread notifications from stored rows. */
+	public function test_rendered_menu_shows_unread_notifications(): void {
+		require_once WP_PLUGIN_DIR . '/extrachill/inc/core/icons.php';
+		extrachill_users_install_notifications_table();
+		$user_id = self::factory()->user->create();
+		$actor   = self::factory()->user->create();
+
+		wp_set_current_user( 0 );
+		$logged_out = $this->render_menu();
+		$this->assertStringNotContainsString( 'has-unread', $logged_out );
+		$this->assertStringNotContainsString( 'avatar-menu-notifications', $logged_out );
+
+		wp_set_current_user( $user_id );
+		$read = $this->render_menu();
+		$this->assertStringNotContainsString( 'has-unread', $read );
+		$this->assertStringNotContainsString( 'unread-count', $read );
+		$this->assertStringContainsString( 'href="' . ec_get_site_url( 'community' ) . '/notifications"', $read );
+
+		foreach ( array( 'a', 'b', 'c' ) as $key ) {
+			ec_users_notify_with_receipts(
+				$user_id,
+				array(
+					'actor_id'        => $actor,
+					'type'            => 'upvote',
+					'title'           => 'Upvoted',
+					'link'            => home_url( '/' ),
+					'producer'        => 'tests.avatar-menu',
+					'idempotency_key' => $key,
+				)
+			);
+		}
+		$unread = $this->render_menu();
+		$this->assertStringContainsString( 'user-avatar-toggle has-unread', $unread );
+		$this->assertStringContainsString( '<span class="unread-count">3', $unread );
+	}
+
+	/** Render the menu the way the theme header does. */
+	private function render_menu(): string {
+		ob_start();
+		extrachill_display_user_avatar_menu();
+		return (string) ob_get_clean();
+	}
+
 	/**
 	 * Index menu items for direct assertions.
 	 *

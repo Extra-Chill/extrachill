@@ -143,10 +143,7 @@ class Test_Network_Global_Reads_No_Switch extends WP_UnitTestCase {
 			$this->markTestSkipped( 'extrachill-network NetworkStats is not loaded.' );
 		}
 
-		if ( ! function_exists( 'ec_icon' ) ) {
-			// The theme owns ec_icon(); a trivial stand-in keeps the widget renderable.
-			eval( 'function ec_icon( $icon_id, $css_class = "" ) { return "<svg></svg>"; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged
-		}
+		require_once WP_PLUGIN_DIR . '/extrachill/inc/core/icons.php';
 
 		set_transient( 'ec_network_stat_online_users', array( 'value' => 3 ), HOUR_IN_SECONDS );
 		set_transient( 'ec_network_stat_total_members', array( 'value' => 1234 ), HOUR_IN_SECONDS );

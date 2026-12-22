@@ -40,6 +40,10 @@ class Test_Notification_Unsubscribe_Token extends WP_UnitTestCase {
 		$claims  = array( 'user_id' => $user_id );
 		$foreign = extrachill_sign( 'users.notification_read_all', $claims, EC_NOTIFICATIONS_UNSUBSCRIBE_TTL );
 		$this->assertWPError( ec_notifications_unsubscribe_verify( 0, 0, '', $foreign ) );
+		$foreign = extrachill_sign( 'users.notification_read', $claims, HOUR_IN_SECONDS );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( 0, 0, '', $foreign ) );
+		$missing = extrachill_sign( 'users.notifications_unsubscribe', array( 'user_id' => 999999999 ), HOUR_IN_SECONDS );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( 0, 0, '', $missing ) );
 		$token = extrachill_sign( 'users.notifications_unsubscribe', $claims, EC_NOTIFICATIONS_UNSUBSCRIBE_TTL );
 		$this->assertWPError( ec_notifications_unsubscribe_verify( 0, 0, '', $token, time() + EC_NOTIFICATIONS_UNSUBSCRIBE_TTL + 1 ) );
 		$token = extrachill_sign( 'users.notifications_unsubscribe', array( 'user_id' => 0 ), EC_NOTIFICATIONS_UNSUBSCRIBE_TTL );

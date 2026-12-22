@@ -40,6 +40,12 @@
             "slug": "extrachill-shop",
             "pluginFile": "extrachill-shop/contract.php",
             "activate": false
+          },
+          {
+            "source": "../../themes/extrachill",
+            "slug": "extrachill",
+            "pluginFile": "extrachill/inc/core/icons.php",
+            "activate": false
           }
         ]
       }

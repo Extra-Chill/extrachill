@@ -152,6 +152,7 @@ class Test_Comment_Notify extends WP_UnitTestCase {
 		$addressed = ec_users_comment_notify_deliver( $this->main_blog_id, $reply );
 
 		$this->assertSame( array( $this->parent_author ), $addressed['reply'] );
+		$this->assertSame( array(), $addressed['event'] );
 		$rows = $this->rows( EC_USERS_COMMENT_REPLY_TYPE );
 		$this->assertSame( array( $this->parent_author ), array_keys( $rows ) );
 
@@ -160,6 +161,7 @@ class Test_Comment_Notify extends WP_UnitTestCase {
 		$this->assertSame( EC_USERS_COMMENT_REPLY_PRODUCER, $row['producer'] );
 		$this->assertSame( sprintf( 'comment:%d:blog:%d', $reply, $this->main_blog_id ), $row['idempotency_key'] );
 		$this->assertSame( 'Amanda Russell at The Royal', $row['title'] );
+		$this->assertSame( get_comment_link( $reply ), $row['link'] );
 		$this->assertStringEndsWith( '#comment-' . $reply, $row['link'] );
 		$this->assertSame( (string) $post_id, $row['item_id'] );
 	}
@@ -192,6 +194,9 @@ class Test_Comment_Notify extends WP_UnitTestCase {
 		$this->assertSame( array( $this->parent_author ), array_keys( $this->rows( EC_USERS_COMMENT_REPLY_TYPE ) ) );
 		$this->assertSame( $expected_event, array_keys( $event_rows ) );
 		$this->assertSame( array( $this->parent_author ), $addressed['reply'] );
+		$this->assertEqualsCanonicalizing( $expected_event, $addressed['event'] );
+		$this->assertSame( 'Amanda Russell at The Royal', $event_rows[ $this->attendee_one ]['title'] );
+		$this->assertSame( (string) $event_id, $event_rows[ $this->attendee_one ]['item_id'] );
 		$this->assertArrayNotHasKey( $this->commenter, $event_rows );
 		$this->assertSame( EC_USERS_EVENT_COMMENT_PRODUCER, $event_rows[ $this->attendee_one ]['producer'] );
 		$this->assertSame( sprintf( 'comment:%d:blog:%d', $reply, $this->events_blog_id ), $event_rows[ $this->attendee_one ]['idempotency_key'] );
@@ -218,11 +223,15 @@ class Test_Comment_Notify extends WP_UnitTestCase {
 		switch_to_blog( $this->events_blog_id );
 		try {
 			do_action( 'comment_post', $reply, 1 );
+			do_action( 'transition_comment_status', 'approved', 'unapproved', get_comment( $reply ) );
 		} finally {
 			restore_current_blog();
 		}
 
 		$this->assertSame( 2, $this->total() );
+		$key = 'comment:' . $reply . ':blog:' . $this->events_blog_id;
+		$this->assertSame( $key, $this->rows( EC_USERS_COMMENT_REPLY_TYPE )[ $this->parent_author ]['idempotency_key'] );
+		$this->assertSame( $key, $this->rows( EC_USERS_EVENT_COMMENT_TYPE )[ $this->attendee_one ]['idempotency_key'] );
 
 		// A second comment on the same event is a new notification.
 		ec_users_comment_notify_deliver( $this->events_blog_id, $this->comment_on( $this->events_blog_id, $event_id, $this->commenter ) );
@@ -260,6 +269,107 @@ class Test_Comment_Notify extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_approving_an_event_comment_notifies_everyone_going(): void {
+		$event_id = $this->post_on( $this->events_blog_id, EC_USERS_COMMENT_NOTIFY_EVENT_POST_TYPE );
+		$going    = array( $this->parent_author, $this->attendee_one, $this->attendee_two );
+		foreach ( $going as $user_id ) {
+			$this->mark( $user_id, $event_id );
+		}
+		$comment = $this->comment_on( $this->events_blog_id, $event_id, $this->commenter, array( 'comment_approved' => 0 ) );
+
+		switch_to_blog( $this->events_blog_id );
+		try {
+			do_action( 'comment_post', $comment, 0 );
+			do_action( 'transition_comment_status', 'approved', 'approved', get_comment( $comment ) );
+			$this->assertSame( 0, $this->total() );
+			wp_set_comment_status( $comment, 'approve' );
+		} finally {
+			restore_current_blog();
+		}
+
+		$this->assertEqualsCanonicalizing( $going, array_keys( $this->rows( EC_USERS_EVENT_COMMENT_TYPE ) ) );
+	}
+
+	/** A comment that was already approved is not an approval edge. */
+	public function test_approved_to_approved_is_ignored(): void {
+		$event_id = $this->post_on( $this->events_blog_id, EC_USERS_COMMENT_NOTIFY_EVENT_POST_TYPE );
+		$this->mark( $this->attendee_one, $event_id );
+		$comment = $this->comment_on( $this->events_blog_id, $event_id, $this->commenter );
+
+		switch_to_blog( $this->events_blog_id );
+		try {
+			do_action( 'transition_comment_status', 'approved', 'approved', get_comment( $comment ) );
+		} finally {
+			restore_current_blog();
+		}
+
+		$this->assertSame( 0, $this->total() );
+	}
+
+	public function test_pingbacks_and_unpublished_events_notify_nobody(): void {
+		$event_id = $this->post_on( $this->events_blog_id, EC_USERS_COMMENT_NOTIFY_EVENT_POST_TYPE );
+		$this->mark( $this->attendee_one, $event_id );
+		$parent   = $this->comment_on( $this->events_blog_id, $event_id, $this->parent_author );
+		$pingback = $this->comment_on(
+			$this->events_blog_id,
+			$event_id,
+			$this->commenter,
+			array(
+				'comment_parent' => $parent,
+				'comment_type'   => 'pingback',
+			)
+		);
+		$reply    = $this->comment_on( $this->events_blog_id, $event_id, $this->commenter, array( 'comment_parent' => $parent ) );
+
+		ec_users_comment_notify_deliver( $this->events_blog_id, $pingback );
+		$this->assertSame( 0, $this->total() );
+
+		switch_to_blog( $this->events_blog_id );
+		try {
+			wp_update_post(
+				array(
+					'ID'          => $event_id,
+					'post_status' => 'draft',
+				)
+			);
+		} finally {
+			restore_current_blog();
+		}
+		ec_users_comment_notify_deliver( $this->events_blog_id, $reply );
+		$this->assertSame( 0, $this->total() );
+	}
+
+	public function test_async_dispatch_queues_one_unique_action_and_defers_delivery(): void {
+		$this->assertTrue( function_exists( 'as_enqueue_async_action' ), 'Action Scheduler must be loaded.' );
+		remove_filter( 'ec_users_comment_notify_async', '__return_false' );
+		$event_id = $this->post_on( $this->events_blog_id, EC_USERS_COMMENT_NOTIFY_EVENT_POST_TYPE );
+		$this->mark( $this->attendee_one, $event_id );
+		$comment = $this->comment_on( $this->events_blog_id, $event_id, $this->commenter );
+		$queued  = array();
+		add_filter(
+			'pre_as_enqueue_async_action',
+			static function ( $pre, $hook, $args, $group, $priority, $unique ) use ( &$queued ) {
+				if ( EC_USERS_COMMENT_NOTIFY_ACTION !== $hook ) {
+					return $pre;
+				}
+				$queued[] = array( $args, $group, $unique );
+				return 1;
+			},
+			10,
+			6
+		);
+
+		switch_to_blog( $this->events_blog_id );
+		try {
+			do_action( 'comment_post', $comment, 1 );
+		} finally {
+			restore_current_blog();
+		}
+
+		$this->assertSame( array( array( array( $this->events_blog_id, $comment ), 'extrachill-users-notifications', true ) ), $queued );
+		$this->assertSame( 0, $this->total() );
+	}
+
 	public function test_new_approved_comment_notifies_through_comment_post(): void {
 		$post_id = $this->post_on( $this->main_blog_id );
 		$parent  = $this->comment_on( $this->main_blog_id, $post_id, $this->parent_author );
@@ -281,7 +391,7 @@ class Test_Comment_Notify extends WP_UnitTestCase {
 		$this->mark( $this->attendee_two, $event_id );
 		$this->mark( $this->parent_author, $event_id );
 		update_user_meta( $this->attendee_one, 'ec_member_blocked_user_ids', array( $this->commenter ) );
-		update_user_meta( $this->parent_author, 'ec_member_blocked_user_ids', array( $this->commenter ) );
+		update_user_meta( $this->parent_author, 'ec_member_blocked_user_ids', array( (string) $this->commenter ) );
 
 		$parent = $this->comment_on( $this->events_blog_id, $event_id, $this->parent_author );
 		$reply  = $this->comment_on( $this->events_blog_id, $event_id, $this->commenter, array( 'comment_parent' => $parent ) );
