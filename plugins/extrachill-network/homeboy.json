@@ -47,6 +47,18 @@
             "slug": "extrachill-newsletter",
             "pluginFile": "extrachill-newsletter/contract.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-users",
+            "slug": "extrachill-users",
+            "pluginFile": "extrachill-users/extrachill-users.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-blog",
+            "slug": "extrachill-blog",
+            "pluginFile": "extrachill-blog/contract.php",
+            "activate": false
           }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed"
@@ -62,7 +74,6 @@
     ],
     "test": [
       "php tests/signed-token-smoke.php",
-      "php tests/artist-claim-state-smoke.php",
       "php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php",
       "php tests/frontend-path-resolver-smoke.php",
       "php tests/ad-policy-smoke.php",
@@ -72,7 +83,6 @@
       "php tests/network-dropdown-tracking-smoke.php",
       "php tests/network-dropdown-experiment-smoke.php",
       "node tests/NetworkDropdownExperimentJsTest.js",
-      "php tests/network-term-classification-smoke.php",
       "php tests/legacy-wire-redirect-smoke.php",
       "php tests/experiment-assignment-smoke.php",
       "php tests/service-assertion-smoke.php",

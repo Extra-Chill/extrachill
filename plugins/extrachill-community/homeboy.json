@@ -10,11 +10,28 @@
           { "name": "@extrachill/components", "path": "../../packages/components" }
         ],
         "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_multisite": true,
+        "wp_codebox_phpunit_bootstrap_mode": "managed",
+        "wp_codebox_prepare_steps": [
+          { "command": "sh", "args": ["tools/prepare-bbpress-dependency.sh"] }
+        ],
         "wp_codebox_extra_plugins": [
           {
             "source": "../extrachill-events",
             "slug": "extrachill-events",
             "pluginFile": "extrachill-events/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-artist-platform",
+            "slug": "extrachill-artist-platform",
+            "pluginFile": "extrachill-artist-platform/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../../themes/extrachill",
+            "slug": "extrachill",
+            "pluginFile": "extrachill/inc/components/ui-modal.php",
             "activate": false
           }
         ],
@@ -27,8 +44,7 @@
           "../extrachill-api",
           "../extrachill-users",
           "../extrachill-analytics",
-          "agents-api",
-          "../../themes/extrachill"
+          "agents-api"
         ]
       }
     },

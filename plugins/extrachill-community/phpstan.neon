@@ -11,3 +11,7 @@ parameters:
 		- ../extrachill-network/inc/core/blog-ids.php
 		# Events publishes its cross-site read helpers through its site contract.
 		- ../extrachill-events/contract.php
+		# The active theme renders these components.
+		- ../../themes/extrachill/inc/components/filter-bar.php
+		- ../../themes/extrachill/inc/core/templates/breadcrumbs.php
+		- ../../themes/extrachill/inc/core/templates/pagination.php

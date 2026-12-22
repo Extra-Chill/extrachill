@@ -239,7 +239,8 @@ function extrachill_events_add_owner_list_name( string $owner_type, int $term_id
 	}
 	$name = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 100 ) : substr( $name, 0, 100 );
 
-	$email = '' === trim( $email ) ? '' : sanitize_email( $email );
+	// Check what was typed: sanitize_email() turns a typo into '', which would read as "left blank".
+	$email = trim( $email );
 	if ( '' !== $email && ! is_email( $email ) ) {
 		return new WP_Error( 'invalid_email', __( 'Enter a valid email address, or leave it blank.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}

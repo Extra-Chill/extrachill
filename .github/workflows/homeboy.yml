@@ -3,15 +3,16 @@ name: Homeboy
 on:
   pull_request:
     branches: [main]
-  merge_group:
-    types: [checks_requested]
+  # Pull requests are not re-tested on the merged result, so the push run
+  # catches ones that pass separately but break together.
   push:
     branches: [main]
 
 concurrency:
-  # Queue entries have distinct refs and no pull request number.
-  group: homeboy-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A newer push to a PR supersedes its run. On main each push checks only its
+  # own changes, so every push has its own group and its run always finishes.
+  group: homeboy-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The reusable ci.yml workflow requests contents:write, pull-requests:write,
 # and issues:write for PR comments. GitHub
@@ -27,7 +28,11 @@ jobs:
   # packages/*) the PR or push touched and runs each one's own lint and test
   # with its own homeboy.json, extensions and toolchain. Branch protection
   # requires the single aggregate `homeboy / Components` check.
+  #
+  # Both jobs skip a push of a release commit, which only changes versions and
+  # changelogs. Same rule as journeys.yml. Nothing waits on that run.
   homeboy:
+    if: ${{ !(startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) }}
     uses: Extra-Chill/homeboy-action/.github/workflows/ci.yml@v2
     with:
       components: changed
@@ -50,11 +55,11 @@ jobs:
   # the generated MONOREPO.md site map.
   site:
     name: Site infrastructure
+    if: ${{ !(startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.merge_group.head_sha }}
           # The test fakes ratchet compares with the first parent.
           fetch-depth: 2
       - uses: actions/setup-node@v6

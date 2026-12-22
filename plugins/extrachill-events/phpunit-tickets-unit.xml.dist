@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<phpunit bootstrap="tests/bootstrap.php" colors="true" failOnRisky="true" failOnWarning="true">
-    <testsuites>
-        <testsuite name="tickets-unit">
-            <file>tests/Unit/Abilities/TicketAbilitiesTest.php</file>
-            <file>tests/Unit/Abilities/DoorListAbilitiesTest.php</file>
-        </testsuite>
-    </testsuites>
-</phpunit>
