@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.18.0] - 2026-12-22
+
+### Added
+- send docs feedback to the team channel
+
 ## [0.17.3] - 2026-12-22
 
 ### Fixed
