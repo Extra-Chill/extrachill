@@ -14,21 +14,6 @@ defined( 'ABSPATH' ) || exit;
 const EXTRACHILL_DOCS_TAG_ATTRIBUTES = '(?:\s(?:[^>"\']|"[^"]*"|\'[^\']*\')*+)?';
 
 /**
- * GitHub's anchor for a heading, before duplicate suffixes.
- *
- * @param string $heading_html Inner HTML of the heading.
- * @return string Anchor, or an empty string when nothing usable is left.
- */
-function extrachill_docs_heading_slug( string $heading_html ): string {
-	$text = html_entity_decode( wp_strip_all_tags( $heading_html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-	$text = mb_strtolower( trim( $text ), 'UTF-8' );
-	$text = (string) preg_replace( '/\s/u', ' ', $text );
-	$text = (string) preg_replace( '/[^\p{L}\p{M}\p{Nd}\p{Pc}\- ]/u', '', $text );
-
-	return str_replace( ' ', '-', $text );
-}
-
-/**
  * Read the id from a tag's attribute list.
  *
  * @param string $attributes Raw attributes.
@@ -65,16 +50,13 @@ function extrachill_docs_add_heading_ids( string $html ): string {
 	$result = preg_replace_callback(
 		'/<!--.*?-->(*SKIP)(*FAIL)|<(h[2-4])(' . EXTRACHILL_DOCS_TAG_ATTRIBUTES . ')>(.*?)<\/\1\s*>/is',
 		static function ( array $matches ) use ( &$used ): string {
-			$slug = extrachill_docs_heading_slug( $matches[3] );
+			$text = html_entity_decode( wp_strip_all_tags( $matches[3] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			$slug = extrachill_docs_heading_slug( $text );
 			if ( '' === $slug || '' !== extrachill_docs_tag_id( $matches[2] ) ) {
 				return $matches[0];
 			}
 
-			$id = $slug;
-			for ( $suffix = 1; isset( $used[ $id ] ); $suffix++ ) {
-				$id = $slug . '-' . $suffix;
-			}
-			$used[ $id ] = true;
+			$id = extrachill_docs_unique_heading_id( $slug, $used );
 
 			// First attribute wins in HTML, so this also overrides an empty id.
 			return '<' . $matches[1] . ' id="' . esc_attr( $id ) . '"' . substr( $matches[0], strlen( $matches[1] ) + 1 );
