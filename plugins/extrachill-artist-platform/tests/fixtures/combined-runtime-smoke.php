@@ -140,6 +140,7 @@ add_filter( 'ec_get_artist_id', static function ( $value, $input = null ) {
 	return ec_link_page_post_type() === get_post_type( $id ) ? ec_get_artist_for_link_page( $id ) : $value;
 }, 10, 2 );
 
+require_once $artist_root . '/contract.php';
 require_once $artist_root . '/inc/link-pages/runtime-handoff.php';
 require_once $artist_root . '/inc/core/filters/data.php';
 require_once $artist_root . '/inc/core/artist-genres.php';
