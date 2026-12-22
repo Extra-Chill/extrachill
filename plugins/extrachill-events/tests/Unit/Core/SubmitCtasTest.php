@@ -1,73 +1,31 @@
 <?php
-/** Tests for the context-aware "add your show" CTAs (#958). */
+/**
+ * Tests for the context-aware "add your show" CTAs (#958).
+ *
+ * @package ExtraChillEvents\Tests\Unit\Core
+ */
 
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-require_once __DIR__ . '/Stubs/class-wpterm.php';
-
-if ( ! function_exists( 'home_url' ) ) {
-	function home_url( $path = '' ) { return 'https://events.example' . $path; }
-}
-if ( ! function_exists( 'add_query_arg' ) ) {
-	function add_query_arg( array $args, string $url ): string { return $url . '?' . implode( '&', array_map( static fn( $k, $v ) => $k . '=' . $v, array_keys( $args ), $args ) ); }
-}
-if ( ! function_exists( 'sanitize_text_field' ) ) {
-	function sanitize_text_field( $value ) { return trim( strip_tags( (string) $value ) ); }
-}
-if ( ! function_exists( 'wp_unslash' ) ) {
-	function wp_unslash( $value ) { return $value; }
-}
-if ( ! function_exists( 'is_tax' ) ) {
-	function is_tax( $taxonomy = '' ) { return ( $GLOBALS['submit_cta_tax'] ?? '' ) === $taxonomy; }
-}
-if ( ! function_exists( 'get_queried_object' ) ) {
-	function get_queried_object() { return $GLOBALS['submit_cta_term'] ?? null; }
-}
-if ( ! function_exists( 'get_term_meta' ) ) {
-	function get_term_meta( $id, $key, $single = false ) { return $GLOBALS['submit_cta_term_meta'][ $id ][ $key ] ?? ''; }
-}
-if ( ! function_exists( 'get_the_terms' ) ) {
-	function get_the_terms( $post_id, $taxonomy ) { return $GLOBALS['submit_cta_post_terms'][ $post_id ][ $taxonomy ] ?? false; }
-}
-if ( ! function_exists( '__' ) ) {
-	function __( $text, $domain = 'default' ) { return $text; }
-}
-if ( ! function_exists( 'esc_html' ) ) {
-	function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
-}
-if ( ! function_exists( 'esc_attr' ) ) {
-	function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
-}
-if ( ! function_exists( 'esc_url' ) ) {
-	function esc_url( $url ) { return htmlspecialchars( (string) $url, ENT_QUOTES ); }
-}
-if ( ! function_exists( 'esc_html_e' ) ) {
-	function esc_html_e( $text, $domain = 'default' ) { echo htmlspecialchars( (string) $text, ENT_QUOTES ); }
-}
-if ( ! function_exists( 'esc_attr_e' ) ) {
-	function esc_attr_e( $text, $domain = 'default' ) { echo htmlspecialchars( (string) $text, ENT_QUOTES ); }
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/core/submit-ctas.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
 /** @covers ::extrachill_events_submit_url */
-final class SubmitCtasTest extends TestCase {
-	protected function setUp(): void {
-		$GLOBALS['submit_cta_tax']        = '';
-		$GLOBALS['submit_cta_term']       = null;
-		$GLOBALS['submit_cta_term_meta']  = array();
-		$GLOBALS['submit_cta_post_terms'] = array();
-		$_GET                             = array();
+final class SubmitCtasTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		tear_down as private leave_events_site;
 	}
 
-	private function term( int $id, string $name ): WP_Term {
-		return new WP_Term(
-			(object) array(
-				'term_id' => $id,
-				'name'    => $name,
-				'slug'    => strtolower( str_replace( ' ', '-', $name ) ),
-			)
-		);
+	/** Drop the simulated request. */
+	public function tear_down(): void {
+		$_GET = array();
+		$this->leave_events_site();
+	}
+
+	/** Create a venue with a stored city. */
+	private function venue( string $name, string $city ): int {
+		$venue_id = $this->create_term( 'venue', $name );
+		update_term_meta( $venue_id, '_venue_city', $city );
+		return $venue_id;
 	}
 
 	private function render( callable $fn, ...$args ): string {
@@ -77,19 +35,21 @@ final class SubmitCtasTest extends TestCase {
 	}
 
 	public function test_submit_url_carries_encoded_context(): void {
-		$this->assertSame( 'https://events.example/submit', extrachill_events_submit_url() );
-		$this->assertSame( 'https://events.example/submit?submit_venue=The%20Pour%20House&submit_city=Charleston', extrachill_events_submit_url( 'The Pour House', 'Charleston' ) );
-		$this->assertSame( 'https://events.example/submit?submit_city=Austin', extrachill_events_submit_url( '', 'Austin' ) );
+		$submit = home_url( '/submit' );
+		$this->assertSame( $submit, extrachill_events_submit_url() );
+		$this->assertSame( $submit . '?submit_venue=The%20Pour%20House&submit_city=Charleston', extrachill_events_submit_url( 'The Pour House', 'Charleston' ) );
+		$this->assertSame( $submit . '?submit_city=Austin', extrachill_events_submit_url( '', 'Austin' ) );
 	}
 
 	public function test_submit_url_carries_encoded_lineup(): void {
+		$submit = home_url( '/submit' );
 		$lineup = 'Björk & Friends, The "Band"';
 		$this->assertSame(
-			'https://events.example/submit?submit_lineup=' . rawurlencode( $lineup ),
+			$submit . '?submit_lineup=' . rawurlencode( $lineup ),
 			extrachill_events_submit_url( '', '', $lineup )
 		);
 		$this->assertSame(
-			'https://events.example/submit?submit_venue=The%20Pour%20House&submit_city=Charleston&submit_lineup=' . rawurlencode( $lineup ),
+			$submit . '?submit_venue=The%20Pour%20House&submit_city=Charleston&submit_lineup=' . rawurlencode( $lineup ),
 			extrachill_events_submit_url( 'The Pour House', 'Charleston', $lineup )
 		);
 
@@ -99,10 +59,11 @@ final class SubmitCtasTest extends TestCase {
 
 	public function test_robots_rule_matches_prefilled_submit_urls_but_not_plain_submit(): void {
 		$paths = apply_filters( 'extrachill_seo_robots_extra_disallow_paths', array( '/existing/' ) );
-		$this->assertSame( array( '/existing/', '/*?submit_' ), $paths );
+		$this->assertContains( '/existing/', $paths );
+		$this->assertContains( '/*?submit_', $paths );
 
 		// Robots rules match a path prefix, with * as a wildcard and ? as a literal.
-		$pattern = '~^' . str_replace( '\\*', '.*', preg_quote( $paths[1], '~' ) ) . '~';
+		$pattern = '~^' . str_replace( '\\*', '.*', preg_quote( '/*?submit_', '~' ) ) . '~';
 		foreach ( array( array( 'Some Venue' ), array( '', 'Austin' ), array( '', '', 'Some Band' ) ) as $args ) {
 			$url_path = str_replace( home_url(), '', extrachill_events_submit_url( ...$args ) );
 			$this->assertMatchesRegularExpression( $pattern, $url_path );
@@ -111,21 +72,18 @@ final class SubmitCtasTest extends TestCase {
 	}
 
 	public function test_venue_archive_cta_names_venue_and_prefills_city(): void {
-		$GLOBALS['submit_cta_tax']                     = 'venue';
-		$GLOBALS['submit_cta_term']                    = $this->term( 11, 'The Pour House' );
-		$GLOBALS['submit_cta_term_meta'][11]['_venue_city'] = 'Charleston';
+		$this->visit_term( 'venue', $this->venue( 'The Pour House', 'Charleston' ) );
 
 		$html = $this->render( 'extrachill_events_render_submit_cta_archive' );
 
 		$this->assertStringContainsString( 'Missing a show at The Pour House?', $html );
-		$this->assertStringContainsString( 'submit_venue=The%20Pour%20House&amp;submit_city=Charleston', $html );
+		$this->assertStringContainsString( 'submit_venue=The%20Pour%20House&#038;submit_city=Charleston', $html );
 		$this->assertStringContainsString( 'data-ec-track="events_submit_cta"', $html );
 		$this->assertStringContainsString( 'data-ec-track-placement="venue_archive"', $html );
 	}
 
 	public function test_location_archive_cta_names_city(): void {
-		$GLOBALS['submit_cta_tax']  = 'location';
-		$GLOBALS['submit_cta_term'] = $this->term( 22, 'Atlanta' );
+		$this->visit_term( 'location', $this->create_term( 'location', 'Atlanta' ) );
 
 		$html = $this->render( 'extrachill_events_render_submit_cta_archive' );
 
@@ -135,27 +93,25 @@ final class SubmitCtasTest extends TestCase {
 	}
 
 	public function test_other_archives_render_nothing(): void {
-		$GLOBALS['submit_cta_tax']  = 'artist';
-		$GLOBALS['submit_cta_term'] = $this->term( 33, 'Some Band' );
+		$this->visit_term( 'artist', $this->create_term( 'artist', 'Some Band' ) );
 
 		$this->assertSame( '', $this->render( 'extrachill_events_render_submit_cta_archive' ) );
 	}
 
 	public function test_single_event_link_uses_event_venue_and_city(): void {
-		$GLOBALS['submit_cta_post_terms'][501]['venue'] = array( $this->term( 44, 'Ours Studios' ) );
-		$GLOBALS['submit_cta_term_meta'][44]['_venue_city'] = 'Decatur';
+		$event_id = $this->create_event( array(), '', array( 'venue' => $this->venue( 'Ours Studios', 'Decatur' ) ) );
 
-		$html = $this->render( 'extrachill_events_render_submit_cta_single', 501, '' );
+		$html = $this->render( 'extrachill_events_render_submit_cta_single', $event_id, '' );
 
 		$this->assertStringContainsString( 'Add a show at Ours Studios', $html );
-		$this->assertStringContainsString( 'submit_venue=Ours%20Studios&amp;submit_city=Decatur', $html );
+		$this->assertStringContainsString( 'submit_venue=Ours%20Studios&#038;submit_city=Decatur', $html );
 		$this->assertStringContainsString( 'data-ec-track-placement="single_event"', $html );
 	}
 
 	public function test_single_event_without_venue_falls_back_to_location(): void {
-		$GLOBALS['submit_cta_post_terms'][502]['location'] = array( $this->term( 55, 'Oakland' ) );
+		$event_id = $this->create_event( array(), '', array( 'location' => $this->create_term( 'location', 'Oakland' ) ) );
 
-		$html = $this->render( 'extrachill_events_render_submit_cta_single', 502, '' );
+		$html = $this->render( 'extrachill_events_render_submit_cta_single', $event_id, '' );
 
 		$this->assertStringContainsString( '>Add a show<', $html );
 		$this->assertStringContainsString( '/submit?submit_city=Oakland', $html );
@@ -207,6 +163,10 @@ final class SubmitCtasTest extends TestCase {
 		$this->assertSame( array( 'submit_venue', 'submit_city' ), array_keys( $args ) );
 		$this->assertSame( array(), array_intersect( array_keys( $args ), $reserved ) );
 		$this->assertSame( array(), array_intersect( array_values( EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS ), $reserved ) );
+
+		$this->create_term( 'venue', 'The Pour House' );
+		$this->go_to( extrachill_events_submit_url( 'The Pour House', 'Charleston' ) );
+		$this->assertFalse( is_tax(), 'The CTA target must not resolve as a term archive.' );
 	}
 
 	public function test_prefill_ignores_bare_taxonomy_args(): void {
@@ -227,10 +187,7 @@ final class SubmitCtasTest extends TestCase {
 	}
 
 	public function test_hooks_are_registered_at_expected_priorities(): void {
-		$registered = static function ( string $hook, int $priority ): array {
-			return array_column( $GLOBALS['ec_test_filters'][ $hook ][ $priority ] ?? array(), 0 );
-		};
-		$this->assertContains( 'extrachill_events_render_submit_cta_archive', $registered( 'extrachill_archive_below_calendar', 15 ) );
-		$this->assertContains( 'extrachill_events_render_submit_cta_single', $registered( 'data_machine_events_action_buttons', 25 ) );
+		$this->assertSame( 15, has_action( 'extrachill_archive_below_calendar', 'extrachill_events_render_submit_cta_archive' ) );
+		$this->assertSame( 25, has_action( 'data_machine_events_action_buttons', 'extrachill_events_render_submit_cta_single' ) );
 	}
 }

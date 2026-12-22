@@ -4,117 +4,57 @@
  * authorization, upload checks, phone-number stripping, review-first
  * reads, the hand-off to the bulk-add path, and image deletion.
  *
- * Pure-PHP unit test. The AI read is mocked by injecting a reader into
- * GuestListImageAbilities; the bulk-add path is doubled to capture what it
- * is handed. Runs in its own host process (guest-list-image-unit) because
- * it doubles extrachill_events_add_guest_list_names() and
- * extrachill_events_user_can_manage_event().
+ * Only the AI read is replaced, through the ability's own reader argument.
  *
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable Generic.Files.OneObjectStructurePerFile,Universal.Files.SeparateFunctionsFromOO -- File intentionally pairs WP function shims with the test case class.
-
 use ExtraChillEvents\Abilities\GuestListImageAbilities;
+use ExtraChillEvents\Tests\Support\GuestListFixtures;
 
-if ( ! function_exists( 'get_post' ) ) {
-	function get_post( $post_id ) {
-		return in_array( (int) $post_id, $GLOBALS['guest_list_image_test']['events'], true )
-			? (object) array(
-				'ID'        => (int) $post_id,
-				'post_type' => 'data_machine_events',
-			)
-			: null;
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
+require_once dirname( __DIR__, 2 ) . '/Support/GuestListFixtures.php';
+
+/** Reads real image uploads onto a real guest list. */
+final class GuestListImageAbilitiesTest extends WP_UnitTestCase {
+	use GuestListFixtures {
+		set_up as set_up_events_site;
+		tear_down as tear_down_events_site;
 	}
-}
 
-if ( ! function_exists( 'get_current_user_id' ) ) {
-	function get_current_user_id() {
-		return (int) $GLOBALS['guest_list_image_test']['user'];
-	}
-}
-
-if ( ! function_exists( 'extrachill_events_user_can_manage_event' ) ) {
-	function extrachill_events_user_can_manage_event( $user_id, $event_id ) {
-		return in_array( (int) $user_id, $GLOBALS['guest_list_image_test']['managers'], true );
-	}
-}
-
-if ( ! function_exists( 'wp_check_filetype_and_ext' ) ) {
-	function wp_check_filetype_and_ext( $file, $filename, $mimes = null ) {
-		$ext = strtolower( pathinfo( (string) $filename, PATHINFO_EXTENSION ) );
-		foreach ( (array) $mimes as $exts => $mime ) {
-			if ( in_array( $ext, explode( '|', $exts ), true ) ) {
-				return array(
-					'ext'  => $ext,
-					'type' => $mime,
-				);
-			}
-		}
-		return array(
-			'ext'  => false,
-			'type' => false,
-		);
-	}
-}
-
-if ( ! function_exists( 'wp_delete_file' ) ) {
-	function wp_delete_file( $file ) {
-		$GLOBALS['guest_list_image_test']['deleted'][] = $file;
-		if ( is_file( $file ) ) {
-			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Test double for wp_delete_file().
-		}
-	}
-}
-
-if ( ! function_exists( 'extrachill_events_add_guest_list_names' ) ) {
-	function extrachill_events_add_guest_list_names( int $event_id, string $text, string $format, int $host_user_id ) {
-		$GLOBALS['guest_list_image_test']['bulk'][] = array( $event_id, $text, $format, $host_user_id );
-		return array(
-			'added'          => 2,
-			'already_listed' => 1,
-			'not_added'      => 0,
-			'names'          => array( 'Jane Doe', 'Sam Lee' ),
-		);
-	}
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/RsvpPassAbilities.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/GuestListImageAbilities.php';
-
-final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
-
-	private const EVENT_ID = 414996;
+	private int $event;
+	private int $host;
 
 	/** @var string[] */
 	private array $temp_files = array();
 
-	protected function setUp(): void {
-		parent::setUp();
-		$GLOBALS['guest_list_image_test'] = array(
-			'events'   => array( self::EVENT_ID ),
-			'managers' => array( 7 ),
-			'user'     => 7,
-			'deleted'  => array(),
-			'bulk'     => array(),
-			'reads'    => array(),
-		);
+	/** @var array[] Images handed to the AI read: path, MIME type and whether the file was still there. */
+	private array $reads = array();
+
+	public function set_up(): void {
+		$this->set_up_events_site();
+		$this->event = $this->create_event( array(), '+3 days' );
+		update_post_meta( $this->event, EXTRACHILL_EVENTS_PERK_ENABLED_META, '1' );
+		$this->host = $this->create_user( 'editor' );
+		wp_set_current_user( $this->host );
 	}
 
-	protected function tearDown(): void {
-		foreach ( $this->temp_files as $path ) {
-			if ( is_file( $path ) ) {
-				unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Test cleanup.
-			}
-		}
-		unset( $GLOBALS['guest_list_image_test'] );
-		parent::tearDown();
+	public function tear_down(): void {
+		array_map( 'wp_delete_file', array_filter( $this->temp_files, 'is_file' ) );
+		$this->tear_down_events_site();
 	}
 
-	/** A real temp file standing in for the PHP upload. */
+	/** A real temp file standing in for the PHP upload, with the leading bytes of its type. */
 	private function upload( string $name = 'list.jpg', ?int $size = null, int $error = UPLOAD_ERR_OK ): array {
-		$path = (string) tempnam( sys_get_temp_dir(), 'ec-gl-image-test' );
-		file_put_contents( $path, 'image bytes' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
+		$signatures = array(
+			'jpg'  => "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00",
+			'png'  => "\x89PNG\r\n\x1A\n",
+			'webp' => "RIFF\x24\x00\x00\x00WEBPVP8 ",
+			'heic' => "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic",
+			'pdf'  => "%PDF-1.4\n",
+		);
+		$path       = (string) tempnam( sys_get_temp_dir(), 'ec-gl-image-test' );
+		file_put_contents( $path, str_pad( $signatures[ pathinfo( $name, PATHINFO_EXTENSION ) ], 64, "\x00" ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
 		$this->temp_files[] = $path;
 
 		return array(
@@ -126,23 +66,28 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 		);
 	}
 
-	/** Ability with a mocked AI read that returns $reply; the test's temp files count as uploads. */
+	/** Ability whose AI read returns $reply; the test's temp files count as uploads. */
 	private function ability( $reply ): GuestListImageAbilities {
 		return new GuestListImageAbilities(
-			static function ( string $path, string $mime ) use ( $reply ) {
-				$GLOBALS['guest_list_image_test']['reads'][] = array( $path, $mime, is_file( $path ) );
+			function ( string $path, string $mime ) use ( $reply ) {
+				$this->reads[] = array( $path, $mime, is_file( $path ) );
 				return $reply;
 			},
 			fn( string $path ) => in_array( $path, $this->temp_files, true )
 		);
 	}
 
+	/** Names on the event's list, in the order they were added. */
+	private function listed_names(): array {
+		return array_column( $this->pass_rows( $this->event ), 'guest_name' );
+	}
+
 	public function test_a_path_that_is_not_this_requests_upload_is_never_read_or_deleted(): void {
 		$path               = (string) tempnam( sys_get_temp_dir(), 'ec-gl-not-upload' );
 		$this->temp_files[] = $path;
 		$ability            = new GuestListImageAbilities(
-			static function () {
-				$GLOBALS['guest_list_image_test']['reads'][] = true;
+			function () {
+				$this->reads[] = true;
 				return 'Jane Doe';
 			},
 			static fn() => false
@@ -150,7 +95,7 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 
 		$result = $ability->execute(
 			array(
-				'event_id' => self::EVENT_ID,
+				'event_id' => $this->event,
 				'image'    => array(
 					'name'     => 'list.jpg',
 					'tmp_name' => $path,
@@ -161,22 +106,21 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 		);
 
 		$this->assertSame( 'invalid_guest_list_image', $result->get_error_code() );
-		$this->assertSame( array(), $GLOBALS['guest_list_image_test']['reads'] );
+		$this->assertSame( array(), $this->reads );
 		$this->assertFileExists( $path );
-		$this->assertSame( array(), $GLOBALS['guest_list_image_test']['deleted'] );
 	}
 
 	public function test_only_the_events_hosts_may_use_it(): void {
 		$ability = $this->ability( '' );
 
-		$this->assertTrue( $ability->permission( array( 'event_id' => self::EVENT_ID ) ) );
+		$this->assertTrue( $ability->permission( array( 'event_id' => $this->event ) ) );
 
-		$GLOBALS['guest_list_image_test']['user'] = 9;
-		$denied                                   = $ability->permission( array( 'event_id' => self::EVENT_ID ) );
+		wp_set_current_user( $this->create_user() );
+		$denied = $ability->permission( array( 'event_id' => $this->event ) );
 		$this->assertInstanceOf( WP_Error::class, $denied );
 		$this->assertSame( 'event_door_list_forbidden', $denied->get_error_code() );
 
-		$missing = $ability->permission( array( 'event_id' => 123 ) );
+		$missing = $ability->permission( array( 'event_id' => PHP_INT_MAX ) );
 		$this->assertSame( 'event_not_found', $missing->get_error_code() );
 	}
 
@@ -184,7 +128,7 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 		$file   = $this->upload( 'paper-list.png' );
 		$result = $this->ability( "Jane Doe\nSam Lee\n" )->execute(
 			array(
-				'event_id' => self::EVENT_ID,
+				'event_id' => $this->event,
 				'image'    => $file,
 			)
 		);
@@ -196,8 +140,8 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 			),
 			$result
 		);
-		$this->assertSame( array(), $GLOBALS['guest_list_image_test']['bulk'], 'A read never goes straight onto the door.' );
-		$this->assertSame( array( array( $file['tmp_name'], 'image/png', true ) ), $GLOBALS['guest_list_image_test']['reads'] );
+		$this->assertSame( array(), $this->listed_names(), 'A read never goes straight onto the door.' );
+		$this->assertSame( array( array( $file['tmp_name'], 'image/png', true ) ), $this->reads );
 	}
 
 	public function test_phone_numbers_and_other_text_are_stripped(): void {
@@ -219,7 +163,7 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 
 		$result = $this->ability( $reply )->execute(
 			array(
-				'event_id' => self::EVENT_ID,
+				'event_id' => $this->event,
 				'image'    => $this->upload(),
 			)
 		);
@@ -238,13 +182,15 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 	public function test_add_hands_the_cleaned_names_to_the_bulk_add_path(): void {
 		$result = $this->ability( "Jane Doe 843-555-1234\nSam Lee\nJane Doe" )->execute(
 			array(
-				'event_id' => self::EVENT_ID,
+				'event_id' => $this->event,
 				'image'    => $this->upload( 'screenshot.webp' ),
 				'add'      => true,
 			)
 		);
 
-		$this->assertSame( array( array( self::EVENT_ID, "Jane Doe\nSam Lee\nJane Doe", 'text', 7 ) ), $GLOBALS['guest_list_image_test']['bulk'] );
+		$this->assertSame( array( 'Jane Doe', 'Sam Lee' ), $result['names'] );
+		$this->assertSame( array( 'Jane Doe', 'Sam Lee' ), $this->listed_names() );
+		$this->assertSame( array( $this->host, $this->host ), array_column( $this->pass_rows( $this->event ), 'issued_by_user_id' ) );
 		$this->assertSame( 2, $result['added'] );
 		$this->assertSame( 1, $result['already_listed'] );
 		$this->assertSame( 3, $result['count'] );
@@ -253,14 +199,14 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 	public function test_add_with_no_readable_names_adds_nothing(): void {
 		$result = $this->ability( "555-123-4567\n\n" )->execute(
 			array(
-				'event_id' => self::EVENT_ID,
+				'event_id' => $this->event,
 				'image'    => $this->upload(),
 				'add'      => true,
 			)
 		);
 
 		$this->assertSame( 'guest_names_not_found', $result->get_error_code() );
-		$this->assertSame( array(), $GLOBALS['guest_list_image_test']['bulk'] );
+		$this->assertSame( array(), $this->listed_names() );
 	}
 
 	public function test_the_image_is_deleted_after_reading_even_when_the_read_fails(): void {
@@ -268,15 +214,14 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 
 		$result = $this->ability( new WP_Error( 'guest_list_image_read_failed', 'nope' ) )->execute(
 			array(
-				'event_id' => self::EVENT_ID,
+				'event_id' => $this->event,
 				'image'    => $file,
 			)
 		);
 
 		$this->assertSame( 'guest_list_image_read_failed', $result->get_error_code() );
-		$this->assertSame( 'image/heic', $GLOBALS['guest_list_image_test']['reads'][0][1] );
+		$this->assertContains( $this->reads[0][1], array( 'image/heic', 'image/heif' ) );
 		$this->assertFileDoesNotExist( $file['tmp_name'] );
-		$this->assertContains( $file['tmp_name'], $GLOBALS['guest_list_image_test']['deleted'] );
 	}
 
 	public function test_bad_uploads_are_rejected_before_any_read(): void {
@@ -289,7 +234,7 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 		foreach ( $cases as $file ) {
 			$result = $this->ability( 'Jane Doe' )->execute(
 				array(
-					'event_id' => self::EVENT_ID,
+					'event_id' => $this->event,
 					'image'    => $file,
 				)
 			);
@@ -297,6 +242,6 @@ final class GuestListImageAbilitiesTest extends PHPUnit\Framework\TestCase {
 			$this->assertFileDoesNotExist( $file['tmp_name'], 'A rejected upload is deleted too.' );
 		}
 
-		$this->assertSame( array(), $GLOBALS['guest_list_image_test']['reads'] );
+		$this->assertSame( array(), $this->reads );
 	}
 }

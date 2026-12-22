@@ -781,7 +781,7 @@ function ec_users_reminder_event_details( int $event_id, int $blog_id ) {
 			$ticket = (string) get_post_meta( $event_id, '_datamachine_ticket_url', true );
 		}
 		// Keep gated affiliate links behind the public event's ticket button.
-		if ( function_exists( 'data_machine_events_is_gated_ticket_url' ) && data_machine_events_is_gated_ticket_url( $ticket ) ) {
+		if ( function_exists( 'DataMachineEvents\Core\data_machine_events_is_gated_ticket_url' ) && \DataMachineEvents\Core\data_machine_events_is_gated_ticket_url( $ticket ) ) {
 			$ticket = (string) $permalink;
 		}
 

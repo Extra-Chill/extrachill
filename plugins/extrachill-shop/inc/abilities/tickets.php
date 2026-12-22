@@ -6,6 +6,42 @@ function extrachill_shop_get_event_ticket_holds( array $input ): array {
 	return extrachill_shop_held_ticket_quantities( (int) $input['event'] );
 }
 
+/** Output schema of a seller's ticket sales totals. */
+function extrachill_shop_ticket_sales_totals_output_schema(): array {
+	return array(
+		'type'       => 'object',
+		'required'   => array( 'events' ),
+		'properties' => array(
+			'events' => array(
+				'type'  => 'array',
+				'items' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'event_id' => array( 'type' => 'integer' ),
+						'totals'   => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'       => 'object',
+								'properties' => array(
+									'currency'          => array( 'type' => 'string' ),
+									// Decimal places in the minor unit: 2 for cents, 0 for yen.
+									'currency_exponent' => array( 'type' => 'integer' ),
+									'orders'            => array( 'type' => 'integer' ),
+									'gross_minor'       => array( 'type' => 'integer' ),
+									'fees_minor'        => array( 'type' => 'integer' ),
+									'refunds_minor'     => array( 'type' => 'integer' ),
+									'net_minor'         => array( 'type' => 'integer' ),
+									'card_fees_paid_by_seller' => array( 'type' => 'boolean' ),
+								),
+							),
+						),
+					),
+				),
+			),
+		),
+	);
+}
+
 add_action( 'wp_abilities_api_init', 'extrachill_shop_register_ticket_abilities' );
 function extrachill_shop_register_ticket_abilities() {
 	wp_register_ability( 'extrachill/get-event-ticket-holds', array(
@@ -311,39 +347,8 @@ function extrachill_shop_register_ticket_abilities() {
 			),
 			'additionalProperties' => false,
 		),
-		'output_schema'       => array(
-			'type'       => 'object',
-			'required'   => array( 'events' ),
-			'properties' => array(
-				'events' => array(
-					'type'  => 'array',
-					'items' => array(
-						'type'       => 'object',
-						'properties' => array(
-							'event_id' => array( 'type' => 'integer' ),
-							'totals'   => array(
-								'type'  => 'array',
-								'items' => array(
-									'type'       => 'object',
-									'properties' => array(
-										'currency'      => array( 'type' => 'string' ),
-										// Decimal places in the minor unit: 2 for cents, 0 for yen.
-										'currency_exponent' => array( 'type' => 'integer' ),
-										'orders'        => array( 'type' => 'integer' ),
-										'gross_minor'   => array( 'type' => 'integer' ),
-										'fees_minor'    => array( 'type' => 'integer' ),
-										'refunds_minor' => array( 'type' => 'integer' ),
-										'net_minor'     => array( 'type' => 'integer' ),
-										'card_fees_paid_by_seller' => array( 'type' => 'boolean' ),
-									),
-								),
-							),
-						),
-					),
-				),
-			),
-		),
-		'permission_callback' => 'extrachill_shop_authorize_seller_input',
+		'output_schema'       => extrachill_shop_ticket_sales_totals_output_schema(),
+		'permission_callback' => 'extrachill_shop_authorize_seller_read_input',
 		'execute_callback'    => 'extrachill_shop_get_seller_ticket_sales_totals',
 		'meta'                => array(
 			'show_in_rest' => true,

@@ -198,8 +198,8 @@ venue_scope = '.ec-venue-settings__venue-scope'
 payout_result = (venue_scope + ':not(:has([data-sales-totals="loading"])) '
                  '.ec-inline-status:is(:text("Payouts are ready"), '
                  ':text("Payouts aren’t set up yet"), :text("Could not confirm payout status"))')
-# Opening Tickets starts two independent Shop reads. Let both settle before
-# asking Events to cancel and Shop to refund in the shared sandbox database.
+# Opening Tickets starts one Shop read for payouts and totals. Let it settle
+# before asking Events to cancel and Shop to refund in the shared sandbox database.
 step('seller-cancels', EVENTS, [route(EVENTS, 'manage'), visible(cancel_button),
      visible(payout_result), shot('venue-tickets-before'),
      js('''window.confirm = () => true;
@@ -213,7 +213,7 @@ window.fetch = (...args) => {
       status:response.status, body:await response.clone().json().catch(() => null)
     }), error => ({status:0, error:String(error)}));
   }
-  if (/\\/shop\\/(tickets\\/sales-totals|stripe-connect\\/status)/.test(url)) {
+  if (url.includes('/shop/tickets/finances')) {
     const done = request.then(response => response.clone().text()).catch(() => null);
     window.ticketWebShopReads.add(done);
     done.then(() => window.ticketWebShopReads.delete(done));
@@ -222,7 +222,7 @@ window.fetch = (...args) => {
 };'''), click(cancel_button),
      visible(venue_scope + ' :is([role="status"], [role="alert"])[aria-live="polite"]:visible'),
      observe('cancel', '''// The notice is rendered after the mutation and sales-list reload.
-// Drain the reload's separate Shop reads before writing fixture evidence.
+// Drain the reload's Shop read before writing fixture evidence.
 if (!window.ticketWebCancel) throw Error('No cancellation request observed');
 const settled = Promise.all([window.ticketWebCancel, ...window.ticketWebShopReads]);
 let timer;

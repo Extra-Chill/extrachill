@@ -73,14 +73,15 @@ class PendingEventSubmissionsAbility {
 			if ( '' === $submitter_email ) {
 				continue;
 			}
-			$event        = class_exists( '\\DataMachineEvents\\Core\\EventDatesTable' )
+			$event      = class_exists( '\\DataMachineEvents\\Core\\EventDatesTable' )
 				? \DataMachineEvents\Core\EventDatesTable::get( (int) $post->ID )
 				: null;
-			$event_date   = $event && ! empty( $event->start_datetime )
+			$event_date = $event && ! empty( $event->start_datetime )
 				? new \DateTimeImmutable( substr( (string) $event->start_datetime, 0, 10 ), wp_timezone() )
 				: null;
-			$days_until   = $event_date ? (int) $today->diff( $event_date )->format( '%r%a' ) : null;
-			$days_waiting = max( 0, (int) ( new \DateTimeImmutable( substr( (string) get_post_time( 'Y-m-d', true, $post ), 0, 10 ), wp_timezone() ) )->diff( $today )->format( '%r%a' ) );
+			$days_until = $event_date ? (int) $today->diff( $event_date )->format( '%r%a' ) : null;
+			// Pending posts have no GMT date until they publish, so read the local one.
+			$days_waiting = max( 0, (int) ( new \DateTimeImmutable( substr( (string) $post->post_date, 0, 10 ), wp_timezone() ) )->diff( $today )->format( '%r%a' ) );
 			$rows[]       = array(
 				'id'               => (int) $post->ID,
 				'title'            => get_the_title( $post ),
@@ -89,7 +90,8 @@ class PendingEventSubmissionsAbility {
 				'days_waiting'     => $days_waiting,
 				'days_until_event' => $days_until,
 				'flagged'          => null !== $days_until && $days_until < 7,
-				'edit_link'        => get_edit_post_link( $post->ID, 'raw' ),
+				// get_edit_post_link() is empty for the digest, which runs without a user.
+				'edit_link'        => admin_url( 'post.php?post=' . (int) $post->ID . '&action=edit' ),
 			);
 		}
 		usort( $rows, static function ( array $a, array $b ): int {

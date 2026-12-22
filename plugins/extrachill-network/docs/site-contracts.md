@@ -79,6 +79,14 @@ git archive "$(git merge-base HEAD origin/main)" plugins themes | tar -x -C "$ba
 php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
 ```
 
+## Namespaced `function_exists()` check
+
+`function_exists()` ignores the current namespace and imports, so a namespaced function needs its full name: `function_exists( 'ExtraChill\SEO\Core\ec_seo_get_canonical_url' )`. With the short name the check is always false and the guarded code never runs. The check fails when a literal short name matches a function that `plugins/*/` and `themes/*/` declare only inside a namespace, with the same directory exclusions as the ratchet above. There is no baseline or allowlist. It can't see functions from outside this repo, such as Data Machine or the Agents API, so cover those guards with a test on real WordPress.
+
+```sh
+php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
+```
+
 ## Canonical artist terms and Link Page storage
 
 The `network` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.
@@ -104,6 +112,7 @@ Owner: `extrachill-events`, registered as `events`.
 | `extrachill_events_submit_url( string $venue = '', string $city = '', string $lineup = '' )` | The Events site's `/submit` URL with namespaced prefill args |
 | `extrachill_events_concert_stats( int $user_id )` | The network-active Users stats payload for the current viewer, or `null` if unavailable or denied |
 | `extrachill_events_public_venue( int $venue_id )` | Public venue identity as `array{id, name, link, avatar_url}`, or `null` if missing |
+| `extrachill_events_can_manage_seller_finances( string $type, int $id, int $user_id )` | Whether the user may manage a venue's or promoter's finances, by the same policy as `extrachill/get-commerce-seller`; `false` for unknown sellers |
 | `extrachill_events_upcoming_published_count()` | Number of distinct published events starting today or later in the Events timezone, or `null` if the site or table is missing |
 
 `$blog_id = 0` means the canonical Events blog (`ec_get_blog_id( 'events' )`). Callers that already carry an explicit Events blog ID (multisite tests, the users plugin's `extrachill_users_events_blog_id` filter) pass it through.

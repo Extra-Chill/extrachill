@@ -211,6 +211,16 @@ function extrachill_artist_platform_id_meta_key_map() {
 }
 
 /**
+ * Run a Link Page meta callback on the blog that stores Link Pages.
+ *
+ * @param callable $callback Callback.
+ * @return mixed|WP_Error
+ */
+function extrachill_artist_platform_on_link_page_storage( callable $callback ) {
+	return function_exists( 'ec_with_link_page_storage_blog' ) ? ec_with_link_page_storage_blog( $callback ) : $callback();
+}
+
+/**
  * Get the next available ID for a given entity type on a link page.
  *
  * @param int    $link_page_id Link page post ID.
@@ -223,12 +233,17 @@ function extrachill_artist_platform_get_next_id( $link_page_id, $type ) {
 		return '';
 	}
 
-	$meta_key   = $map[ $type ];
-	$next_index = (int) get_post_meta( $link_page_id, $meta_key, true );
-	++$next_index;
-	update_post_meta( $link_page_id, $meta_key, $next_index );
+	$meta_key = $map[ $type ];
+	$next_id  = extrachill_artist_platform_on_link_page_storage(
+		static function () use ( $link_page_id, $type, $meta_key ) {
+			$next_index = (int) get_post_meta( $link_page_id, $meta_key, true );
+			++$next_index;
+			update_post_meta( $link_page_id, $meta_key, $next_index );
 
-	return sprintf( '%d-%s-%d', $link_page_id, $type, $next_index );
+			return sprintf( '%d-%s-%d', $link_page_id, $type, $next_index );
+		}
+	);
+	return is_string( $next_id ) ? $next_id : '';
 }
 
 /**
@@ -261,11 +276,13 @@ function extrachill_artist_platform_sync_counter_from_id( $link_page_id, $type, 
 
 	$current  = (int) $matches[2];
 	$meta_key = $map[ $type ];
-	$stored   = (int) get_post_meta( $link_page_id, $meta_key, true );
-
-	if ( $current > $stored ) {
-		update_post_meta( $link_page_id, $meta_key, $current );
-	}
+	extrachill_artist_platform_on_link_page_storage(
+		static function () use ( $link_page_id, $meta_key, $current ) {
+			if ( $current > (int) get_post_meta( $link_page_id, $meta_key, true ) ) {
+				update_post_meta( $link_page_id, $meta_key, $current );
+			}
+		}
+	);
 }
 
 /**

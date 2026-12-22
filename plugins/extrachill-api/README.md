@@ -130,6 +130,8 @@ The plugin ships route files under `inc/routes/` (loaded recursively) and regist
 - `POST /shop/orders/{id}/refund` - Issue full refund
 - `POST/DELETE /shop/products/{id}/images` - Product image management
 - `GET /shop/stripe-connect/status`, `POST /shop/stripe-connect/{onboarding,dashboard}-link` - Stripe Connect management
+- `GET /shop/tickets/sales-totals` - Ticket sales totals per show for a seller
+- `GET /shop/tickets/finances` - Payout status and ticket sales totals in one request
 - `POST /shop/stripe-webhook` - Stripe webhook handler
 - `GET/PUT /shop/shipping-address` - Seller ship-from address management
 - `GET/POST /shop/shipping-labels` - Purchase and retrieve shipping labels
@@ -316,7 +318,9 @@ extrachill-api/
         │   ├── shipping-address.php
         │   ├── shipping-labels.php
         │   ├── stripe-connect.php
-        │   └── stripe-webhook.php
+        │   ├── stripe-webhook.php
+        │   ├── ticket-finances.php
+        │   └── ticket-sales-totals.php
         ├── stream/
         │   └── status.php
         ├── tools/

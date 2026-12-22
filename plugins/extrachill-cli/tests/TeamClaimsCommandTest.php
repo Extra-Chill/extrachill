@@ -81,6 +81,9 @@ namespace {
 			if ( isset( $GLOBALS['claims_test_failure'] ) ) {
 				return new WP_Error( 'conflict', $GLOBALS['claims_test_failure'] );
 			}
+			if ( 'POST' === $method ) {
+				return $GLOBALS['claims_test_recheck'];
+			}
 			if ( 'GET' !== $method ) {
 				return array( 'status' => $args['query']['input']['decision'] );
 			}
@@ -154,6 +157,18 @@ namespace {
 			array( 'events', 'DELETE', '/wp-abilities/v1/abilities/extrachill/review-venue-claim/run', array( 'query' => array( 'input' => array( 'claim_id' => 9, 'decision' => 'rejected', 'expected_version' => 1, 'reason' => 'No proof of ownership.' ) ) ) ) === $review,
 			'reject runs review-venue-claim with the reason'
 		);
+
+		claims_reset();
+		$GLOBALS['claims_test_recheck'] = array( 'evidence_url' => 'https://thefakes.example', 'evidence_signals' => array( 'email_on_evidence_page' => true ), 'evidence_check_error' => '' );
+		$command->recheck( array( '7' ), array() );
+		claims_assert(
+			array( array( 'artist', 'POST', '/wp-abilities/v1/abilities/extrachill/recheck-artist-claim-evidence/run', array( 'body' => array( 'input' => array( 'claim_id' => 7 ) ) ) ) ) === $GLOBALS['claims_test_calls'],
+			'recheck runs recheck-artist-claim-evidence'
+		);
+		claims_assert( array( 'Success: Claim 7: claimant email on https://thefakes.example: yes.' ) === WP_CLI::$messages, 'recheck reports the signal' );
+		$GLOBALS['claims_test_recheck']['evidence_check_error'] = 'http_status_404';
+		claims_expect_error( static fn() => $command->recheck( array( '7' ), array() ), 'http_status_404', 'recheck surfaces a failed fetch' );
+		claims_expect_error( static fn() => $command->recheck( array( '0' ), array() ), 'positive claim ID', 'recheck requires an ID' );
 
 		claims_reset();
 		claims_expect_error( static fn() => $command->approve( array( '11' ), array() ), 'not pending', 'approve refuses resolved claims' );

@@ -12,30 +12,15 @@
  * @package ExtraChillEvents\Tests
  */
 
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-require_once __DIR__ . '/Stubs/archive-layout-stubs.php';
-
-if ( ! defined( 'EXTRACHILL_EVENTS_PLUGIN_URL' ) ) {
-	define( 'EXTRACHILL_EVENTS_PLUGIN_URL', 'https://events.example/wp-content/plugins/extrachill-events/' );
-}
-if ( ! defined( 'EXTRACHILL_EVENTS_VERSION' ) ) {
-	define( 'EXTRACHILL_EVENTS_VERSION', 'tests' );
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/core/archive-map.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
 /**
  * Verifies the events-first archive ordering and the archive map attribute contract.
  */
-final class ArchiveEventsFirstTest extends TestCase {
-	protected function tearDown(): void {
-		unset(
-			$GLOBALS['test_is_tax'],
-			$GLOBALS['test_enqueued_scripts']
-		);
-		parent::tearDown();
-	}
+final class ArchiveEventsFirstTest extends WP_UnitTestCase {
+	use EventsSiteFixtures;
 
 	/** The below-calendar hook fires after the calendar block, before venue booking inquiry. */
 	public function test_below_calendar_hook_fires_after_calendar_block(): void {
@@ -73,15 +58,16 @@ final class ArchiveEventsFirstTest extends TestCase {
 	public function test_archive_furniture_registers_below_calendar(): void {
 		$base = dirname( __DIR__, 3 ) . '/inc/core/';
 
-		foreach ( array( 'location-map.php', 'venue-map.php', 'artist-map.php' ) as $file ) {
-			$source = file_get_contents( $base . $file );
-			$this->assertStringContainsString( "add_action( 'extrachill_archive_below_calendar', ", $source, $file );
-			$this->assertStringNotContainsString( 'extrachill_archive_below_description', $source, $file );
+		$furniture = array(
+			'extrachill_events_render_location_map'      => 20,
+			'extrachill_events_render_venue_map'         => 20,
+			'extrachill_events_render_artist_map'        => 20,
+			'extrachill_events_render_archive_scene_cta' => 10,
+		);
+		foreach ( $furniture as $callback => $priority ) {
+			$this->assertSame( $priority, has_action( 'extrachill_archive_below_calendar', $callback ), $callback );
+			$this->assertFalse( has_action( 'extrachill_archive_below_description', $callback ), $callback );
 		}
-
-		$cta = file_get_contents( $base . 'account-market.php' );
-		$this->assertStringContainsString( "add_action( 'extrachill_archive_below_calendar', 'extrachill_events_render_archive_scene_cta', 10 )", $cta );
-		$this->assertStringNotContainsString( 'extrachill_archive_below_description', $cta );
 
 		// Deliberate exception: the venue claim CTA stays above the calendar.
 		// VenueBookingInquiryRenderTest checks the rendered order, and
@@ -126,23 +112,42 @@ final class ArchiveEventsFirstTest extends TestCase {
 
 	/** The rendered block string carries the collapse contract. */
 	public function test_archive_map_render_contains_collapse_contract(): void {
+		$rendered = array();
+		add_filter(
+			'render_block_data',
+			static function ( array $block ) use ( &$rendered ): array {
+				$rendered[] = $block;
+				return $block;
+			}
+		);
+
 		$output = extrachill_events_render_archive_map( array( 'chronologicalRouteMode' => true ) );
 
-		$this->assertStringContainsString( 'wp:data-machine-events/events-map', $output );
-		$this->assertStringContainsString( '"defaultCollapsed":true', $output );
-		$this->assertStringContainsString( '"collapsible":true', $output );
-		$this->assertStringContainsString( '"chronologicalRouteMode":true', $output );
+		$this->assertCount( 1, $rendered );
+		$this->assertSame( 'data-machine-events/events-map', $rendered[0]['blockName'] );
+		$this->assertTrue( $rendered[0]['attrs']['defaultCollapsed'] );
+		$this->assertTrue( $rendered[0]['attrs']['collapsible'] );
+		$this->assertTrue( $rendered[0]['attrs']['chronologicalRouteMode'] );
+		$this->assertStringContainsString( 'data-default-collapsed="1"', $output );
+		$this->assertStringContainsString( 'data-collapsible="1"', $output );
+		$this->assertStringContainsString( 'data-chronological-route-mode="1"', $output );
+		$this->assertStringContainsString( 'data-height="560"', $output );
 	}
 
 	/** The persistence script is enqueued on taxonomy archives only. */
 	public function test_archive_map_persistence_script_enqueues_on_map_archives(): void {
-		$GLOBALS['test_is_tax'] = false;
+		$this->go_to( home_url( '/' ) );
 		extrachill_events_enqueue_archive_map_assets();
-		$this->assertArrayNotHasKey( 'extrachill-events-archive-map', $GLOBALS['test_enqueued_scripts'] ?? array() );
+		$this->assertFalse( wp_script_is( 'extrachill-events-archive-map' ) );
 
-		$GLOBALS['test_is_tax'] = true;
-		extrachill_events_enqueue_archive_map_assets();
-		$this->assertArrayHasKey( 'extrachill-events-archive-map', $GLOBALS['test_enqueued_scripts'] );
-		$this->assertStringContainsString( 'assets/js/archive-map.js', (string) $GLOBALS['test_enqueued_scripts']['extrachill-events-archive-map']['src'] );
+		$this->visit_term( 'location', $this->create_term( 'location', 'Archive City' ) );
+		try {
+			extrachill_events_enqueue_archive_map_assets();
+			$this->assertTrue( wp_script_is( 'extrachill-events-archive-map' ) );
+			$this->assertStringContainsString( 'assets/js/archive-map.js', (string) wp_scripts()->registered['extrachill-events-archive-map']->src );
+		} finally {
+			wp_deregister_script( 'extrachill-events-archive-map' );
+			wp_dequeue_script( 'extrachill-events-archive-map' );
+		}
 	}
 }

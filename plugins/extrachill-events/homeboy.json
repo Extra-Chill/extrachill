@@ -29,6 +29,36 @@
             "slug": "extrachill-artist-platform",
             "pluginFile": "extrachill-artist-platform/contract.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-booking",
+            "slug": "extrachill-booking",
+            "pluginFile": "extrachill-booking/extrachill-booking.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-search",
+            "slug": "extrachill-search",
+            "pluginFile": "extrachill-search/extrachill-search.php",
+            "activate": false
+          },
+          {
+            "source": "../../themes/extrachill",
+            "slug": "extrachill-theme",
+            "pluginFile": "extrachill-theme/inc/core/icons.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-analytics",
+            "slug": "extrachill-analytics",
+            "pluginFile": "extrachill-analytics/inc/core/event-types.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-cache",
+            "slug": "extrachill-cache",
+            "pluginFile": "extrachill-cache/extrachill-cache.php",
+            "activate": false
           }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed",
@@ -54,11 +84,6 @@
             "runtime": "host"
           },
           {
-            "name": "single-event-network-bridge-unit",
-            "config": "phpunit-single-event-network-bridge-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "artist-unit",
             "config": "phpunit-artist-unit.xml.dist",
             "runtime": "host"
@@ -74,138 +99,8 @@
             "runtime": "host"
           },
           {
-            "name": "related-events",
-            "config": "phpunit-related-events.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "near-me-unit",
-            "config": "phpunit-near-me-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "search-suggestions-unit",
-            "config": "phpunit-search-suggestions-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "commerce-seller-unit",
-            "config": "phpunit-commerce-seller-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "managed-events-unit",
-            "config": "phpunit-managed-events-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "tickets-unit",
-            "config": "phpunit-tickets-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "ticket-sales-unit",
-            "config": "phpunit-ticket-sales-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "commerce-seller-notifications-unit",
-            "config": "phpunit-commerce-seller-notifications-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "eventbrite-import-unit",
-            "config": "phpunit-eventbrite-import-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "rsvp-perks-unit",
-            "config": "phpunit-rsvp-perks-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "schema-lifecycle-unit",
             "config": "phpunit-schema-lifecycle-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "guest-list-pass-image-unit",
-            "config": "phpunit-guest-list-pass-image-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "guest-list-image-unit",
-            "config": "phpunit-guest-list-image-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "event-type-titles-unit",
-            "config": "phpunit-event-type-titles-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "music-event-policy-unit",
-            "config": "phpunit-music-event-policy-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "archive-layout-unit",
-            "config": "phpunit-archive-layout-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "promoted-events-unit",
-            "config": "phpunit-promoted-events-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "priority-promoter-unit",
-            "config": "phpunit-priority-promoter-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "event-publication-email-unit",
-            "config": "phpunit-event-publication-email-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "submit-ctas-unit",
-            "config": "phpunit-submit-ctas-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "artist-claim-cta-unit",
-            "config": "phpunit-artist-claim-cta-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "artist-claim-cta-cross-site",
-            "config": "phpunit-artist-claim-cta-cross-site.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "artist-manage-link-cross-site",
-            "config": "phpunit-artist-manage-link-cross-site.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "artist-where-to-play-link-unit",
-            "config": "phpunit-artist-where-to-play-link-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "event-comments-unit",
-            "config": "phpunit-event-comments-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "event-artist-claim-unit",
-            "config": "phpunit-event-artist-claim-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "event-digest-offer-unit",
-            "config": "phpunit-event-digest-offer-unit.xml.dist",
             "runtime": "host"
           },
           {
@@ -214,23 +109,8 @@
             "runtime": "host"
           },
           {
-            "name": "submit-landing-unit",
-            "config": "phpunit-submit-landing-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "submission-trust-unit",
-            "config": "phpunit-submission-trust-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "submission-venue-unit",
             "config": "phpunit-submission-venue-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "pending-event-submissions-unit",
-            "config": "phpunit-pending-event-submissions-unit.xml.dist",
             "runtime": "host"
           },
           {
@@ -264,33 +144,8 @@
             "runtime": "host"
           },
           {
-            "name": "events-upcoming-counts-unit",
-            "config": "phpunit-events-upcoming-counts-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "venue-calendar-feed",
             "config": "phpunit-venue-calendar-feed.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "dme-ability-capabilities-unit",
-            "config": "phpunit-dme-ability-capabilities-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "venue-add-unit",
-            "config": "phpunit-venue-add-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "uncovered-venues-unit",
-            "config": "phpunit-uncovered-venues-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "city-add-unit",
-            "config": "phpunit-city-add-unit.xml.dist",
             "runtime": "host"
           },
           {
@@ -299,18 +154,8 @@
             "runtime": "host"
           },
           {
-            "name": "venue-door-shows-unit",
-            "config": "phpunit-venue-door-shows-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "sweatpants-renderer-unit",
             "config": "phpunit-sweatpants-renderer-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "calendar-empty-fallback-unit",
-            "config": "phpunit-calendar-empty-fallback-unit.xml.dist",
             "runtime": "host"
           }
         ],

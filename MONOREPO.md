@@ -34,11 +34,11 @@ A push to `main` runs every default journey when `plugins/`, `themes/`, `package
 
 ## Deploy model
 
-This works like wpcom: merging to `main` deploys that commit. Only components whose paths changed are deployed (`homeboy deploy --ref <sha>`). Rolling back means deploying an older commit.
+Merging to `main` does not deploy by itself. Merged changes are released hourly, and each successful Release run starts `deploy.yml`, which ships every component whose latest release differs from production. Production runs releases, not `main`'s tip. GitHub schedules can run late, so a merge can take longer than an hour to go live. To release and deploy right away, run `gh workflow run release.yml`. Roll forward by releasing a fix; an emergency rollback deploys an older commit with `unreleased_ref` ([deploy/README.md](deploy/README.md)).
 
 ## Releases and changelogs
 
-Every component keeps its own version, `CHANGELOG.md` and GitHub Releases. On every merge, `release.yml` releases each component that has unreleased commits since its own `<component-id>-vX.Y.Z` tag. Releases run one after another in a single job (homeboy-action `components: all`), and only commits under that component's directory count toward its release. Releases record history and publish artifacts; deploys don't depend on them.
+Every component keeps its own version, `CHANGELOG.md` and GitHub Releases. Every hour, `release.yml` releases each component that has unreleased commits since its own `<component-id>-vX.Y.Z` tag. Releases run one after another in a single job (homeboy-action `components: all`), and only commits under that component's directory count toward its release. An hour with nothing unreleased changes nothing. GitHub schedules can run late; `gh workflow run release.yml` releases right away. Deploys ship these releases, so a change is not live until its component is released.
 
 ## Layout and where each component runs
 

@@ -72,8 +72,7 @@ jobs:
       # touch another plugin or theme without changing extrachill-network.
       - name: Cross-site blog switch ratchet
         run: php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
-      # The first parent is the base branch for a PR and the previous commit on
-      # main for a push.
+      # The first parent is the base branch for a PR and the previous commit on main.
       - name: Test fakes ratchet
         run: |
           set -euo pipefail
@@ -81,6 +80,8 @@ jobs:
           mkdir "$base"
           git archive HEAD^1 plugins themes | tar -x -C "$base"
           php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
+      - name: Namespaced function_exists() check
+        run: php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
       - name: PHP floor is consistent across the monorepo
         run: node --test tools/tests/php-floor.test.mjs
       - name: Deploy and server artifacts

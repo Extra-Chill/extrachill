@@ -8,3 +8,5 @@ parameters:
 		- ../extrachill-network/inc/commerce/fee-settings.php
 		- ../extrachill-network/inc/commerce/currency.php
 		- ../extrachill-network/inc/core/mail.php
+		# The theme's real ec_icon(), so test doubles in scanned plugins do not define its signature.
+		- ../../themes/extrachill/inc/core/icons.php
