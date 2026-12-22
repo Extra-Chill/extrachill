@@ -258,8 +258,8 @@ function extrachill_redirect_wp_login_access() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Reading reset key from query string for redirect routing; no state change here.
 	$action = isset( $_GET['action'] ) ? sanitize_text_field( wp_unslash( $_GET['action'] ) ) : '';
 
-	// Allow two-factor authentication challenge pages through.
-	if ( in_array( $action, array( 'validate_2fa', 'revalidate_2fa' ), true ) ) {
+	// Allow two-factor challenges and Agents API invite links through.
+	if ( in_array( $action, array( 'validate_2fa', 'revalidate_2fa', 'agents_invite' ), true ) ) {
 		return;
 	}
 
