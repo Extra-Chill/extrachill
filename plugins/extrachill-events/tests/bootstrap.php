@@ -2,11 +2,9 @@
 /**
  * PHPUnit bootstrap for plain (non-WP-core) unit tests.
  *
- * The repo's existing tests (e.g. EventSubmissionAbilitiesTest) extend
- * WP_UnitTestCase and require the upstream WordPress test framework to be
- * available. That suite is currently blocked by the DM-core bootstrap fallout
- * (see PR description). Pure-unit tests added in qualify v2 do NOT need the WP
- * test framework — they only require a handful of WP helpers stubbed in.
+ * Tests that extend WP_UnitTestCase run on real WordPress in the managed suite
+ * (phpunit-managed.xml.dist). Pure-unit tests do NOT need the WP test framework
+ * — they only require a handful of WP helpers stubbed in.
  *
  * Run with:
  *   ./vendor/bin/phpunit --testsuite=qualify-v2-unit
