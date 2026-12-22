@@ -79,6 +79,14 @@ git archive "$(git merge-base HEAD origin/main)" plugins themes | tar -x -C "$ba
 php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
 ```
 
+## Namespaced `function_exists()` check
+
+`function_exists()` ignores the current namespace and imports, so a namespaced function needs its full name: `function_exists( 'ExtraChill\SEO\Core\ec_seo_get_canonical_url' )`. With the short name the check is always false and the guarded code never runs. The check fails when a literal short name matches a function that `plugins/*/` and `themes/*/` declare only inside a namespace, with the same directory exclusions as the ratchet above. There is no baseline or allowlist. It can't see functions from outside this repo, such as Data Machine or the Agents API, so cover those guards with a test on real WordPress.
+
+```sh
+php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
+```
+
 ## Canonical artist terms and Link Page storage
 
 The `network` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.

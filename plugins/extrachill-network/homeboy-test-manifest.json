@@ -73,6 +73,9 @@
     "tests/test-fakes-ratchet-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/namespaced-function-exists-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/bootstrap-architecture-smoke.php": {
       "environment": "standalone-php"
     },

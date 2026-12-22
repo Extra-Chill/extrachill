@@ -146,8 +146,8 @@ class ExposureTest extends WP_UnitTestCase {
 
 		foreach ( array( self::REST, self::MCP ) as $name ) {
 			$result = $call->execute( array( 'name' => $name ) );
-			// The substrate's agents/ability-call is absent in this isolated
-			// environment, so reaching the hop surfaces as ability_not_found.
+			// Reaching the hop surfaces agents/ability-call's own refusal of
+			// the signed-out caller, not the exposure error.
 			$this->assertNotSame(
 				'extrachill_mcp_ability_not_exposed',
 				is_wp_error( $result ) ? $result->get_error_code() : '',
