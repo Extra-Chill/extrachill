@@ -30,11 +30,25 @@ The [documentation map](docs/README.md) defines where user help, developer refer
 
 ## Deploy model
 
-This works like wpcom: merging to `main` deploys that commit. Only components whose paths changed are deployed (`homeboy deploy --ref <sha>`). Rolling back means deploying an older commit.
+Merging to `main` leads to a release, and production runs releases only. When a Release run finishes, `deploy.yml` deploys each component whose latest release is newer than production. It also polls twice an hour. While a component has commits waiting for a release, unattended runs hold back all monorepo packages, so components that changed together ship together. Details, manual runs and rollback: [deploy/README.md](deploy/README.md).
 
 ## Releases and changelogs
 
-Every component keeps its own version, `CHANGELOG.md` and GitHub Releases. On every merge, `release.yml` releases each component that has unreleased commits since its own `<component-id>-vX.Y.Z` tag. Releases run one after another in a single job (homeboy-action `components: all`), and only commits under that component's directory count toward its release. Releases record history and publish artifacts; deploys don't depend on them.
+Every component keeps its own version, `CHANGELOG.md` and GitHub Releases. `release.yml` releases each component that has unreleased commits since its own `<component-id>-vX.Y.Z` tag. Releases run one after another in a single job (homeboy-action `components: all`), and only commits under that component's directory count toward its release.
+
+Every commit on `main` rebuilds all merge queue entries, and each release pushes one commit per component. `release.yml` therefore runs a short gate first (`deploy/release-gate.py`) on every merge and every 15 minutes:
+
+- **Queue empty:** it releases. The last merge of a batch releases everything.
+- **Queue busy:** it holds the release until the oldest unreleased commit has waited 60 minutes (`MAX_WAIT_MINUTES`). A held run ends green and starts no deploy.
+- **Queue unreadable:** it logs a warning and releases.
+
+To release immediately, whatever the queue is doing, run:
+
+```sh
+gh workflow run release.yml
+```
+
+The gate, and a job after each release, also cancel `merge_group` runs whose commit is no longer the head of a live queue entry, so replaced runs don't hold runners.
 
 ## Layout and where each component runs
 

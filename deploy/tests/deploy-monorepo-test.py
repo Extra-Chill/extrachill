@@ -252,7 +252,11 @@ class MonorepoDeployTest(unittest.TestCase):
                 return dict(line.split("=", 1) for line in output.read_text().splitlines()), result.stdout
 
             def done(number, head, conclusion="success"):
-                return {"run_number": number, "status": "completed", "conclusion": conclusion, "head_sha": head}
+                return {"run_number": number, "status": "completed", "conclusion": conclusion, "head_sha": head,
+                        "event": "push", "evaluated": conclusion == "success"}
+
+            def held(number, head):
+                return {**done(number, head), "evaluated": False}
 
             def active(number, head):
                 return {"run_number": number, "status": "queued", "conclusion": None, "head_sha": head}
@@ -276,6 +280,19 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertEqual(outputs["in_flight"], "artist-platform,events")
             self.assertIn("::warning::unreleased commits on artist-platform, events", log)
 
+            # #2835: a run the gate held also succeeds, but evaluated nothing.
+            # Its schedule will release the train, so keep deferring, also when
+            # a pending run was cancelled since.
+            for runs in ([held(5, users_release), done(3, evaluated)],
+                         [done(6, users_release, "cancelled"), held(5, users_release), done(3, evaluated)]):
+                outputs, _ = run(runs)
+                self.assertEqual(outputs["deferred"], "true")
+                self.assertEqual(outputs["in_flight"], "artist-platform,events")
+                self.assertIn("release held while the merge queue is busy", outputs["message"])
+            # A manual single-component release is never held: deploy as before.
+            outputs, _ = run([{**held(5, users_release), "event": "workflow_dispatch"}, done(3, evaluated)])
+            self.assertEqual(outputs["deferred"], "false")
+
             # Unknown Release state fails closed for the monorepo scope only.
             outputs, _ = run(None)
             self.assertEqual(outputs["deferred"], "true")
@@ -291,6 +308,9 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertEqual(outputs["in_flight"], "")
             self.assertIn("release train settled", outputs["message"])
             self.assertNotIn("::warning::", log)
+            # The held release shipped: later held runs do not block the deploy.
+            outputs, _ = run([held(7, git("rev-parse", "HEAD")), done(5, users_release)])
+            self.assertEqual(outputs["deferred"], "false")
 
             # Evaluated at main's tip, not at the checkout's HEAD.
             git("checkout", "--quiet", "--detach", evaluated)

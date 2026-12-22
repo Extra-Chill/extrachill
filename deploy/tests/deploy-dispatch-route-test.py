@@ -22,7 +22,8 @@ def route_script():
     return next(s for s in steps if s.get("id") == "route")["run"]
 
 
-def run_route(event, component="", version="", repository=""):
+def run_route(event, component="", version="", repository="", release_jobs=None):
+    """release_jobs: job names a stub `gh` lists for the Release run; "fail" fails it."""
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "output"
         summary = Path(tmp) / "summary"
@@ -36,7 +37,14 @@ def run_route(event, component="", version="", repository=""):
             D_REPOSITORY=repository,
             GITHUB_OUTPUT=str(output),
             GITHUB_STEP_SUMMARY=str(summary),
+            RELEASE_RUN_ID="",
         )
+        if release_jobs is not None:
+            stub = Path(tmp) / "gh"
+            body = "exit 1" if release_jobs == "fail" else "cat <<'JOBS'\n" + "\n".join(release_jobs) + "\nJOBS"
+            stub.write_text(f"#!/bin/sh\n{body}\n")
+            stub.chmod(0o755)
+            env.update(PATH=f"{tmp}:{os.environ['PATH']}", RELEASE_RUN_ID="42", GITHUB_REPOSITORY="Extra-Chill/extrachill")
         proc = subprocess.run(
             ["bash", "-c", route_script()], cwd=ROOT, env=env, capture_output=True, text=True
         )
@@ -95,6 +103,23 @@ class DispatchRouteTest(unittest.TestCase):
             proc, out, _ = run_route(event, "wp-native-shell", "0.4.0")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(out.get("deploy"), "true", event)
+
+    def test_held_release_run_does_not_deploy(self):
+        # #2835: the gate ended the run, so the called release workflow has no jobs.
+        proc, out, _ = run_route("workflow_run", release_jobs=["Release gate", "release", "Cancel superseded merge queue runs"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(out.get("deploy"), "false")
+        self.assertIn("released nothing", proc.stdout)
+        for jobs in (["Release gate", "release / Serial monorepo releases", "release / Release"], [], "fail"):
+            proc, out, _ = run_route("workflow_run", release_jobs=jobs)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(out.get("deploy"), "true", jobs)
+
+    def test_skipped_runs_never_enter_the_deploy_queue(self):
+        # GitHub keeps one pending run per group; a skipped run must not displace it.
+        self.assertNotIn("concurrency", WORKFLOW)
+        self.assertNotIn("concurrency", WORKFLOW["jobs"]["route"])
+        self.assertEqual(WORKFLOW["jobs"]["deploy"]["concurrency"], {"group": "deploy-main", "cancel-in-progress": False})
 
     def test_toolchain_release_uses_normal_registration(self):
         self.assertNotIn("TOOLCHAIN_COMPONENT", WORKFLOW["env"])

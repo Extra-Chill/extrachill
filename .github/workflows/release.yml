@@ -1,5 +1,9 @@
 name: Release
 
+# Empty keeps GitHub's default title. deploy/release-train.py recognises a dry
+# run, which evaluates every component but releases nothing, by this name.
+run-name: ${{ inputs.dry-run && 'Release (dry run)' || '' }}
+
 permissions:
   contents: write
   issues: write
@@ -12,9 +16,19 @@ permissions:
 # nothing to release are skipped, and a component missed by one run is picked
 # up by the next. Deploy polls both scopes on completion (#2147), building
 # monorepo packages at main's tip so it includes each merge's release bumps.
+#
+# Every commit on main rebuilds all merge queue entries, so the gate holds
+# releases while the queue is busy (#2835, deploy/release-gate.py). The last
+# merge of a batch releases everything. To release now:
+#   gh workflow run release.yml
 on:
   push:
     branches: [main]
+  schedule:
+    # Releases what the gate held when no further merge comes (entries were
+    # ejected, or the maximum wait passed). Off the contended :00 and :30, and
+    # off deploy.yml's 7,37.
+    - cron: '4,19,34,49 * * * *'
   workflow_dispatch:
     inputs:
       dry-run:
@@ -30,12 +44,57 @@ on:
         type: string
         default: ''
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
+  gate:
+    name: Release gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A broken gate must not fail the run: Deploy needs a successful Release.
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write # cancel superseded runs
+    outputs:
+      release: ${{ steps.gate.outputs.release }}
+    steps:
+      # Main's tip with tags, to find unreleased commits.
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out Release's component rule
+        uses: actions/checkout@v6
+        with:
+          repository: Extra-Chill/homeboy-action
+          ref: v2
+          path: .homeboy-action
+          sparse-checkout: scripts/release/run-monorepo-releases.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Decide whether to release now
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBOY_ACTION_DIR: ${{ github.workspace }}/.homeboy-action
+        run: python3 deploy/release-gate.py decide
+      - name: Cancel superseded merge queue runs
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 deploy/release-gate.py cancel
+
   release:
+    needs: gate
+    # Only an explicit "false" holds a release; a broken gate never does.
+    if: ${{ !cancelled() && needs.gate.outputs.release != 'false' }}
+    # On this job, not the workflow: GitHub keeps one pending run per group, so
+    # a run the gate holds would otherwise displace a pending manual release.
+    # It also lets the gate cancel superseded runs while a release is running.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     uses: Extra-Chill/homeboy-action/.github/workflows/release.yml@v2
     with:
       # A manual run with a component releases just that component, with
@@ -45,6 +104,34 @@ jobs:
       component: ${{ inputs.component }}
       args: ${{ inputs.component && inputs.bump && format('--bump {0} --force-lower-bump', inputs.bump) || '' }}
       dry-run: ${{ inputs.dry-run || false }}
+      # Release main's tip as of when this job starts. The default is the
+      # triggering commit, which is skipped as superseded if main moved while
+      # this job waited; the newer commit's own run may be held by the gate.
+      prepared-ref: ${{ inputs.component == '' && github.ref_name == 'main' && 'main' || '' }}
       # Match the monorepo PHP floor and the production runtime.
       php-version: '8.5'
     secrets: inherit
+
+  # The release commits just rebuilt every queue entry; free the runners their
+  # old runs still hold.
+  cancel-superseded:
+    name: Cancel superseded merge queue runs
+    needs: release
+    if: ${{ !cancelled() && needs.release.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write # cancel superseded runs
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          sparse-checkout: deploy
+          persist-credentials: false
+      - name: Cancel superseded merge queue runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 deploy/release-gate.py cancel

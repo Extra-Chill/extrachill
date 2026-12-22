@@ -20,11 +20,19 @@ forever. Treating those as in flight would block every monorepo deploy, so a
 component counts only when its unreleased commits are newer than the head of the
 latest successful Release run. Those are commits Release has not evaluated yet.
 
+Only a run that really evaluated every component counts. release.yml's gate
+(deploy/release-gate.py, #2835) ends a run early, also with conclusion
+"success", while the merge queue is busy. Such a run has no
+homeboy-monorepo-releases artifact, which release.yml@v2 uploads once it has
+evaluated main. Dry runs upload it too and are recognised by their run name.
+
 The train is in flight only while such a component exists AND a Release run is
 queued or running. That run will evaluate the component, and its completion
 triggers the Deploy that ships the whole train together. With no Release run
 queued or running, nothing will finish the train, so deferring would only
 strand released packages. Deploy then ships the latest releases and warns.
+The exception is a train the gate is holding: its schedule releases it within
+the gate's maximum wait, so the monorepo scope stays deferred until then.
 That is what lets the 7,37 schedule pick up a deferred train once it settles.
 
 Inputs (environment):
@@ -44,6 +52,10 @@ import sys
 import tempfile
 
 RULES = 'scripts/release/run-monorepo-releases.py'
+# Uploaded by homeboy-action's release.yml once it has evaluated every component.
+EVALUATED_ARTIFACT = 'homeboy-monorepo-releases'
+# run-name of a dry run in .github/workflows/release.yml.
+DRY_RUN_TITLE = 'Release (dry run)'
 
 
 def load_release_rules(action_dir):
@@ -71,18 +83,51 @@ def release_runs():
     override = os.environ.get('RELEASE_RUNS_FILE')
     if override:
         return json.loads(Path(override).read_text())
-    found = subprocess.run(
-        ['gh', 'api', f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/workflows/release.yml/runs"
-         '?branch=main&per_page=50', '--jq', '.workflow_runs'],
-        capture_output=True, text=True, timeout=60)
+    runs = gh_api('actions/workflows/release.yml/runs?branch=main&per_page=50')['workflow_runs']
+    artifacts = gh_api(f'actions/artifacts?name={EVALUATED_ARTIFACT}&per_page=100')['artifacts']
+    return mark_evaluated(runs, artifacts, lambda run_id: gh_api(f'actions/runs/{run_id}'))
+
+
+def gh_api(path):
+    found = subprocess.run(['gh', 'api', f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"],
+                           capture_output=True, text=True, timeout=60)
     if found.returncode != 0:
         raise RuntimeError(found.stderr.strip() or 'gh api failed')
     return json.loads(found.stdout)
 
 
+def mark_evaluated(runs, artifacts, fetch_run):
+    """Set run['evaluated'] on each run that evaluated every component.
+
+    Held runs can push the latest evaluated run out of the listed page, so it
+    is then fetched by id and appended.
+    """
+    ids = []
+    for artifact in sorted(artifacts, key=lambda a: a['created_at'], reverse=True):
+        source = artifact.get('workflow_run') or {}
+        # A fork's branch can also be called main.
+        if (source.get('head_branch') == 'main'
+                and source.get('head_repository_id') == source.get('repository_id')):
+            ids.append(source['id'])
+
+    def mark(run):
+        run['evaluated'] = run['id'] in ids and run.get('display_title') != DRY_RUN_TITLE
+        return run['evaluated'] and run.get('conclusion') == 'success'
+
+    if not any([mark(run) for run in runs]):
+        listed = {run['id'] for run in runs}
+        for run_id in ids:
+            if run_id not in listed:
+                run = fetch_run(run_id)
+                if mark(run):
+                    return runs + [run]
+    return runs
+
+
 def evaluated_head(runs):
-    """Head commit of the latest successful Release run, if it is known locally."""
-    done = [r for r in runs if r.get('status') == 'completed' and r.get('conclusion') == 'success']
+    """Head commit of the latest Release run that evaluated main, if known locally."""
+    done = [r for r in runs if r.get('status') == 'completed' and r.get('conclusion') == 'success'
+            and r.get('evaluated')]
     done.sort(key=lambda r: (r.get('run_number') or 0, r.get('created_at') or ''), reverse=True)
     for run in done:
         sha = run.get('head_sha') or ''
@@ -91,14 +136,27 @@ def evaluated_head(runs):
     return None
 
 
+def held_by_gate(runs):
+    """True when the latest finished Release run was ended by the release gate."""
+    done = [r for r in runs if r.get('status') == 'completed' and r.get('conclusion') != 'cancelled']
+    latest = max(done, key=lambda r: r.get('run_number') or 0, default={})
+    # The gate never holds a manual run.
+    return (latest.get('conclusion') == 'success' and not latest.get('evaluated')
+            and latest.get('event') != 'workflow_dispatch')
+
+
+def unevaluated_range(tag, head):
+    """git revision arguments: commits since `tag` that `head` does not contain."""
+    return [f'{tag}..HEAD' if tag else 'HEAD'] + ([f'^{head}'] if head else [])
+
+
 def not_yet_evaluated(rows, head):
     """Rows with at least one commit since their tag that `head` does not contain."""
     if head is None:
         return rows
     pending = []
     for component, path, tag in rows:
-        since = [f'{tag}..HEAD'] if tag else ['HEAD']
-        if git('rev-list', '-1', *since, f'^{head}', '--', path).stdout.strip():
+        if git('rev-list', '-1', *unevaluated_range(tag, head), '--', path).stdout.strip():
             pending.append((component, path, tag))
     return pending
 
@@ -122,6 +180,9 @@ def decide(rules, runs_loader=release_runs):
     active = [r for r in runs if r.get('status') != 'completed']
     if active:
         return True, ids, f"release train in flight: {', '.join(ids)}; deferring monorepo deploy"
+    if held_by_gate(runs):
+        return True, ids, (f"release held while the merge queue is busy: {', '.join(ids)}; "
+                           'deferring monorepo deploy')
     return False, ids, (f"unreleased commits on {', '.join(ids)} are not covered by a successful Release "
                         'run and no Release run is queued or running; deploying the latest releases')
 

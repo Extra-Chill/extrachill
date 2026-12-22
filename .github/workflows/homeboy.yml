@@ -81,6 +81,7 @@ jobs:
           python3 deploy/tests/deploy-monorepo-test.py
           python3 deploy/tests/deploy-dispatch-route-test.py
           python3 deploy/tests/plugin-docs-package-test.py
+          python3 deploy/tests/release-gate-test.py
       - name: Network rig contracts
         run: node --test rigs/extrachill-network/tests/*.test.mjs
       - name: MONOREPO.md site map is current

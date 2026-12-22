@@ -38,7 +38,7 @@ dws_assert( ! is_file( $root . '/.github/workflows/deploy-monorepo.yml' ), 'only
 dws_assert( str_contains( $yaml, 'workflows: [Release]' ), 'Release completion also triggers deploy' );
 dws_assert( (bool) preg_match( '/^\s+workflow_dispatch:\s*$/m', $yaml ), 'workflow_dispatch trigger present' );
 dws_assert( (bool) preg_match( '/^\s+schedule:\s*$/m', $yaml ), 'schedule trigger present' );
-dws_assert( (bool) preg_match( '/^concurrency:\s*\n\s+group:\s*deploy-main\s*\n\s+cancel-in-progress:\s*false/m', $yaml ), 'deploys queue under one concurrency group' );
+dws_assert( (bool) preg_match( '/^    concurrency:\s*\n\s+group:\s*deploy-main\s*\n\s+cancel-in-progress:\s*false/m', $yaml ), 'deploys queue under one concurrency group' );
 
 // permissions block grants read-only contents plus actions: write, which
 // homeboy-action uses only to prune superseded rolling caches (homeboy#19762).
