@@ -138,28 +138,13 @@
             "runtime": "host"
           },
           {
-            "name": "submit-ctas-unit",
-            "config": "phpunit-submit-ctas-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "local-scene-digest-guest-unit",
             "config": "phpunit-local-scene-digest-guest-unit.xml.dist",
             "runtime": "host"
           },
           {
-            "name": "submit-landing-unit",
-            "config": "phpunit-submit-landing-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "submission-venue-unit",
             "config": "phpunit-submission-venue-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "pending-event-submissions-unit",
-            "config": "phpunit-pending-event-submissions-unit.xml.dist",
             "runtime": "host"
           },
           {
@@ -195,21 +180,6 @@
           {
             "name": "venue-calendar-feed",
             "config": "phpunit-venue-calendar-feed.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "venue-add-unit",
-            "config": "phpunit-venue-add-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "uncovered-venues-unit",
-            "config": "phpunit-uncovered-venues-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "city-add-unit",
-            "config": "phpunit-city-add-unit.xml.dist",
             "runtime": "host"
           },
           {

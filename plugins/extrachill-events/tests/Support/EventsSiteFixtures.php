@@ -8,6 +8,8 @@
 namespace ExtraChillEvents\Tests\Support;
 
 use ArrayObject;
+use DataMachine\Core\Database\Flows\Flows;
+use DataMachine\Core\Database\Pipelines\Pipelines;
 use DataMachineEvents\Core\EventDatesTable;
 use ExtraChill\Users\Teams\TeamMembershipRepository;
 
@@ -16,6 +18,9 @@ trait EventsSiteFixtures {
 
 	/** @var string[] Taxonomies this test attached to events. */
 	private array $attached_taxonomies = array();
+
+	/** @var array<string,callable> Original Data Machine execute callbacks by ability name. */
+	private array $workflow_callbacks = array();
 
 	/** Create the event dates table outside the per-test transaction. */
 	public static function set_up_before_class(): void {
@@ -56,8 +61,30 @@ trait EventsSiteFixtures {
 		}
 		$this->attached_taxonomies = array();
 		wp_set_current_user( 0 );
+		foreach ( $this->workflow_callbacks as $name => $callback ) {
+			( new \ReflectionProperty( \WP_Ability::class, 'execute_callback' ) )->setValue( wp_get_ability( $name ), $callback );
+		}
+		$this->workflow_callbacks = array();
 		restore_current_blog();
 		parent::tear_down();
+	}
+
+	/**
+	 * Point Data Machine's workflow abilities at the Events site until teardown.
+	 *
+	 * Their providers choose tables when constructed, which the sandbox does on the main site,
+	 * and Data Machine registers each provider only once. Swap in providers built here.
+	 */
+	private function bind_workflow_abilities(): void {
+		$property = new \ReflectionProperty( \WP_Ability::class, 'execute_callback' );
+		foreach ( array( 'datamachine/create-pipeline', 'datamachine/delete-pipeline', 'datamachine/create-flow' ) as $name ) {
+			$ability  = wp_get_ability( $name );
+			$callback = $property->getValue( $ability );
+			$this->assertIsArray( $callback, "$name must run on a provider object." );
+			$provider                          = get_class( $callback[0] );
+			$this->workflow_callbacks[ $name ] = $callback;
+			$property->setValue( $ability, array( new $provider(), $callback[1] ) );
+		}
 	}
 
 	/**
@@ -189,6 +216,33 @@ trait EventsSiteFixtures {
 	private function add_team_member( string $team, int $term_id, int $user_id, bool $is_owner, string $status = 'active' ): void {
 		$repository = new TeamMembershipRepository();
 		$this->assertSame( 1, $repository->insert( $team, $repository->new_row( $team, $term_id, $user_id, $is_owner, $user_id, $status ) ) );
+	}
+
+	/** Store a Data Machine pipeline on the Events site. */
+	private function create_pipeline( string $name, array $config = array() ): int {
+		return (int) ( new Pipelines() )->create_pipeline(
+			array(
+				'pipeline_name'   => $name,
+				'pipeline_config' => $config,
+			)
+		);
+	}
+
+	/** Store a Data Machine flow on the Events site. */
+	private function create_flow( int $pipeline_id, array $flow_config, array $scheduling = array( 'interval' => 'daily' ) ): int {
+		return (int) ( new Flows() )->create_flow(
+			array(
+				'pipeline_id'       => $pipeline_id,
+				'flow_name'         => 'Flow',
+				'flow_config'       => $flow_config,
+				'scheduling_config' => $scheduling,
+			)
+		);
+	}
+
+	/** Read a stored flow's steps keyed by step type. */
+	private function flow_steps( int $flow_id ): array {
+		return array_column( ( new Flows() )->get_flow( $flow_id )['flow_config'], null, 'step_type' );
 	}
 
 	/** Render a template file. */

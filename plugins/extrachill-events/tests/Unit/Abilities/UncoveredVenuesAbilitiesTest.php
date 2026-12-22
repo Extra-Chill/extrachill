@@ -5,234 +5,103 @@
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable Generic.Files.OneObjectStructurePerFile,Universal.Files.SeparateFunctionsFromOO,Generic.CodeAnalysis.UnusedFunctionParameter -- Isolated pure-unit fixtures declare WordPress doubles.
-
+use DataMachine\Core\Database\Jobs\Jobs;
 use ExtraChillEvents\Abilities\UncoveredVenuesAbilities;
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Core\ArtistUrlSubmissionsTable;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-if ( ! defined( 'ARRAY_A' ) ) {
-	define( 'ARRAY_A', 'ARRAY_A' );
-}
-
-if ( ! class_exists( 'WP_Term' ) ) {
-	/** Minimal term double. */
-	class WP_Term {
-		/** @var int */
-		public $term_id;
-		/** @var string */
-		public $name;
-		/** @var string */
-		public $slug;
-		/** @var int */
-		public $parent;
-
-		public function __construct( int $term_id, string $name, string $slug, int $parent = 0 ) {
-			$this->term_id = $term_id;
-			$this->name    = $name;
-			$this->slug    = $slug;
-			$this->parent  = $parent;
-		}
-	}
-}
-
-if ( ! function_exists( 'current_user_can' ) ) {
-	function current_user_can( $capability ) {
-		return in_array( $capability, $GLOBALS['uncovered_venues_test']['caps'] ?? array(), true );
-	}
-}
-
-if ( ! function_exists( 'wp_register_ability' ) ) {
-	function wp_register_ability( $name, $args ) {
-		$GLOBALS['uncovered_venues_registered'][ $name ] = $args;
-	}
-}
-
-if ( ! function_exists( 'get_term_meta' ) ) {
-	function get_term_meta( $id, $key, $single = false ) {
-		return $GLOBALS['uncovered_venues_test']['meta'][ $id ][ $key ] ?? '';
-	}
-}
-
-if ( ! function_exists( 'get_term' ) ) {
-	function get_term( $term_id, $taxonomy = '' ) {
-		return $GLOBALS['uncovered_venues_test']['locations'][ (int) $term_id ] ?? null;
-	}
-}
-
-if ( ! function_exists( 'get_term_by' ) ) {
-	function get_term_by( $field, $value, $taxonomy ) {
-		foreach ( $GLOBALS['uncovered_venues_test']['locations'] ?? array() as $term ) {
-			if ( ( 'slug' === $field && $term->slug === $value ) || ( 'name' === $field && 0 === strcasecmp( $term->name, (string) $value ) ) ) {
-				return $term;
-			}
-		}
-		return false;
-	}
-}
-
-if ( ! function_exists( 'get_term_children' ) ) {
-	function get_term_children( $term_id, $taxonomy ) {
-		$out = array();
-		foreach ( $GLOBALS['uncovered_venues_test']['locations'] ?? array() as $term ) {
-			if ( (int) $term->parent === (int) $term_id ) {
-				$out[] = $term->term_id;
-				$out   = array_merge( $out, get_term_children( $term->term_id, $taxonomy ) );
-			}
-		}
-		return $out;
-	}
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/UncoveredVenuesAbilities.php';
-
-/**
- * In-memory wpdb returning pre-aggregated event rows. Each event row carries a
- * `_location_id`; the double honours the query's location IN (...) clause so
- * tests observe which location IDs the ability resolved.
- */
-final class UncoveredVenuesTestWpdb {
-	/** @var string */
-	public $prefix = 'wp_';
-	/** @var string */
-	public $base_prefix = 'wp_';
-	/** @var string */
-	public $posts = 'wp_posts';
-	/** @var string */
-	public $postmeta = 'wp_postmeta';
-	/** @var string */
-	public $terms = 'wp_terms';
-	/** @var string */
-	public $term_taxonomy = 'wp_term_taxonomy';
-	/** @var string */
-	public $term_relationships = 'wp_term_relationships';
-	/** @var string */
-	public $termmeta = 'wp_termmeta';
-	/** @var array[] */
-	public $events = array();
-	/** @var array[] */
-	public $flows = array();
-	/** @var array[] */
-	public $submissions = array();
-	/** @var array<int,string> */
-	public $first_runs = array();
-	/** @var string[] */
-	public $queries = array();
-
-	public function prepare( $query, ...$args ) {
-		$query = str_replace( '%%', '%', $query );
-		foreach ( $args as $arg ) {
-			$query = preg_replace( '/%[sd]/', is_int( $arg ) ? (string) $arg : "'" . addslashes( (string) $arg ) . "'", $query, 1 );
-		}
-		return $query;
-	}
-
-	public function get_var( $query ) {
-		$this->queries[] = $query;
-		return 0 === strpos( $query, 'SHOW TABLES' ) ? 'wp_artist_url_submissions' : null;
-	}
-
-	public function get_results( $query, $output = null ) {
-		$this->queries[] = $query;
-		if ( false !== strpos( $query, 'datamachine_event_dates' ) ) {
-			$rows = $this->events;
-			if ( preg_match( '/ltt\.term_id IN \(([\d,]+)\)/', $query, $m ) ) {
-				$ids  = array_map( 'intval', explode( ',', $m[1] ) );
-				$rows = array_filter( $rows, static fn( $r ) => in_array( (int) $r['_location_id'], $ids, true ) );
-			}
-			return array_values( $rows );
-		}
-		if ( false !== strpos( $query, 'datamachine_flows' ) ) {
-			return $this->flows;
-		}
-		if ( false !== strpos( $query, 'artist_url_submissions' ) ) {
-			return $this->submissions;
-		}
-		if ( false !== strpos( $query, 'datamachine_jobs' ) ) {
-			$rows = array();
-			foreach ( $this->first_runs as $flow_id => $first_run ) {
-				if ( false !== strpos( $query, "'" . $flow_id . "'" ) ) {
-					$rows[] = array(
-						'flow_id'   => (string) $flow_id,
-						'first_run' => $first_run,
-					);
-				}
-			}
-			return $rows;
-		}
-		return array();
-	}
-}
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
 /**
  * @covers \ExtraChillEvents\Abilities\UncoveredVenuesAbilities
  */
-final class UncoveredVenuesAbilitiesTest extends TestCase {
+final class UncoveredVenuesAbilitiesTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+	}
 
-	private const NOW = 1797000000; // 2026-12-11 14:40 site-local.
+	/** @var array<string,int> Location term IDs by slug. */
+	private array $locations;
+	private int $pipeline_id;
 
-	/** @var UncoveredVenuesTestWpdb */
-	private $db;
+	/** Run the report as an administrator over a small location tree. */
+	public function set_up(): void {
+		$this->enter_events_site();
+		wp_set_current_user( $this->create_user( 'administrator' ) );
+		$state           = $this->create_term( 'location', 'South Carolina' );
+		$charleston      = $this->create_term( 'location', 'Charleston', $state );
+		$this->locations = array(
+			'south-carolina' => $state,
+			'charleston'     => $charleston,
+			'mount-pleasant' => $this->create_term( 'location', 'Mount Pleasant', $charleston ),
+			'austin'         => $this->create_term( 'location', 'Austin' ),
+		);
+		$this->pipeline_id = $this->create_pipeline( 'Charleston Events' );
+	}
 
-	protected function setUp(): void {
-		$GLOBALS['uncovered_venues_test'] = array(
-			'caps'      => array(),
-			'meta'      => array(),
-			'locations' => array(
-				10 => new WP_Term( 10, 'South Carolina', 'south-carolina' ),
-				11 => new WP_Term( 11, 'Charleston', 'charleston', 10 ),
-				12 => new WP_Term( 12, 'Mount Pleasant', 'mount-pleasant', 11 ),
-				20 => new WP_Term( 20, 'Austin', 'austin' ),
+	/** Create upcoming published events at a venue, optionally stamped with their producing flow. */
+	private function add_events( int $venue_id, int $count, int $flow_id = 0, bool $manual = false, string $location = 'charleston', string $post_date = '' ): void {
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$event_id = $this->create_event(
+				$post_date ? array( 'post_date' => $post_date ) : array(),
+				"+{$i} days",
+				array(
+					'venue'    => $venue_id,
+					'location' => $this->locations[ $location ],
+				)
+			);
+			if ( $flow_id ) {
+				update_post_meta( $event_id, '_datamachine_post_flow_id', $flow_id );
+			}
+			if ( $manual ) {
+				update_post_meta( $event_id, '_datamachine_event_source', 'manual_entry' );
+			}
+		}
+	}
+
+	/** Create a venue with optional profile meta. */
+	private function venue( string $name, array $meta = array() ): int {
+		$venue_id = $this->create_term( 'venue', $name );
+		foreach ( $meta as $key => $value ) {
+			update_term_meta( $venue_id, $key, $value );
+		}
+		return $venue_id;
+	}
+
+	/** Create a flow importing with one handler. */
+	private function import_flow( string $handler, array $config, array $scheduling = array( 'interval' => 'daily' ) ): int {
+		return $this->create_flow(
+			$this->pipeline_id,
+			array(
+				's1' => array(
+					'step_type'       => 'event_import',
+					'handler_configs' => array( $handler => $config ),
+				),
 			),
-		);
-		$this->db                         = new UncoveredVenuesTestWpdb();
-	}
-
-	private static function event( int $venue_id, string $name, int $flow_id, int $upcoming, bool $manual = false, int $location = 11, string $latest = '2026-12-01 10:00:00' ): array {
-		return array(
-			'venue_id'         => (string) $venue_id,
-			'venue_name'       => $name,
-			'flow_id'          => (string) $flow_id,
-			'manual_source'    => $manual ? '1' : '0',
-			'upcoming'         => (string) $upcoming,
-			'latest_post_date' => $latest,
-			'_location_id'     => $location,
-		);
-	}
-
-	private static function flow( int $flow_id, array $scheduling, array $config = array() ): array {
-		return array(
-			'flow_id'           => (string) $flow_id,
-			'flow_name'         => 'Flow ' . $flow_id,
-			'scheduling_config' => json_encode( $scheduling ),
-			'flow_config'       => json_encode( $config ),
+			$scheduling
 		);
 	}
 
 	private function run_report( array $input = array() ) {
-		return ( new UncoveredVenuesAbilities( $this->db, self::NOW ) )->execute( $input );
+		return wp_get_ability( UncoveredVenuesAbilities::ABILITY )->execute( $input );
 	}
 
 	private static function venues_by_id( array $result ): array {
-		$out = array();
-		foreach ( $result['venues'] as $venue ) {
-			$out[ $venue['term_id'] ] = $venue;
-		}
-		return $out;
+		return array_column( $result['venues'], null, 'term_id' );
 	}
 
-	public function test_registers_read_only_ability_behind_manage_options(): void {
-		( new UncoveredVenuesAbilities( $this->db, self::NOW ) )->registerAbilities();
-		$args = $GLOBALS['uncovered_venues_registered']['extrachill/uncovered-venues'] ?? null;
-		$this->assertIsArray( $args );
-		$this->assertTrue( $args['meta']['annotations']['readonly'] );
-		$this->assertFalse( ( $args['permission_callback'] )() );
-		$GLOBALS['uncovered_venues_test']['caps'] = array( 'manage_options' );
-		$this->assertTrue( ( $args['permission_callback'] )() );
+	public function test_read_only_ability_requires_manage_options(): void {
+		$ability = wp_get_ability( UncoveredVenuesAbilities::ABILITY );
+		$this->assertTrue( $ability->get_meta()['annotations']['readonly'] );
+		$this->assertTrue( $ability->check_permissions( array() ) );
+
+		wp_set_current_user( $this->create_user( 'editor' ) );
+		$this->assertFalse( $ability->check_permissions( array() ) );
 	}
 
 	public function test_scheduled_flow_that_produced_an_event_covers_the_venue(): void {
-		$this->db->events = array( self::event( 1, 'Pour House', 100, 5 ) );
-		$this->db->flows  = array( self::flow( 100, array( 'interval' => 'daily' ) ) );
+		$flow_id = $this->import_flow( 'universal_web_scraper', array() );
+		$this->add_events( $this->venue( 'Pour House' ), 5, $flow_id );
 
 		$result = $this->run_report();
 
@@ -248,18 +117,22 @@ final class UncoveredVenuesAbilitiesTest extends TestCase {
 	}
 
 	public function test_freshly_bound_flow_with_no_events_covers_the_venue(): void {
-		$this->db->events      = array( self::event( 2, 'Hed Hi Studio', 0, 3, true ) );
-		$this->db->flows       = array(
-			// Instagram source submission binding (no venue in flow config).
-			self::flow( 1210, array( 'interval' => 'daily' ), array( 's1' => array( 'handler_configs' => array( 'instagram_account' => array( 'username' => 'hedhi' ) ) ) ) ),
+		$venue_id = $this->venue( 'Hed Hi Studio' );
+		$this->add_events( $venue_id, 3, 0, true );
+		// Instagram source submission binding (no venue in flow config).
+		$flow_id = $this->import_flow( 'instagram_account', array( 'username' => 'hedhi' ) );
+		$url     = 'https://www.instagram.com/hedhi/';
+		$row     = array(
+			'url'             => $url,
+			'url_hash'        => ArtistUrlSubmissionsTable::url_hash( $url ),
+			'entity_taxonomy' => 'venue',
+			'entity_term_id'  => $venue_id,
+			'flow_id'         => $flow_id,
 		);
-		$this->db->submissions = array(
-			array(
-				'entity_term_id' => '2',
-				'flow_id'        => '1210',
-			),
-		);
+		$submission_id = ArtistUrlSubmissionsTable::insert( $row );
+		$this->assertSame( 1, $this->run_report()['totals']['uncovered'], 'An unapproved submission does not bind its flow.' );
 
+		ArtistUrlSubmissionsTable::update( $submission_id, array( 'status' => ArtistUrlSubmissionsTable::STATUS_APPROVED ) );
 		$result = $this->run_report();
 
 		$this->assertSame( array(), $result['venues'] );
@@ -267,43 +140,42 @@ final class UncoveredVenuesAbilitiesTest extends TestCase {
 	}
 
 	public function test_add_venue_flow_config_binding_covers_the_venue(): void {
-		$this->db->events = array( self::event( 3, 'Music Farm', 0, 2, true ) );
-		$this->db->flows  = array(
-			self::flow( 300, array( 'interval' => 'daily' ), array( 's1' => array( 'handler_configs' => array( 'universal_web_scraper' => array( 'venue' => 3 ) ) ) ) ),
-		);
+		$venue_id = $this->venue( 'Music Farm' );
+		$this->add_events( $venue_id, 2, 0, true );
+		$this->import_flow( 'universal_web_scraper', array( 'venue' => $venue_id ) );
 
 		$this->assertSame( array(), $this->run_report()['venues'] );
 	}
 
 	public function test_instagram_username_matching_venue_meta_binds_the_flow(): void {
-		$GLOBALS['uncovered_venues_test']['meta'][4]['_venue_instagram'] = 'https://instagram.com/PaddockWhisky/';
-		$this->db->events = array( self::event( 4, 'Paddock &amp; Whisky', 0, 2, true ) );
-		$this->db->flows  = array(
-			self::flow( 1209, array( 'interval' => 'daily' ), array( 's1' => array( 'handler_configs' => array( 'instagram_account' => array( 'username' => '@paddockwhisky' ) ) ) ) ),
-		);
+		$venue_id = $this->venue( 'Paddock & Whisky', array( '_venue_instagram' => 'https://instagram.com/PaddockWhisky/' ) );
+		$this->add_events( $venue_id, 2, 0, true );
+		$this->assertSame( 'Paddock & Whisky', $this->run_report()['venues'][0]['name'] );
+
+		$this->import_flow( 'instagram_account', array( 'username' => '@paddockwhisky' ) );
 
 		$this->assertSame( array(), $this->run_report()['venues'] );
 	}
 
 	public function test_venue_with_only_manual_events_is_uncovered_no_flow(): void {
-		$GLOBALS['uncovered_venues_test']['meta'][5] = array(
-			'_venue_city'      => 'Charleston',
-			'_venue_state'     => 'SC',
-			'_venue_instagram' => 'scottishrite',
-			'_venue_website'   => 'https://scottishrite.example',
+		$venue_id = $this->venue(
+			'Scottish Rite Auditorium',
+			array(
+				'_venue_city'      => 'Charleston',
+				'_venue_state'     => 'SC',
+				'_venue_instagram' => 'scottishrite',
+				'_venue_website'   => 'https://scottishrite.example',
+			)
 		);
-		$this->db->events                            = array(
-			self::event( 5, 'Scottish Rite Auditorium', 0, 2 ),
-			// Flow-stamped but manually sourced: never counts toward coverage.
-			self::event( 5, 'Scottish Rite Auditorium', 100, 1, true ),
-		);
-		$this->db->flows                             = array( self::flow( 100, array( 'interval' => 'daily' ) ) );
+		$this->add_events( $venue_id, 2 );
+		// Flow-stamped but manually sourced: never counts toward coverage.
+		$this->add_events( $venue_id, 1, $this->import_flow( 'universal_web_scraper', array() ), true );
 
 		$result = $this->run_report();
 
 		$this->assertCount( 1, $result['venues'] );
 		$venue = $result['venues'][0];
-		$this->assertSame( 5, $venue['term_id'] );
+		$this->assertSame( $venue_id, $venue['term_id'] );
 		$this->assertSame( 'no_flow', $venue['status'] );
 		$this->assertSame( array(), $venue['flow_ids'] );
 		$this->assertSame( 3, $venue['upcoming_count'] );
@@ -317,75 +189,85 @@ final class UncoveredVenuesAbilitiesTest extends TestCase {
 	}
 
 	public function test_paused_or_manual_only_flows_are_flow_inactive(): void {
-		$this->db->events = array(
-			self::event( 6, 'Paused Room', 600, 4, false, 11, '2026-11-20 09:00:00' ),
-			self::event( 7, 'Manual Room', 0, 2, true ),
+		$paused_room = $this->venue( 'Paused Room' );
+		$manual_room = $this->venue( 'Manual Room' );
+		$paused_flow = $this->import_flow(
+			'universal_web_scraper',
+			array(),
+			array(
+				'interval' => 'daily',
+				'paused'   => true,
+			)
 		);
-		$this->db->flows  = array(
-			self::flow(
-				600,
-				array(
-					'interval' => 'daily',
-					'paused'   => true,
-				)
-			),
-			self::flow( 700, array( 'interval' => 'manual' ), array( 's1' => array( 'handler_configs' => array( 'universal_web_scraper' => array( 'venue' => 7 ) ) ) ) ),
-		);
+		$manual_flow = $this->import_flow( 'universal_web_scraper', array( 'venue' => $manual_room ), array( 'interval' => 'manual' ) );
+		$imported    = current_datetime()->modify( '-20 days' )->format( 'Y-m-d' ) . ' 09:00:00';
+		$this->add_events( $paused_room, 4, $paused_flow, false, 'charleston', $imported );
+		$this->add_events( $manual_room, 2, 0, true );
 
 		$venues = self::venues_by_id( $this->run_report() );
 
-		$this->assertSame( 'flow_inactive', $venues[6]['status'] );
-		$this->assertSame( array( 600 ), $venues[6]['flow_ids'] );
-		$this->assertSame( '2026-11-20 09:00:00', $venues[6]['latest_automated_import'] );
-		$this->assertSame( 0, $venues[6]['manual_upcoming_count'] );
-		$this->assertSame( 'flow_inactive', $venues[7]['status'] );
-		$this->assertSame( array( 700 ), $venues[7]['flow_ids'] );
+		$this->assertSame( 'flow_inactive', $venues[ $paused_room ]['status'] );
+		$this->assertSame( array( $paused_flow ), $venues[ $paused_room ]['flow_ids'] );
+		$this->assertSame( $imported, $venues[ $paused_room ]['latest_automated_import'] );
+		$this->assertSame( 0, $venues[ $paused_room ]['manual_upcoming_count'] );
+		$this->assertSame( 'flow_inactive', $venues[ $manual_room ]['status'] );
+		$this->assertSame( array( $manual_flow ), $venues[ $manual_room ]['flow_ids'] );
 	}
 
 	public function test_bound_flow_running_past_grace_without_yield_is_zero_yield(): void {
-		$this->db->events     = array( self::event( 8, 'Quiet Bar', 0, 2, true ) );
-		$this->db->flows      = array(
-			self::flow( 800, array( 'interval' => 'daily' ), array( 's1' => array( 'handler_configs' => array( 'universal_web_scraper' => array( 'venue' => 8 ) ) ) ) ),
+		global $wpdb;
+		$venue_id = $this->venue( 'Quiet Bar' );
+		$this->add_events( $venue_id, 2, 0, true );
+		$flow_id = $this->import_flow( 'universal_web_scraper', array( 'venue' => $venue_id ) );
+		$job_id  = ( new Jobs() )->create_job(
+			array(
+				'pipeline_id' => $this->pipeline_id,
+				'flow_id'     => $flow_id,
+			)
 		);
-		$this->db->first_runs = array( 800 => '2026-10-01 00:00:00' );
+		$this->assertIsInt( $job_id );
+		$this->assertSame( array(), $this->run_report()['venues'], 'A flow still inside its grace period covers the venue.' );
 
+		$wpdb->update( $wpdb->prefix . 'datamachine_jobs', array( 'created_at' => current_datetime()->modify( '-30 days' )->format( 'Y-m-d H:i:s' ) ), array( 'job_id' => $job_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Age the run past the grace period.
 		$result = $this->run_report();
 
 		$this->assertSame( 'flow_zero_yield', $result['venues'][0]['status'] );
-		$this->assertSame( array( 800 ), $result['venues'][0]['flow_ids'] );
+		$this->assertSame( array( $flow_id ), $result['venues'][0]['flow_ids'] );
 	}
 
 	public function test_location_filter_includes_descendant_locations(): void {
-		$this->db->events = array(
-			self::event( 1, 'Charleston Room', 0, 1, true, 11 ),
-			self::event( 2, 'Mount Pleasant Room', 0, 2, true, 12 ),
-			self::event( 3, 'Austin Room', 0, 5, true, 20 ),
-		);
+		$charleston = $this->venue( 'Charleston Room' );
+		$pleasant   = $this->venue( 'Mount Pleasant Room' );
+		$austin     = $this->venue( 'Austin Room' );
+		$this->add_events( $charleston, 1, 0, true );
+		$this->add_events( $pleasant, 2, 0, true, 'mount-pleasant' );
+		$this->add_events( $austin, 5, 0, true, 'austin' );
+		$city_ids = array( $this->locations['charleston'], $this->locations['mount-pleasant'] );
 
-		foreach ( array( 'charleston', 'Charleston', 11, '11' ) as $location ) {
+		foreach ( array( 'charleston', 'Charleston', $city_ids[0], (string) $city_ids[0] ) as $location ) {
 			$result = $this->run_report( array( 'location' => $location ) );
-			$this->assertSame( array( 11, 12 ), $result['location']['location_ids'] );
-			$this->assertSame( array( 2, 1 ), array_column( $result['venues'], 'term_id' ), 'sorted by manual_upcoming_count desc' );
+			$this->assertSame( $city_ids, $result['location']['location_ids'] );
+			$this->assertSame( array( $pleasant, $charleston ), array_column( $result['venues'], 'term_id' ), 'sorted by manual_upcoming_count desc' );
 			$this->assertSame( 2, $result['totals']['venues_with_upcoming'] );
 		}
 
 		$state = $this->run_report( array( 'location' => 'south-carolina' ) );
-		$this->assertSame( array( 10, 11, 12 ), $state['location']['location_ids'] );
+		$this->assertSame( array( $this->locations['south-carolina'], ...$city_ids ), $state['location']['location_ids'] );
 
 		$network = $this->run_report();
 		$this->assertNull( $network['location'] );
-		$this->assertSame( array( 3, 2, 1 ), array_column( $network['venues'], 'term_id' ) );
+		$this->assertSame( array( $austin, $pleasant, $charleston ), array_column( $network['venues'], 'term_id' ) );
 
 		$missing = $this->run_report( array( 'location' => 'atlantis' ) );
-		$this->assertInstanceOf( WP_Error::class, $missing );
+		$this->assertWPError( $missing );
+		$this->assertSame( 'location_not_found', $missing->get_error_code() );
 	}
 
 	public function test_min_upcoming_and_pagination(): void {
-		$this->db->events = array(
-			self::event( 1, 'A', 0, 1, true ),
-			self::event( 2, 'B', 0, 3, true ),
-			self::event( 3, 'C', 0, 2, true ),
-		);
+		$this->add_events( $this->venue( 'A' ), 1, 0, true );
+		$this->add_events( $this->venue( 'B' ), 3, 0, true );
+		$third = $this->venue( 'C' );
+		$this->add_events( $third, 2, 0, true );
 
 		$result = $this->run_report(
 			array(
@@ -396,25 +278,45 @@ final class UncoveredVenuesAbilitiesTest extends TestCase {
 		);
 
 		$this->assertSame( 2, $result['totals']['venues_with_upcoming'] );
-		$this->assertSame( array( 3 ), array_column( $result['venues'], 'term_id' ) );
+		$this->assertSame( array( $third ), array_column( $result['venues'], 'term_id' ) );
 		$this->assertFalse( $result['has_more'] );
 	}
 
 	public function test_state_and_country_filters_match_abbreviations_and_names(): void {
 		$this->assertSame( array( 'us', 'usa', 'united states', 'united states of america' ), UncoveredVenuesAbilities::countryVariants( 'United States' ) );
-		$this->assertContains( 'sc', UncoveredVenuesAbilities::stateVariants( 'SC' ) );
+		$this->assertSame( array( 'sc', 'south carolina' ), UncoveredVenuesAbilities::stateVariants( 'SC' ) );
 
-		$this->run_report(
+		$matching = array();
+		foreach (
 			array(
-				'state'   => 'SC',
-				'country' => 'US',
-			)
-		);
-		$events_query = $this->db->queries[0];
-		$this->assertStringContainsString( "_venue_state'", $events_query );
-		$this->assertStringContainsString( "LOWER(stm.meta_value) IN ('sc'", $events_query );
-		$this->assertStringContainsString( "LOWER(ctm.meta_value) IN ('us','usa','united states','united states of america')", $events_query );
-		$this->assertStringContainsString( "LIKE 'manual%'", $events_query );
+				array( 'Abbreviated', 'SC', 'US' ),
+				array( 'Spelled out', 'South Carolina', 'United States' ),
+				array( 'Other state', 'GA', 'US' ),
+				array( 'Other country', 'SC', 'Canada' ),
+			) as $index => list( $name, $state, $country )
+		) {
+			$venue_id = $this->venue(
+				$name,
+				array(
+					'_venue_state'   => $state,
+					'_venue_country' => $country,
+				)
+			);
+			$this->add_events( $venue_id, 1, 0, true );
+			if ( $index < 2 ) {
+				$matching[] = $venue_id;
+			}
+		}
+
+		foreach ( array( array( 'SC', 'US' ), array( 'South Carolina', 'usa' ) ) as list( $state, $country ) ) {
+			$result = $this->run_report(
+				array(
+					'state'   => $state,
+					'country' => $country,
+				)
+			);
+			$this->assertSame( $matching, array_column( $result['venues'], 'term_id' ) );
+		}
 	}
 
 	public function test_is_scheduled_active(): void {

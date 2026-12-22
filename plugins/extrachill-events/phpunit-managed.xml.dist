@@ -20,9 +20,6 @@
 			<exclude>tests/Unit/Core/EventbriteAttendeeImportTest.php</exclude>
 			<!-- Pure-PHP attendee-only rating policy test with attendance and
 			     blog doubles; runs in phpunit-qualify-v2-unit.xml.dist. -->
-			<exclude>tests/Unit/Core/SubmitCtasTest.php</exclude>
-			<exclude>tests/Unit/Core/SubmitLandingTest.php</exclude>
-			<exclude>tests/Unit/Abilities/PendingEventSubmissionsAbilityTest.php</exclude>
 			<!-- RSVP perk tests are pure-PHP with their own $wpdb/wp_verify_nonce
 			     doubles (see phpunit-rsvp-perks-unit.xml.dist); against real
 			     WordPress in this sandbox, wp_verify_nonce() would reject the
@@ -121,6 +118,10 @@
 			<file>tests/Unit/Abilities/PriorityEventInputSchemaManagedTest.php</file>
 			<file>tests/Unit/Abilities/CommerceSellerNotificationsTest.php</file>
 			<file>tests/Unit/Abilities/SubmissionTrustPolicyTest.php</file>
+			<file>tests/Unit/Abilities/PendingEventSubmissionsAbilityTest.php</file>
+			<file>tests/Unit/Abilities/VenueAddAbilitiesTest.php</file>
+			<file>tests/Unit/Abilities/CityAbilitiesTest.php</file>
+			<file>tests/Unit/Abilities/UncoveredVenuesAbilitiesTest.php</file>
 			<file>tests/Unit/MusicEventPolicyTest.php</file>
 			<file>tests/Unit/ConcertStatsPublicProfileRenderTest.php</file>
 			<file>tests/Integration/GuestListPassRoutingTest.php</file>
