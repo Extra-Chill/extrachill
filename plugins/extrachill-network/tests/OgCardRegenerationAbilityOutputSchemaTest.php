@@ -2,14 +2,9 @@
 /**
  * Real-ability-boundary regression test for #253.
  *
- * tests/og-card-regeneration-ability-smoke.php exercises
- * OgCardRegenerationAbility::execute() directly — fast, and correct for what
- * it covers — but it defines its own local wp_get_ability()/wp_register_ability()
- * stand-ins (see that file) that never construct a real WP_Ability, so it never
- * runs WP_Ability::execute()'s own output-schema validation. That's precisely
- * where #253 lived: next_offset was returned as null while the output schema
- * declared a plain `integer`, and no test caught it because nothing in this
- * repo ever called the ability through the real registry.
+ * #253: next_offset was returned as null while the output schema declared a
+ * plain `integer`, and no test caught it because nothing in this repo called
+ * the ability through the real registry.
  *
  * This file closes that gap for THIS ability specifically. It registers
  * extrachill/regenerate-og-card with the real, core `wp_register_ability()`

@@ -41,6 +41,20 @@ trait NetworkSiteFixtures {
 		foreach ( static::network_site_keys() as $site_key ) {
 			self::provision_network_site( $site_key );
 		}
+		foreach ( array_merge( array( 'main' ), static::network_site_keys() ) as $site_key ) {
+			ec_with_blog( (int) ec_get_blog_id( $site_key ), array( self::class, 'create_event_dates_table' ) );
+		}
+	}
+
+	/**
+	 * Give the current site the table Data Machine Events writes when an event is saved.
+	 *
+	 * Without it that write fails, and SQLite then rolls back everything the test created.
+	 */
+	public static function create_event_dates_table(): void {
+		if ( ! \DataMachineEvents\Core\EventDatesTable::table_exists() ) {
+			\DataMachineEvents\Core\EventDatesTable::create_table();
+		}
 	}
 
 	public static function tear_down_after_class() {

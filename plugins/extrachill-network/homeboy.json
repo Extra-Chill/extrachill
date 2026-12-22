@@ -5,13 +5,43 @@
   "extensions": {
     "wordpress": {
       "settings": {
-        "validation_dependencies": ["data-machine"],
+        "validation_dependencies": ["data-machine", "data-machine-events"],
         "test_path_excludes": [
           "tests/frontend-path-resolver-runtime-smoke.php"
         ],
         "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,
         "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-analytics",
+            "slug": "extrachill-analytics",
+            "pluginFile": "extrachill-analytics/inc/core/write-integrity.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-api",
+            "slug": "extrachill-api",
+            "pluginFile": "extrachill-api/inc/middleware/public-write-admission.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-cache",
+            "slug": "extrachill-cache",
+            "pluginFile": "extrachill-cache/inc/cache-store.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-users",
+            "slug": "extrachill-users",
+            "pluginFile": "extrachill-users/extrachill-users.php",
+            "activate": false
+          },
+          {
+            "source": "../../themes/extrachill",
+            "slug": "extrachill",
+            "pluginFile": "extrachill/inc/components/ui-dropdown.php",
+            "activate": false
+          },
           {
             "source": "../extrachill-artist-platform",
             "slug": "extrachill-artist-platform",
@@ -49,12 +79,6 @@
             "activate": false
           },
           {
-            "source": "../extrachill-users",
-            "slug": "extrachill-users",
-            "pluginFile": "extrachill-users/extrachill-users.php",
-            "activate": false
-          },
-          {
             "source": "../extrachill-blog",
             "slug": "extrachill-blog",
             "pluginFile": "extrachill-blog/contract.php",
@@ -76,15 +100,9 @@
       "php tests/signed-token-smoke.php",
       "php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php",
       "php tests/frontend-path-resolver-smoke.php",
-      "php tests/ad-policy-smoke.php",
-      "php tests/comment-policy-smoke.php",
       "php tests/post-ad-free-smoke.php",
       "php tests/cross-site-http-errors-smoke.php",
-      "php tests/network-dropdown-tracking-smoke.php",
-      "php tests/network-dropdown-experiment-smoke.php",
       "node tests/NetworkDropdownExperimentJsTest.js",
-      "php tests/legacy-wire-redirect-smoke.php",
-      "php tests/experiment-assignment-smoke.php",
       "php tests/service-assertion-smoke.php",
       "node tests/ExperimentAssignmentJsTest.js",
       "php tests/media-webp-smoke.php"

@@ -3,8 +3,8 @@
  * Owner-published activity projections (#1835): owners build through their own
  * ability into their own blog cache, and consumers read it in-process.
  *
- * Both owner abilities belong to plugins this runtime does not boot, so each test
- * registers one with a known result under the owner's name.
+ * Each test puts an ability with a known result under the owner's name, replacing the
+ * real one when the owning plugin is loaded.
  *
  * @package ExtraChillNetwork
  */
@@ -83,6 +83,9 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 	}
 
 	private function register_owner_ability( string $name, callable $result ): void {
+		if ( wp_has_ability( $name ) ) {
+			wp_unregister_ability( $name );
+		}
 		$ability = WP_Abilities_Registry::get_instance()->register(
 			$name,
 			array(
