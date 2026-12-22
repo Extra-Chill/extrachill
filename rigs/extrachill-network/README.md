@@ -235,8 +235,13 @@ ever silently converted into a pass.
 
 ### Regression journeys in CI
 
-`.github/workflows/journeys.yml` runs selected journeys nightly, on rig PRs,
-and on demand (`workflow_dispatch` with a `journeys` JSON array). It boots
+`.github/workflows/journeys.yml` runs the regression journeys nightly, in the
+merge queue when a change is journey-relevant, and on demand
+(`workflow_dispatch`, optionally with a `journeys` JSON array). Each push to
+`main` runs one journey to warm the package cache. Pull requests run no
+journeys: the required `Journeys on the network rig` check passes there with an
+empty selection. To run journeys before queueing, dispatch the workflow on the
+branch: `gh workflow run journeys.yml --ref <branch>`. Each journey job boots
 the network from Homeboy packages for the checked-out commit and release
 artifacts for external components, then uploads the browser evidence. The
 packaging step provisions WP Codebox, and the runner uses preinstalled Google
