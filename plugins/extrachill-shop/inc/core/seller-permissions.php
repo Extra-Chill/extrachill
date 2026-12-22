@@ -20,6 +20,11 @@
  *      (`extrachill/get-commerce-seller` → `can_manage_finances`), asked as
  *      the user being checked.
  *
+ * Read-only payout and sales reports ask the same questions in-process
+ * (`extrachill_shop_authorize_seller_read_input()`): the Events contract
+ * answers finance authority without booting an Events worker. Everything that
+ * writes or moves money keeps the owner request above.
+ *
  * Results are cached per request by user and seller, so an ability's
  * permission callback and its execute callback ask the owner once.
  *
@@ -79,18 +84,9 @@ function extrachill_shop_can_manage_seller( $user_id, $seller ) {
  * @return true|WP_Error
  */
 function extrachill_shop_resolve_seller_permission( int $user_id, array $seller ) {
-	if ( user_can( $user_id, 'manage_options' ) ) {
-		return true;
-	}
-
-	if ( ! function_exists( 'ec_feature_available' ) || ! ec_feature_available( 'shop', $user_id ) ) {
-		return new WP_Error( 'shop_unavailable', __( 'Shop management is not available for your account yet.', 'extrachill-shop' ), array( 'status' => 403 ) );
-	}
-
-	$denied = new WP_Error( 'cannot_manage_seller', __( 'You do not have access to this seller.', 'extrachill-shop' ), array( 'status' => 403 ) );
-
-	if ( 'artist' === $seller['type'] ) {
-		return function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( $user_id, $seller['id'] ) ? true : $denied;
+	$decision = extrachill_shop_seller_access_before_owner( $user_id, $seller );
+	if ( null !== $decision ) {
+		return $decision;
 	}
 
 	$result = extrachill_shop_execute_owner_ability( 'events', 'extrachill/get-commerce-seller', 'GET', $seller, $user_id );
@@ -100,7 +96,34 @@ function extrachill_shop_resolve_seller_permission( int $user_id, array $seller 
 	if ( ( $result['type'] ?? '' ) !== $seller['type'] || absint( $result['id'] ?? 0 ) !== $seller['id'] ) {
 		return new WP_Error( 'seller_not_found', __( 'Seller not found.', 'extrachill-shop' ), array( 'status' => 404 ) );
 	}
-	return true === ( $result['can_manage_finances'] ?? false ) ? true : $denied;
+	return true === ( $result['can_manage_finances'] ?? false ) ? true : extrachill_shop_seller_access_denied();
+}
+
+/** The refusal for a user who does not manage a seller. */
+function extrachill_shop_seller_access_denied(): WP_Error {
+	return new WP_Error( 'cannot_manage_seller', __( 'You do not have access to this seller.', 'extrachill-shop' ), array( 'status' => 403 ) );
+}
+
+/**
+ * The part of a permission decision Shop can make itself.
+ *
+ * @param int   $user_id User ID (positive).
+ * @param array $seller  Validated seller reference.
+ * @return true|WP_Error|null Null when Events must decide (venues and promoters).
+ */
+function extrachill_shop_seller_access_before_owner( int $user_id, array $seller ) {
+	if ( user_can( $user_id, 'manage_options' ) ) {
+		return true;
+	}
+
+	if ( ! function_exists( 'ec_feature_available' ) || ! ec_feature_available( 'shop', $user_id ) ) {
+		return new WP_Error( 'shop_unavailable', __( 'Shop management is not available for your account yet.', 'extrachill-shop' ), array( 'status' => 403 ) );
+	}
+
+	if ( 'artist' === $seller['type'] ) {
+		return function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( $user_id, $seller['id'] ) ? true : extrachill_shop_seller_access_denied();
+	}
+	return null;
 }
 
 /**
@@ -115,6 +138,34 @@ function extrachill_shop_authorize_seller_input( array $input ) {
 		return $seller;
 	}
 	return extrachill_shop_can_manage_seller( get_current_user_id(), $seller );
+}
+
+/**
+ * Permission callback for read-only seller reports.
+ *
+ * Same decision as `extrachill_shop_authorize_seller_input()`, but Events'
+ * finance policy is read in-process through its site contract. Asking over
+ * HTTP boots a second Events worker inside the Shop request, which itself
+ * usually serves an Events page (extrachill#2813). Do not use this for
+ * abilities that write or move money.
+ *
+ * @param array $input Ability input with `seller`.
+ * @return true|WP_Error
+ */
+function extrachill_shop_authorize_seller_read_input( array $input ) {
+	$seller = extrachill_shop_seller_from_input( $input );
+	if ( is_wp_error( $seller ) ) {
+		return $seller;
+	}
+	$user_id = get_current_user_id();
+	if ( $user_id < 1 ) {
+		return extrachill_shop_can_manage_seller( $user_id, $seller );
+	}
+	$decision = extrachill_shop_seller_access_before_owner( $user_id, $seller );
+	if ( null !== $decision ) {
+		return $decision;
+	}
+	return extrachill_events_can_manage_seller_finances( $seller['type'], $seller['id'], $user_id ) ? true : extrachill_shop_seller_access_denied();
 }
 
 /**

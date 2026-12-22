@@ -174,9 +174,10 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Purpose:** Report a seller's Stripe Connect account status and the current fee rates.
 - **Input:** `seller` (object, enforced by the permission callback).
 - **Output:** `{ connected, status (string|null), can_receive_payments, charges_enabled, payouts_enabled, details_submitted, fees }`. With no account, `connected` is false and every flag is false.
-- **Permission:** Seller permission.
+- **Permission:** Seller permission, read in-process: venue and promoter finance authority comes from the Events site contract, not an Events request.
 - **Exposure:** `show_in_rest` true. Route `GET /extrachill/v1/shop/stripe-connect/status` ([Stripe Connect routes](../../extrachill-api/docs/routes/shop/stripe-connect.md)) and `wp extrachill shop seller status` (`SellerCommand.php`).
-- **Side effects:** When an account exists, fetches its status from Stripe and updates the seller's cached Stripe record (status, onboarding, `status_synced_at`, `fee_payer`).
+- **Freshness:** An active record synced from Stripe within `EXTRACHILL_SHOP_STRIPE_STATUS_FRESH_TTL` (one hour) answers without a Stripe call. `account.updated` keeps the record current. A missing, older, not-yet-active or mismatched record, or one without the stored flags, is checked live. Checkout, payouts and the onboarding and dashboard links do not use this window.
+- **Side effects:** A live check updates the seller's stored Stripe record (status, onboarding, `charges_enabled`, `payouts_enabled`, `details_submitted`, `status_synced_at`, `fee_payer`).
 
 ### `extrachill/shop-stripe-onboarding-link`
 
@@ -290,7 +291,7 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Purpose:** Money totals per show for the seller's Tickets tab (extrachill#2612): what buyers paid, Extra Chill's fees, refunds and what the seller keeps.
 - **Input:** `seller` (`{ type, id }`, required). No other properties.
 - **Output:** `{ events }`. Each event: `event_id` and `totals`, one entry per currency charged: `currency`, `currency_exponent` (decimal places in its minor unit: 2 for cents, 0 for yen), `orders`, `gross_minor` (what buyers paid), `fees_minor` (application fees; 0 on a refunded order), `refunds_minor`, `net_minor` (gross − refunds − fees) and `card_fees_paid_by_seller` (Stripe also takes its card processing fee from the payout; Shop does not record that fee). Amounts are the same per-order figures as `extrachill/get-event-ticket-order-report`, summed over the paid, completed, disputed and refunded ticket orders whose `_extrachill_seller` is this seller. Shows without paid orders are left out.
-- **Permission:** `extrachill_shop_authorize_seller_input`: finance authority on the seller.
+- **Permission:** `extrachill_shop_authorize_seller_read_input`: finance authority on the seller, read in-process.
 - **Exposure:** `show_in_rest` true, read-only and idempotent. REST: `GET /extrachill/v1/shop/tickets/sales-totals` (extrachill-api), which the Events Tickets tab calls after loading the sales list. No CLI command.
 - **Side effects:** None.
 

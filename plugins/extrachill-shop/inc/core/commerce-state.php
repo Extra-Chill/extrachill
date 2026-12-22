@@ -13,6 +13,17 @@ if ( ! defined( 'EXTRACHILL_SHOP_STRIPE_LIVE_STATUS_TTL' ) ) {
 }
 
 /**
+ * Seconds a stored active status answers the payout status screen without Stripe.
+ *
+ * `account.updated` pushes every change, so this only bounds how long the
+ * screen could be wrong if a webhook never arrived. No payment depends on it.
+ */
+const EXTRACHILL_SHOP_STRIPE_STATUS_FRESH_TTL = 3600;
+
+/** Stripe account flags stored with the status, exactly as Stripe reported them. */
+const EXTRACHILL_SHOP_STRIPE_STATUS_FLAGS = array( 'charges_enabled', 'payouts_enabled', 'details_submitted' );
+
+/**
  * Execute an ability in its owning site runtime.
  *
  * @param string $site_key Site registry key.
@@ -326,6 +337,12 @@ function extrachill_shop_set_seller_stripe_account_record( $seller, array $recor
 		'fee_payer'           => $fee_payer,
 		'updated_at'          => gmdate( 'c' ),
 	);
+	// A flag the caller does not know stays absent; absent never means enabled.
+	foreach ( EXTRACHILL_SHOP_STRIPE_STATUS_FLAGS as $flag ) {
+		if ( is_bool( $record[ $flag ] ?? null ) ) {
+			$stored[ $flag ] = $record[ $flag ];
+		}
+	}
 	if ( 'artist' === $seller['type'] ) {
 		$stored['artist_id'] = $seller['id'];
 	}
@@ -333,6 +350,72 @@ function extrachill_shop_set_seller_stripe_account_record( $seller, array $recor
 	$indexed = update_option( $index, $seller, false );
 	return ( $saved || get_option( $key, false ) === $stored )
 		&& ( $indexed || get_option( $index, false ) === $seller );
+}
+
+/**
+ * Save a live Stripe status read on the seller's record.
+ *
+ * @param array  $seller     Seller reference.
+ * @param string $account_id Stripe account ID that was read.
+ * @param array  $status     Successful `extrachill_shop_get_account_status()` result.
+ * @return bool
+ */
+function extrachill_shop_store_live_account_status( $seller, $account_id, array $status ): bool {
+	$record = array(
+		'account_id'          => $account_id,
+		'status'              => (string) ( $status['status'] ?? '' ),
+		'onboarding_complete' => ! empty( $status['details_submitted'] ),
+		'status_synced_at'    => gmdate( 'c' ),
+		'fee_payer'           => (string) ( $status['fee_payer'] ?? '' ),
+	);
+	foreach ( EXTRACHILL_SHOP_STRIPE_STATUS_FLAGS as $flag ) {
+		$record[ $flag ] = $status[ $flag ] ?? null;
+	}
+	return extrachill_shop_set_seller_stripe_account_record( $seller, $record );
+}
+
+/**
+ * The stored payout status, when it can stand in for a live Stripe read.
+ *
+ * Trusted only for an active account that is bound to this seller, was synced
+ * from Stripe within EXTRACHILL_SHOP_STRIPE_STATUS_FRESH_TTL, and has every
+ * flag stored. For the payout status screen only: checkout uses
+ * `extrachill_shop_seller_can_receive_payments()`.
+ *
+ * @param array  $seller     Seller reference.
+ * @param string $account_id Stripe account ID the caller is reporting on.
+ * @return array{status: string, can_receive_payments: bool, charges_enabled: bool, payouts_enabled: bool, details_submitted: bool}|null Null when Stripe must be asked.
+ */
+function extrachill_shop_get_fresh_account_status( $seller, $account_id ): ?array {
+	$record = extrachill_shop_get_seller_stripe_account_record( $seller );
+	if ( ! $record || 'active' !== ( $record['status'] ?? '' ) || ! hash_equals( (string) ( $record['account_id'] ?? '' ), (string) $account_id ) ) {
+		return null;
+	}
+	// Webhooks reach the record through this index, so without it the record is not kept current.
+	$bound = extrachill_shop_validate_seller_ref( get_option( 'extrachill_shop_stripe_account_' . hash( 'sha256', (string) $account_id ), false ) );
+	if ( is_wp_error( $bound ) || extrachill_shop_validate_seller_ref( $seller ) !== $bound ) {
+		return null;
+	}
+	$synced = strtotime( (string) ( $record['status_synced_at'] ?? '' ) );
+	$age    = false === $synced ? -1 : time() - $synced;
+	if ( $age < 0 || $age >= EXTRACHILL_SHOP_STRIPE_STATUS_FRESH_TTL ) {
+		return null;
+	}
+	foreach ( EXTRACHILL_SHOP_STRIPE_STATUS_FLAGS as $flag ) {
+		if ( ! is_bool( $record[ $flag ] ?? null ) ) {
+			return null;
+		}
+	}
+	if ( ! $record['charges_enabled'] || ! $record['payouts_enabled'] ) {
+		return null;
+	}
+	return array(
+		'status'               => 'active',
+		'can_receive_payments' => true,
+		'charges_enabled'      => true,
+		'payouts_enabled'      => true,
+		'details_submitted'    => $record['details_submitted'],
+	);
 }
 
 /**
@@ -418,9 +501,10 @@ function extrachill_shop_get_seller_fee_payer( $seller ): string {
  * @param string $status              Account status.
  * @param bool   $onboarding_complete Whether onboarding is complete.
  * @param string $fee_payer           Stripe `controller.fees.payer`; '' keeps the stored one.
+ * @param array  $flags               Reported EXTRACHILL_SHOP_STRIPE_STATUS_FLAGS; missing ones are cleared.
  * @return bool
  */
-function extrachill_shop_update_stripe_account_by_id( $account_id, $status, $onboarding_complete, $fee_payer = '' ) {
+function extrachill_shop_update_stripe_account_by_id( $account_id, $status, $onboarding_complete, $fee_payer = '', array $flags = array() ) {
 	$seller = extrachill_shop_validate_seller_ref(
 		get_option( 'extrachill_shop_stripe_account_' . hash( 'sha256', (string) $account_id ), false )
 	);
@@ -434,6 +518,9 @@ function extrachill_shop_update_stripe_account_by_id( $account_id, $status, $onb
 	$record['status_synced_at']    = gmdate( 'c' );
 	if ( '' !== (string) $fee_payer ) {
 		$record['fee_payer'] = (string) $fee_payer;
+	}
+	foreach ( EXTRACHILL_SHOP_STRIPE_STATUS_FLAGS as $flag ) {
+		$record[ $flag ] = $flags[ $flag ] ?? null;
 	}
 	return extrachill_shop_set_seller_stripe_account_record( $seller, $record );
 }
@@ -456,7 +543,7 @@ function extrachill_shop_update_account_status_cache( $account_id, $account_data
 		$status = 'restricted';
 	}
 
-	return extrachill_shop_update_stripe_account_by_id( $account_id, $status, ! empty( $account_data['details_submitted'] ), (string) ( $account_data['fee_payer'] ?? '' ) );
+	return extrachill_shop_update_stripe_account_by_id( $account_id, $status, ! empty( $account_data['details_submitted'] ), (string) ( $account_data['fee_payer'] ?? '' ), $account_data );
 }
 
 /**

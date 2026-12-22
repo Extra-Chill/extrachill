@@ -935,3 +935,27 @@ if ( ! function_exists( 'extrachill_events_event_exists' ) ) {
 		);
 	}
 }
+
+if ( ! function_exists( 'extrachill_events_can_manage_seller_finances' ) ) {
+	/**
+	 * Whether a user may manage a venue's or promoter's finances.
+	 *
+	 * Lets Shop answer read-only seller requests without booting an Events
+	 * worker just to ask. Unknown sellers and failed reads are refused.
+	 *
+	 * @param string $type    Seller type: venue or promoter.
+	 * @param int    $id      Events term ID.
+	 * @param int    $user_id Network user ID.
+	 */
+	function extrachill_events_can_manage_seller_finances( string $type, int $id, int $user_id ): bool {
+		if ( $id < 1 || $user_id < 1 || ! in_array( $type, array( 'venue', 'promoter' ), true ) ) {
+			return false;
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $type, $id, $user_id ): bool {
+				require_once __DIR__ . '/inc/core/contract-seller-finances.php';
+				return extrachill_events_read_seller_finance_authority( $type, $id, $user_id );
+			}
+		);
+	}
+}

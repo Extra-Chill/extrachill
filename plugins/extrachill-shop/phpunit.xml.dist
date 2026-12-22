@@ -3,6 +3,8 @@
 	<testsuites>
 		<testsuite name="Extra Chill Shop">
 			<directory suffix="Test.php">tests</directory>
+			<!-- Real WordPress tests; they run in phpunit-managed.xml.dist. -->
+			<exclude>tests/Managed</exclude>
 		</testsuite>
 	</testsuites>
 </phpunit>

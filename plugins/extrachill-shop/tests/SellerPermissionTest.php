@@ -257,9 +257,12 @@ final class SellerPermissionTest extends TestCase {
 		}
 		$this->assertCount( 12, $GLOBALS['test_abilities'] );
 		foreach ( $GLOBALS['test_abilities'] as $name => $ability ) {
+			// Only the read-only status report may use the in-process read check.
 			$this->assertContains(
 				$ability['permission_callback'],
-				array( 'extrachill_shop_authorize_seller_input', 'extrachill_shop_authorize_product_input' ),
+				'extrachill/shop-stripe-status' === $name
+					? array( 'extrachill_shop_authorize_seller_read_input' )
+					: array( 'extrachill_shop_authorize_seller_input', 'extrachill_shop_authorize_product_input' ),
 				$name
 			);
 			$this->assertArrayNotHasKey( 'artist_id', $ability['input_schema']['properties'] ?? array(), $name );

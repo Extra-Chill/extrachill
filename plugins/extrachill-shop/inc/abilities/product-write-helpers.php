@@ -102,16 +102,7 @@ function extrachill_shop_product_can_publish( $product_id ) {
 		if ( ! empty( $status['success'] ) && ! empty( $status['can_receive_payments'] ) ) {
 			$can_receive_payments = true;
 
-			extrachill_shop_set_seller_stripe_account_record(
-				$seller,
-				array(
-					'account_id'          => $stripe_account_id,
-					'status'              => (string) ( $status['status'] ?? '' ),
-					'onboarding_complete' => ! empty( $status['details_submitted'] ),
-					'status_synced_at'    => gmdate( 'c' ),
-					'fee_payer'           => (string) ( $status['fee_payer'] ?? '' ),
-				)
-			);
+			extrachill_shop_store_live_account_status( $seller, $stripe_account_id, $status );
 		}
 	}
 
