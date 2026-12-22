@@ -82,6 +82,8 @@ jobs:
           php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
       - name: Namespaced function_exists() check
         run: php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
+      - name: PHPUnit suite coverage check
+        run: php plugins/extrachill-network/tests/phpunit-suite-coverage-smoke.php
       - name: PHP floor is consistent across the monorepo
         run: node --test tools/tests/php-floor.test.mjs
       - name: Deploy and server artifacts

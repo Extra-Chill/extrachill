@@ -10,5 +10,8 @@
         "lint:php": "\"$HOMEBOY_EXTENSION_PATH/vendor/bin/phpcs\" --standard=WordPress --extensions=php .",
         "lint:fix": "\"$HOMEBOY_EXTENSION_PATH/vendor/bin/phpcbf\" --standard=WordPress --extensions=php .",
         "test": "homeboy review test extrachill-content-blocks"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6"
     }
 }

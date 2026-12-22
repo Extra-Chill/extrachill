@@ -114,7 +114,10 @@ final class BookingPrivateStorageReadinessTest extends TestCase {
 		add_filter( 'extrachill_events_booking_private_file_provider', static fn() => $provider );
 		$this->assertSame( 'booking_private_storage_not_approved', BookingPrivateFileProviders::resolve()->get_error_code() );
 
-		$evidence = $this->healthy_evidence();
+		// resolve() reads the current time, so the fixed dates would expire.
+		$evidence                = $this->healthy_evidence();
+		$evidence['attested_at'] = gmdate( 'Y-m-d\TH:i:s\Z', time() - 60 );
+		$evidence['expires_at']  = gmdate( 'Y-m-d\TH:i:s\Z', time() + 3600 );
 		add_filter( 'extrachill_events_booking_private_storage_evidence', static fn() => $evidence );
 		$this->assertSame( $provider, BookingPrivateFileProviders::resolve() );
 	}

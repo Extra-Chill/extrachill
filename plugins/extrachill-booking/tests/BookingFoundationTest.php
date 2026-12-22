@@ -108,8 +108,6 @@ final class BookingFoundationTest extends BookingTestCase {
 		$this->assertTrue( BookingSchema::install() );
 		$this->assertSame( BookingSchema::SCHEMA_VERSION, get_option( BookingSchema::VERSION_OPTION ) );
 		$this->assertTrue( BookingSchema::health() );
-		$this->assertArrayHasKey( 'is_owner', $GLOBALS['wpdb']->schemas['wp_7_ec_venue_members']['columns'] );
-		$this->assertArrayNotHasKey( 'role', $GLOBALS['wpdb']->schemas['wp_7_ec_venue_members']['columns'] );
 		$deliveries = BookingSchema::attachment_deliveries_table();
 		$this->assertSame( 'wp_7_ec_booking_attachment_deliveries', $deliveries );
 		$this->assertSame( 'InnoDB', $GLOBALS['wpdb']->engines[ $deliveries ] );
@@ -135,7 +133,6 @@ final class BookingFoundationTest extends BookingTestCase {
 		$this->assertTrue( BookingSchema::health() );
 		$GLOBALS['wpdb']->prefix = 'wp_12_';
 		$this->assertSame( 'wp_12_ec_bookings', BookingSchema::bookings_table() );
-		$this->assertSame( 'wp_12_ec_venue_members', ec_team_fake_partition( 'venue' ) );
 		$this->assertSame( 'booking_schema_table_missing', BookingSchema::health()->get_error_code() );
 	}
 
@@ -202,11 +199,9 @@ final class BookingFoundationTest extends BookingTestCase {
 		$this->assertTrue( BookingSchema::install() );
 		$bookings = 'wp_7_ec_bookings';
 		$activity = 'wp_7_ec_booking_activity';
-		$members  = 'wp_7_ec_venue_members';
 		$GLOBALS['wpdb']->schemas[ $bookings ]['indexes']['PRIMARY']['columns']             = array( 'id', 'public_id' );
 		$GLOBALS['wpdb']->schemas[ $bookings ]['indexes']['public_id']['unique']            = false;
 		$GLOBALS['wpdb']->schemas[ $activity ]['indexes']['booking_idempotency']['columns'] = array( 'idempotency_key' );
-		$GLOBALS['wpdb']->schemas[ $members ]['indexes']['venue_user']['unique']            = false;
 		$GLOBALS['wpdb']->schemas[ $activity ]['indexes']['operator_extra']                 = array(
 			'unique'  => false,
 			'columns' => array( 'created_at' ),
@@ -219,7 +214,6 @@ final class BookingFoundationTest extends BookingTestCase {
 		$this->assertSame( array( 'id' ), $GLOBALS['wpdb']->schemas[ $bookings ]['indexes']['PRIMARY']['columns'] );
 		$this->assertTrue( $GLOBALS['wpdb']->schemas[ $bookings ]['indexes']['public_id']['unique'] );
 		$this->assertSame( array( 'booking_id', 'idempotency_key' ), $GLOBALS['wpdb']->schemas[ $activity ]['indexes']['booking_idempotency']['columns'] );
-		$this->assertTrue( $GLOBALS['wpdb']->schemas[ $members ]['indexes']['venue_user']['unique'] );
 		$this->assertArrayHasKey( 'operator_extra', $GLOBALS['wpdb']->schemas[ $activity ]['indexes'] );
 		$this->assertSame(
 			array(
@@ -234,10 +228,6 @@ final class BookingFoundationTest extends BookingTestCase {
 				array(
 					'table' => $activity,
 					'index' => 'booking_idempotency',
-				),
-				array(
-					'table' => $members,
-					'index' => 'venue_user',
 				),
 			),
 			$GLOBALS['wpdb']->dropped_indexes

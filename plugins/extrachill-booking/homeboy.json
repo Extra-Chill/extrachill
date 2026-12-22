@@ -52,6 +52,24 @@
             ]
           },
           {
+            "name": "venue-booking-inquiry",
+            "config": "phpunit-venue-booking-inquiry.xml.dist",
+            "runtime": "sandbox",
+            "preload_files": [
+              "/wordpress/wp-content/plugins/extrachill-booking/tests/MySQLIntegration/booking-schema-multisite-bootstrap.php"
+            ]
+          },
+          {
+            "name": "booking-foundation",
+            "config": "phpunit.xml.dist",
+            "runtime": "host"
+          },
+          {
+            "name": "booking-console",
+            "config": "phpunit-booking-console.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "artist-booking-inquiry",
             "config": "phpunit-artist-booking-inquiry.xml.dist",
             "runtime": "host"
