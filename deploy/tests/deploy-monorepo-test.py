@@ -178,6 +178,26 @@ class MonorepoDeployTest(unittest.TestCase):
                         self.assertEqual(outputs["deploy_command"], f"deploy extrachill-monorepo --ref {expected} --outdated {flags}")
                     self.assertEqual(git("rev-parse", "HEAD"), older)
 
+    def test_release_runs_hourly_from_mains_tip(self):
+        release = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+        triggers = release[True] if True in release else release["on"]
+        self.assertEqual(set(triggers), {"schedule", "workflow_dispatch"})
+        self.assertEqual(set(triggers["workflow_dispatch"]["inputs"]), {"dry-run", "component", "bump"})
+        self.assertEqual(release["concurrency"], {"group": "release", "cancel-in-progress": False})
+        (schedule,) = triggers["schedule"]
+        minute, *rest = schedule["cron"].split()
+        self.assertEqual(rest, ["*"] * 4)
+        deploy = DEFINITION[True] if True in DEFINITION else DEFINITION["on"]
+        polls = deploy["schedule"][0]["cron"].split()[0].split(",")
+        self.assertNotIn(int(minute), {0, 30, *map(int, polls)})
+        # Without prepared-ref a run is skipped as stale once main has moved.
+        self.assertEqual(release["jobs"]["release"]["with"]["prepared-ref"],
+                         "${{ inputs.component == '' && github.ref == 'refs/heads/main' && 'main' || '' }}")
+        # release-train.py tells full manual runs from partial ones by this title.
+        self.assertEqual(release["run-name"],
+                         "Release ${{ inputs.component || 'all' }}${{ inputs.dry-run && ' (dry run)' || '' }}")
+        self.assertIn("FULL_RUN_TITLE = 'Release all'", (ROOT / "deploy/release-train.py").read_text())
+
     def test_release_train_step_contract(self):
         checkout = STEPS["Check out Release's component rule"]
         train = STEPS["Check monorepo release train"]
@@ -270,11 +290,22 @@ class MonorepoDeployTest(unittest.TestCase):
             outputs, _ = run([active(5, users_release), done(4, users_release, "failure"), done(3, evaluated)])
             self.assertEqual(outputs["deferred"], "true")
 
-            # Nothing left to finish the train: never strand released packages.
-            outputs, log = run([done(3, evaluated)])
-            self.assertEqual(outputs["deferred"], "false")
+            # No Release run is active, but users released its part of the
+            # merge: wait for the next Release run instead of splitting the set.
+            outputs, log = run([done(4, merge, "cancelled"), done(3, evaluated)])
+            self.assertEqual(outputs["deferred"], "true")
             self.assertEqual(outputs["in_flight"], "artist-platform,events")
-            self.assertIn("::warning::unreleased commits on artist-platform, events", log)
+            self.assertIn("release train incomplete", outputs["message"])
+            self.assertNotIn("::warning::", log)
+
+            # A single-component or dry run evaluated nothing for the others.
+            for title in ("Release plugins/users", "Release all (dry run)"):
+                manual = {**done(4, merge), "event": "workflow_dispatch", "display_title": title}
+                outputs, _ = run([manual, done(3, evaluated)])
+                self.assertEqual(outputs["deferred"], "true", title)
+            # A full manual run did, so what it left unreleased is held back.
+            outputs, _ = run([{**manual, "display_title": "Release all"}, done(3, evaluated)])
+            self.assertEqual(outputs["deferred"], "false")
 
             # Unknown Release state fails closed for the monorepo scope only.
             outputs, _ = run(None)
@@ -291,6 +322,21 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertEqual(outputs["in_flight"], "")
             self.assertIn("release train settled", outputs["message"])
             self.assertNotIn("::warning::", log)
+
+            # Between hourly releases (#2846): a merge waits whole for the next
+            # Release run. Earlier releases ship, without a warning.
+            released = git("rev-parse", "HEAD")
+            touch("users", "next")
+            touch("events", "next")
+            git("commit", "-am", "feat: next change")
+            outputs, log = run([done(6, released)])
+            self.assertEqual(outputs["deferred"], "false")
+            self.assertEqual(outputs["in_flight"], "")
+            self.assertIn("unreleased commits on events, users wait for the next Release run", outputs["message"])
+            self.assertNotIn("::", log)
+            # Once that Release run starts, the monorepo scope waits for it.
+            outputs, _ = run([active(7, git("rev-parse", "HEAD")), done(6, released)])
+            self.assertEqual(outputs["deferred"], "true")
 
             # Evaluated at main's tip, not at the checkout's HEAD.
             git("checkout", "--quiet", "--detach", evaluated)
