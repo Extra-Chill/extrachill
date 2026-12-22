@@ -27,7 +27,6 @@ Thumbs.db
 .cache/
 
 # Additional build and development files
-composer.lock
 package-lock.json
 .claude/
 CLAUDE.md

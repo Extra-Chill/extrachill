@@ -6,7 +6,7 @@
  */
 
 /** Verifies API auth adapters fail closed without extrachill-users. */
-class Test_Auth_Routes extends WP_UnitTestCase {
+class AuthRoutesTest extends WP_UnitTestCase {
 
 	/** Registration transports expose default-off newsletter consent. */
 	public function test_registration_routes_declare_default_off_newsletter_consent() {

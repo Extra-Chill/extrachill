@@ -4,6 +4,7 @@
 $events = dirname( __DIR__, 2 ) . '/extrachill-events';
 $fixture = file_get_contents( $events . '/tests/fixtures/bootstrap-matrix.php' );
 $fixture = str_replace( "require dirname( __DIR__, 2 ) . '/extrachill-events.php';", "require " . var_export( $events . '/extrachill-events.php', true ) . ";\nrequire " . var_export( dirname( __DIR__ ) . '/extrachill-booking.php', true ) . ";\nforeach ( \$GLOBALS['bootstrap_matrix_hooks'] as \$hook ) { if ( 'plugins_loaded' === \$hook[0] && 5 === \$hook[2] ) { call_user_func( \$hook[1] ); } }", $fixture );
+$fixture = str_replace( "dirname( __DIR__, 3 )", var_export( dirname( $events ), true ), $fixture );
 $fixture = str_replace( "__DIR__ . '/'", var_export( $events . '/tests/fixtures/', true ), $fixture );
 $fixture = str_replace( "'booking_registered'       =>", "'booking_block_registration' => in_array( 'extrachill_events_register_booking_blocks', array_column( \$GLOBALS['bootstrap_matrix_hooks'], 1 ), true ),\n'booking_filters' => array_values( array_intersect( array( 'extrachill_events_ability_classes', 'extrachill_events_venue_settings_login_redirect', 'extrachill_events_venue_settings_venue_data', 'extrachill_events_venue_settings_boot_data' ), array_column( \$GLOBALS['bootstrap_matrix_hooks'], 0 ) ) ),\n'booking_registered'       =>", $fixture );
 $temp = tempnam( sys_get_temp_dir(), 'booking-bootstrap-' );

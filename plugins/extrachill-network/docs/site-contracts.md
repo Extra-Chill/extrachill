@@ -87,6 +87,14 @@ php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$b
 php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
 ```
 
+## PHPUnit suite coverage check
+
+A PHPUnit file that no suite lists never runs, and nothing reports it. The check finds every concrete test case under `plugins/*/` and `themes/*/`, and fails when no suite that Homeboy runs covers the file. It reads the suites registered in each `homeboy.json`, or Homeboy's default config when there are none. An unregistered `phpunit-*.xml.dist` doesn't count. To fix a failure, add the file to a registered config, or register its config under `wp_codebox_phpunit_suites`. If no suite can run the file yet, add it to `EXCEPTIONS` in the script with a reason; the check fails once the exception is no longer needed. It doesn't detect tests that a group filter leaves out or that skip themselves.
+
+```sh
+php plugins/extrachill-network/tests/phpunit-suite-coverage-smoke.php
+```
+
 ## Canonical artist terms and Link Page storage
 
 The `network` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.

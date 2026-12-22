@@ -7,7 +7,7 @@
 
 use PHPUnit\Framework\TestCase;
 
-class Test_QR_Validation extends TestCase {
+class QrValidationTest extends TestCase {
 
 	/**
 	 * Test validate_qr_url returns true for valid URL.

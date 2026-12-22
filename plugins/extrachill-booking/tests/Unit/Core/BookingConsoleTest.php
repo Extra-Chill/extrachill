@@ -32,7 +32,7 @@ if ( ! function_exists( 'home_url' ) ) {
 }
 if ( ! function_exists( 'add_query_arg' ) ) {
 	function add_query_arg( $args, $url ) {
-		return $url . '?' . http_build_query( $args );
+		return $url . ( str_contains( $url, '?' ) ? '&' : '?' ) . http_build_query( $args );
 	}
 }
 if ( ! function_exists( '__' ) ) {
@@ -216,8 +216,8 @@ final class BookingConsoleTest extends TestCase {
 	public function test_signed_out_workspace_preserves_requested_venue_for_login(): void {
 		$source = file_get_contents( __DIR__ . '/../../../../extrachill-events/blocks/venue-settings/render.php' );
 
-		$this->assertStringContainsString( '$login_venue_id = $requested_venue_id ? $requested_venue_id : $requested_booking_venue_id;', $source );
-		$this->assertStringContainsString( 'wp_login_url( ec_events_get_booking_console_url( $login_venue_id, $requested_booking_id ) )', $source );
+		$this->assertStringContainsString( "apply_filters( 'extrachill_events_venue_settings_login_redirect', ec_events_get_venue_settings_url( \$requested_venue_id, 'calendar' ), \$requested_venue_id )", $source );
+		$this->assertStringContainsString( 'wp_login_url( $login_redirect )', $source );
 		$this->assertLessThan( strpos( $source, 'if ( ! is_user_logged_in() )' ), strpos( $source, '$requested_venue_id' ) );
 	}
 
@@ -244,7 +244,7 @@ final class BookingConsoleTest extends TestCase {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading local source contracts.
 		$booking_console = file_get_contents( $plugin_root . '/inc/Core/booking-console.php' );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading local source contracts.
-		$feature_cards = file_get_contents( $plugin_root . '/inc/home/feature-cards.php' );
+		$feature_cards = file_get_contents( dirname( $plugin_root ) . '/extrachill-events/inc/home/feature-cards.php' );
 
 		$this->assertStringContainsString( "add_filter( 'ec_avatar_menu_items', 'ec_events_add_manage_events_avatar_item'", $booking_console );
 		$this->assertStringContainsString( "add_filter( 'extrachill_secondary_header_items', 'ec_events_add_events_workspace_header_item'", $booking_console );
