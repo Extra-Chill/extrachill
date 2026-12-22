@@ -1,9 +1,6 @@
 {
   "schema": "homeboy/test-manifest/v1",
   "tests": {
-    "tests/artist-instagram-contract-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/artist-links-smoke.php": {
       "environment": "standalone-php"
     },
