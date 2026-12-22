@@ -52,7 +52,7 @@ class EventsCountProvider extends AbstractMetricProvider {
 					'fields' => 'count',
 				)
 			);
-			if ( is_array( $result ) && isset( $result['total'] ) ) {
+			if ( isset( $result['total'] ) ) {
 				return (int) $result['total'];
 			}
 		}
