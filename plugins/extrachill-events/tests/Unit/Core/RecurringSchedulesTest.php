@@ -3,23 +3,17 @@
 
 namespace ExtraChillEvents\Tests\Unit\Core;
 
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Providers\IngestionProvider;
+use WP_UnitTestCase;
 
-require_once __DIR__ . '/Stubs/digest-stubs.php';
-require_once __DIR__ . '/Stubs/system-task-base-stub.php';
-if ( ! defined( 'EXTRACHILL_EVENTS_PLUGIN_DIR' ) ) {
-	define( 'EXTRACHILL_EVENTS_PLUGIN_DIR', dirname( __DIR__, 3 ) . '/' );
-}
-require_once dirname( __DIR__, 3 ) . '/inc/Providers/IngestionProvider.php';
-
-class RecurringSchedulesTest extends TestCase {
+class RecurringSchedulesTest extends WP_UnitTestCase {
 	/**
 	 * Data Machine's routine adapter ignores first_run_* (Extra-Chill/data-machine#3618):
 	 * a named interval fires at a staggered offset from whenever it was enabled.
 	 * Schedules promising a weekday/time must declare that slot as a cron expression.
 	 */
 	public function test_schedules_declare_their_promised_utc_slot_as_cron(): void {
-		$schedules = \ExtraChillEvents\Providers\IngestionProvider::register_recurring_schedules( array() );
+		$schedules = IngestionProvider::register_recurring_schedules( array() );
 
 		$this->assertSame( '0 15 * * 4', $schedules['extrachill_local_scene_digest']['interval'], 'Local Scene digest: Thursdays 15:00 UTC.' );
 		$this->assertSame( '0 16 * * 4', $schedules['extrachill_venue_show_updates']['interval'], 'Venue show updates: Thursdays 16:00 UTC.' );

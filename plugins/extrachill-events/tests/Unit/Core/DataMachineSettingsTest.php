@@ -3,13 +3,12 @@
 
 namespace ExtraChillEvents\Tests\Unit\Core;
 
-use PHPUnit\Framework\TestCase;
+use WP_UnitTestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/core/datamachine-settings.php';
-
-class DataMachineSettingsTest extends TestCase {
+class DataMachineSettingsTest extends WP_UnitTestCase {
 	public function test_handles_owned_boolean_settings_without_disturbing_existing_values(): void {
-		$result = extrachill_events_filter_datamachine_settings(
+		$result = apply_filters(
+			'datamachine_update_settings',
 			array(
 				'settings'     => array( 'existing' => 'value' ),
 				'handled_keys' => array( 'existing' ),
@@ -34,7 +33,8 @@ class DataMachineSettingsTest extends TestCase {
 	}
 
 	public function test_leaves_non_boolean_owned_values_unhandled(): void {
-		$result = extrachill_events_filter_datamachine_settings(
+		$result = apply_filters(
+			'datamachine_update_settings',
 			array(
 				'settings'     => array(),
 				'handled_keys' => array(),

@@ -94,11 +94,6 @@
             "runtime": "host"
           },
           {
-            "name": "local-scene-unit",
-            "config": "phpunit-local-scene-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "schema-lifecycle-unit",
             "config": "phpunit-schema-lifecycle-unit.xml.dist",
             "runtime": "host"

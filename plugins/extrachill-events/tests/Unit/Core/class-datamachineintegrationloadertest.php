@@ -7,10 +7,10 @@
 
 namespace ExtraChillEvents\Tests\Unit\Core;
 
-use PHPUnit\Framework\TestCase;
+use WP_UnitTestCase;
 
 /** Verify the runtime integration loader topology. */
-class DataMachineIntegrationLoaderTest extends TestCase {
+class DataMachineIntegrationLoaderTest extends WP_UnitTestCase {
 	/** Entity follow notification modules must remain retired. */
 	public function test_runtime_loaders_do_not_register_entity_follow_notifications(): void {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading a local source fixture.
