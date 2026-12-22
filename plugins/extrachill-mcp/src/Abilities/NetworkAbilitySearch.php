@@ -12,6 +12,8 @@ namespace ExtraChillMcp\Abilities;
 use ExtraChillMcp\Access;
 use ExtraChillMcp\Network\NetworkDispatch;
 
+use function AgentsAPI\AI\Tools\agents_parse_ability_search_query;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -201,10 +203,8 @@ final class NetworkAbilitySearch {
 	 * @return array<int,array<string,mixed>>
 	 */
 	public static function rank( array $abilities, string $query, int $site_count, array $remote_records = array() ): array {
-		$parsed = function_exists( 'agents_parse_ability_search_query' )
-			? agents_parse_ability_search_query( $query )
-			: self::parse_query( $query );
-		$groups = self::expand_terms( array_merge( (array) ( $parsed['terms'] ?? array() ), (array) ( $parsed['required'] ?? array() ) ) );
+		$parsed = agents_parse_ability_search_query( $query );
+		$groups = self::expand_terms( array_merge( $parsed['terms'], $parsed['required'] ) );
 		$exact  = strtolower( trim( $query ) );
 
 		$scored = array();
@@ -388,19 +388,17 @@ final class NetworkAbilitySearch {
 	 * `select:` picks exact names. Otherwise at least one plain term and every
 	 * +required term must appear in the name, label, description or category.
 	 * Queries without plain terms only apply the required filters. Parsing is
-	 * delegated to the substrate when it is loaded, so query syntax stays
-	 * owned there.
+	 * delegated to the substrate, so query syntax stays owned there. The
+	 * plugin boots only when the Agents API is loaded.
 	 *
 	 * @param array<int,array<string,mixed>> $records REST ability records.
 	 * @return array<int,array<string,mixed>>
 	 */
 	public static function match_records( array $records, string $query ): array {
-		$parsed         = function_exists( 'agents_parse_ability_search_query' )
-			? agents_parse_ability_search_query( $query )
-			: self::parse_query( $query );
-		$selected       = array_map( 'strval', (array) ( $parsed['selected'] ?? array() ) );
-		$terms          = array_values( array_filter( array_map( 'strval', (array) ( $parsed['terms'] ?? array() ) ), static fn( string $term ): bool => '' !== $term ) );
-		$required_terms = array_map( 'strval', (array) ( $parsed['required'] ?? array() ) );
+		$parsed         = agents_parse_ability_search_query( $query );
+		$selected       = array_map( 'strval', $parsed['selected'] );
+		$terms          = array_values( array_filter( array_map( 'strval', $parsed['terms'] ), static fn( string $term ): bool => '' !== $term ) );
+		$required_terms = array_map( 'strval', $parsed['required'] );
 
 		$entries = array();
 		foreach ( $records as $record ) {
@@ -528,37 +526,6 @@ final class NetworkAbilitySearch {
 		}
 
 		return $groups;
-	}
-
-	/**
-	 * Fallback query parser matching agents_parse_ability_search_query(),
-	 * used only when the substrate function is not loaded.
-	 *
-	 * @return array{terms: array<int,string>, required: array<int,string>, selected: array<int,string>}
-	 */
-	private static function parse_query( string $query ): array {
-		$parsed = array(
-			'terms'    => array(),
-			'required' => array(),
-			'selected' => array(),
-		);
-
-		$tokens = preg_split( '/\s+/', trim( $query ) );
-
-		foreach ( false === $tokens ? array() : $tokens as $token ) {
-			if ( '' === $token ) {
-				continue;
-			}
-			if ( str_starts_with( $token, 'select:' ) ) {
-				$parsed['selected'] = array_merge( $parsed['selected'], array_values( array_filter( array_map( 'trim', explode( ',', substr( $token, 7 ) ) ) ) ) );
-			} elseif ( str_starts_with( $token, '+' ) ) {
-				$parsed['required'][] = strtolower( substr( $token, 1 ) );
-			} else {
-				$parsed['terms'][] = strtolower( $token );
-			}
-		}
-
-		return $parsed;
 	}
 
 	/**

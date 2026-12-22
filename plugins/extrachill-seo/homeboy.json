@@ -12,6 +12,7 @@
           }
         ],
         "validation_dependencies": [
+          { "source_type": "wp.org", "slug": "bbpress" },
           "../extrachill-network"
         ],
         "wordpress_runtime_php_version": "8.5"

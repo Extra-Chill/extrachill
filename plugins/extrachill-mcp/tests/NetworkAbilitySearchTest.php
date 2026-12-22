@@ -74,7 +74,8 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 			);
 		};
 
-		$result = $this->search->execute( array( 'query' => 'venue' ) );
+		// `+get` leaves out this plugin's own ability-search, which mentions venues.
+		$result = $this->search->execute( array( 'query' => 'venue +get' ) );
 
 		$this->assertSame( array( 'main', 'events' ), $result['sites_queried'] );
 		$this->assertCount( 1, $result['abilities'] );
@@ -93,7 +94,7 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 			return new WP_Error( 'http_request_failed', 'timeout' );
 		};
 
-		$result = $this->search->execute( array( 'query' => 'nonexistent-network-search-fixture' ) );
+		$result = $this->search->execute( array( 'query' => 'zzqxfixture' ) );
 
 		$this->assertSame( array( 'main' ), $result['sites_queried'] );
 		$this->assertSame( array(), $result['abilities'] );

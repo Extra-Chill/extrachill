@@ -161,6 +161,32 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 		$this->assertStringContainsString( '/reset-password?', $mail['context']['body_html'] );
 	}
 
+	/** Affiliate links stay behind the event page, whichever shape is stored. */
+	public function test_gated_ticket_urls_link_to_the_event_page(): void {
+		$gated = array(
+			'https://ticketmaster.evyy.net/c/1/2/3?u=https%3A%2F%2Fwww.ticketmaster.com%2Fevent%2F1',
+			'https://www.ticketmaster.com/event/1',
+		);
+		foreach ( $gated as $ticket_url ) {
+			switch_to_blog( $this->events_blog_id );
+			try {
+				update_post_meta( $this->event_id, '_datamachine_ticket_url', $ticket_url );
+				$permalink = get_permalink( $this->event_id );
+			} finally {
+				restore_current_blog();
+			}
+
+			$details = ec_users_reminder_event_details( $this->event_id, $this->events_blog_id );
+			$this->assertNotEmpty( $permalink );
+			$this->assertSame( $permalink, $details['ticket_url'], $ticket_url );
+		}
+
+		$this->guest_mark( 'gated-ticket@example.com' );
+		$body = $GLOBALS['ec_guest_attendance_mail'][0]['context']['body_html'];
+		$this->assertStringContainsString( esc_url( $permalink ), $body );
+		$this->assertStringNotContainsString( 'ticketmaster', $body );
+	}
+
 	public function test_existing_email_reuses_the_account(): void {
 		$existing = self::factory()->user->create( array( 'user_email' => 'member@example.com' ) );
 
