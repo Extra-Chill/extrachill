@@ -16,326 +16,126 @@
  * list settings and owner's lists), Buy tickets, Going no pass and the
  * sales report. No Host tools disclosure (extrachill#2221).
  *
- * Shims share global keys with sibling files in the rsvp-perks-unit suite
- * (`event_management_test` posts/caps, `event_perk_test` meta, and the
- * current-user keys of OwnerGuestListTest and GuestListModeTest), so load
- * order doesn't matter.
- *
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable Generic.Files.OneObjectStructurePerFile,Universal.Files.SeparateFunctionsFromOO -- File intentionally pairs WP function shims with the test case class.
+use ExtraChillEvents\Core\GuestListPartiesTable;
+use ExtraChillEvents\Core\RsvpPassesTable;
+use ExtraChillEvents\Tests\Support\GuestListFixtures;
 
-if ( ! defined( 'EXTRACHILL_EVENTS_PLUGIN_DIR' ) ) {
-	define( 'EXTRACHILL_EVENTS_PLUGIN_DIR', dirname( __DIR__, 3 ) . '/' );
-}
-if ( ! defined( 'EXTRACHILL_EVENTS_PLUGIN_URL' ) ) {
-	define( 'EXTRACHILL_EVENTS_PLUGIN_URL', 'https://events.example/wp-content/plugins/extrachill-events/' );
-}
-if ( ! defined( 'EXTRACHILL_EVENTS_VERSION' ) ) {
-	define( 'EXTRACHILL_EVENTS_VERSION', 'tests' );
-}
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
+require_once dirname( __DIR__, 2 ) . '/Support/GuestListFixtures.php';
 
-if ( ! function_exists( 'ec_is_events_site' ) ) {
-	function ec_is_events_site() {
-		return (bool) ( $GLOBALS['guest_check_in_test']['events_site'] ?? true );
+final class GuestCheckInTest extends WP_UnitTestCase {
+	use GuestListFixtures {
+		set_up as set_up_events_site;
+		tear_down as tear_down_events_site;
 	}
-}
 
-if ( ! function_exists( 'get_current_user_id' ) ) {
-	function get_current_user_id() {
-		// Same key as OwnerGuestListTest's shim, which loads later in the suite.
-		return (int) ( $GLOBALS['owner_list_test']['current_user'] ?? 0 );
-	}
-}
+	private int $event;
+	private int $host;
+	private int $admin;
+	private int $guest;
+	private int $venue;
+	private int $door_staff;
+	private int $owner;
 
-if ( ! function_exists( 'user_can' ) ) {
-	function user_can( $user_id, $capability, ...$args ) {
-		if ( 'edit_post' === $capability ) {
-			return in_array( (int) ( $args[0] ?? 0 ), $GLOBALS['event_management_test']['editable_posts'][ $user_id ] ?? array(), true );
-		}
-		return in_array( $capability, $GLOBALS['event_management_test']['caps'][ $user_id ] ?? array(), true );
-	}
-}
+	/** @var array<string,int> The venue's team besides the host. */
+	private array $team = array();
 
-if ( ! function_exists( 'get_post' ) ) {
-	function get_post( $post_id ) {
-		return $GLOBALS['event_management_test']['posts'][ $post_id ] ?? null;
-	}
-}
-
-if ( ! function_exists( 'wp_get_post_terms' ) ) {
-	function wp_get_post_terms( $post_id, $taxonomy ) {
-		return $GLOBALS['event_management_test']['terms'][ $post_id ][ $taxonomy ] ?? array();
-	}
-}
-
-if ( ! function_exists( 'get_post_meta' ) ) {
-	function get_post_meta( $post_id, $key, $single = false ) {
-		unset( $single );
-		return $GLOBALS['event_perk_test']['meta'][ $post_id ][ $key ] ?? '';
-	}
-}
-
-if ( ! function_exists( 'get_option' ) ) {
-	function get_option( $key, $default_value = false ) {
-		return $GLOBALS['event_management_test']['options'][ $key ] ?? $default_value;
-	}
-}
-
-if ( ! function_exists( 'get_the_title' ) ) {
-	function get_the_title( $post = 0 ) {
-		return 'Event ' . (int) $post;
-	}
-}
-
-if ( ! function_exists( 'get_post_thumbnail_id' ) ) {
-	function get_post_thumbnail_id( $post = null ) {
-		unset( $post );
-		return 0;
-	}
-}
-
-if ( ! function_exists( 'wp_attachment_is_image' ) ) {
-	function wp_attachment_is_image( $post_id ) {
-		unset( $post_id );
-		return false;
-	}
-}
-
-if ( ! function_exists( 'wp_unslash' ) ) {
-	function wp_unslash( $value ) {
-		return $value;
-	}
-}
-
-if ( ! function_exists( 'esc_attr' ) ) {
-	function esc_attr( $text ) {
-		return htmlspecialchars( (string) $text, ENT_QUOTES );
-	}
-}
-
-if ( ! function_exists( 'esc_html' ) ) {
-	function esc_html( $text ) {
-		return htmlspecialchars( (string) $text, ENT_QUOTES );
-	}
-}
-
-if ( ! function_exists( 'esc_url' ) ) {
-	function esc_url( $url ) {
-		return (string) $url;
-	}
-}
-
-if ( ! function_exists( 'esc_html__' ) ) {
-	function esc_html__( $text, $domain = null ) {
-		unset( $domain );
-		return htmlspecialchars( (string) $text, ENT_QUOTES );
-	}
-}
-
-if ( ! function_exists( 'esc_html_e' ) ) {
-	function esc_html_e( $text, $domain = null ) {
-		unset( $domain );
-		echo htmlspecialchars( (string) $text, ENT_QUOTES ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test stub.
-	}
-}
-
-if ( ! function_exists( 'esc_attr_e' ) ) {
-	function esc_attr_e( $text, $domain = null ) {
-		unset( $domain );
-		echo htmlspecialchars( (string) $text, ENT_QUOTES ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test stub.
-	}
-}
-
-if ( ! function_exists( 'admin_url' ) ) {
-	function admin_url( string $path = '' ): string {
-		return 'https://events.extrachill.com/wp-admin/' . $path;
-	}
-}
-
-if ( ! function_exists( 'wp_create_nonce' ) ) {
-	function wp_create_nonce( $action = -1 ) {
-		return 'nonce-' . md5( (string) $action );
-	}
-}
-
-if ( ! function_exists( 'wp_nonce_field' ) ) {
-	function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true ) {
-		unset( $referer );
-		echo '<input type="hidden" name="' . htmlspecialchars( (string) $name, ENT_QUOTES ) . '" value="' . htmlspecialchars( wp_create_nonce( $action ), ENT_QUOTES ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test stub.
-	}
-}
-
-if ( ! function_exists( 'wp_enqueue_script' ) ) {
-	function wp_enqueue_script( ...$args ) {
-		unset( $args );
-	}
-}
-
-if ( ! function_exists( 'wp_localize_script' ) ) {
-	function wp_localize_script( ...$args ) {
-		unset( $args );
-		return true;
-	}
-}
-
-if ( ! function_exists( '__' ) ) {
-	function __( $text, $domain = null ) {
-		unset( $domain );
-		return $text;
-	}
-}
-
-if ( ! function_exists( 'extrachill_events_guest_list_url' ) ) {
-	function extrachill_events_guest_list_url( int $event_id ): string {
-		return 'https://events.extrachill.com/events/' . $event_id . '/guest-list';
-	}
-}
-
-// guest-list-page.php also defines helpers sibling files shim, so mirror its
-// guest rule here instead of loading it; test_guest_rule_is_unchanged()
-// pins the real source.
-if ( ! function_exists( 'extrachill_events_has_guest_list_page' ) ) {
-	function extrachill_events_has_guest_list_page( int $event_id ): bool {
-		$ticket_offer = get_post_meta( $event_id, '_extrachill_ticket_offer', true );
-		$has_tickets  = is_array( $ticket_offer ) && ! empty( $ticket_offer['ticket_seller']['id'] );
-		return $event_id > 0 && ( $has_tickets || extrachill_events_perk_enabled( $event_id ) );
-	}
-}
-
-// The door rows and host panels have their own suites; here they are
-// fixtures so the host screen's composition is what is under test.
-if ( ! function_exists( 'extrachill_events_get_door_list_rows' ) ) {
-	function extrachill_events_get_door_list_rows( int $event_id ): array {
-		unset( $event_id );
-		return array( 'door_rows' => $GLOBALS['guest_check_in_test']['door_rows'] ?? array() );
-	}
-}
-
-if ( ! function_exists( 'extrachill_events_render_guest_list_management' ) ) {
-	function extrachill_events_render_guest_list_management( int $event_id, bool $settings = false, string $part = '' ): void {
-		echo '<section id="ec-guest-list-management-' . htmlspecialchars( $part, ENT_QUOTES ) . '">settings:' . (int) $event_id . ':' . ( $settings ? 'form' : 'summary' ) . ':' . htmlspecialchars( $part, ENT_QUOTES ) . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test fixture.
-	}
-}
-
-if ( ! function_exists( 'extrachill_events_render_owner_guest_lists' ) ) {
-	function extrachill_events_render_owner_guest_lists( int $event_id ): void {
-		echo '<section id="ec-owner-guest-list">owner-lists:' . (int) $event_id . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test fixture.
-	}
-}
-
-if ( ! function_exists( 'get_permalink' ) ) {
-	function get_permalink( $post ) {
-		return 'https://events.extrachill.com/events/' . ( is_object( $post ) ? (int) $post->ID : (int) $post );
-	}
-}
-
-if ( ! function_exists( 'add_query_arg' ) ) {
-	function add_query_arg( ...$args ): string {
-		$params = is_array( $args[0] ) ? $args[0] : array( $args[0] => $args[1] );
-		$url    = (string) ( is_array( $args[0] ) ? ( $args[1] ?? '' ) : ( $args[2] ?? '' ) );
-		return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $params );
-	}
-}
-
-if ( ! function_exists( 'sanitize_key' ) ) {
-	function sanitize_key( $key ) {
-		return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) );
-	}
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/admin/event-perks.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/event-management-authority.php';
-require_once __DIR__ . '/Stubs/wp-stubs.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/docs-links.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-door.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-guest-service.php';
-
-final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
-
-	private const EVENT_ID = 714188;
-	private const HOST_ID  = 41;
-	private const ADMIN_ID = 42;
-	private const GUEST_ID = 43;
-
-	/** @var array<string, mixed> */
-	private array $saved_current_user = array();
-
-	protected function setUp(): void {
-		parent::setUp();
-		$GLOBALS['event_management_test']['posts'][ self::EVENT_ID ]         = (object) array(
-			'ID'          => self::EVENT_ID,
-			'post_type'   => 'data_machine_events',
-			'post_status' => 'publish',
-		);
-		$GLOBALS['event_management_test']['editable_posts'][ self::HOST_ID ] = array( self::EVENT_ID );
-		$GLOBALS['event_management_test']['caps'][ self::ADMIN_ID ]          = array( 'manage_options' );
+	public function set_up(): void {
+		$this->set_up_events_site();
+		$this->capture_queued_mail();
+		$this->admin = $this->create_user( 'administrator' );
+		$this->host  = $this->create_named_user( 'Host Person', 'editor' );
+		$this->guest = $this->create_user();
 		// Guest list perk off and no tickets.
-		$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ] = array();
-		$GLOBALS['guest_check_in_test']                       = array(
-			'events_site' => true,
-			'door_rows'   => array(),
+		$this->event = $this->create_event(
+			array(
+				'post_title'  => 'Boogie Man',
+				'post_author' => $this->host,
+			),
+			'+3 days'
 		);
-		$this->saved_current_user                             = array(
-			'owner_list_test'      => $GLOBALS['owner_list_test'] ?? null,
-			'guest_list_mode_test' => $GLOBALS['guest_list_mode_test'] ?? null,
-		);
-		$this->as_user( 0 );
 	}
 
-	protected function tearDown(): void {
-		unset(
-			$GLOBALS['event_management_test']['posts'][ self::EVENT_ID ],
-			$GLOBALS['event_management_test']['editable_posts'][ self::HOST_ID ],
-			$GLOBALS['event_management_test']['caps'][ self::ADMIN_ID ],
-			$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ],
-			$GLOBALS['event_management_test']['terms'][ self::EVENT_ID ],
-			$GLOBALS['guest_check_in_test'],
-			$GLOBALS['ec_test_ability_resolver']
+	public function tear_down(): void {
+		unset( $_GET['ec_host_tools'], $_GET['ec_open'], $_GET['ec_staff'], $_GET['ec_tickets_saved'], $_GET['ec_guest_list_saved'] );
+		$this->tear_down_events_site();
+	}
+
+	private function create_named_user( string $name, string $role = 'subscriber' ): int {
+		return self::factory()->user->create(
+			array(
+				'role'         => $role,
+				'display_name' => $name,
+			)
 		);
-		foreach ( $this->saved_current_user as $key => $value ) {
-			if ( null === $value ) {
-				unset( $GLOBALS[ $key ] );
-			} else {
-				$GLOBALS[ $key ] = $value;
+	}
+
+	/** Mark an account Going, with a pass when it holds one. */
+	private function attend( string $name, string $pass_status = '' ): void {
+		$user_id = $this->create_named_user( $name );
+		if ( '' === $pass_status ) {
+			// Going while the list asked for a password earns no pass.
+			extrachill_events_set_perk_password( $this->event, 'secret' );
+		}
+		$this->assertNotWPError( ec_users_mark_event( $user_id, $this->event, get_current_blog_id() ) );
+		extrachill_events_set_perk_password( $this->event, '' );
+		if ( '' !== $pass_status ) {
+			$this->seed_pass( $this->event, $user_id, $pass_status );
+		}
+	}
+
+	/** Put a name on the list under a known pass code. */
+	private function add_name( string $name, string $code, array $fields = array(), string $door_list = '' ): void {
+		$pass = RsvpPassesTable::issue_anonymous( $this->event, 0, $name, 0, 0, 0, $door_list );
+		$this->assertIsArray( $pass );
+		$this->update_pass( $pass['code'], array( 'code' => $code ) + $fields );
+	}
+
+	/** Sell one order of tickets under known pass codes. */
+	private function add_tickets( string $buyer, array $codes ): void {
+		$issued = RsvpPassesTable::issue_tickets( $this->event, count( $codes ), 0, 0, $buyer, 'key-' . $buyer, 'order-' . $buyer, 'payment-' . $buyer );
+		$this->assertNotWPError( $issued );
+		foreach ( $this->pass_rows( $this->event ) as $row ) {
+			if ( 'order-' . $buyer === $row['order_reference'] ) {
+				$this->update_pass( $row['code'], array( 'code' => array_shift( $codes ) ) );
 			}
 		}
-		unset( $_GET['ec_host_tools'], $_GET['ec_open'], $_GET['ec_staff'], $_GET['ec_tickets_saved'], $_GET['ec_guest_list_saved'] );
-		parent::tearDown();
 	}
 
-	/** Set the viewer for whichever get_current_user_id() shim loaded first. */
-	private function as_user( int $user_id ): void {
-		$GLOBALS['owner_list_test']['current_user'] = $user_id;
-		$GLOBALS['guest_list_mode_test']['user_id'] = $user_id;
+	/** Invite a band with a number of spots. */
+	private function add_band( string $name, int $spots ): int {
+		update_post_meta( $this->event, EXTRACHILL_EVENTS_GUEST_LIST_ALLOTMENTS_META, '1' );
+		return (int) GuestListPartiesTable::create( $this->event, $name, 'band@example.com', $spots, $this->host )['party']['id'];
 	}
 
 	private function source( string $relative ): string {
 		return (string) file_get_contents( dirname( __DIR__, 3 ) . '/' . $relative ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read.
 	}
 
-	private function button_html( int $event_id = self::EVENT_ID ): string {
+	private function button_html(): string {
 		ob_start();
-		extrachill_events_render_guest_check_in_button( $event_id, '', 'upcoming' );
+		extrachill_events_render_guest_check_in_button( $this->event, '', 'upcoming' );
 		return (string) ob_get_clean();
 	}
 
 	private function host_screen_html(): string {
 		ob_start();
-		extrachill_events_render_guest_list_door( self::EVENT_ID );
+		extrachill_events_render_guest_list_door( $this->event );
 		return (string) ob_get_clean();
 	}
 
 	private function setup_screen_html(): string {
 		ob_start();
-		extrachill_events_render_guest_list_setup( self::EVENT_ID );
+		extrachill_events_render_guest_list_setup( $this->event );
 		return (string) ob_get_clean();
 	}
 
 	private function ticket_setup_html(): string {
 		ob_start();
-		extrachill_events_render_ticket_setup( self::EVENT_ID );
+		extrachill_events_render_ticket_setup( $this->event );
 		return (string) ob_get_clean();
 	}
 
@@ -357,7 +157,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	private function enable_guest_list(): void {
-		$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ][ EXTRACHILL_EVENTS_PERK_ENABLED_META ] = '1';
+		update_post_meta( $this->event, EXTRACHILL_EVENTS_PERK_ENABLED_META, '1' );
 	}
 
 	// Event page.
@@ -391,13 +191,13 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_manager_gets_one_guest_check_in_button(): void {
-		foreach ( array( self::HOST_ID, self::ADMIN_ID ) as $manager ) {
-			$this->as_user( $manager );
+		foreach ( array( $this->host, $this->admin ) as $manager ) {
+			wp_set_current_user( $manager );
 			$html = $this->button_html();
 
 			$this->assertSame( 1, substr_count( $html, '<a ' ), 'Exactly one control.' );
 			$this->assertStringContainsString( 'class="button-danger button-medium"', $html );
-			$this->assertStringContainsString( 'href="' . extrachill_events_guest_list_url( self::EVENT_ID ) . '"', $html );
+			$this->assertStringContainsString( 'href="' . extrachill_events_guest_list_url( $this->event ) . '"', $html );
 			$this->assertStringContainsString( 'Guest / Attendee Check-In', $html, 'Renamed (extrachill#2185).' );
 			$this->assertStringContainsString( '<span class="ec-guest-check-in__hint">Only organizers see this</span>', $html, 'Managers are told visitors do not see the button (extrachill#2091).' );
 			$this->assertMatchesRegularExpression( '#^<div class="ec-guest-check-in">\s*<a [^>]*>Guest / Attendee Check-In</a>\s*<span class="ec-guest-check-in__hint">#', trim( $html ), 'Button and hint share one container.' );
@@ -415,7 +215,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_button_shows_with_the_guest_list_off_and_on(): void {
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->assertNotSame( '', $this->button_html(), 'Perk off, no tickets: still the way in to turn it on.' );
 		$this->enable_guest_list();
 		$this->assertNotSame( '', $this->button_html() );
@@ -424,17 +224,19 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	public function test_non_managers_see_no_button(): void {
 		$this->enable_guest_list();
 
-		$this->as_user( self::GUEST_ID );
+		wp_set_current_user( $this->guest );
 		$this->assertSame( '', trim( $this->button_html() ), 'A logged-in non-manager sees nothing.' );
 		$this->assertStringNotContainsString( 'Only organizers see this', $this->button_html(), 'No hint for non-managers.' );
 
-		$this->as_user( 0 );
+		wp_set_current_user( 0 );
 		$this->assertSame( '', trim( $this->button_html() ), 'Logged out sees nothing.' );
 		$this->assertStringNotContainsString( 'Only organizers see this', $this->button_html(), 'No hint when logged out.' );
 
-		$this->as_user( self::HOST_ID );
-		$GLOBALS['guest_check_in_test']['events_site'] = false;
-		$this->assertSame( '', trim( $this->button_html() ), 'Only on the events site.' );
+		wp_set_current_user( $this->host );
+		switch_to_blog( (int) ec_get_blog_id( 'main' ) );
+		$elsewhere = $this->button_html();
+		restore_current_blog();
+		$this->assertSame( '', trim( $elsewhere ), 'Only on the events site.' );
 	}
 
 	public function test_button_is_in_the_event_action_row(): void {
@@ -447,29 +249,29 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	// Who can open /guest-list.
 
 	public function test_host_screen_is_reachable_for_a_manager_with_the_perk_off(): void {
-		$this->assertFalse( extrachill_events_has_guest_list_page( self::EVENT_ID ), 'Perk off and no tickets: no guest page.' );
+		$this->assertFalse( extrachill_events_has_guest_list_page( $this->event ), 'Perk off and no tickets: no guest page.' );
 
-		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( self::EVENT_ID, self::HOST_ID ) );
-		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( self::EVENT_ID, self::ADMIN_ID ) );
-		$this->assertSame( 'door', extrachill_events_guest_list_page_view( self::EVENT_ID, self::HOST_ID ) );
+		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( $this->event, $this->host ) );
+		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( $this->event, $this->admin ) );
+		$this->assertSame( 'door', extrachill_events_guest_list_page_view( $this->event, $this->host ) );
 	}
 
 	public function test_non_manager_access_is_unchanged(): void {
 		// Perk off, no tickets: 404 for guests, logged in or not.
-		$this->assertFalse( extrachill_events_user_can_reach_guest_list_page( self::EVENT_ID, self::GUEST_ID ) );
-		$this->assertFalse( extrachill_events_user_can_reach_guest_list_page( self::EVENT_ID, 0 ) );
-		$this->assertFalse( extrachill_events_user_can_reach_guest_list_page( 0, self::HOST_ID ) );
+		$this->assertFalse( extrachill_events_user_can_reach_guest_list_page( $this->event, $this->guest ) );
+		$this->assertFalse( extrachill_events_user_can_reach_guest_list_page( $this->event, 0 ) );
+		$this->assertFalse( extrachill_events_user_can_reach_guest_list_page( 0, $this->host ) );
 
 		// Tickets only: pass links still open.
-		$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ]['_extrachill_ticket_offer'] = array( 'ticket_seller' => array( 'id' => 5 ) );
-		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( self::EVENT_ID, 0 ) );
-		$this->assertSame( 'pass_only', extrachill_events_guest_list_page_view( self::EVENT_ID, self::GUEST_ID ) );
+		update_post_meta( $this->event, '_extrachill_ticket_offer', array( 'ticket_seller' => array( 'id' => 5 ) ) );
+		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( $this->event, 0 ) );
+		$this->assertSame( 'pass_only', extrachill_events_guest_list_page_view( $this->event, $this->guest ) );
 
 		// Perk on: the page is open to everyone, as before.
-		unset( $GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ]['_extrachill_ticket_offer'] );
+		delete_post_meta( $this->event, '_extrachill_ticket_offer' );
 		$this->enable_guest_list();
-		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( self::EVENT_ID, self::GUEST_ID ) );
-		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( self::EVENT_ID, 0 ) );
+		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( $this->event, $this->guest ) );
+		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( $this->event, 0 ) );
 	}
 
 	public function test_guest_rule_is_unchanged_and_the_endpoint_uses_the_reach_check(): void {
@@ -483,29 +285,11 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	public function test_door_view_is_check_in_only_and_setup_holds_settings_and_owner_lists(): void {
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
-		$GLOBALS['guest_check_in_test']['door_rows'] = array(
-			array(
-				'kind'         => 'attendee',
-				'user_id'      => 7,
-				'display_name' => 'Amy',
-				'pass_status'  => 'active',
-			),
-			array(
-				'kind'     => 'guest',
-				'label'    => 'Ticket · Pat',
-				'code'     => 'TICKETCODE',
-				'status'   => 'active',
-				'added_by' => '',
-			),
-			array(
-				'kind'         => 'attendee',
-				'user_id'      => 8,
-				'display_name' => 'Going Only',
-				'pass_status'  => '',
-				'marked_at'    => 'Nov 5',
-			),
-		);
+		wp_set_current_user( $this->host );
+		$this->seed_venue_team();
+		$this->attend( 'Amy', 'active' );
+		$this->attend( 'Going Only' );
+		$this->add_tickets( 'Pat', array( 'TICKETCODE' ) );
 
 		$door = $this->host_screen_html();
 		$this->assertStringContainsString( 'ec-door-list__redeem', $door, 'Check-in list.' );
@@ -513,13 +297,13 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'data-pass-code="TICKETCODE"', $door );
 		$this->assertStringContainsString( 'data-door-list-filter', $door, 'Find a name.' );
 		$this->assertStringContainsString( 'placeholder="Find a name"', $door );
-		foreach ( array( 'ec_guest_list_bulk_add', 'settings:', 'owner-lists:', 'ec-going-no-pass', 'Going Only', 'ec-manage-staffing', 'ec-host-tools', 'Host tools' ) as $setup_only ) {
+		foreach ( array( 'ec_guest_list_bulk_add', 'ec_settings_form', 'ec_owner_list_add', 'ec-going-no-pass', 'Going Only', 'ec-manage-staffing', 'ec-host-tools', 'Host tools' ) as $setup_only ) {
 			$this->assertStringNotContainsString( $setup_only, $door, "The door view has no {$setup_only} (extrachill#2231)." );
 		}
 
 		$setup = $this->setup_screen_html();
-		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:settings', $this->setup_section( $setup, 'guest-list-settings' ), 'Guest list settings form.' );
-		$this->assertStringContainsString( 'owner-lists:' . self::EVENT_ID, $this->setup_section( $setup, 'owners-list' ), 'Owner\'s list has its own section.' );
+		$this->assertStringContainsString( 'name="ec_settings_form" value="guest_list"', $this->setup_section( $setup, 'guest-list-settings' ), 'Guest list settings form.' );
+		$this->assertStringContainsString( 'value="ec_owner_list_add"', $this->setup_section( $setup, 'owners-list' ), 'Owner\'s list has its own section.' );
 		$this->assertStringContainsString( 'ec_guest_list_bulk_add', $this->setup_section( $setup, 'import-list' ) );
 		$going = strpos( $setup, '<details id="ec-going-no-pass"' );
 		$this->assertNotFalse( $going, 'Going without a pass has its own collapsible.' );
@@ -530,43 +314,11 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	public function test_host_screen_shows_each_list_as_its_own_a_to_z_section(): void {
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
-		$GLOBALS['guest_check_in_test']['door_rows'] = array(
-			array(
-				'kind'        => 'guest',
-				'label'       => 'Zed',
-				'guest_name'  => 'Zed',
-				'code'        => 'ZED',
-				'status'      => 'active',
-				'source_kind' => 'guest_list',
-				'door_list'   => 'WholyTickets',
-			),
-			array(
-				'kind'        => 'guest',
-				'label'       => 'Ticket · Pat',
-				'guest_name'  => 'Pat',
-				'code'        => 'PAT',
-				'status'      => 'active',
-				'source_kind' => 'ticket',
-			),
-			array(
-				'kind'        => 'guest',
-				'label'       => 'Amy',
-				'guest_name'  => 'Amy',
-				'code'        => 'AMY',
-				'status'      => 'active',
-				'source_kind' => 'guest_list',
-				'door_list'   => 'WholyTickets',
-			),
-			array(
-				'kind'        => 'guest',
-				'label'       => 'Bo',
-				'guest_name'  => 'Bo',
-				'code'        => 'BO',
-				'status'      => 'redeemed',
-				'source_kind' => 'guest_list',
-			),
-		);
+		wp_set_current_user( $this->host );
+		$this->add_name( 'Zed', 'ZED', array(), 'WholyTickets' );
+		$this->add_tickets( 'Pat', array( 'PAT' ) );
+		$this->add_name( 'Amy', 'AMY', array(), 'WholyTickets' );
+		$this->add_name( 'Bo', 'BO', array( 'status' => 'redeemed' ) );
 
 		$html = $this->host_screen_html();
 
@@ -595,36 +347,18 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	public function test_checked_in_rows_read_already_in_with_time_and_source(): void {
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
-		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+		wp_set_current_user( $this->host );
+		RsvpPassesTable::import_external_pass( $this->event, 'Avery', 'wholly_ticket:1', $this->host );
+		$this->update_pass(
+			$this->pass_rows( $this->event )[0]['code'],
 			array(
-				'kind'          => 'guest',
-				'label'         => 'Avery',
-				'guest_name'    => 'Avery',
-				'code'          => 'AVERY',
-				'status'        => 'redeemed',
-				'source'        => 'Wholly Ticket',
-				'source_kind'   => 'guest_list',
-				'checked_in_at' => '2026-12-18 04:42:00',
-			),
-			array(
-				'kind'        => 'guest',
-				'label'       => 'Bo',
-				'guest_name'  => 'Bo',
-				'code'        => 'BO',
+				'code'        => 'AVERY',
 				'status'      => 'redeemed',
-				'source_kind' => 'guest_list',
-			),
-			array(
-				'kind'        => 'guest',
-				'label'       => 'Pat',
-				'guest_name'  => 'Pat',
-				'code'        => 'PAT',
-				'status'      => 'active',
-				'source_kind' => 'guest_list',
-				'source'      => 'Door Test Band',
-			),
+				'redeemed_at' => '2026-12-18 04:42:00',
+			)
 		);
+		$this->add_name( 'Bo', 'BO', array( 'status' => 'redeemed' ) );
+		$this->add_name( 'Pat', 'PAT', array( 'party_id' => $this->add_band( 'Door Test Band', 8 ) ) );
 
 		$html = $this->host_screen_html();
 
@@ -682,46 +416,17 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	/** Mike holds three passes; one is in. Pat is on her own. */
 	private function seed_party_rows(): void {
-		$GLOBALS['guest_check_in_test']['door_rows'] = array(
-			array(
-				'kind'       => 'guest',
-				'label'      => 'Mike',
-				'guest_name' => 'Mike',
-				'code'       => 'MIKE',
-				'status'     => 'redeemed',
-				'door_group' => 0,
-			),
-			array(
-				'kind'       => 'guest',
-				'label'      => 'Mike +1',
-				'guest_name' => 'Mike +1',
-				'code'       => 'MIKE1',
-				'status'     => 'active',
-				'door_group' => 0,
-			),
-			array(
-				'kind'       => 'guest',
-				'label'      => 'Mike +2 (Venue list)',
-				'guest_name' => 'Mike +2',
-				'code'       => 'MIKE2',
-				'status'     => 'active',
-				'owner_list' => true,
-				'door_group' => 0,
-			),
-			array(
-				'kind'       => 'guest',
-				'label'      => 'Pat',
-				'guest_name' => 'Pat',
-				'code'       => 'PAT',
-				'status'     => 'active',
-				'door_group' => 3,
-			),
-		);
+		$this->add_name( 'Mike', 'MIKE', array( 'status' => 'redeemed' ) );
+		$this->add_name( 'Mike +1', 'MIKE1' );
+		$this->seed_venue();
+		$owner_pass = RsvpPassesTable::issue_owner_pass( 'venue', $this->venue, 'Mike +2', '', $this->host );
+		$this->update_pass( $owner_pass['code'], array( 'code' => 'MIKE2' ) );
+		$this->add_name( 'Pat', 'PAT' );
 	}
 
 	public function test_door_groups_collapse_a_party_into_one_entry(): void {
 		$this->seed_party_rows();
-		$rows   = extrachill_events_guest_list_door_rows( $GLOBALS['guest_check_in_test']['door_rows'] );
+		$rows   = extrachill_events_guest_list_door_rows( extrachill_events_get_door_list_rows( $this->event )['door_rows'] );
 		$groups = extrachill_events_guest_list_door_groups( $rows );
 
 		$this->assertCount( 2, $groups );
@@ -813,7 +518,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	public function test_host_screen_shows_a_party_as_one_row_with_check_in_one_more_and_name_the_rest(): void {
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->seed_party_rows();
 
 		$html = $this->host_screen_html();
@@ -842,7 +547,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_host_screen_with_the_perk_off_shows_status_and_setup_has_the_switch(): void {
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 
 		$door = $this->host_screen_html();
 		$this->assertStringContainsString( '<span class="ec-door-header__status" data-guest-list-status>Guest list closed to new names</span>', $door, 'Off only closes the list to new names (extrachill#2231, #2386).' );
@@ -853,94 +558,43 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( '<input type="hidden" name="action" value="ec_guest_list_toggle">', $settings );
 		$this->assertStringContainsString( '<input type="hidden" name="enabled" value="1">', $settings, 'Tapping turns it on.' );
 		$this->assertMatchesRegularExpression( '#<button type="submit" class="button-primary button-small" role="switch" aria-checked="false">Turn on</button>#', $settings );
-		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:settings', $settings );
+		$this->assertStringContainsString( 'name="ec_settings_form" value="guest_list"', $settings );
 		$this->assertStringNotContainsString( 'ec_guest_list_bulk_add', $setup, 'Adding names waits until the list is on.' );
 		$this->assertStringContainsString( 'Turn the guest list on in Guest list settings to add names.', $setup );
 	}
 
-	/**
-	 * Stub abilities: each name maps to a callable( $input ) result; calls
-	 * are recorded in guest_check_in_test.ability_calls.
-	 *
-	 * @param array<string, callable> $results Ability name => result maker.
-	 */
-	private function stub_abilities( array $results ): void {
-		$GLOBALS['ec_test_ability_resolver'] = static function ( $name ) use ( $results ) {
-			if ( ! isset( $results[ $name ] ) ) {
-				return null;
-			}
-			$result = $results[ $name ];
-			return new class( $name, $result ) {
-				private string $name;
-				/** @var callable */
-				private $result;
-				public function __construct( string $name, callable $result ) {
-					$this->name   = $name;
-					$this->result = $result;
-				}
-				public function execute( $input ) {
-					$GLOBALS['guest_check_in_test']['ability_calls'][] = array( $this->name, $input );
-					return ( $this->result )( $input );
-				}
-			};
-		};
+	/** Put the show at The Royal American. */
+	private function seed_venue(): void {
+		$this->venue = $this->create_term( 'venue', 'The Royal American' );
+		wp_set_object_terms( $this->event, $this->venue, 'venue' );
 	}
 
 	/** The show plays one venue whose team the host manages. */
 	private function seed_venue_team(): void {
-		$GLOBALS['event_management_test']['terms'][ self::EVENT_ID ]['venue'] = array(
-			(object) array(
-				'term_id' => 88,
-				'name'    => 'The Royal American',
-			),
-		);
-		$this->stub_abilities(
-			array(
-				'extrachill/list-venue-memberships'       => static function () {
-					return array(
-						array( 'user_id' => self::HOST_ID, 'display_name' => 'Host Person', 'email' => 'host@example.com', 'status' => 'active', 'is_owner' => true, 'version' => 1 ),
-						array( 'user_id' => 501, 'display_name' => 'zed Door', 'email' => 'zed@example.com', 'status' => 'active', 'version' => 4 ),
-						array( 'user_id' => 502, 'display_name' => 'Amy Paused', 'email' => 'amy@example.com', 'status' => 'paused', 'version' => 7 ),
-						array( 'user_id' => 503, 'display_name' => 'Gone Revoked', 'email' => 'gone@example.com', 'status' => 'revoked', 'version' => 2 ),
-						array( 'user_id' => 504, 'display_name' => 'Ivy Invited', 'email' => 'ivy@example.com', 'status' => 'invited', 'version' => 1 ),
-					);
-				},
-				'extrachill/set-venue-membership-access'  => static function ( $input ) {
-					return array( 'ok' => true, 'input' => $input );
-				},
-				'extrachill/grant-door-access'            => static function ( $input ) {
-					return array( 'ok' => true, 'input' => $input );
-				},
-				'extrachill/set-event-perk'               => static function ( $input ) {
-					return array( 'ok' => true, 'input' => $input );
-				},
-			)
-		);
+		$this->seed_venue();
+		$this->add_team_member( 'venue', $this->venue, $this->host, true );
+		foreach ( array(
+			'zed'  => array( 'zed Door', 'active' ),
+			'amy'  => array( 'Amy Paused', 'paused' ),
+			'gone' => array( 'Gone Revoked', 'revoked' ),
+			'ivy'  => array( 'Ivy Invited', 'invited' ),
+		) as $key => $member ) {
+			$this->team[ $key ] = $this->create_named_user( $member[0] );
+			$this->add_team_member( 'venue', $this->venue, $this->team[ $key ], false, $member[1] );
+		}
 	}
 
 	public function test_door_view_top_is_back_to_event_then_a_sticky_header(): void {
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->enable_guest_list();
-		$GLOBALS['guest_check_in_test']['door_rows'] = array(
-			array(
-				'kind'         => 'attendee',
-				'user_id'      => 7,
-				'display_name' => 'Amy',
-				'pass_status'  => 'active',
-			),
-			array(
-				'kind'         => 'attendee',
-				'user_id'      => 9,
-				'display_name' => 'Bea',
-				'pass_status'  => 'active',
-			),
-		);
+		$this->attend( 'Amy', 'active' );
+		$this->attend( 'Bea', 'active' );
 
 		$html = $this->host_screen_html();
 
-		$back   = strpos( $html, '<a class="button-secondary button-small" href="https://events.extrachill.com/events/' . self::EVENT_ID . '">Back to event</a>' );
+		$back   = strpos( $html, '<a class="button-secondary button-small" href="' . esc_url( get_permalink( $this->event ) ) . '">Back to event</a>' );
 		$header = strpos( $html, '<header class="ec-door-header" data-door-header>' );
-		$title  = strpos( $html, '<h1 class="ec-door-header__title">Event ' . self::EVENT_ID . '</h1>' );
+		$title  = strpos( $html, '<h1 class="ec-door-header__title">Boogie Man</h1>' );
 		$search = strpos( $html, 'data-door-list-filter ' );
 		$list   = strpos( $html, 'id="ec-guest-list-door-rows"' );
 		$this->assertNotFalse( $back, 'One compact, secondary Back to event (extrachill#2231).' );
@@ -962,7 +616,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_every_setup_section_starts_closed_until_a_form_returns_to_it(): void {
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->enable_guest_list();
 		$this->seed_venue_team();
 
@@ -989,7 +643,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_import_list_has_one_box_one_file_input_and_the_vendor_options_behind_a_line(): void {
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->enable_guest_list();
 
 		$html    = $this->setup_screen_html();
@@ -1013,38 +667,17 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_bands_section_shows_a_small_bands_line(): void {
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->enable_guest_list();
-		$this->stub_abilities(
-			array(
-				'extrachill/list-guest-list-parties' => static function () {
-					return array(
-						'allotments_enabled' => true,
-						'parties'            => array(
-							array(
-								'name'      => 'Door Test Band',
-								'status'    => 'active',
-								'allotment' => 8,
-								'used'      => 0,
-							),
-							array(
-								'name'      => 'Asked Only',
-								'status'    => 'pending',
-								'allotment' => 4,
-								'used'      => 0,
-							),
-						),
-					);
-				},
-			)
-		);
+		$this->add_band( 'Door Test Band', 8 );
+		$this->assertIsArray( GuestListPartiesTable::create( $this->event, 'Asked Only', 'asked@example.com', null, 0, array( 'requested_spots' => 4 ) ) );
 
 		$section = $this->setup_section( $this->setup_screen_html(), 'bands' );
 
 		$this->assertStringContainsString( 'data-host-screen-bands', $section );
 		$this->assertStringContainsString( 'Door Test Band — 0 of 8 spots', $section );
-		$this->assertStringNotContainsString( 'Asked Only', $section, 'Pending requests are not bands yet.' );
-		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:bands', $section, 'Pending requests and Invite a band.' );
+		$this->assertStringNotContainsString( 'Asked Only —', $section, 'Pending requests are not bands yet.' );
+		$this->assertStringContainsString( 'value="ec_guest_party_invite"', $section, 'Pending requests and Invite a band.' );
 		$this->assertStringNotContainsString( 'data-host-screen-bands', $this->host_screen_html(), 'Not on the door.' );
 	}
 
@@ -1059,7 +692,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_team_section_lists_the_team_with_access_switches(): void {
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->enable_guest_list();
 		$this->seed_venue_team();
 
@@ -1067,9 +700,9 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'The Royal American', $staffing );
 		$this->assertStringNotContainsString( 'Gone Revoked', $staffing );
 		$this->assertLessThan( strpos( $staffing, 'zed Door' ), strpos( $staffing, 'Amy Paused' ), 'A to Z.' );
-		$this->assertMatchesRegularExpression( '#data-team-member="501".*?aria-checked="true"[^>]*>Access: On</button>#s', $staffing );
-		$this->assertMatchesRegularExpression( '#data-team-member="502".*?aria-checked="false"[^>]*>Access: Off</button>#s', $staffing );
-		$this->assertDoesNotMatchRegularExpression( '#data-team-member="' . self::HOST_ID . '"[^<]*<span[^>]*>Host Person</span>\s*<span[^>]*>Owner</span>\s*<form#', $staffing, 'Owners have no switch.' );
+		$this->assertMatchesRegularExpression( '#data-team-member="' . $this->team['zed'] . '".*?aria-checked="true"[^>]*>Access: On</button>#s', $staffing );
+		$this->assertMatchesRegularExpression( '#data-team-member="' . $this->team['amy'] . '".*?aria-checked="false"[^>]*>Access: Off</button>#s', $staffing );
+		$this->assertDoesNotMatchRegularExpression( '#data-team-member="' . $this->host . '"[^<]*<span[^>]*>Host Person</span>\s*<span[^>]*>Owner</span>\s*<form#', $staffing, 'Owners have no switch.' );
 		$this->assertStringContainsString( 'value="ec_team_member_access"', $staffing );
 		$this->assertStringContainsString( 'value="ec_team_member_add"', $staffing );
 		$this->assertStringContainsString( 'Add team member', $staffing );
@@ -1077,88 +710,92 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_member_access_goes_through_the_venue_access_ability(): void {
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->seed_venue_team();
 
-		$result = extrachill_events_host_screen_set_member_access( self::EVENT_ID, 502, true, 7 );
+		$this->record_ability( 'extrachill/set-venue-membership-access' );
+		$result = extrachill_events_host_screen_set_member_access( $this->event, $this->team['amy'], true, 1 );
 
-		$this->assertSame( true, $result['ok'] );
-		$last = end( $GLOBALS['guest_check_in_test']['ability_calls'] );
-		$this->assertSame( 'extrachill/set-venue-membership-access', $last[0] );
+		$this->assertIsArray( $result );
+		$this->assertSame( 'active', $result['status'] );
 		$this->assertSame(
 			array(
-				'user_id'          => 502,
-				'enabled'          => true,
-				'expected_version' => 7,
-				'venue_term_id'    => 88,
+				array(
+					'user_id'          => $this->team['amy'],
+					'enabled'          => true,
+					'expected_version' => 1,
+					'venue_term_id'    => $this->venue,
+				),
 			),
-			$last[1]
+			$this->ability_inputs
 		);
+		$this->assertTrue( extrachill_events_user_can_manage_event( $this->team['amy'], $this->event ), 'Switched on, they work the door.' );
 
-		foreach ( array( self::HOST_ID, 503, 504, 999 ) as $locked ) {
-			$error = extrachill_events_host_screen_set_member_access( self::EVENT_ID, $locked, false, 1 );
+		foreach ( array( $this->host, $this->team['gone'], $this->team['ivy'], $this->guest ) as $locked ) {
+			$error = extrachill_events_host_screen_set_member_access( $this->event, $locked, false, 1 );
 			$this->assertInstanceOf( WP_Error::class, $error, "User {$locked} can't be switched here." );
 		}
 	}
 
 	public function test_add_team_member_goes_through_grant_door_access(): void {
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->seed_venue_team();
+		$this->record_ability( 'extrachill/grant-door-access' );
+		$new = $this->create_user( 'subscriber', 'new@example.com' );
 
-		extrachill_events_host_screen_add_member( self::EVENT_ID, ' new@example.com ' );
+		$this->assertIsArray( extrachill_events_host_screen_add_member( $this->event, ' new@example.com ' ) );
 
-		$last = end( $GLOBALS['guest_check_in_test']['ability_calls'] );
-		$this->assertSame( 'extrachill/grant-door-access', $last[0] );
 		$this->assertSame(
 			array(
-				'email'         => 'new@example.com',
-				'team_type'     => 'venue',
-				'venue_term_id' => 88,
+				array(
+					'email'         => 'new@example.com',
+					'team_type'     => 'venue',
+					'venue_term_id' => $this->venue,
+				),
 			),
-			$last[1]
+			$this->ability_inputs
 		);
-		$this->assertInstanceOf( WP_Error::class, extrachill_events_host_screen_add_member( self::EVENT_ID, '' ) );
+		$this->assertTrue( extrachill_events_user_can_manage_event( $new, $this->event ), 'Added, they work the door.' );
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_host_screen_add_member( $this->event, '' ) );
 	}
 
 	public function test_no_team_or_a_refused_list_means_no_manage_staffing(): void {
-		$this->as_user( self::HOST_ID );
-		$this->assertNull( extrachill_events_host_screen_team( self::EVENT_ID ), 'No venue or promoter.' );
+		wp_set_current_user( $this->host );
+		$this->assertNull( extrachill_events_host_screen_team( $this->event ), 'No venue or promoter.' );
 
-		$GLOBALS['event_management_test']['terms'][ self::EVENT_ID ]['promoter'] = array(
-			(object) array(
-				'term_id' => 12,
-				'name'    => 'Night Shift',
-			),
-		);
-		$this->stub_abilities(
-			array(
-				'extrachill/list-promoter-memberships' => static function () {
-					return new WP_Error( 'forbidden', 'No.' );
-				},
-			)
-		);
-		$this->assertNull( extrachill_events_host_screen_team( self::EVENT_ID ), 'The list ability refuses non-managers.' );
-		$this->assertInstanceOf( WP_Error::class, extrachill_events_host_screen_add_member( self::EVENT_ID, 'a@example.com' ) );
+		wp_set_object_terms( $this->event, $this->create_promoter( 'Night Shift' ), 'promoter' );
+		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
+		$this->assertNull( extrachill_events_host_screen_team( $this->event ), 'The list ability refuses non-managers.' );
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_host_screen_add_member( $this->event, 'a@example.com' ) );
 	}
 
 	public function test_guest_list_switch_sends_only_enabled(): void {
-		$this->seed_venue_team();
+		wp_set_current_user( $this->host );
+		$this->record_ability( 'extrachill/set-event-perk' );
 
-		extrachill_events_host_screen_set_guest_list( self::EVENT_ID, true );
+		$this->assertIsArray( extrachill_events_host_screen_set_guest_list( $this->event, true ) );
 
-		$last = end( $GLOBALS['guest_check_in_test']['ability_calls'] );
-		$this->assertSame( array( 'extrachill/set-event-perk', array( 'event' => (string) self::EVENT_ID, 'enabled' => true ) ), $last );
+		$this->assertSame(
+			array(
+				array(
+					'event'   => (string) $this->event,
+					'enabled' => true,
+				),
+			),
+			$this->ability_inputs
+		);
+		$this->assertTrue( extrachill_events_perk_enabled( $this->event ) );
 	}
 
 	public function test_host_screen_url_reopens_a_setup_section(): void {
-		$url = extrachill_events_host_screen_url( self::EVENT_ID, 'team', array( 'ec_staff' => 'added' ) );
-		$this->assertStringStartsWith( 'https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/setup/?', $url );
+		$url = extrachill_events_host_screen_url( $this->event, 'team', array( 'ec_staff' => 'added' ) );
+		$this->assertStringContainsString( '/guest-list/setup/', rawurldecode( $url ) );
 		$this->assertStringContainsString( 'ec_open=team', $url );
 		$this->assertStringContainsString( 'ec_staff=added', $url );
 		$this->assertStringEndsWith( '#ec-team', $url );
-		$this->assertSame( $url, extrachill_events_host_screen_url( self::EVENT_ID, 'manage-staffing', array( 'ec_staff' => 'added' ) ), 'manage-staffing is an alias of team.' );
-		$this->assertSame( 'https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list#ec-guest-list-door', extrachill_events_host_screen_url( self::EVENT_ID, 'not-a-section' ), 'Anything else goes to the door view.' );
-		$this->assertSame( 'https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/tickets/#ec-ticket-setup', extrachill_events_ticket_setup_url( self::EVENT_ID ) );
+		$this->assertSame( $url, extrachill_events_host_screen_url( $this->event, 'manage-staffing', array( 'ec_staff' => 'added' ) ), 'manage-staffing is an alias of team.' );
+		$this->assertSame( extrachill_events_guest_list_url( $this->event ) . '#ec-guest-list-door', extrachill_events_host_screen_url( $this->event, 'not-a-section' ), 'Anything else goes to the door view.' );
+		$this->assertSame( extrachill_events_guest_list_url( $this->event ) . 'tickets/#ec-ticket-setup', extrachill_events_ticket_setup_url( $this->event ) );
 	}
 
 	public function test_the_handlers_are_nonced_and_registered(): void {
@@ -1171,9 +808,8 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	public function test_settings_and_import_forms_reopen_their_section(): void {
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 
-		// guest-list-page.php isn't loaded here (see the shims above), so pin its source.
 		$page = $this->source( 'inc/core/guest-list-page.php' );
 		foreach ( array( "'ec-eventbrite-import'   => 'import-list'", "'ec-guest-list-add'      => 'import-list'", "'ec-guest-list-parties'  => 'bands'", "'ec-owner-guest-list'    => 'owners-list'", "'ec-guest-list-share'    => 'share-link'", "\$sections[ \$anchor ] ?? 'guest-list-settings'" ) as $map ) {
 			$this->assertStringContainsString( $map, $page, 'Each form reopens its own setup section.' );
@@ -1198,7 +834,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( "extrachill_events_guest_list_host_tools_url( \$event_id, 'ec-guest-list-management', array( 'ec_guest_list_saved' => '1' ) )", $this->source( 'inc/core/guest-list-management.php' ) );
 
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->assertStringNotContainsString( 'Guest list settings saved.', $this->setup_screen_html(), 'No notice before a save.' );
 
 		$_GET['ec_open']             = 'guest-list-settings';
@@ -1215,102 +851,52 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	// Door view and setup split (extrachill#2231).
 
-	private const DOOR_STAFF_ID = 44;
-	private const OWNER_ID      = 45;
-
-	/** @var mixed $wpdb before seed_promoter_team(). */
-	private $saved_wpdb = null;
-
-	/**
-	 * The show's promoter team: a door-staff member and the team owner.
-	 *
-	 * Whichever user_can() shim loaded first answers `ec_access_promoter`:
-	 * this file's reads the caps list; EventManagementAuthorityTest's reads
-	 * promoter memberships through its fake $wpdb, so seed both.
-	 */
+	/** The show's promoter team: a door-staff member and the team owner. */
 	private function seed_promoter_team(): void {
-		$GLOBALS['event_management_test']['terms'][ self::EVENT_ID ]['promoter'] = array(
-			(object) array(
-				'term_id' => 12,
-				'name'    => 'Night Shift',
-			),
-		);
-		$GLOBALS['event_management_test']['caps'][ self::DOOR_STAFF_ID ] = array( 'ec_access_promoter' );
-		$GLOBALS['event_management_test']['caps'][ self::OWNER_ID ]      = array( 'ec_access_promoter', 'ec_manage_promoter_members' );
-
-		$this->saved_wpdb = $GLOBALS['wpdb'] ?? null;
-		if ( class_exists( 'EventManagementTestWpdb' ) && function_exists( 'ec_team_fake_partition' ) ) {
-			$GLOBALS['event_management_test']['options'][ \ExtraChillEvents\Core\BookingSchema::VERSION_OPTION ] = \ExtraChillEvents\Core\BookingSchema::SCHEMA_VERSION;
-			$GLOBALS['wpdb'] = new EventManagementTestWpdb();
-			foreach ( array( self::DOOR_STAFF_ID, self::OWNER_ID ) as $i => $user_id ) {
-				$GLOBALS['wpdb']->rows[ ec_team_fake_partition( 'promoter', 'wp_' ) ][] = array(
-					'id'                 => $i + 1,
-					'promoter_term_id'   => 12,
-					'user_id'            => $user_id,
-					'is_owner'           => (int) ( self::OWNER_ID === $user_id ),
-					'status'             => 'active',
-					'version'            => 1,
-					'created_by_user_id' => 1,
-					'created_at'         => '2026-01-01 00:00:00',
-					'updated_at'         => '2026-01-01 00:00:00',
-					'revoked_by_user_id' => null,
-					'revoked_at'         => null,
-				);
-			}
-		}
-	}
-
-	private function forget_promoter_team(): void {
-		unset( $GLOBALS['event_management_test']['caps'][ self::DOOR_STAFF_ID ], $GLOBALS['event_management_test']['caps'][ self::OWNER_ID ] );
-		$GLOBALS['wpdb'] = $this->saved_wpdb;
+		$promoter = $this->create_promoter( 'Night Shift' );
+		wp_set_object_terms( $this->event, $promoter, 'promoter' );
+		$this->door_staff = $this->create_promoter_member( $promoter );
+		$this->owner      = $this->create_promoter_member( $promoter, true );
 	}
 
 	public function test_only_people_who_may_set_the_show_up_get_setup(): void {
 		$this->enable_guest_list();
 		$this->seed_promoter_team();
 
-		try {
-			$this->assertTrue( extrachill_events_user_can_manage_event( self::DOOR_STAFF_ID, self::EVENT_ID ), 'Door staff work the door.' );
-			$this->assertFalse( extrachill_events_user_can_set_up_event( self::DOOR_STAFF_ID, self::EVENT_ID ), 'Door staff do not set the show up.' );
-			foreach ( array( self::HOST_ID, self::ADMIN_ID, self::OWNER_ID ) as $manager ) {
-				$this->assertTrue( extrachill_events_user_can_set_up_event( $manager, self::EVENT_ID ), "User {$manager} may set the show up." );
-			}
-			$this->assertFalse( extrachill_events_user_can_set_up_event( self::GUEST_ID, self::EVENT_ID ) );
-			$this->assertFalse( extrachill_events_user_can_set_up_event( 0, self::EVENT_ID ) );
-
-			$this->assertSame( 'setup', extrachill_events_guest_list_page_view( self::EVENT_ID, self::OWNER_ID, 'setup' ) );
-			$this->assertSame( 'tickets', extrachill_events_guest_list_page_view( self::EVENT_ID, self::HOST_ID, 'tickets' ) );
-			$this->assertSame( 'door', extrachill_events_guest_list_page_view( self::EVENT_ID, self::DOOR_STAFF_ID, 'setup' ), 'Door staff asking for setup get the door.' );
-			$this->assertSame( 'door', extrachill_events_guest_list_page_view( self::EVENT_ID, self::DOOR_STAFF_ID, 'tickets' ) );
-			$this->assertSame( 'going', extrachill_events_guest_list_page_view( self::EVENT_ID, self::GUEST_ID, 'setup' ), 'Guests never get setup.' );
-
-			$this->as_user( self::DOOR_STAFF_ID );
-			$this->assertSame( '', $this->setup_screen_html(), 'Setup renders nothing for door staff.' );
-			$this->assertSame( '', $this->ticket_setup_html(), 'Ticket setup renders nothing for door staff.' );
-		} finally {
-			$this->forget_promoter_team();
+		$this->assertTrue( extrachill_events_user_can_manage_event( $this->door_staff, $this->event ), 'Door staff work the door.' );
+		$this->assertFalse( extrachill_events_user_can_set_up_event( $this->door_staff, $this->event ), 'Door staff do not set the show up.' );
+		foreach ( array( $this->host, $this->admin, $this->owner ) as $manager ) {
+			$this->assertTrue( extrachill_events_user_can_set_up_event( $manager, $this->event ), "User {$manager} may set the show up." );
 		}
+		$this->assertFalse( extrachill_events_user_can_set_up_event( $this->guest, $this->event ) );
+		$this->assertFalse( extrachill_events_user_can_set_up_event( 0, $this->event ) );
+
+		$this->assertSame( 'setup', extrachill_events_guest_list_page_view( $this->event, $this->owner, 'setup' ) );
+		$this->assertSame( 'tickets', extrachill_events_guest_list_page_view( $this->event, $this->host, 'tickets' ) );
+		$this->assertSame( 'door', extrachill_events_guest_list_page_view( $this->event, $this->door_staff, 'setup' ), 'Door staff asking for setup get the door.' );
+		$this->assertSame( 'door', extrachill_events_guest_list_page_view( $this->event, $this->door_staff, 'tickets' ) );
+		$this->assertSame( 'going', extrachill_events_guest_list_page_view( $this->event, $this->guest, 'setup' ), 'Guests never get setup.' );
+
+		wp_set_current_user( $this->door_staff );
+		$this->assertSame( '', $this->setup_screen_html(), 'Setup renders nothing for door staff.' );
+		$this->assertSame( '', $this->ticket_setup_html(), 'Ticket setup renders nothing for door staff.' );
 	}
 
 	public function test_door_staff_see_no_setup_link_and_a_manager_does(): void {
 		$this->enable_guest_list();
 		$this->seed_promoter_team();
 
-		try {
-			$this->as_user( self::DOOR_STAFF_ID );
-			$door = $this->host_screen_html();
-			$this->assertStringContainsString( 'data-door-header', $door, 'Door staff get the door view.' );
-			$this->assertStringNotContainsString( 'data-door-setup-link', $door, 'Door staff never see Setup.' );
-			$this->assertStringNotContainsString( '/guest-list/setup/', $door );
+		wp_set_current_user( $this->door_staff );
+		$door = $this->host_screen_html();
+		$this->assertStringContainsString( 'data-door-header', $door, 'Door staff get the door view.' );
+		$this->assertStringNotContainsString( 'data-door-setup-link', $door, 'Door staff never see Setup.' );
+		$this->assertStringNotContainsString( '/guest-list/setup/', $door );
 
-			foreach ( array( self::OWNER_ID, self::HOST_ID ) as $manager ) {
-				$this->as_user( $manager );
-				$door = $this->host_screen_html();
-				$this->assertSame( 1, substr_count( $door, 'data-door-setup-link' ), "User {$manager} sees one Setup link." );
-				$this->assertStringContainsString( '<a class="button-secondary button-small" href="https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/setup/" data-door-setup-link>Setup</a>', $door );
-			}
-		} finally {
-			$this->forget_promoter_team();
+		foreach ( array( $this->owner, $this->host ) as $manager ) {
+			wp_set_current_user( $manager );
+			$door = $this->host_screen_html();
+			$this->assertSame( 1, substr_count( $door, 'data-door-setup-link' ), "User {$manager} sees one Setup link." );
+			$this->assertStringContainsString( '<a class="button-secondary button-small" href="' . esc_url( extrachill_events_guest_list_setup_url( $this->event ) ) . '" data-door-setup-link>Setup</a>', $door );
 		}
 	}
 
@@ -1323,44 +909,33 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	public function test_only_owners_and_managers_get_the_one_tap_walk_up_add(): void {
 		$this->enable_guest_list();
 		$this->seed_promoter_team();
-		$GLOBALS['guest_check_in_test']['door_rows'] = array(
-			array(
-				'kind'   => 'guest',
-				'label'  => 'Amy',
-				'code'   => 'AMY',
-				'status' => 'active',
-			),
-		);
+		$this->add_name( 'Amy', 'AMY' );
 
-		try {
-			$this->as_user( self::DOOR_STAFF_ID );
+		wp_set_current_user( $this->door_staff );
+		$door = $this->host_screen_html();
+		$this->assertStringContainsString( 'data-door-header', $door, 'Door staff get the door view.' );
+		$this->assertSame( 1, substr_count( $door, 'data-door-list-filter ' ), 'Door staff still get Find a name.' );
+		$this->assertStringContainsString( 'data-door-list-filter-status', $door, 'And the big red Not on the list.' );
+		$this->assertStringContainsString( 'data-no-match="Not on the list"', $door );
+		$this->assertStringNotContainsString( 'data-door-walk-up', $door, 'No walk-up button or result notices for door staff.' );
+		$this->assertStringContainsString( '"canWalkUp":false', $door, 'The root context never offers a walk-up to door staff.' );
+
+		foreach ( array( $this->owner, $this->host ) as $manager ) {
+			wp_set_current_user( $manager );
 			$door = $this->host_screen_html();
-			$this->assertStringContainsString( 'data-door-header', $door, 'Door staff get the door view.' );
-			$this->assertSame( 1, substr_count( $door, 'data-door-list-filter ' ), 'Door staff still get Find a name.' );
-			$this->assertStringContainsString( 'data-door-list-filter-status', $door, 'And the big red Not on the list.' );
-			$this->assertStringContainsString( 'data-no-match="Not on the list"', $door );
-			$this->assertStringNotContainsString( 'data-door-walk-up', $door, 'No walk-up button or result notices for door staff.' );
-			$this->assertStringContainsString( '"canWalkUp":false', $door, 'The root context never offers a walk-up to door staff.' );
+			$this->assertSame( 1, substr_count( $door, 'data-door-list-filter ' ), 'One Find a name, even on a one-name list.' );
+			$this->assertSame( 1, substr_count( $door, 'data-door-walk-up ' ), "User {$manager} gets one walk-up button." );
+			$this->assertStringContainsString( '"canWalkUp":true', $door );
+			$this->assertStringContainsString( 'data-walk-up-label="Add &quot;%s&quot; and check in"', $door );
+			$this->assertStringContainsString( 'data-wp-bind--hidden="!context.doorWalkUpName"', $door, 'Shown only once Find a name matches nobody.' );
+			$this->assertStringContainsString( 'data-wp-on--click="actions.addDoorWalkUp"', $door );
+			$this->assertMatchesRegularExpression( '#<button type="button" class="button-success button-large" hidden data-door-walk-up #', $door, 'A big green theme button, hidden until a no-match.' );
+			$this->assertStringContainsString( '"doorWalkUpName":""', $door, 'The door root starts with no walk-up offered.' );
+			$this->assertStringNotContainsString( 'window.confirm', $door );
 
-			foreach ( array( self::OWNER_ID, self::HOST_ID ) as $manager ) {
-				$this->as_user( $manager );
-				$door = $this->host_screen_html();
-				$this->assertSame( 1, substr_count( $door, 'data-door-list-filter ' ), 'One Find a name, even on a one-name list.' );
-				$this->assertSame( 1, substr_count( $door, 'data-door-walk-up ' ), "User {$manager} gets one walk-up button." );
-				$this->assertStringContainsString( '"canWalkUp":true', $door );
-				$this->assertStringContainsString( 'data-walk-up-label="Add &quot;%s&quot; and check in"', $door );
-				$this->assertStringContainsString( 'data-wp-bind--hidden="!context.doorWalkUpName"', $door, 'Shown only once Find a name matches nobody.' );
-				$this->assertStringContainsString( 'data-wp-on--click="actions.addDoorWalkUp"', $door );
-				$this->assertMatchesRegularExpression( '#<button type="button" class="button-success button-large" hidden data-door-walk-up #', $door, 'A big green theme button, hidden until a no-match.' );
-				$this->assertStringContainsString( '"doorWalkUpName":""', $door, 'The door root starts with no walk-up offered.' );
-				$this->assertStringNotContainsString( 'window.confirm', $door );
-
-				$header_end = strpos( $door, '</header>' );
-				$this->assertLessThan( $header_end, strpos( $door, 'data-door-walk-up ' ), 'The add sits under Find a name in the sticky header.' );
-				$this->assertLessThan( strpos( $door, 'data-door-walk-up ' ), strpos( $door, 'data-door-list-filter-status' ), 'Right under "No names match."' );
-			}
-		} finally {
-			$this->forget_promoter_team();
+			$header_end = strpos( $door, '</header>' );
+			$this->assertLessThan( $header_end, strpos( $door, 'data-door-walk-up ' ), 'The add sits under Find a name in the sticky header.' );
+			$this->assertLessThan( strpos( $door, 'data-door-walk-up ' ), strpos( $door, 'data-door-list-filter-status' ), 'Right under "No names match."' );
 		}
 	}
 
@@ -1372,26 +947,21 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->enable_guest_list();
 		$this->seed_promoter_team();
 
-		try {
-			$this->assertTrue( extrachill_events_user_can_manage_event( self::DOOR_STAFF_ID, self::EVENT_ID ), 'Door staff work the door.' );
-			$this->assertFalse( extrachill_events_user_can_add_walk_up( self::DOOR_STAFF_ID, self::EVENT_ID ) );
-			$this->assertTrue( extrachill_events_user_can_add_walk_up( self::OWNER_ID, self::EVENT_ID ) );
-			$this->assertTrue( extrachill_events_user_can_add_walk_up( self::HOST_ID, self::EVENT_ID ) );
+		$this->assertTrue( extrachill_events_user_can_manage_event( $this->door_staff, $this->event ), 'Door staff work the door.' );
+		$this->assertFalse( extrachill_events_user_can_add_walk_up( $this->door_staff, $this->event ) );
+		$this->assertTrue( extrachill_events_user_can_add_walk_up( $this->owner, $this->event ) );
+		$this->assertTrue( extrachill_events_user_can_add_walk_up( $this->host, $this->event ) );
 
-			$result = extrachill_events_add_door_walk_up( self::EVENT_ID, 'Talked Their Way In', self::DOOR_STAFF_ID );
-			$this->assertInstanceOf( WP_Error::class, $result );
-			$this->assertSame( 'walk_up_forbidden', $result->get_error_code() );
-			$this->assertSame( 403, $result->get_error_data()['status'] );
-		} finally {
-			$this->forget_promoter_team();
-		}
+		$result = extrachill_events_add_door_walk_up( $this->event, 'Talked Their Way In', $this->door_staff );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'walk_up_forbidden', $result->get_error_code() );
+		$this->assertSame( 403, $result->get_error_data()['status'] );
 	}
 
 	/** An empty list still has Find a name, so the first walk-up can be added. */
 	public function test_an_empty_door_list_still_offers_find_a_name_and_the_walk_up_add(): void {
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
-		$GLOBALS['guest_check_in_test']['door_rows'] = array();
+		wp_set_current_user( $this->host );
 
 		$door = $this->host_screen_html();
 
@@ -1441,53 +1011,45 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->seed_promoter_team();
 		$long_ago = gmdate( 'Y-m-d H:i:s', time() - 3600 );
 
-		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+		$this->add_name(
+			'Mistap Morgan',
+			'MORGAN',
 			array(
-				'kind'          => 'guest',
-				'label'         => 'Mistap Morgan',
-				'guest_name'    => 'Mistap Morgan',
-				'code'          => 'MORGAN',
-				'status'        => 'redeemed',
-				'checked_in_at' => $long_ago,
-				'checked_in_by' => self::OWNER_ID,
-			),
-			array(
-				'kind'       => 'guest',
-				'label'      => 'Mistap Morgana',
-				'guest_name' => 'Mistap Morgana',
-				'code'       => 'MORGANA',
-				'status'     => 'active',
-			),
+				'status'              => 'redeemed',
+				'redeemed_at'         => $long_ago,
+				'redeemed_by_user_id' => $this->owner,
+			)
 		);
+		$this->add_name( 'Mistap Morgana', 'MORGANA' );
 
 		$undo_button = '<button type="button" class="button-secondary button-medium" data-door-undo data-wp-on--click="actions.undoDoorRow"';
 
-		try {
-			// A manager may undo any check-in.
-			$this->as_user( self::OWNER_ID );
-			$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ), 'Undo shows on the one checked-in row.' );
+		// A manager may undo any check-in.
+		wp_set_current_user( $this->owner );
+		$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ), 'Undo shows on the one checked-in row.' );
 
-			// Door staff an hour later, someone else's check-in: no Undo.
-			$this->as_user( self::DOOR_STAFF_ID );
-			$door = $this->host_screen_html();
-			$this->assertSame( 0, substr_count( $door, $undo_button ) );
-			$this->assertStringContainsString( 'data-door-undo style="display:none"', $door, 'Undo is still bound, hidden, for a check-in made from this phone.' );
+		// Door staff an hour later, someone else's check-in: no Undo.
+		wp_set_current_user( $this->door_staff );
+		$door = $this->host_screen_html();
+		$this->assertSame( 0, substr_count( $door, $undo_button ) );
+		$this->assertStringContainsString( 'data-door-undo style="display:none;"', $door, 'Undo is still bound, hidden, for a check-in made from this phone.' );
 
-			// The staffer who made it, or anyone inside the window, gets Undo.
-			$GLOBALS['guest_check_in_test']['door_rows'][0]['checked_in_by'] = self::DOOR_STAFF_ID;
+		// The staffer who made it, or anyone inside the window, gets Undo.
+		$this->update_pass( 'MORGAN', array( 'redeemed_by_user_id' => $this->door_staff ) );
+		$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ) );
+		$this->update_pass(
+			'MORGAN',
+			array(
+				'redeemed_by_user_id' => $this->owner,
+				'redeemed_at'         => gmdate( 'Y-m-d H:i:s', time() - 30 ),
+			)
+		);
+		$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ) );
 
-			$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ) );
-			$GLOBALS['guest_check_in_test']['door_rows'][0]['checked_in_by'] = self::OWNER_ID;
-			$GLOBALS['guest_check_in_test']['door_rows'][0]['checked_in_at'] = gmdate( 'Y-m-d H:i:s', time() - 30 );
-			$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ) );
-
-			// Every row can check in again after an undo, and Morgana's Check in is there.
-			$door = $this->host_screen_html();
-			$this->assertStringContainsString( 'data-pass-code="MORGAN" style="display:none" data-wp-on--click="actions.redeemDoorRow"', $door );
-			$this->assertStringContainsString( 'data-pass-code="MORGANA" data-wp-on--click="actions.redeemDoorRow"', $door );
-		} finally {
-			$this->forget_promoter_team();
-		}
+		// Every row can check in again after an undo, and Morgana's Check in is there.
+		$door = $this->host_screen_html();
+		$this->assertStringContainsString( 'data-pass-code="MORGAN" style="display:none;" data-wp-on--click="actions.redeemDoorRow"', $door );
+		$this->assertStringContainsString( 'data-pass-code="MORGANA" data-wp-on--click="actions.redeemDoorRow"', $door );
 
 		$template = $this->source( 'templates/guest-list-door.php' );
 		$this->assertStringContainsString( 'data-wp-on--click="actions.undoDoorGroupLast"', $template, 'A party row undoes its last check-in.' );
@@ -1542,36 +1104,16 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	/** One buyer with four tickets (one in) and a guest +2. */
 	private function seed_headcount_rows(): void {
-		$rows = array();
-		foreach ( array( 'BUY1', 'BUY2', 'BUY3', 'BUY4' ) as $i => $code ) {
-			$rows[] = array(
-				'kind'        => 'guest',
-				'label'       => 'Ticket · Dana' . ( $i ? ' +' . $i : '' ),
-				'guest_name'  => 'Dana',
-				'code'        => $code,
-				'status'      => 0 === $i ? 'redeemed' : 'active',
-				'source_kind' => 'ticket',
-				'door_group'  => 1,
-			);
-		}
-		foreach ( array( 'JAKE', 'JAKE1', 'JAKE2' ) as $i => $code ) {
-			$rows[] = array(
-				'kind'        => 'guest',
-				'label'       => 'Jake' . ( $i ? ' +' . $i : '' ),
-				'guest_name'  => 'Jake' . ( $i ? ' +' . $i : '' ),
-				'code'        => $code,
-				'status'      => 'active',
-				'source_kind' => 'guest_list',
-				'added_by'    => 'Gardner',
-				'door_group'  => 2,
-			);
-		}
-		$GLOBALS['guest_check_in_test']['door_rows'] = $rows;
+		$this->add_tickets( 'Dana', array( 'BUY1', 'BUY2', 'BUY3', 'BUY4' ) );
+		$this->update_pass( 'BUY1', array( 'status' => 'redeemed' ) );
+		$this->add_name( 'Jake', 'JAKE' );
+		$this->add_name( 'Jake +1', 'JAKE1' );
+		$this->add_name( 'Jake +2', 'JAKE2' );
 	}
 
 	public function test_headcount_counts_every_ticket_and_plus_one_as_a_person(): void {
 		$this->seed_headcount_rows();
-		$rows = extrachill_events_guest_list_door_rows( $GLOBALS['guest_check_in_test']['door_rows'] );
+		$rows = extrachill_events_guest_list_door_rows( extrachill_events_get_door_list_rows( $this->event )['door_rows'] );
 
 		$this->assertSame(
 			array(
@@ -1591,7 +1133,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		);
 
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$html = $this->host_screen_html();
 		$this->assertStringContainsString( 'data-door-count="all" data-in="1" data-total="7">1 of 7 in</strong>', $html, 'The sticky header counts people.' );
 		$this->assertMatchesRegularExpression( '#Guest list</span>\s*<span class="ec-door-section__count" data-door-count="section" data-in="0" data-total="3">0 of 3 in</span>#', $html );
@@ -1601,40 +1143,16 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	/** Door Test Band (4 members x 2 spots): three names, one in; a +1 party; a host comp. */
 	private function seed_band_rows(): void {
-		$band = static function ( string $name, string $code, string $status, int $group ): array {
-			return array(
-				'kind'        => 'guest',
-				'label'       => $name . ' (Door Test Band)',
-				'door_name'   => $name,
-				'guest_name'  => $name,
-				'code'        => $code,
-				'status'      => $status,
-				'source'      => 'Door Test Band',
-				'source_kind' => 'band',
-				'party_spots' => 8,
-				'door_group'  => $group,
-			);
-		};
-		$GLOBALS['guest_check_in_test']['door_rows'] = array(
-			$band( 'Amy Drums', 'AMY', 'redeemed', 0 ),
-			$band( 'Jake', 'JAKE', 'active', 1 ),
-			$band( 'Jake +1', 'JAKE1', 'active', 1 ),
-			array(
-				'kind'        => 'guest',
-				'label'       => 'Pat Comp',
-				'guest_name'  => 'Pat Comp',
-				'code'        => 'PAT',
-				'status'      => 'active',
-				'source_kind' => 'guest_list',
-				'added_by'    => 'Door Test Band',
-				'door_group'  => 3,
-			),
-		);
+		$band = array( 'party_id' => $this->add_band( 'Door Test Band', 8 ) );
+		$this->add_name( 'Amy Drums', 'AMY', $band + array( 'status' => 'redeemed' ) );
+		$this->add_name( 'Jake', 'JAKE', $band );
+		$this->add_name( 'Jake +1', 'JAKE1', $band );
+		$this->add_name( 'Pat Comp', 'PAT', array( 'issued_by_user_id' => $this->create_named_user( 'Door Test Band' ) ) );
 	}
 
 	public function test_band_counts_say_people_in_out_of_the_bands_spots(): void {
 		$this->seed_band_rows();
-		$rows = extrachill_events_guest_list_door_rows( $GLOBALS['guest_check_in_test']['door_rows'] );
+		$rows = extrachill_events_guest_list_door_rows( extrachill_events_get_door_list_rows( $this->event )['door_rows'] );
 
 		$this->assertSame(
 			array(
@@ -1669,7 +1187,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	public function test_door_rows_carry_their_band_and_show_its_usage(): void {
 		$this->seed_band_rows();
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 
 		$html = $this->host_screen_html();
 
@@ -1712,12 +1230,13 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	public function test_door_view_renders_no_setup_or_ticket_inputs(): void {
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 		$this->seed_headcount_rows();
+		$this->add_name( 'Solo Guest', 'SOLO' );
 		$this->seed_venue_team();
 
 		$door = $this->host_screen_html();
-		foreach ( array( 'name="ticket', 'name="price', 'ticket_types', 'name="codes', 'discount', 'name="names"', 'names_file', 'names_image', 'type="file"', '<textarea', 'name="email"', 'name="capacity"', 'name="password"', 'name="vendor"', 'ec_team_member', 'ec_guest_list_toggle', 'ec_guest_list_bulk_add', 'ec_guest_list_settings', 'settings:' ) as $setup_only ) {
+		foreach ( array( 'name="ticket', 'name="price', 'ticket_types', 'name="codes', 'discount', 'name="names"', 'names_file', 'names_image', 'type="file"', '<textarea', 'name="email"', 'name="capacity"', 'name="password"', 'name="vendor"', 'ec_team_member', 'ec_guest_list_toggle', 'ec_guest_list_bulk_add', 'ec_guest_list_settings', 'ec_settings_form' ) as $setup_only ) {
 			$this->assertStringNotContainsString( $setup_only, $door, "The door view has no {$setup_only}." );
 		}
 		$this->assertStringContainsString( 'Check in one more', $door, 'Door actions stay.' );
@@ -1764,21 +1283,21 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	public function test_ticket_fields_render_on_neither_guest_list_screen(): void {
 		$this->enable_guest_list();
-		$this->as_user( self::HOST_ID );
+		wp_set_current_user( $this->host );
 
-		$this->assertStringNotContainsString( ':tickets', $this->host_screen_html() );
+		$this->assertStringNotContainsString( 'name="ec_settings_form" value="tickets"', $this->host_screen_html() );
 		$setup = $this->setup_screen_html();
-		$this->assertStringNotContainsString( ':tickets', $setup, 'Setup never renders the ticket part.' );
-		foreach ( array( 'settings', 'share', 'bands', 'add' ) as $part ) {
-			$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:' . $part, $setup );
+		$this->assertStringNotContainsString( 'name="ec_settings_form" value="tickets"', $setup, 'Setup never renders the ticket part.' );
+		foreach ( array( 'name="ec_settings_form" value="guest_list"', 'Guest list share QR code', 'value="ec_guest_party_invite"', 'value="ec_guest_list_add"' ) as $part ) {
+			$this->assertStringContainsString( $part, $setup );
 		}
-		$this->assertStringContainsString( 'href="https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/tickets/#ec-ticket-setup" data-ticket-setup-link', $setup, 'One link to ticket setup.' );
+		$this->assertStringContainsString( 'href="' . esc_url( extrachill_events_ticket_setup_url( $this->event ) ) . '" data-ticket-setup-link', $setup, 'One link to ticket setup.' );
 
 		$_GET['ec_tickets_saved'] = '1';
 		$tickets                  = $this->ticket_setup_html();
-		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:tickets', $tickets, 'Ticket setup has its own page.' );
+		$this->assertStringContainsString( 'name="ec_settings_form" value="tickets"', $tickets, 'Ticket setup has its own page.' );
 		$this->assertStringContainsString( 'Tickets saved.', $tickets );
-		$this->assertStringContainsString( 'href="https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/setup/">Back to setup</a>', $tickets );
+		$this->assertStringContainsString( 'href="' . esc_url( extrachill_events_guest_list_setup_url( $this->event ) ) . '">Back to setup</a>', $tickets );
 	}
 
 	public function test_import_file_kind_routes_photos_and_spreadsheets(): void {
@@ -1808,9 +1327,9 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	public function test_non_managers_never_get_the_host_screen(): void {
 		$this->enable_guest_list();
 
-		$this->as_user( self::GUEST_ID );
+		wp_set_current_user( $this->guest );
 		$this->assertSame( '', $this->host_screen_html() );
-		$this->as_user( 0 );
+		wp_set_current_user( 0 );
 		$this->assertSame( '', $this->host_screen_html() );
 	}
 

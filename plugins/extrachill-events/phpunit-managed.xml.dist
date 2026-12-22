@@ -15,60 +15,8 @@
 			<exclude>tests/Unit/Core/LocalSceneDigestGuestTest.php</exclude>
 			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
 			<exclude>tests/Unit/Core/SweatpantsRendererTest.php</exclude>
-			<!-- Pure-PHP Eventbrite import test with file-level doubles; runs in
-			     phpunit-eventbrite-import-unit.xml.dist. -->
-			<exclude>tests/Unit/Core/EventbriteAttendeeImportTest.php</exclude>
 			<!-- Pure-PHP attendee-only rating policy test with attendance and
 			     blog doubles; runs in phpunit-qualify-v2-unit.xml.dist. -->
-			<!-- RSVP perk tests are pure-PHP with their own $wpdb/wp_verify_nonce
-			     doubles (see phpunit-rsvp-perks-unit.xml.dist); against real
-			     WordPress in this sandbox, wp_verify_nonce() would reject the
-			     test's fixed nonce string and $GLOBALS['wpdb'] would be
-			     swapped out from under the shared test transaction. -->
-			<exclude>tests/Unit/Core/RsvpPassesTableTest.php</exclude>
-			<exclude>tests/Unit/Core/EventPerkTest.php</exclude>
-			<exclude>tests/Unit/Core/GuestListPassImageUploadTest.php</exclude>
-			<!-- Pure-PHP with its own $wpdb double; requires inc/core/rsvp-pass-service.php (see RsvpPassQrUrlsTest.php below). -->
-			<exclude>tests/Unit/Core/RsvpPerkBackfillTest.php</exclude>
-			<!-- Same reason as the two exclusions above (pure-PHP, own
-			     $wpdb-free URL-function doubles) PLUS a second, sharper
-			     failure mode: this file's own require_once of
-			     inc/core/rsvp-pass-qr.php collides with the real plugin
-			     bootstrap's own require of the same file when the managed
-			     sandbox resolves them to two different physical paths
-			     (e.g. a copied, not symlinked, plugin checkout) — PHP
-			     fatals on "Cannot redeclare function", which aborts the
-			     ENTIRE managed-wordpress suite process before any test
-			     result is even collected (reported upstream as this
-			     suite's "Total: 0"). RsvpPassesTableTest.php/EventPerkTest.php
-			     were already excluded and so never hit this; this file
-			     wasn't, and did. -->
-			<exclude>tests/Unit/Core/RsvpPassQrUrlsTest.php</exclude>
-			<!-- Same reason: requires inc/core/rsvp-pass-qr.php and stubs wp_has_ability(). -->
-			<exclude>tests/Unit/Core/RsvpPassQrGrantTest.php</exclude>
-			<!-- Same reason as RsvpPassQrUrlsTest.php immediately above: this
-			     file's own require_once of inc/core/rsvp-verify-page.php
-			     collides with the real plugin bootstrap's own require of the
-			     same file in this sandbox. -->
-			<exclude>tests/Unit/Core/RsvpVerifyPageCacheTest.php</exclude>
-			<!-- Same reason: requires inc/core/rsvp-pass-service.php and inc/admin/event-perks.php. -->
-			<exclude>tests/Unit/Core/RsvpPassEmailTest.php</exclude>
-			<exclude>tests/Unit/Core/RsvpGuestRsvpTest.php</exclude>
-			<!-- Pure-PHP host screen test with host-panel and door-row fixtures
-			     (extrachill#1702); runs in phpunit-rsvp-perks-unit.xml.dist. -->
-			<exclude>tests/Unit/Core/GuestCheckInTest.php</exclude>
-			<!-- Pure-PHP guest-list tests with file-level WP shims (get_term,
-			     get_current_user_id, ...) and single-site $wpdb doubles; they run
-			     in phpunit-rsvp-perks-unit.xml.dist (extrachill#1833). Here real
-			     WordPress wins over the shims and multisite core calls
-			     set_blog_id()/get_blog_prefix() on the doubles, so they can only
-			     fail. -->
-			<exclude>tests/Unit/Core/RsvpGuestListTest.php</exclude>
-			<exclude>tests/Unit/Core/RsvpGuestListPartiesTest.php</exclude>
-			<exclude>tests/Unit/Core/RsvpGuestListRequestsTest.php</exclude>
-			<exclude>tests/Unit/Core/OwnerGuestListTest.php</exclude>
-			<exclude>tests/Unit/Core/VendorBarcodeDoorScanTest.php</exclude>
-			<exclude>tests/Unit/Core/RsvpPassCardTest.php</exclude>
 			<!-- Pure-PHP system-task test with Data Machine doubles; runs in
 			     phpunit-local-scene-unit.xml.dist (extrachill#1833). -->
 			<exclude>tests/Unit/Core/VenueShowUpdatesSystemTaskTest.php</exclude>
@@ -88,10 +36,8 @@
 			     WordPress the core registry wins, so the double never applies
 			     and the test can only fail here. Runs in phpunit-artist-unit. -->
 			<exclude>tests/Unit/Core/QualifyFingerprinterScraperPermissionTest.php</exclude>
-			<!-- Pure-PHP tests on file-level doubles (user_can/get_post shims,
-			     ActionScheduler spy) that real WordPress replaces; they run in
-			     phpunit-rsvp-perks-unit.xml.dist / phpunit-qualify-v2-unit.xml.dist. -->
-			<exclude>tests/Unit/Core/GuestListModeTest.php</exclude>
+			<!-- Pure-PHP test on an ActionScheduler spy that real WordPress replaces;
+			     runs in phpunit-qualify-v2-unit.xml.dist. -->
 			<exclude>tests/Unit/Core/FlowOpsResumeTest.php</exclude>
 			<file>tests/Unit/Abilities/VenueQualificationTicketmasterPrecheckTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationDeadlineTest.php</file>
@@ -134,6 +80,15 @@
 			<file>tests/Unit/SingleEvent/EventDigestOfferTest.php</file>
 			<file>tests/Unit/SingleEventNetworkBridgeTest.php</file>
 			<file>tests/Unit/Templates/CalendarEmptyFallbackTest.php</file>
+			<file>tests/Unit/Abilities/CommerceSellerAbilitiesTest.php</file>
+			<file>tests/Unit/Abilities/TicketAbilitiesTest.php</file>
+			<file>tests/Unit/Abilities/DoorListAbilitiesTest.php</file>
+			<file>tests/Unit/Abilities/TicketSalesAbilitiesTest.php</file>
+			<file>tests/Unit/Abilities/ShowTicketReportTest.php</file>
+			<file>tests/Unit/Abilities/ManagedEventAbilitiesTest.php</file>
+			<file>tests/Unit/Abilities/GuestListImageAbilitiesTest.php</file>
+			<file>tests/Unit/Abilities/VenueDoorShowsAbilityTest.php</file>
+			<file>tests/EventManagementAuthorityTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

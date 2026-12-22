@@ -41,4 +41,4 @@ Schema version 10 adds the nullable `ticket_type` column. Schema version 9 adds 
 
 ## Tests
 
-Run PHPUnit with `phpunit-tickets-unit.xml.dist` and `phpunit-rsvp-perks-unit.xml.dist`. These are plain-PHP tests with query-shape database fakes; actual MySQL lock scheduling and deployed cross-site signatures still require integration verification.
+Ticket and guest list tests run on real WordPress and MySQL in the `managed-wordpress` suite (`phpunit-managed.xml.dist`): `homeboy review test extrachill-events`. Two connections competing for the same lock and deployed cross-site signatures still require integration verification.

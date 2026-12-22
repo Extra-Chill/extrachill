@@ -34,6 +34,13 @@ final class PublicEntityProjectionsAbilityTest extends WP_UnitTestCase {
 	 */
 	private bool $registered_category = false;
 
+	/**
+	 * Taxonomy registrations the plugins made, put back after each test.
+	 *
+	 * @var WP_Taxonomy[]
+	 */
+	private array $taxonomies = array();
+
 	/** Register canonical taxonomies and the ability. */
 	protected function setUp(): void {
 		parent::setUp();
@@ -43,6 +50,7 @@ final class PublicEntityProjectionsAbilityTest extends WP_UnitTestCase {
 
 		foreach ( array( 'venue', 'location' ) as $taxonomy ) {
 			if ( taxonomy_exists( $taxonomy ) ) {
+				$this->taxonomies[ $taxonomy ] = get_taxonomy( $taxonomy );
 				unregister_taxonomy( $taxonomy );
 			}
 		}
@@ -133,19 +141,11 @@ final class PublicEntityProjectionsAbilityTest extends WP_UnitTestCase {
 				unregister_taxonomy( $taxonomy );
 			}
 		}
-		register_taxonomy(
-			'venue',
-			'post',
-			array( 'public' => true )
-		);
-		register_taxonomy(
-			'location',
-			'post',
-			array(
-				'public'       => true,
-				'hierarchical' => true,
-			)
-		);
+		foreach ( $this->taxonomies as $taxonomy => $original ) {
+			$GLOBALS['wp_taxonomies'][ $taxonomy ] = $original; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Puts back the plugins' own registration, with every post type attached.
+			$original->add_rewrite_rules();
+			$original->add_hooks();
+		}
 		parent::tearDown();
 	}
 
