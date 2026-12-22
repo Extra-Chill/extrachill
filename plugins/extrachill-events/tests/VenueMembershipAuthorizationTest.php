@@ -1625,6 +1625,38 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$this->assertSame( 'venue_claim_version_conflict', $onboarding->review_claim( 1, $claim['id'], TeamOnboardingRepository::CLAIM_REJECTED, 1 )->get_error_code() );
 	}
 
+	/** Approval lists the venue tools; rejection copy carries nothing new. */
+	public function test_claim_decision_email_lists_venue_tools_only_on_approval(): void {
+		$adapter  = new VenueOnboardingAdapter();
+		$claim    = array(
+			'id'               => 1,
+			'team_id'          => 987654,
+			'claimant_user_id' => 7,
+			'status'           => TeamOnboardingRepository::CLAIM_APPROVED,
+		);
+		$approved = $adapter->claim_decision_email( $claim, '' );
+		$this->assertSame(
+			array( 'List and manage your events', 'Booking portal', 'Door check-in', 'Ticketing' ),
+			array_column( $approved['sections'], 'heading' )
+		);
+		foreach ( $approved['sections'] as $section ) {
+			$this->assertNotSame( '', $section['text'] );
+		}
+		$this->assertSame( 'Manage your venue', $approved['cta_label'] );
+
+		$claim['status'] = TeamOnboardingRepository::CLAIM_REJECTED;
+		$this->assertSame(
+			array(
+				'subject'   => 'Your claim on your venue was not approved',
+				'intro'     => 'We reviewed your claim on your venue and could not approve it.',
+				'cta_url'   => '',
+				'cta_label' => '',
+				'from_name' => 'Extra Chill Events',
+			),
+			$adapter->claim_decision_email( $claim, 'No.' )
+		);
+	}
+
 	/** Claim review keys on review_team_claims, not manage_options, and stores the reason. */
 	public function test_claim_review_requires_the_team_claims_capability_and_stores_the_reason(): void {
 		$onboarding = new TeamOnboardingRepository( new VenueOnboardingAdapter() );

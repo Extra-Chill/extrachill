@@ -97,3 +97,23 @@ function ec_users_team_claims_review_email(): string {
 	$email = (string) apply_filters( 'extrachill_team_claims_review_email', $default );
 	return is_email( $email ) ? $email : '';
 }
+
+/**
+ * Example link for one tool listed in a claim approval email.
+ *
+ * @param string $tool Tool key, e.g. `link_page`.
+ * @return string URL, or '' when the tool has no example.
+ */
+function ec_users_team_claim_example_url( string $tool ): string {
+	/**
+	 * Filters the example links shown in claim approval emails.
+	 *
+	 * Artist tools: `shows`, `discovery`, `link_page`, `merch`, `profile`.
+	 * Venue tools: `events`, `booking`, `door`, `tickets`.
+	 *
+	 * @param array<string,string> $links Tool key => example URL.
+	 */
+	$links = apply_filters( 'extrachill_team_claim_example_links', array( 'link_page' => 'https://extrachill.link/gavin-hamilton' ) );
+	$url   = is_array( $links ) ? ( $links[ $tool ] ?? '' ) : '';
+	return is_string( $url ) ? $url : '';
+}
