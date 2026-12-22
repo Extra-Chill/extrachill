@@ -258,6 +258,8 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'casey@example.org', $body );
 		$this->assertStringContainsString( 'href="https://example.test/the-fakes"', $body );
 		$this->assertStringContainsString( 'https://thefakes.example/press', $body );
+		$this->assertStringContainsString( 'Claim #' . $claim['id'], $body );
+		$this->assertStringNotContainsString( 'Instagram', $body, 'Claim types without artist context get no artist text.' );
 		$this->assertSame( ec_users_team_claim_review_url( $claim['id'] ), $email['context']['cta_url'] );
 	}
 
@@ -271,15 +273,40 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 				return array(
 					'Email <on> page' => true,
 					'Name in URL'     => false,
+					'URL is known'    => true,
 				);
 			},
+			'unverified_text'  => 'Not <verified>.',
 		);
 
 		$claim = $this->service->submit_claim( $claimant, self::TEAM_ID, $context );
 		$this->service->submit_claim( $claimant, self::TEAM_ID, $context );
 
 		$this->assertSame( array( $claim['id'] ), $claims, 'Signals are resolved only for the notice that is sent.' );
-		$this->assertStringContainsString( 'Email &lt;on&gt; page: yes &middot; Name in URL: no', $this->mail[0]['context']['body_html'] );
+		$body = $this->mail[0]['context']['body_html'];
+		$this->assertStringContainsString( 'Signals (advisory): Email &lt;on&gt; page &middot; URL is known</p>', $body );
+		$this->assertStringNotContainsString( 'Name in URL', $body, 'Signals that did not match are not listed.' );
+		$this->assertStringNotContainsString( 'Not <verified>', html_entity_decode( $body ) );
+		$this->assertStringNotContainsString( 'Instagram', $body );
+	}
+
+	public function test_new_claim_notice_without_a_match_says_how_to_verify(): void {
+		foreach ( array( array( 'Name in URL' => false ), array() ) as $signals ) {
+			$this->mail = array();
+			$this->service->submit_claim(
+				self::factory()->user->create(),
+				self::TEAM_ID,
+				array(
+					'evidence_signals'    => static fn(): array => $signals,
+					'unverified_text'     => 'Not <verified>.',
+					'known_instagram_url' => 'https://www.instagram.com/thefakes/',
+				)
+			);
+			$body = $this->mail[0]['context']['body_html'];
+			$this->assertStringContainsString( '<p>Not &lt;verified&gt;.</p>', $body );
+			$this->assertStringNotContainsString( 'Signals', $body );
+			$this->assertStringContainsString( 'Instagram we have on file: <a href="https://www.instagram.com/thefakes/">', $body );
+		}
 	}
 
 	public function test_rejection_stores_the_reason_and_emails_the_claimant_once(): void {

@@ -1642,6 +1642,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		foreach ( $approved['sections'] as $section ) {
 			$this->assertNotSame( '', $section['text'] );
 		}
+		$this->assertSame( 'You now manage your venue on Extra Chill. Here is what you can do:', $approved['intro'] );
 		$this->assertSame( 'Manage your venue', $approved['cta_label'] );
 
 		$claim['status'] = TeamOnboardingRepository::CLAIM_REJECTED;

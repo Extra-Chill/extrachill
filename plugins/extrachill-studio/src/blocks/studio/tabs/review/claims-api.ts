@@ -30,6 +30,8 @@ export interface ClaimRow {
 	claimant_email?: string;
 	evidence_url?: string;
 	evidence_signals?: Record< string, boolean >;
+	/** Artist claims only: from a source other than the claimant. */
+	known_instagram_url?: string;
 	created_at?: string;
 	review_reason?: string;
 }

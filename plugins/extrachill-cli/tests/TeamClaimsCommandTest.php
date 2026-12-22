@@ -134,6 +134,26 @@ namespace {
 		$items = $GLOBALS['claims_test_formatted'][0]['items'];
 		claims_assert( array( 7, 9 ) === array_column( $items, 'id' ) && 'casey@example.org' === $items[0]['claimant_email'] && 'venue' === $items[1]['type'], 'list prints claimant, type and evidence columns' );
 
+		$unverified = "Not verified by link. Check for an Instagram DM from the band's real account, or confirm with someone who knows them.";
+		claims_assert( $unverified === $items[0]['signals'] && '' === $items[0]['known_instagram'], 'list says how to verify an artist without signals' );
+		claims_assert( '' === $items[1]['signals'] && '' === $items[1]['known_instagram'], 'list leaves artist verification text off venue claims' );
+
+		$claims = $GLOBALS['claims_test_claims'];
+		$GLOBALS['claims_test_claims']['artist'][0]['evidence_signals']    = array( 'email_domain_matches_url' => true, 'slug_in_url' => false, 'email_on_evidence_page' => true );
+		$GLOBALS['claims_test_claims']['artist'][0]['known_instagram_url'] = 'https://www.instagram.com/thefakes/';
+		claims_reset();
+		$command->list_( array(), array( 'type' => 'artist' ) );
+		$item = $GLOBALS['claims_test_formatted'][0]['items'][0];
+		claims_assert( 'Email domain matches URL · Claimant email appears on evidence page' === $item['signals'], 'list prints only the signals that matched' );
+		claims_assert( 'https://www.instagram.com/thefakes/' === $item['known_instagram'], 'list prints the Instagram profile on file' );
+		claims_assert( array() === array_diff( array( 'signals', 'known_instagram' ), $GLOBALS['claims_test_formatted'][0]['fields'] ), 'list shows the verification columns' );
+
+		$GLOBALS['claims_test_claims']['artist'][0]['evidence_signals'] = array( 'email_domain_matches_url' => false, 'slug_in_url' => false );
+		claims_reset();
+		$command->list_( array(), array( 'type' => 'artist' ) );
+		claims_assert( $unverified === $GLOBALS['claims_test_formatted'][0]['items'][0]['signals'], 'list says how to verify when no signal matched' );
+		$GLOBALS['claims_test_claims'] = $claims;
+
 		claims_reset();
 		$command->list_( array(), array( 'type' => 'venue', 'status' => 'rejected', 'format' => 'json' ) );
 		claims_assert( 1 === count( $GLOBALS['claims_test_calls'] ) && 'events' === $GLOBALS['claims_test_calls'][0][0] && array( 11 ) === array_column( $GLOBALS['claims_test_formatted'][0]['items'], 'id' ), 'list honors --type and --status' );

@@ -72,6 +72,22 @@ final class ArtistClaimCtaTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '"flag":"artist_claim"', wp_scripts()->get_data( self::SCRIPT, 'data' ) );
 	}
 
+	public function test_form_and_confirmation_offer_an_instagram_dm(): void {
+		$html = html_entity_decode( $this->render_as( 0, $this->term ), ENT_QUOTES );
+		$text = "No website? Send @extrachill a DM on Instagram from your band's account and mention your claim.";
+		$id   = 'artist-claim-evidence-' . $this->term->term_id . '-instagram';
+
+		$this->assertStringContainsString( '(optional, helps us verify you)', $html );
+		$this->assertStringContainsString( 'aria-describedby="' . $id . '"', $html );
+		$this->assertStringContainsString( '<p id="' . $id . '">' . $text . '</p>', $html );
+
+		$this->assertSame( 1, preg_match( '/ecArtistClaim = (\{.*\});/', (string) wp_scripts()->get_data( self::SCRIPT, 'data' ), $data ) );
+		$this->assertSame(
+			'Claim #%d is pending review by the Extra Chill team. ' . $text,
+			json_decode( $data[1], true )['messages']['submitted']
+		);
+	}
+
 	public function test_claimed_or_foreign_terms_render_nothing(): void {
 		$this->bind_artist_profile( $this->term->term_id );
 		$this->assertSame( '', $this->render_as( 0, $this->term ), 'An artist bound to a profile is already claimed.' );

@@ -377,7 +377,7 @@ Claims on Events artist terms (`events.extrachill.com/artist/<slug>`) run on the
 
 - **Purpose:** List artist claims for operator review.
 - **Input:** `status` (claim status, optional).
-- **Output:** Array of public claims, each with `artist_name`, `artist_url`, `bound_artist_id`, `evidence_url` and `evidence_signals` (`email_domain_matches_url`, `url_matches_known_link`, `slug_in_url`, `email_on_evidence_page`). Signals are advisory only and never approve anything. Rows also carry `claim_type`, `team_name`, `team_url`, `claimant_name`, `claimant_email` and `review_url`.
+- **Output:** Array of public claims, each with `artist_name`, `artist_url`, `bound_artist_id`, `evidence_url` and `evidence_signals` (`email_domain_matches_url`, `url_matches_known_link`, `slug_in_url`, `email_on_evidence_page`). `known_instagram_url` is the Instagram profile on the Events artist term, or empty when there is none or the claimant submitted it. Signals are advisory only and never approve anything. Rows also carry `claim_type`, `team_name`, `team_url`, `claimant_name`, `claimant_email` and `review_url`.
 - **Permission:** `review_team_claims` (super admins pass).
 - **Exposure:** `show_in_rest: true`.
 - **Side effects:** None.

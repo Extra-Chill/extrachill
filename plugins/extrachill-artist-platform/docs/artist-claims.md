@@ -26,9 +26,13 @@ clicking or submitting grants nothing.
    route (logged-in users only) forwards the input to
    `extrachill/submit-artist-claim` on the artist site as the current user and
    preserves its error status; the ability stays authoritative for
-   validation and permissions. The claimant may supply a URL as evidence. Emits
+   validation and permissions. The claimant may supply a URL as evidence. The
+   form and the confirmation tell an artist without a website to DM @extrachill
+   on Instagram from the band's account; the confirmation includes the claim
+   number. Emits
    `artist_claim_submitted`. The team review address is emailed a Studio
-   deep link (`?tab=review&claim=<id>`) and the evidence signals. The evidence
+   deep link (`?tab=review&claim=<id>`), the claim number and the signals that
+   matched. The evidence
    page is fetched once here (`wp_safe_remote_get()`, 4 seconds per request, two
    redirects, 1 MB) to look for the claimant's email address.
 3. **Review** — a reviewer holding `review_team_claims` (the team role carries
@@ -37,7 +41,9 @@ clicking or submitting grants nothing.
    and `extrachill/review-artist-claim`. The list carries advisory evidence
    signals (`email_domain_matches_url`, `url_matches_known_link`,
    `slug_in_url`, `email_on_evidence_page`); they never approve anything, and
-   listing never makes a network call.
+   listing never makes a network call. The reviewer sees only the signals that
+   matched. When none match, or no link was given, the reviewer is told to check
+   for an Instagram DM or ask someone who knows the artist.
    `wp extrachill users claims recheck <id>` fetches a pending claim's evidence
    page again. A rejection may carry a
    `reason`, stored on the claim. The claimant is emailed the decision; an
@@ -52,6 +58,38 @@ clicking or submitting grants nothing.
    `artist_claim_already_bound` (409) and the claim stays pending. Inside the
    review transaction the adapter only verifies the binding. Emits
    `artist_claim_approved` and purges the cached Events artist page.
+
+## Verifying an artist
+
+Any one of these is enough. A person makes every decision.
+
+- **An Instagram DM from the band's account**, once that account is confirmed as
+  real (below). This is the standard way for an artist without a website.
+- **Someone we trust who knows them:** team, venue or promoter.
+- **The claim email on a page the artist controls.**
+
+### Confirming the Instagram account is real
+
+Find the band's account independently of the claim, then check that the DM came
+from that same account. Any one of these is enough:
+
+- A venue, promoter or festival tagged it in a post or flyer for one of the
+  band's shows.
+- The band's Spotify, Bandcamp, YouTube or existing Extra Chill links point to it.
+- Someone we trust (team, venue, promoter) confirms it.
+
+A handle supplied only by the claimant, or a new account with little history,
+needs one of these checks before it counts.
+
+The DM mentions the claim. Match it to the claim by hand, using the claim number
+in the Studio Review tab, the claim notice email or
+`wp extrachill users claims list`.
+
+"Instagram we have on file" is the Instagram account on the artist's Events page
+(`known_instagram_url` in `extrachill/list-artist-claims`). It is left out when
+it matches an event source the claimant submitted. Links on an artist profile
+are not used, because nothing records who added them. When it is missing, find
+the account yourself.
 
 ## Storage
 

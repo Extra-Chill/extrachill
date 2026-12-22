@@ -43,6 +43,11 @@ const EXTRACHILL_EVENTS_ARTIST_CLAIM_FLAG = 'artist_claim';
 /** Surfaces the CTA renders on, recorded with the click (extrachill#2497). */
 const EXTRACHILL_EVENTS_ARTIST_CLAIM_SOURCES = array( 'artist', 'event' );
 
+/** How an artist without a website verifies: shown with the claim form and again after submitting. */
+function extrachill_events_artist_claim_instagram_text(): string {
+	return __( "No website? Send @extrachill a DM on Instagram from your band's account and mention your claim.", 'extrachill-events' );
+}
+
 /**
  * Normalize a CTA source to a known surface, defaulting to the artist page.
  *
@@ -116,8 +121,9 @@ function extrachill_events_artist_claim_cta_markup( WP_Term $term, string $sourc
 		<form hidden data-artist-claim-form>
 			<p>
 				<label for="<?php echo esc_attr( $field ); ?>"><?php esc_html_e( 'Link to an official site or social profile (optional, helps us verify you)', 'extrachill-events' ); ?></label>
-				<input type="url" id="<?php echo esc_attr( $field ); ?>" name="evidence_url" maxlength="500" placeholder="https://">
+				<input type="url" id="<?php echo esc_attr( $field ); ?>" name="evidence_url" maxlength="500" placeholder="https://" aria-describedby="<?php echo esc_attr( $field . '-instagram' ); ?>">
 			</p>
+			<p id="<?php echo esc_attr( $field . '-instagram' ); ?>"><?php echo esc_html( extrachill_events_artist_claim_instagram_text() ); ?></p>
 			<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Submit claim for review', 'extrachill-events' ); ?></button>
 		</form>
 		<p class="notice notice-info" role="status" hidden data-artist-claim-status></p>
@@ -182,7 +188,8 @@ function extrachill_events_enqueue_artist_claim_script(): void {
 			'flag'     => EXTRACHILL_EVENTS_ARTIST_CLAIM_FLAG,
 			'messages' => array(
 				'sending'   => __( 'Sending your claim…', 'extrachill-events' ),
-				'submitted' => __( 'Thanks! Your claim is pending review by the Extra Chill team.', 'extrachill-events' ),
+				/* translators: %d: claim number, filled in by the claim script. */
+				'submitted' => __( 'Claim #%d is pending review by the Extra Chill team.', 'extrachill-events' ) . ' ' . extrachill_events_artist_claim_instagram_text(),
 				'approved'  => __( 'You manage this artist. Head to your artist manager for your tools.', 'extrachill-events' ),
 				'login'     => __( 'Your session expired. Log in again to claim this artist.', 'extrachill-events' ),
 				'failed'    => __( 'Your claim could not be sent. Please try again.', 'extrachill-events' ),

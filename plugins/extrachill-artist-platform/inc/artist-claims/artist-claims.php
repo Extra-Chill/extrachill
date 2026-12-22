@@ -77,11 +77,13 @@ function ec_artist_claim_submit( int $user_id, int $events_term_id, string $evid
 		$user_id,
 		$events_term_id,
 		array(
-			'evidence_url'     => $evidence_url,
-			'evidence_signals' => static function ( array $claim ) use ( $record ): array {
+			'evidence_url'        => $evidence_url,
+			'evidence_signals'    => static function ( array $claim ) use ( $record ): array {
 				$record( $claim );
 				return ec_artist_claim_labeled_signals( $claim );
 			},
+			'unverified_text'     => ec_artist_claim_unverified_text(),
+			'known_instagram_url' => ec_artist_claim_known_instagram_url( $events_term_id, $user_id ),
 		)
 	);
 	if ( is_wp_error( $claim ) ) {
@@ -267,7 +269,10 @@ function ec_artist_claim_list( int $actor_user_id, string $status = '' ) {
 		$row['bound_artist_id']  = is_wp_error( $state ) ? 0 : $state['artist_id'];
 		$row['evidence_url']     = $evidence['evidence_url'];
 		$row['evidence_signals'] = $evidence['signals'];
-		$rows[]                  = $row;
+
+		$row['known_instagram_url'] = ec_artist_claim_known_instagram_url( (int) $claim['team_id'], (int) $claim['claimant_user_id'] );
+
+		$rows[] = $row;
 	}
 	return $rows;
 }
