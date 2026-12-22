@@ -68,11 +68,11 @@
 			<exclude>tests/Unit/Core/RecurringSchedulesTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueShowUpdatesSystemTaskTest.php</exclude>
 			<exclude>tests/Unit/Core/LocalSceneDigestGuestTest.php</exclude>
+			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
+			<exclude>tests/Unit/Core/QualifyFingerprinterScraperPermissionTest.php</exclude>
 			<!-- Pure-PHP tests with file-level WP doubles that collide when
 			     loaded in one process; each runs in its own host suite
 			     declared in homeboy.json. -->
-			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
-			<exclude>tests/Unit/Core/QualifyFingerprinterScraperPermissionTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueCalendarFeedSyncTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueCalendarFeedTest.php</exclude>
 			<file>tests/Unit/Abilities/VenueQualificationTicketmasterPrecheckTest.php</file>

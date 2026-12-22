@@ -5,7 +5,31 @@
  * @package ExtraChillEvents\Tests
  */
 
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
+
+require_once __DIR__ . '/Support/EventsSiteFixtures.php';
+
 class ArtistSeoTest extends WP_UnitTestCase {
+	use EventsSiteFixtures;
+
+	public function test_artist_archive_titles_and_describes_its_upcoming_shows(): void {
+		$artist = $this->create_term( 'artist', 'Sublime' );
+		$denver = $this->create_term( 'location', 'Denver' );
+		$austin = $this->create_term( 'location', 'Austin' );
+		$other  = $this->create_term( 'artist', 'Phish' );
+		$this->create_event( array(), '+9 days', array( 'artist' => $artist, 'location' => $denver ) );
+		$this->create_event( array(), '+3 days', array( 'artist' => $artist, 'location' => $austin ) );
+		$this->create_event( array(), '-3 days', array( 'artist' => $artist, 'location' => $denver ) );
+		$this->create_event( array(), '+3 days', array( 'artist' => $other, 'location' => $denver ) );
+
+		$this->visit_term( 'artist', $artist );
+
+		$this->assertSame( 'Sublime Tour Dates', apply_filters( 'document_title_parts', array( 'title' => 'Sublime' ) )['title'] );
+		$this->assertSame(
+			'Sublime tour dates: 2 upcoming shows in Austin and Denver. Find tickets and concert details on Extra Chill.',
+			apply_filters( 'extrachill_seo_meta_description', 'Default' )
+		);
+	}
 
 	public function test_description_lists_cities_without_and_more_when_all_shown(): void {
 		$this->assertSame(
@@ -41,7 +65,9 @@ class ArtistSeoTest extends WP_UnitTestCase {
 	}
 
 	public function test_title_untouched_off_artist_archive(): void {
+		$this->go_to( home_url( '/' ) );
 		$parts = array( 'title' => 'Something' );
 		$this->assertSame( $parts, extrachill_events_artist_title( $parts ) );
+		$this->assertSame( 'Default', extrachill_events_artist_description( 'Default' ) );
 	}
 }

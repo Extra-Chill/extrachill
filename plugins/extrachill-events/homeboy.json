@@ -84,18 +84,8 @@
             "runtime": "host"
           },
           {
-            "name": "artist-unit",
-            "config": "phpunit-artist-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "venue-unit",
             "config": "phpunit-venue-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "schema-lifecycle-unit",
-            "config": "phpunit-schema-lifecycle-unit.xml.dist",
             "runtime": "host"
           },
           {

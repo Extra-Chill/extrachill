@@ -23,6 +23,9 @@ trait EventsSiteFixtures {
 	/** @var array<string,callable> Original Data Machine execute callbacks by ability name. */
 	private array $workflow_callbacks = array();
 
+	/** @var array<string,\WP_Ability|null> Abilities a test replaced, or null when there was none. */
+	private array $replaced_abilities = array();
+
 	/** Create the event dates table outside the per-test transaction. */
 	public static function set_up_before_class(): void {
 		parent::set_up_before_class();
@@ -100,6 +103,7 @@ trait EventsSiteFixtures {
 			( new \ReflectionProperty( \WP_Ability::class, 'execute_callback' ) )->setValue( wp_get_ability( $name ), $callback );
 		}
 		$this->workflow_callbacks = array();
+		$this->restore_abilities();
 		restore_current_blog();
 		parent::tear_down();
 	}
@@ -229,6 +233,55 @@ trait EventsSiteFixtures {
 		);
 		array_pop( $wp_current_filter );
 		return $calls;
+	}
+
+	/**
+	 * Register an ability in place of the installed one until teardown.
+	 *
+	 * @param string   $name     Ability name.
+	 * @param callable $callback Runs with the ability's input.
+	 * @param array    $args     Registration fields that differ from an open ability.
+	 */
+	private function replace_ability( string $name, callable $callback, array $args = array() ): void {
+		global $wp_current_filter;
+		$this->remove_ability( $name );
+		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
+		$ability             = wp_register_ability(
+			$name,
+			$args + array(
+				'label'               => $name,
+				'description'         => 'Answers for an installed ability in a test.',
+				'category'            => 'extrachill-events',
+				'input_schema'        => array( 'type' => 'object' ),
+				'execute_callback'    => $callback,
+				'permission_callback' => '__return_true',
+			)
+		);
+		array_pop( $wp_current_filter );
+		$this->assertInstanceOf( \WP_Ability::class, $ability );
+	}
+
+	/** Take an ability away until teardown, as if its plugin were older or absent. */
+	private function remove_ability( string $name ): void {
+		$original = wp_has_ability( $name ) ? wp_unregister_ability( $name ) : null;
+		if ( ! array_key_exists( $name, $this->replaced_abilities ) ) {
+			$this->replaced_abilities[ $name ] = $original;
+		}
+	}
+
+	/** Put the installed abilities back exactly as they were. */
+	private function restore_abilities(): void {
+		$registry  = \WP_Abilities_Registry::get_instance();
+		$property  = new \ReflectionProperty( \WP_Abilities_Registry::class, 'registered_abilities' );
+		$abilities = $property->getValue( $registry );
+		foreach ( $this->replaced_abilities as $name => $original ) {
+			unset( $abilities[ $name ] );
+			if ( $original ) {
+				$abilities[ $name ] = $original;
+			}
+		}
+		$property->setValue( $registry, $abilities );
+		$this->replaced_abilities = array();
 	}
 
 	/** Assert that every class in the markup is defined by the extrachill theme. */
