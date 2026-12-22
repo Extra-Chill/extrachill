@@ -99,8 +99,48 @@
     color: var(--error-color);
 }
 
+/* Phones fold the notification bell into the account icon and menu. */
+.user-dropdown-menu .avatar-menu-notifications {
+    display: none;
+}
+
 /* Mobile responsiveness */
 @media (max-width: 767px) {
+    .notification-bell-icon.header-right-icon {
+        display: none;
+    }
+
+    .user-dropdown-menu .avatar-menu-notifications {
+        display: block;
+    }
+
+    .avatar-menu-notifications a {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+
+    .avatar-menu-notifications .unread-count {
+        color: var(--error-color);
+        font-weight: bold;
+    }
+
+    .user-avatar-toggle.has-unread {
+        position: relative;
+    }
+
+    .user-avatar-toggle.has-unread::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 9px;
+        height: 9px;
+        border: 2px solid var(--header-background);
+        border-radius: 50%;
+        background: var(--error-color);
+    }
+
     .user-dropdown-menu {
         /* The phone header puts the account icon on the left. */
         right: auto;
