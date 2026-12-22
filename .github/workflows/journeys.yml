@@ -210,6 +210,24 @@ jobs:
           key: journey-packages-${{ env.HOMEBOY_VERSION }}-${{ matrix.journey }}-${{ github.sha }}
           restore-keys: journey-packages-${{ env.HOMEBOY_VERSION }}-
 
+      # WP Codebox reuses the WordPress.org zips pinned in components.json from
+      # here, so a boot does not depend on WordPress.org. The key is the set of
+      # pinned hashes: changing a pin starts a new cache, other edits do not.
+      - name: Read pinned plugin sources
+        id: pins
+        run: |
+          set -euo pipefail
+          jq -r '.plugins[] | select(.source == "wporg") | .sha256' rigs/extrachill-network/components.json \
+            | sort > "${RUNNER_TEMP}/pinned-sources"
+          echo "key=journey-sources-$(sha256sum < "${RUNNER_TEMP}/pinned-sources" | cut -d' ' -f1)" >> "${GITHUB_OUTPUT}"
+
+      - name: Restore plugin source cache
+        id: source-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/plugin-sources
+          key: ${{ steps.pins.outputs.key }}
+
       - name: Prepare local package preview
         id: package-preview
         run: |
@@ -255,6 +273,7 @@ jobs:
         env:
           HOMEBOY_ARTIFACT_ROOT: ${{ runner.temp }}/journeys/artifacts
           HOMEBOY_NETWORK_RESULT_FILE: ${{ runner.temp }}/journeys/result.json
+          WP_CODEBOX_SOURCE_CACHE_DIR: ${{ runner.temp }}/plugin-sources
           JOURNEY: ${{ matrix.journey }}
           DEMO: ${{ inputs.demo }}
           # Monorepo-released plugins (Data Machine extensions) resolve their
@@ -283,6 +302,29 @@ jobs:
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
           key: journey-packages-${{ env.HOMEBOY_VERSION }}-${{ matrix.journey }}-${{ github.sha }}
+
+      # A saved key is never updated, so save only a directory that holds every
+      # pinned zip, not one from a boot that stopped partway through.
+      - name: Check the plugin source cache is complete
+        id: sources
+        if: always() && github.event_name == 'push' && matrix.journey == 'anonymous-event-submission' && steps.pins.outcome == 'success' && steps.source-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/plugin-sources"
+          missing="$(find "${RUNNER_TEMP}/plugin-sources" -type f -exec sha256sum {} + | cut -d' ' -f1 | sort | comm -13 - "${RUNNER_TEMP}/pinned-sources")"
+          if [ -n "${missing}" ]; then
+            echo "Not saving the plugin source cache; missing pinned zips:"
+            echo "${missing}"
+            exit 0
+          fi
+          echo 'complete=true' >> "${GITHUB_OUTPUT}"
+
+      - name: Save plugin source cache
+        if: always() && steps.sources.outputs.complete == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/plugin-sources
+          key: ${{ steps.pins.outputs.key }}
 
       - name: Summarize journey results
         if: always()
@@ -348,8 +390,20 @@ jobs:
             }
           }
           const judged = out.length > 0;
+          // The boot stops when a plugin, theme or WordPress zip cannot be
+          // downloaded, so no journey ran. Do not let it read as a regression.
+          const download = String(envelope.error?.message ?? '').match(/(?:Failed to download recipe source|Unable to resolve Playground startup asset .+? from) (https:\S+): (?:(HTTP \d+)|(.+))/);
+          if (download) {
+            failed = true;
+            out.unshift(
+              '## Infrastructure failure: a source download failed', '',
+              'This is not a journey regression: the network could not boot, so no journey was judged. Re-run the job.', '',
+              `- URL: ${download[1]}`,
+              `- HTTP status: ${download[2]?.slice(5) ?? `none (${download[3]})`}`, '',
+            );
+          }
           out.push(...timingSummary(envelope));
-          console.log(judged ? out.join('\n') : ['No journey results were found (the boot may have failed before any journey ran).', ...out].join('\n'));
+          console.log(judged || download ? out.join('\n') : ['No journey results were found (the boot may have failed before any journey ran).', ...out].join('\n'));
           if (!judged || failed) process.exitCode = 1;
 
           // Informational rig boot and journey timings; never changes the outcome.

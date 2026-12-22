@@ -5,10 +5,12 @@
  * event, against a temporary git repo and a stub `gh`, so a change that puts
  * journeys back on pull requests, or drops them from main, fails here.
  *
- * Also covers when homeboy.yml, the other check that runs after a merge, runs.
+ * Also covers the plugin source cache, the download-failure summary, and when
+ * homeboy.yml, the other check that runs after a merge, runs.
  */
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -319,6 +321,93 @@ test('failed nightly and full main runs alert', async () => {
   assert.match(main.failed_journeys, /^- Journey ticket-web: failure$/);
   assert.equal((await send('schedule', failed)).title, 'Nightly network journeys failed');
   assert.equal(await send('push', [...failed, job('fan-buys-tickets', 'cancelled')]), null, 'a cancelled run stays quiet');
+});
+
+const components = JSON.parse(await readFile(path.join(repoRoot, 'rigs/extrachill-network/components.json'), 'utf8'));
+const CACHE_PATH = /^          path: \$\{\{ runner\.temp \}\}\/plugin-sources$/m;
+
+test('the plugin source cache is keyed by the pins and used by the boot', async () => {
+  const cwd = path.join(temporary, 'pins');
+  const file = path.join(cwd, 'rigs/extrachill-network/components.json');
+  await mkdir(path.dirname(file), { recursive: true });
+  const key = async (change) => {
+    const copy = structuredClone(components);
+    change(copy.plugins.find(({ slug }) => slug === 'woocommerce'), copy);
+    await writeFile(file, JSON.stringify(copy));
+    const result = await run(step('journey', 'id: pins'), { RUNNER_TEMP: cwd }, cwd);
+    assert.equal(result.status, 0, result.stderr);
+    return result.outputs.key;
+  };
+  const current = await key(() => {});
+  assert.match(current, /^journey-sources-[a-f0-9]{64}$/);
+  assert.notEqual(await key((plugin) => { plugin.sha256 = 'f'.repeat(64); }), current);
+  assert.equal(await key((plugin, copy) => { plugin.activations = []; copy.$comment = ''; }), current, 'other edits keep the cache');
+
+  assert.match(step('journey', `- name: ${BOOT}`), /^          WP_CODEBOX_SOURCE_CACHE_DIR: \$\{\{ runner\.temp \}\}\/plugin-sources$/m);
+  const restore = step('journey', '- name: Restore plugin source cache');
+  const save = step('journey', '- name: Save plugin source cache');
+  for (const source of [restore, save]) {
+    assert.match(source, CACHE_PATH);
+    assert.match(source, /^          key: \$\{\{ steps\.pins\.outputs\.key \}\}$/m);
+  }
+  assert.doesNotMatch(restore, /^        if:/m, 'every journey restores the cache');
+});
+
+test('only a complete plugin source cache is saved, from one job on main', async () => {
+  const check = step('journey', 'id: sources');
+  const saves = (context, journey, hit = '') => evaluate(condition(check).replaceAll('source-cache', 'sourceCache').replaceAll('cache-hit', 'hit'), {
+    github: context,
+    matrix: { journey },
+    steps: { pins: { outcome: 'success' }, sourceCache: { outputs: { hit } } },
+  });
+  const saver = 'anonymous-event-submission';
+  assert.equal(saves(github('push', MERGE), saver), true);
+  assert.equal(saves(github('push', MERGE), saver, 'true'), false, 'already saved');
+  assert.deepEqual(defaults.filter((journey) => saves(github('push', MERGE), journey)), [saver]);
+  for (const event of ['schedule', 'workflow_dispatch', 'pull_request']) assert.equal(saves(github(event), saver), false, event);
+
+  const cwd = await mkdtemp(path.join(temporary, 'sources-'));
+  const archives = path.join(cwd, 'plugin-sources/archives');
+  const digests = ['one', 'two'].map((zip) => createHash('sha256').update(zip).digest('hex')).sort();
+  await writeFile(path.join(cwd, 'pinned-sources'), `${digests.join('\n')}\n`);
+  const complete = async () => {
+    const result = await run(check, { RUNNER_TEMP: cwd }, cwd);
+    assert.equal(result.status, 0, result.stderr);
+    return result.outputs.complete;
+  };
+  assert.equal(await complete(), undefined, 'a WP Codebox without the cache writes nothing');
+  await mkdir(archives, { recursive: true });
+  await writeFile(path.join(archives, 'one.zip'), 'one');
+  assert.equal(await complete(), undefined, 'a boot stopped partway');
+  await writeFile(path.join(archives, 'two.zip'), 'two');
+  await writeFile(path.join(archives, 'unpinned.zip'), 'other');
+  assert.equal(await complete(), 'true');
+});
+
+test('the summary reports a failed source download as infrastructure', async () => {
+  const cwd = await mkdtemp(path.join(temporary, 'summary-'));
+  await mkdir(path.join(cwd, 'journeys'));
+  const summarize = async (envelope) => {
+    await writeFile(path.join(cwd, 'journeys/result.json'), JSON.stringify({ success: false, executions: [], ...envelope }));
+    const source = step('journey', '- name: Summarize journey results').replaceAll('${{ runner.temp }}', cwd);
+    const result = await run(source, {}, cwd);
+    assert.notEqual(result.status, 0);
+    return result.stdout;
+  };
+  const url = 'https://downloads.wordpress.org/plugin/two-factor.0.17.0.zip';
+  for (const [message, expectedUrl, status] of [
+    [`Failed to download recipe source ${url}: HTTP 502`, url, '502'],
+    [`Failed to download recipe source ${url}: HTTP 503 (after 4 attempts, final host downloads.wordpress.org)`, url, '503'],
+    [`Failed to download recipe source ${url}: network error: fetch failed (ECONNRESET) (after 4 attempts, final host downloads.wordpress.org)`, url, 'none (network error: fetch failed (ECONNRESET) (after 4 attempts, final host downloads.wordpress.org))'],
+    ['Unable to resolve Playground startup asset wordpress-archive-cache for WordPress 7.0 from https://wordpress.org/wordpress-7.0.zip: HTTP 502 Bad Gateway', 'https://wordpress.org/wordpress-7.0.zip', '502'],
+  ]) {
+    const summary = await summarize({ error: { message } });
+    assert.match(summary, /Infrastructure failure[\s\S]*not a journey regression/, message);
+    assert.ok(summary.includes(`- URL: ${expectedUrl}\n- HTTP status: ${status}\n`), summary);
+  }
+  const other = await summarize({ error: { message: 'Plugin activation failed.' } });
+  assert.doesNotMatch(other, /Infrastructure failure/);
+  assert.match(other, /No journey results were found/);
 });
 
 test('homeboy.yml finishes a run for every merge and skips release commits', () => {
