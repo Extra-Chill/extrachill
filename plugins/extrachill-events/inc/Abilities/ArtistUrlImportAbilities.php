@@ -11,9 +11,10 @@
  * execution venue qualification already ran for the events URL — never
  * a second scrape, and never the internal
  * `\DataMachineEvents\…\UniversalWebScraper` class. The approve path
- * uses only public DM abilities (`datamachine/create-pipeline`,
- * `datamachine/create-flow`, `datamachine/get-pipeline-configuration`,
- * `datamachine/update-step-configuration`, `datamachine/run-flow`).
+ * uses only public DM abilities, all through DataMachineFlowGateway
+ * (`datamachine/get-pipelines`, `datamachine/create-pipeline`,
+ * `datamachine/update-pipeline-step`, `datamachine/delete-pipeline`,
+ * `datamachine/create-flow`, `datamachine/run-flow`).
  *
  * All four abilities use `SelectionMode` constants from Data Machine
  * core (issue #320 hard requirement — no bare strings).
@@ -1687,20 +1688,6 @@ class ArtistUrlImportAbilities {
 
 		$flow_id = (int) $flow_result['flow_id'];
 
-		// Verify and apply the supported flow settings through Data Machine's
-		// revisioned owner contract.
-		$configured = $this->configureFlowSteps(
-			$pipeline_id,
-			$flow_id,
-			$import_handler_config,
-			$upsert_handler_config,
-			$ai_message,
-			$source['handler_slug']
-		);
-		if ( $configured instanceof \WP_Error ) {
-			return $configured;
-		}
-
 		// 3. Update the submission row: approved + linked shared pipeline/flow.
 		ArtistUrlSubmissionsTable::update(
 			$submission_id,
@@ -1983,19 +1970,19 @@ class ArtistUrlImportAbilities {
 	 * @return int|\WP_Error Flow ID, 0 when none, or WP_Error.
 	 */
 	private function findPipelineFlowForSourceUrl( int $pipeline_id, string $source_url ) {
-		$configuration = $this->getPipelineConfiguration( array( 'pipeline_id' => $pipeline_id ) );
-		if ( $configuration instanceof \WP_Error ) {
-			return $configuration;
+		$pipeline = $this->flowGateway()->get_pipeline( $pipeline_id, true );
+		if ( $pipeline instanceof \WP_Error ) {
+			return $pipeline;
 		}
 		$identity = ArtistUrlSubmissionsTable::normalize_url( $source_url );
 		if ( '' === $identity ) {
 			return 0;
 		}
-		foreach ( (array) ( $configuration['flows'] ?? array() ) as $flow ) {
-			foreach ( (array) ( $flow['steps'] ?? array() ) as $step ) {
+		foreach ( $pipeline['flows'] as $flow ) {
+			foreach ( $flow['steps'] as $step ) {
 				$handler_url = (string) ( $step['handler_configs'][ self::SCRAPER_HANDLER_SLUG ]['source_url'] ?? '' );
 				if ( '' !== $handler_url && ArtistUrlSubmissionsTable::normalize_url( $handler_url ) === $identity ) {
-					return (int) ( $flow['flow_id'] ?? 0 );
+					return $flow['flow_id'];
 				}
 			}
 		}
@@ -2072,13 +2059,7 @@ class ArtistUrlImportAbilities {
 			return new \WP_Error( 'flow_creation_failed', 'Failed to create flow: ' . $err, array( 'status' => 500 ) );
 		}
 
-		$flow_id    = (int) $flow_result['flow_id'];
-		$configured = $this->configureFlowSteps( $pipeline_id, $flow_id, $import_handler_config, $upsert_handler_config, $ai_message, $source['handler_slug'] );
-		if ( $configured instanceof \WP_Error ) {
-			return $configured;
-		}
-
-		return $flow_id;
+		return (int) $flow_result['flow_id'];
 	}
 
 	/** Approve a venue source through the existing city/venue flow owner. */
@@ -2651,10 +2632,9 @@ class ArtistUrlImportAbilities {
 	 * Resolve the single shared Artist Tour Import pipeline (architecture
 	 * model B1 — one pipeline reused across all approved artist URLs).
 	 *
-	 * Idempotent: Data Machine resolves the stable exact name through its
-	 * public configuration contract. If no pipeline exists, a new one is
-	 * created (event_import → ai → upsert) and given its artist-agnostic
-	 * AI system prompt once.
+	 * Idempotent: the pipeline is found by its stable exact name. If none
+	 * exists, a new one is created (event_import → ai → upsert) and given
+	 * its artist-agnostic AI system prompt once.
 	 *
 	 * Per-artist identity never lives at the pipeline level — it lives on
 	 * each flow (source_url + PRE_SELECTED artist term + per-artist
@@ -2667,31 +2647,64 @@ class ArtistUrlImportAbilities {
 	}
 
 	/**
-	 * Find (by exact name through Data Machine's public configuration
-	 * contract) or create a shared event_import → ai → upsert pipeline, and
-	 * give a newly created pipeline its source-agnostic AI system prompt once.
-	 * Existing pipelines keep whatever prompt operators have set.
+	 * Find by exact name, or create, a shared event_import → ai → upsert
+	 * pipeline whose AI step has its source-agnostic system prompt.
+	 * Existing pipelines keep whatever prompt operators have set, even an
+	 * empty one. An AI step that never had a prompt was left by an approval
+	 * that failed between creating the pipeline and setting it, so it is set now.
+	 *
+	 * Does not set a provider/model — AIStep resolves those from agent_config
+	 * and site settings at runtime.
 	 *
 	 * @param string   $pipeline_name Stable shared pipeline name.
-	 * @param callable $system_prompt Builds the AI system prompt; only called on creation.
+	 * @param callable $system_prompt Builds the AI system prompt; only called when the AI step has none.
 	 * @return int|\WP_Error Pipeline ID, or WP_Error on failure.
 	 */
 	private function resolveSharedImportPipeline( string $pipeline_name, callable $system_prompt ) {
-		$system_context = $this->resolveSystemAgentContext();
-		$agent_id       = $system_context['agent_id'] ?? null;
-		$configuration  = $this->getPipelineConfiguration( array( 'pipeline_name' => $pipeline_name ) );
-
-		if ( ! $configuration instanceof \WP_Error ) {
-			$pipeline_id = (int) ( $configuration['pipeline']['pipeline_id'] ?? 0 );
-			if ( $pipeline_id <= 0 ) {
-				return new \WP_Error( 'datamachine_configuration_error', __( 'Data Machine returned an invalid pipeline configuration response.', 'extrachill-events' ), array( 'status' => 502 ) );
-			}
+		$pipeline_id = $this->flowGateway()->find_pipeline_id( $pipeline_name );
+		if ( $pipeline_id instanceof \WP_Error ) {
 			return $pipeline_id;
 		}
 
-		if ( 'pipeline_not_found' !== $configuration->get_error_code() ) {
-			return $configuration;
+		$created = 0 === $pipeline_id;
+		if ( $created ) {
+			$pipeline_id = $this->createSharedImportPipeline( $pipeline_name );
+			if ( $pipeline_id instanceof \WP_Error ) {
+				return $pipeline_id;
+			}
 		}
+
+		$pipeline = $this->flowGateway()->get_pipeline( $pipeline_id );
+		if ( $pipeline instanceof \WP_Error ) {
+			return $pipeline;
+		}
+
+		$ai_step = array_column( $pipeline['steps'], null, 'step_type' )['ai'] ?? null;
+		if ( null === $ai_step && $created ) {
+			// Data Machine reports success even when it could not store the steps.
+			// Remove the empty pipeline so the next approval creates a whole one.
+			$this->flowGateway()->delete_pipeline( $pipeline_id );
+			return new \WP_Error( 'pipeline_creation_failed', 'Failed to create shared ' . $pipeline_name . ' pipeline: its steps were not stored.', array( 'status' => 500 ) );
+		}
+
+		if ( null !== $ai_step && ! isset( $ai_step['system_prompt'] ) ) {
+			$prompted = $this->flowGateway()->set_system_prompt( (string) $ai_step['pipeline_step_id'], (string) $system_prompt() );
+			if ( $prompted instanceof \WP_Error ) {
+				return $prompted;
+			}
+		}
+
+		return $pipeline_id;
+	}
+
+	/**
+	 * Create a shared event_import → ai → upsert pipeline without a prompt or flow.
+	 *
+	 * @param string $pipeline_name Stable shared pipeline name.
+	 * @return int|\WP_Error Pipeline ID, or WP_Error on failure.
+	 */
+	private function createSharedImportPipeline( string $pipeline_name ) {
+		$agent_id = $this->resolveSystemAgentContext()['agent_id'] ?? null;
 
 		// Create the shared pipeline scaffold (event_import → ai → upsert).
 		if ( ! $this->flowGateway()->is_available( 'datamachine/create-pipeline' ) ) {
@@ -2737,60 +2750,7 @@ class ArtistUrlImportAbilities {
 			return new \WP_Error( 'pipeline_creation_failed', 'Failed to create shared ' . $pipeline_name . ' pipeline: ' . $err, array( 'status' => 500 ) );
 		}
 
-		$pipeline_id = (int) $pipeline_result['pipeline_id'];
-
-		// Set the source-agnostic AI system prompt ONCE at creation.
-		$configured = $this->configureSharedPipelineAiStep( $pipeline_id, (string) $system_prompt() );
-		if ( $configured instanceof \WP_Error ) {
-			return $configured;
-		}
-
-		return $pipeline_id;
-	}
-
-	/**
-	 * Read normalized pipeline configuration through Data Machine's owner contract.
-	 *
-	 * @param array $selector Pipeline ID or exact-name selector.
-	 * @return array|\WP_Error
-	 */
-	private function getPipelineConfiguration( array $selector ) {
-		if ( ! $this->flowGateway()->is_available( 'datamachine/get-pipeline-configuration' ) ) {
-			return $this->configurationDependencyUnavailable();
-		}
-
-		return $this->normalizeConfigurationResult( $this->flowGateway()->describe_pipeline( $selector ) );
-	}
-
-	/**
-	 * Configure the shared pipeline's AI step with an artist-agnostic
-	 * system prompt. Called ONCE at shared-pipeline creation — never per
-	 * artist. Per-artist identity is carried by each flow's user_message,
-	 * so the pipeline prompt must not name any specific artist (doing so
-	 * on a shared pipeline would clobber every other artist's flow).
-	 *
-	 * Does not set a provider/model — those are resolved by AIStep from
-	 * agent_config and site settings at runtime.
-	 *
-	 * @param int    $pipeline_id Pipeline ID.
-	 * @param string $prompt      AI system prompt.
-	 * @return array|\WP_Error
-	 */
-	private function configureSharedPipelineAiStep( int $pipeline_id, string $prompt ) {
-		$configuration = $this->getPipelineConfiguration( array( 'pipeline_id' => $pipeline_id ) );
-		if ( $configuration instanceof \WP_Error ) {
-			return $configuration;
-		}
-
-		return $this->updateStepConfiguration(
-			array(
-				'target'            => 'pipeline',
-				'pipeline_id'       => $pipeline_id,
-				'step_type'         => 'ai',
-				'expected_revision' => (string) ( $configuration['pipeline']['revision'] ?? '' ),
-				'configuration'     => array( 'system_prompt' => $prompt ),
-			)
-		);
+		return (int) $pipeline_result['pipeline_id'];
 	}
 
 	/** Artist-agnostic system prompt for the shared Artist Tour Import pipeline. */
@@ -2808,79 +2768,6 @@ class ArtistUrlImportAbilities {
 	}
 
 	/**
-	 * Apply supported flow-step settings through Data Machine's revisioned contract.
-	 *
-	 * @param int    $pipeline_id          Pipeline ID.
-	 * @param int    $flow_id              Flow ID.
-	 * @param array  $import_handler_config Import handler settings.
-	 * @param array  $upsert_handler_config Upsert handler settings.
-	 * @param string $ai_message            Per-artist AI message.
-	 * @return true|\WP_Error
-	 */
-	private function configureFlowSteps( int $pipeline_id, int $flow_id, array $import_handler_config, array $upsert_handler_config, string $ai_message, string $handler_slug = EventSourceHandler::FALLBACK_HANDLER ) {
-		$configuration = $this->getPipelineConfiguration( array( 'pipeline_id' => $pipeline_id ) );
-		if ( $configuration instanceof \WP_Error ) {
-			return $configuration;
-		}
-
-		$flow = null;
-		foreach ( $configuration['flows'] ?? array() as $candidate ) {
-			if ( (int) ( $candidate['flow_id'] ?? 0 ) === $flow_id ) {
-				$flow = $candidate;
-				break;
-			}
-		}
-		if ( null === $flow ) {
-			return new \WP_Error( 'flow_not_found', __( 'Flow not found in Data Machine pipeline configuration.', 'extrachill-events' ), array( 'status' => 404 ) );
-		}
-
-		$revision = (string) ( $flow['revision'] ?? '' );
-		$updates  = array(
-			'event_import' => array(
-				'handler_slug'   => $handler_slug,
-				'handler_config' => $import_handler_config,
-			),
-			'upsert'       => array(
-				'handler_slug'   => 'upsert_event',
-				'handler_config' => $upsert_handler_config,
-			),
-			'ai'           => array( 'user_message' => $ai_message ),
-		);
-
-		foreach ( $updates as $step_type => $patch ) {
-			$result = $this->updateStepConfiguration(
-				array(
-					'target'            => 'flow',
-					'flow_id'           => $flow_id,
-					'step_type'         => $step_type,
-					'expected_revision' => $revision,
-					'configuration'     => $patch,
-				)
-			);
-			if ( $result instanceof \WP_Error ) {
-				return $result;
-			}
-			$revision = (string) ( $result['revision'] ?? '' );
-		}
-
-		return true;
-	}
-
-	/**
-	 * Update one step through Data Machine's owner contract.
-	 *
-	 * @param array $input Owner-contract input.
-	 * @return array|\WP_Error
-	 */
-	private function updateStepConfiguration( array $input ) {
-		if ( ! $this->flowGateway()->is_available( 'datamachine/update-step-configuration' ) ) {
-			return $this->configurationDependencyUnavailable();
-		}
-
-		return $this->normalizeConfigurationResult( $this->flowGateway()->update_step_configuration( $input ) );
-	}
-
-	/**
 	 * Data Machine gateway. Each call runs as the system: the events
 	 * ability's own permission callback is the authorization boundary, so
 	 * events staff without Data Machine manage caps can finish approval.
@@ -2892,43 +2779,6 @@ class ArtistUrlImportAbilities {
 		}
 
 		return $this->flow_gateway;
-	}
-
-	/**
-	 * Preserve Data Machine error codes, messages, and statuses for callers.
-	 *
-	 * @param mixed $result Ability result.
-	 * @return array|\WP_Error
-	 */
-	private function normalizeConfigurationResult( $result ) {
-		if ( $result instanceof \WP_Error ) {
-			return $result;
-		}
-		if ( ! is_array( $result ) ) {
-			return new \WP_Error( 'datamachine_configuration_error', __( 'Data Machine returned an invalid configuration response.', 'extrachill-events' ), array( 'status' => 502 ) );
-		}
-		if ( empty( $result['success'] ) ) {
-			return new \WP_Error(
-				(string) ( $result['error_code'] ?? 'datamachine_configuration_error' ),
-				(string) ( $result['error'] ?? __( 'Data Machine configuration request failed.', 'extrachill-events' ) ),
-				array( 'status' => (int) ( $result['status'] ?? 500 ) )
-			);
-		}
-
-		return $result;
-	}
-
-	/**
-	 * Return an explicit dependency error instead of bypassing owner storage.
-	 *
-	 * @return \WP_Error
-	 */
-	private function configurationDependencyUnavailable(): \WP_Error {
-		return new \WP_Error(
-			'datamachine_configuration_unavailable',
-			__( 'Data Machine pipeline configuration abilities are not available.', 'extrachill-events' ),
-			array( 'status' => 503 )
-		);
 	}
 
 	// ────────────────────────────────────────────────────────────────────
