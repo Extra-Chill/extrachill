@@ -37,7 +37,7 @@ $user_artist_ids    = isset( $user_artist_ids ) ? $user_artist_ids : array();
 				<?php esc_html_e( 'Log In', 'extrachill-artist-platform' ); ?>
 			</a>
 			<a href="<?php echo esc_url( ec_get_site_url( 'artist' ) . '/tour' ); ?>" class="button-tertiary button-medium">
-				<?php esc_html_e( 'See What You Get', 'extrachill-artist-platform' ); ?>
+				<?php esc_html_e( 'How It Works', 'extrachill-artist-platform' ); ?>
 			</a>
 		</div>
 	</div>
@@ -53,7 +53,7 @@ $user_artist_ids    = isset( $user_artist_ids ) ? $user_artist_ids : array();
 				<?php esc_html_e( 'Create Artist Profile', 'extrachill-artist-platform' ); ?>
 			</a>
 			<a href="<?php echo esc_url( ec_get_site_url( 'artist' ) . '/tour' ); ?>" class="button-tertiary button-medium">
-				<?php esc_html_e( 'See What You Get', 'extrachill-artist-platform' ); ?>
+				<?php esc_html_e( 'How It Works', 'extrachill-artist-platform' ); ?>
 			</a>
 		</div>
 	</div>

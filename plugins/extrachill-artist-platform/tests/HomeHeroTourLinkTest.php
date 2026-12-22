@@ -16,7 +16,7 @@ final class HomeHeroTourLinkTest extends EC_Artist_Platform_TestCase {
 	}
 
 	private function assert_tour_button( string $html ): void {
-		$pattern = '#<a href="' . preg_quote( esc_url( ec_get_site_url( 'artist' ) . '/tour' ), '#' ) . '" class="button-tertiary button-medium">\s*See What You Get\s*</a>#';
+		$pattern = '#<a href="' . preg_quote( esc_url( ec_get_site_url( 'artist' ) . '/tour' ), '#' ) . '" class="button-tertiary button-medium">\s*How It Works\s*</a>#';
 		$this->assertSame( 1, preg_match_all( $pattern, $html ) );
 		$this->assertStringNotContainsString( 'Learn More', $html );
 	}
@@ -39,8 +39,8 @@ final class HomeHeroTourLinkTest extends EC_Artist_Platform_TestCase {
 		$request_access = $this->render_hero( true, false );
 		$this->assertStringContainsString( 'Request Artist Access', $request_access );
 		$this->assertStringContainsString( 'Learn More', $request_access );
-		$this->assertStringNotContainsString( 'See What You Get', $request_access );
+		$this->assertStringNotContainsString( 'How It Works', $request_access );
 
-		$this->assertStringNotContainsString( 'See What You Get', $this->render_hero( true, true, array( 1 ) ) );
+		$this->assertStringNotContainsString( 'How It Works', $this->render_hero( true, true, array( 1 ) ) );
 	}
 }

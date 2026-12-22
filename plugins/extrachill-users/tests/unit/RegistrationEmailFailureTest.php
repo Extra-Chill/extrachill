@@ -296,7 +296,7 @@ class Test_Registration_Email_Failure extends WP_UnitTestCase {
 
 	public function test_both_welcome_emails_link_the_artist_tour_before_the_sign_off(): void {
 		$user_data = get_userdata( $this->make_user() );
-		$line      = 'Make music? <a href="' . esc_url( ec_get_site_url( 'artist' ) . '/tour' ) . '">See what you get as an artist on Extra Chill</a>.';
+		$line      = 'If you’re an artist, you can list your shows, sell your merch and build your link page, all in one place. <a href="' . esc_url( ec_get_site_url( 'artist' ) . '/tour' ) . '">Here’s how it works</a>.';
 
 		foreach ( array( 'extrachill_send_welcome_email_complete', 'extrachill_send_welcome_email_incomplete' ) as $send ) {
 			unset( $GLOBALS['test_ec_send_email_last_args'] );

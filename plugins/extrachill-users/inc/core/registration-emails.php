@@ -205,7 +205,7 @@ function extrachill_send_welcome_email_complete( $user_data ) {
 	$body_html .= '<p><strong>Account Details:</strong><br>';
 	$body_html .= 'Username: <strong>' . esc_html( $username ) . '</strong><br>';
 	$body_html .= 'If you forget your password, you can reset it <a href="' . esc_url( $reset_pass_link ) . '">here</a>.</p>';
-	$body_html .= '<p>Make music? <a href="' . esc_url( $tour_url ) . '">See what you get as an artist on Extra Chill</a>.</p>';
+	$body_html .= '<p>If you’re an artist, you can list your shows, sell your merch and build your link page, all in one place. <a href="' . esc_url( $tour_url ) . '">Here’s how it works</a>.</p>';
 	$body_html .= '<p>See you around!</p>';
 	$body_html .= '<p>Much love,<br>Extra Chill</p>';
 
@@ -262,7 +262,7 @@ function extrachill_send_welcome_email_incomplete( $user_data ) {
 	$body_html .= '<p><strong>Do I need to finish my profile?</strong><br>Nope. Add a photo, bio, links, username, and local scene now or come back later.</p>';
 	$body_html .= '<p><strong>Is Extra Chill just a music blog?</strong><br>No. Stories are one part of an interconnected publication, community, event calendar, and set of artist tools.</p>';
 	$body_html .= '<p><strong>Where should I start?</strong><br>See what’s happening and jump in whenever something grabs you.</p>';
-	$body_html .= '<p>Make music? <a href="' . esc_url( $tour_url ) . '">See what you get as an artist on Extra Chill</a>.</p>';
+	$body_html .= '<p>If you’re an artist, you can list your shows, sell your merch and build your link page, all in one place. <a href="' . esc_url( $tour_url ) . '">Here’s how it works</a>.</p>';
 	$body_html .= '<p>Much love,<br>Extra Chill</p>';
 
 	$result = extrachill_send_registration_email(
