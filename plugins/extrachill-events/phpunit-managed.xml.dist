@@ -13,28 +13,15 @@
 			<exclude>tests/Unit/Core/LocalSceneDigestSystemTaskTest.php</exclude>
 			<exclude>tests/Unit/Core/LocalSceneDigestTest.php</exclude>
 			<exclude>tests/Unit/Core/LocalSceneDigestGuestTest.php</exclude>
-			<exclude>tests/Unit/Core/ArchiveEventsFirstTest.php</exclude>
 			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
-			<exclude>tests/Unit/Core/DataMachineEventsAbilityCapabilitiesTest.php</exclude>
 			<exclude>tests/Unit/Core/NearMeCityRowsTest.php</exclude>
 			<exclude>tests/Unit/Core/SearchSuggestionsTest.php</exclude>
 			<exclude>tests/Unit/Core/SweatpantsRendererTest.php</exclude>
-			<!-- Pure-PHP resolver test with file-level WP doubles (wp_cache_*,
-			     is_tax, get_queried_object…); it runs in its own suite,
-			     phpunit-promoted-events-unit.xml.dist. Under real WordPress the
-			     core functions win over its doubles, so it can only fail here. -->
-			<exclude>tests/Unit/Core/PromotedEventsResolverTest.php</exclude>
-			<!-- Same shape: pure-PHP priority promoter test with file-level WP
-			     doubles; runs in phpunit-priority-promoter-unit.xml.dist. -->
-			<exclude>tests/Unit/Core/PriorityPromoterTest.php</exclude>
 			<!-- Pure-PHP Eventbrite import test with file-level doubles; runs in
 			     phpunit-eventbrite-import-unit.xml.dist. -->
 			<exclude>tests/Unit/Core/EventbriteAttendeeImportTest.php</exclude>
 			<!-- Pure-PHP attendee-only rating policy test with attendance and
 			     blog doubles; runs in phpunit-qualify-v2-unit.xml.dist. -->
-			<!-- Pure-PHP publish-email test with file-level WP doubles; runs in
-			     phpunit-event-publication-email-unit.xml.dist. -->
-			<exclude>tests/Unit/Core/EventPublicationEmailProviderTest.php</exclude>
 			<exclude>tests/Unit/Core/SubmitCtasTest.php</exclude>
 			<!-- Pure-PHP CTA test with file-level WP doubles; runs in
 			     phpunit-artist-claim-cta-unit.xml.dist (extrachill#2232). -->
@@ -43,7 +30,6 @@
 			     phpunit-artist-where-to-play-link-unit.xml.dist (extrachill#2332). -->
 			<exclude>tests/Unit/Core/ArtistWhereToPlayLinkTest.php</exclude>
 			<exclude>tests/Unit/Core/SubmitLandingTest.php</exclude>
-			<exclude>tests/Unit/Abilities/SubmissionTrustPolicyTest.php</exclude>
 			<exclude>tests/Unit/Abilities/PendingEventSubmissionsAbilityTest.php</exclude>
 			<!-- RSVP perk tests are pure-PHP with their own $wpdb/wp_verify_nonce
 			     doubles (see phpunit-rsvp-perks-unit.xml.dist); against real
@@ -140,6 +126,9 @@
 			<!-- Real-registry input validation for priority event abilities (extrachill#2187). -->
 			<file>tests/Unit/Abilities/PriorityEventInputSchemaManagedTest.php</file>
 			<!-- Isolated bridge doubles run in phpunit-single-event-network-bridge-unit.xml.dist. -->
+			<file>tests/Unit/Abilities/CommerceSellerNotificationsTest.php</file>
+			<file>tests/Unit/Abilities/SubmissionTrustPolicyTest.php</file>
+			<file>tests/Unit/MusicEventPolicyTest.php</file>
 			<file>tests/Unit/ConcertStatsPublicProfileRenderTest.php</file>
 			<file>tests/Integration/GuestListPassRoutingTest.php</file>
 		</testsuite>

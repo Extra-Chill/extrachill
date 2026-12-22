@@ -108,7 +108,7 @@ final class EventPublicationEmailProvider {
 		$offer      = get_post_meta( $event_id, '_extrachill_ticket_offer', true );
 		$ticket_url = (string) get_post_meta( $event_id, '_datamachine_ticket_url', true );
 		if ( ( is_array( $offer ) && ! empty( $offer['tickets_enabled'] ) )
-			|| ( function_exists( 'data_machine_events_is_gated_ticket_url' ) && data_machine_events_is_gated_ticket_url( $ticket_url ) ) ) {
+			|| ( function_exists( '\DataMachineEvents\Core\data_machine_events_is_gated_ticket_url' ) && \DataMachineEvents\Core\data_machine_events_is_gated_ticket_url( $ticket_url ) ) ) {
 			return '';
 		}
 
