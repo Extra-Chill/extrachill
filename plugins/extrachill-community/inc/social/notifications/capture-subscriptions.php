@@ -5,7 +5,7 @@
  * Bridges bbPress topic subscriptions into the Extra Chill notification system.
  *
  * - Auto-subscribes a reply author to the topic (gated on the user preference
- *   provided by extrachill-users).
+ *   provided by extrachill-users), unless the reply form offered the choice.
  * - Notifies all other topic subscribers when a new reply lands through the
  *   receipt-aware network notification service.
  * - Disables bbPress's parallel subscription emails so all email flows through
@@ -19,12 +19,55 @@ if ( ! defined('ABSPATH') ) {
 }
 
 /**
+ * Whether the submitted reply form showed the subscription checkbox.
+ *
+ * An unticked checkbox is absent from POST, so the form sends a hidden field
+ * alongside it. Replies from the app, REST or abilities never carry the field.
+ *
+ * @return bool
+ */
+function extrachill_community_reply_subscription_offered() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Presence check only; bbPress verifies the reply form nonce before saving.
+	return isset( $_POST['bbp_topic_subscription_offered'] );
+}
+
+/**
+ * Whether the reply form's subscription checkbox starts ticked.
+ *
+ * A new reply starts ticked when the member's Auto-subscribe setting is on or
+ * they already follow the topic. A form shown again after an error keeps the
+ * submitted choice, and an edit shows the reply author's current subscription.
+ *
+ * @return bool
+ */
+function extrachill_community_reply_form_subscribed() {
+	if ( bbp_is_reply_form_post_request() && extrachill_community_reply_subscription_offered() ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Redisplays the submitted choice; nothing is saved.
+		return ! empty( $_POST['bbp_topic_subscription'] );
+	}
+
+	$topic_id = bbp_get_topic_id();
+
+	if ( bbp_is_reply_edit() ) {
+		return bbp_is_user_subscribed( bbp_get_reply_author_id(), $topic_id );
+	}
+
+	$user_id = bbp_get_current_user_id();
+
+	return ( function_exists( 'ec_users_auto_subscribe_enabled' ) && ec_users_auto_subscribe_enabled( $user_id ) )
+		|| bbp_is_user_subscribed( $user_id, $topic_id );
+}
+
+/**
  * Capture subscription notifications on a new reply.
  *
  * Runs at priority 11 on `bbp_new_reply`, between the reply-capture handler
  * (priority 10) and the mention-capture handler (priority 12).
  *
- * - Auto-subscribes the reply author to the topic when the
+ * - Leaves the reply author's subscription alone when the reply form offered the
+ *   checkbox: bbPress's `bbp_update_reply_subscription` (priority 10) has already
+ *   applied it.
+ * - Otherwise auto-subscribes the reply author to the topic when the
  *   `ec_users_auto_subscribe_enabled` preference is ON (default ON). bbPress's
  *   `bbp_add_user_subscription` has an internal duplicate guard, so the call is
  *   safe to repeat.
@@ -56,9 +99,10 @@ function extrachill_capture_subscription_notifications( $reply_id, $topic_id, $f
 		return;
 	}
 
-	// Auto-subscribe the reply author when the preference is enabled. Default
-	// is ON once extrachill-users ships the getter; before then the guard skips.
-	if ( function_exists( 'ec_users_auto_subscribe_enabled' ) && ec_users_auto_subscribe_enabled( $reply_author ) ) {
+	// Auto-subscribe the reply author when the preference is enabled, unless they
+	// made the choice on the reply form. Default is ON once extrachill-users
+	// ships the getter; before then the guard skips.
+	if ( ! extrachill_community_reply_subscription_offered() && function_exists( 'ec_users_auto_subscribe_enabled' ) && ec_users_auto_subscribe_enabled( $reply_author ) ) {
 		bbp_add_user_subscription( $reply_author, $topic_id );
 	}
 

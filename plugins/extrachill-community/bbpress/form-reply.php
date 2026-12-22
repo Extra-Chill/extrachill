@@ -109,7 +109,8 @@ if ( bbp_is_reply_edit() ) : ?>
 
 						<p>
 
-							<input name="bbp_topic_subscription" id="bbp_topic_subscription" type="checkbox" value="bbp_subscribe"<?php bbp_form_topic_subscribed(); ?> />
+							<input type="hidden" name="bbp_topic_subscription_offered" value="1" />
+							<input name="bbp_topic_subscription" id="bbp_topic_subscription" type="checkbox" value="bbp_subscribe"<?php checked( extrachill_community_reply_form_subscribed() ); ?> />
 
 							<?php if ( bbp_is_reply_edit() && ( bbp_get_reply_author_id() !== bbp_get_current_user_id() ) ) : ?>
 

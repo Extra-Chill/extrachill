@@ -68,6 +68,55 @@ class NotificationCaptureTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->notified( 'mention' ) );
 	}
 
+	/** The reply form's ticked box subscribes the author, even with Auto-subscribe off. */
+	public function test_ticked_reply_form_subscribes_the_author(): void {
+		ec_users_set_auto_subscribe_disabled( $this->actor, true );
+		$this->submit_reply_form( true );
+		$this->assertTrue( bbp_is_user_subscribed( $this->actor, $this->topic ) );
+	}
+
+	/** The reply form's unticked box wins over Auto-subscribe, and other subscribers still hear about the reply. */
+	public function test_unticked_reply_form_leaves_the_author_unsubscribed(): void {
+		$this->assertTrue( ec_users_auto_subscribe_enabled( $this->actor ) );
+		$this->submit_reply_form( false );
+		$this->assertFalse( bbp_is_user_subscribed( $this->actor, $this->topic ) );
+		$this->assertSame( $this->sorted( $this->carol, $this->dave ), $this->notified( 'subscription' ) );
+
+		bbp_add_user_subscription( $this->actor, $this->topic );
+		$this->submit_reply_form( false );
+		$this->assertFalse( bbp_is_user_subscribed( $this->actor, $this->topic ), 'Unticking also ends an existing subscription.' );
+	}
+
+	/** Without the form, the Auto-subscribe setting decides. */
+	public function test_reply_without_the_form_follows_the_setting(): void {
+		ec_users_set_auto_subscribe_disabled( $this->actor, true );
+		$this->publish_reply( $this->actor, 'From the app' );
+		$this->assertFalse( bbp_is_user_subscribed( $this->actor, $this->topic ) );
+		$this->assertSame( $this->sorted( $this->carol, $this->dave ), $this->notified( 'subscription' ) );
+
+		ec_users_set_auto_subscribe_disabled( $this->actor, false );
+		$this->publish_reply( $this->actor, 'From the app again' );
+		$this->assertTrue( bbp_is_user_subscribed( $this->actor, $this->topic ) );
+	}
+
+	/** The box starts from the setting, keeps an existing subscription and survives a failed submission. */
+	public function test_reply_form_box_default(): void {
+		$this->assertTrue( $this->reply_form_box_ticked() );
+
+		ec_users_set_auto_subscribe_disabled( $this->actor, true );
+		$this->assertFalse( $this->reply_form_box_ticked() );
+		bbp_add_user_subscription( $this->actor, $this->topic );
+		$this->assertTrue( $this->reply_form_box_ticked() );
+
+		$this->assertFalse( $this->reply_form_box_ticked( array( 'bbp_topic_subscription_offered' => '1' ) ) );
+	}
+
+	/** bbPress's own subscription emails stay off. */
+	public function test_native_subscription_emails_are_disabled(): void {
+		$this->assertFalse( has_action( 'bbp_new_reply', 'bbp_notify_topic_subscribers' ) );
+		$this->assertFalse( has_action( 'bbp_new_topic', 'bbp_notify_forum_subscribers' ) );
+	}
+
 	/** Replying to or mentioning yourself notifies nobody. */
 	public function test_own_activity_does_not_notify_the_author(): void {
 		$this->publish_reply( $this->author, '@topic-author noting this' );
@@ -175,6 +224,50 @@ class NotificationCaptureTest extends WP_UnitTestCase {
 		$reply = $this->create_reply( $this->topic, array( 'post_author' => $user_id, 'post_content' => $content ) );
 		do_action( 'bbp_new_reply', $reply, $this->topic, $this->forum, array(), $user_id );
 		return $reply;
+	}
+
+	/**
+	 * Render the acting member's reply form and report whether its box is ticked.
+	 *
+	 * @param array $post Fields of a rejected submission the form is shown again for.
+	 */
+	private function reply_form_box_ticked( array $post = array() ): bool {
+		wp_set_current_user( $this->actor );
+		$this->go_to( get_permalink( $this->topic ) );
+		if ( $post ) {
+			$_SERVER['REQUEST_METHOD'] = 'POST';
+			$_SERVER['HTTP_HOST']      = wp_parse_url( home_url(), PHP_URL_HOST );
+			$_POST                     = $post + array(
+				'action'   => 'bbp-new-reply',
+				'_wpnonce' => wp_create_nonce( 'bbp-new-reply' ),
+			);
+			$_REQUEST                  = $_POST;
+			$this->assertTrue( bbp_is_reply_form_post_request() );
+		}
+		$form    = new WP_HTML_Tag_Processor( self::render( static fn() => bbp_get_template_part( 'form', 'reply' ) ) );
+		$offered = false;
+		$ticked  = null;
+		while ( $form->next_tag( 'input' ) ) {
+			if ( 'bbp_topic_subscription_offered' === $form->get_attribute( 'name' ) ) {
+				$offered = 'hidden' === $form->get_attribute( 'type' );
+			} elseif ( 'bbp_topic_subscription' === $form->get_attribute( 'name' ) ) {
+				$ticked = null !== $form->get_attribute( 'checked' );
+			}
+		}
+		$this->assertTrue( $offered, 'The form says it offered the choice.' );
+		$this->assertNotNull( $ticked, 'The form shows the box.' );
+		return $ticked;
+	}
+
+	/**
+	 * Publish the acting member's reply with the fields the reply form posts.
+	 *
+	 * @param bool $ticked Whether the subscription box is ticked.
+	 */
+	private function submit_reply_form( bool $ticked ): void {
+		$_POST = array( 'bbp_topic_subscription_offered' => '1' ) + ( $ticked ? array( 'bbp_topic_subscription' => 'bbp_subscribe' ) : array() );
+		$this->publish_reply( $this->actor, 'From the form' );
+		$_POST = array();
 	}
 
 	/**

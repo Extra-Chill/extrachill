@@ -48,6 +48,9 @@ Unread count is derived from `extrachill_notifications` entries where `read` is 
 #### Reply Capture
 Topic authors automatically notified when new replies are posted to their topics.
 
+#### Topic Subscriptions
+Topic subscribers are notified of new replies. On the reply form, the subscription checkbox decides whether the author follows the topic; it starts ticked when their **Auto-subscribe to replies** setting is on. Replies created without the form (app, REST, abilities) follow the setting.
+
 #### Mention Capture
 Mentioned users automatically notified when content containing @mentions is published.
 
