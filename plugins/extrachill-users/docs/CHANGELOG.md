@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.97.0] - 2026-12-22
+
+### Added
+- turn the claim approval email into a guide to the platform tools
+
 ## [0.96.0] - 2026-12-22
 
 ### Added
