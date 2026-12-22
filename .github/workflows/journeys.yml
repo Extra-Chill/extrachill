@@ -11,6 +11,11 @@ name: Network journeys
 # open issue, or when a pinned finding starts passing (unpin it so the case
 # guards the fix). Known-open findings do not fail the run.
 #
+# Journeys gate merges in the merge queue, which tests the commit that lands.
+# Pull request runs select no journeys, so the required check passes without
+# booting the network (#2830). To run journeys before queueing, dispatch this
+# workflow on the branch.
+#
 # This is deliberately separate from deploy.yml's pre-deploy gate: journeys
 # take ~15 minutes each and judge product behaviour, not whether the
 # component combination boots.
@@ -18,12 +23,14 @@ name: Network journeys
 on:
   schedule:
     - cron: '23 9 * * *'
-  # Every merge refreshes the caches PRs restore from: a PR can only restore
-  # caches saved on its own ref or on main, so a main cache that refreshes once
-  # a day makes every PR rebuild every component (#428). The push run boots one
-  # journey, which builds every component, and doubles as a post-merge smoke.
+  # Every merge refreshes the caches queue and manual runs restore from: a run
+  # can only restore caches saved on its own ref or on main, so a main cache
+  # that refreshes once a day makes every run rebuild every component (#428).
+  # The push run boots one journey, which builds every component, and doubles
+  # as a post-merge smoke.
   push:
     branches: [main]
+  # Selects no journeys; reports the required `Journeys on the network rig` check.
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -72,22 +79,21 @@ jobs:
       journeys: ${{ steps.select.outputs.journeys }}
     steps:
       - uses: actions/checkout@v6
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group'
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          ref: ${{ github.event.merge_group.head_sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Detect journey-relevant PR changes
+      - name: Detect journey-relevant changes
         id: changes
-        # A queue entry is checked like its PR: diff the queued commit against
-        # the base the queue built it on.
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        # Diff the queued commit against the base the queue built it on.
+        if: github.event_name == 'merge_group'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         run: |
           set -euo pipefail
-          # Compare from the PR merge base. Treat renames as delete + add so
+          # Compare from the merge base. Treat renames as delete + add so
           # moves into or out of relevant paths are both detected.
           changed_paths="$(mktemp)"
           git diff --no-renames --name-only -z "${BASE_SHA}...${HEAD_SHA}" -- > "${changed_paths}"
@@ -110,7 +116,8 @@ jobs:
           RELEVANT: ${{ steps.changes.outputs.relevant }}
         run: |
           set -euo pipefail
-          if { [ "${EVENT}" = "pull_request" ] || [ "${EVENT}" = "merge_group" ]; } && [ "${RELEVANT}" = "false" ]; then
+          # Pull requests never run journeys; the merge queue does when relevant.
+          if [ "${EVENT}" = "pull_request" ] || { [ "${EVENT}" = "merge_group" ] && [ "${RELEVANT}" = "false" ]; }; then
             echo 'journeys=[]' >> "${GITHUB_OUTPUT}"
             exit 0
           fi
@@ -356,13 +363,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - env:
+          EVENT: ${{ github.event_name }}
           PLAN: ${{ needs.plan.result }}
           JOURNEYS: ${{ needs.journey.result }}
           SELECTED: ${{ needs.plan.outputs.journeys }}
         run: |
           echo "plan=${PLAN} journeys=${JOURNEYS}"
           if [ "${PLAN}" = success ] && [ "${JOURNEYS}" = skipped ] && [ "${SELECTED}" = '[]' ]; then
-            echo 'no journey-relevant changes' | tee -a "${GITHUB_STEP_SUMMARY}"
+            message='no journey-relevant changes'
+            if [ "${EVENT}" = pull_request ]; then
+              message='Journeys run in the merge queue, not on pull requests. To run them early, start this workflow with workflow_dispatch on the branch.'
+            fi
+            echo "${message}" | tee -a "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
           [ "${PLAN}" = success ] && [ "${JOURNEYS}" = success ]
