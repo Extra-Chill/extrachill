@@ -216,6 +216,18 @@ class Test_Review_Notify extends WP_UnitTestCase {
 		$this->assertStringContainsString( admin_url( 'post.php?post=' . $post_id . '&action=edit' ), $this->mail[0]['message'] );
 	}
 
+	public function test_bell_title_is_plain_text(): void {
+		global $wpdb;
+		$post_id = $this->draft( array( 'post_title' => "Stu's House & Friends" ) );
+		$this->set_status( $post_id, 'pending' );
+		$this->work();
+
+		$table = extrachill_users_notifications_table_name();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name from trusted helper.
+		$title = $wpdb->get_var( $wpdb->prepare( "SELECT title FROM {$table} WHERE type = 'editorial_submission' AND item_id = %d", $post_id ) );
+		$this->assertSame( 'New post submitted for review by Tucker @everyone: Stu’s House & Friends', $title );
+	}
+
 	public function test_unqueued_notice_is_emailed_right_away(): void {
 		add_filter( 'pre_schedule_event', '__return_false' );
 		$post_id = $this->draft();

@@ -254,6 +254,35 @@ class Test_Notification_Producer_Contracts extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The bell title and email subject are plain text; the email HTML is escaped.
+	 */
+	public function test_publish_source_uses_plain_text_title(): void {
+		$post = self::factory()->post->create_and_get( array( 'post_title' => "Stu's House: Silhouette & Coelacanth" ) );
+		update_post_meta( $post->ID, '_plain_title_submitter', $this->user_id );
+
+		$mail = $this->capture_reminder_mail(
+			static function () use ( $post ) {
+				ec_users_publish_notify_apply_source(
+					'plain-title',
+					array(
+						'meta_key'       => '_plain_title_submitter',
+						'type'           => 'plain_title_published',
+						'title_template' => 'Your post "%s" is live',
+					),
+					$post
+				);
+			}
+		);
+
+		$expected = 'Your post "Stu’s House: Silhouette & Coelacanth" is live';
+		$this->assertSame( $expected, $this->notification_row( 'plain_title_published' )['title'] );
+		$this->assertCount( 1, $mail );
+		$this->assertSame( $expected, $mail[0]['subject'] );
+		$this->assertSame( esc_html( $expected ), $mail[0]['context']['subject_html'] );
+		$this->assertStringContainsString( '“Stu’s House: Silhouette &amp; Coelacanth”', $mail[0]['context']['body_html'] );
+	}
+
+	/**
 	 * Failed publish delivery retains the source's attempt-once guard.
 	 */
 	public function test_publish_source_preserves_attempt_guard_after_failed_receipt(): void {
@@ -323,7 +352,7 @@ class Test_Notification_Producer_Contracts extends WP_UnitTestCase {
 		global $wpdb;
 
 		$table = extrachill_users_notifications_table_name();
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT producer, idempotency_key, producer_owns_email, emailed_at FROM {$table} WHERE user_id = %d AND type = %s", $this->user_id, $type ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from trusted helper.
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT title, producer, idempotency_key, producer_owns_email, emailed_at FROM {$table} WHERE user_id = %d AND type = %s", $this->user_id, $type ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from trusted helper.
 
 		$this->assertIsArray( $row );
 		return $row;

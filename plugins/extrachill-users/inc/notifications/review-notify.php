@@ -206,7 +206,6 @@ function ec_users_review_notify_deliver( int $blog_id, int $post_id, int $attemp
 	}
 
 	$recipient  = null;
-	$post_title = '';
 	$submission = array();
 
 	switch_to_blog( $blog_id );
@@ -217,8 +216,7 @@ function ec_users_review_notify_deliver( int $blog_id, int $post_id, int $attemp
 		// A later submission of the same post has its own action.
 		if ( $post instanceof \WP_Post && 'pending' === $post->post_status && ( $stored['id'] ?? '' ) === $submission_id ) {
 			$recipient  = ec_users_review_notify_recipient();
-			$post_title = (string) get_the_title( $post );
-			$title      = trim( html_entity_decode( $post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+			$title      = trim( html_entity_decode( (string) get_the_title( $post ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 			$submission = array(
 				'post_id'      => $post_id,
 				'title'        => '' !== $title ? $title : __( '(untitled)', 'extrachill-users' ),
@@ -254,7 +252,7 @@ function ec_users_review_notify_deliver( int $blog_id, int $post_id, int $attemp
 			'type'                => 'editorial_submission',
 			'link'                => $submission['edit_url'],
 			/* translators: 1: author name, 2: post title. */
-			'title'               => sprintf( __( 'New post submitted for review by %1$s: %2$s', 'extrachill-users' ), $submission['author_name'], $post_title ),
+			'title'               => sprintf( __( 'New post submitted for review by %1$s: %2$s', 'extrachill-users' ), $submission['author_name'], $submission['title'] ),
 			'item_id'             => $post_id,
 			'producer'            => EC_USERS_REVIEW_NOTIFY_PRODUCER,
 			'idempotency_key'     => $key,
