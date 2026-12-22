@@ -19,16 +19,16 @@
 
 namespace ExtraChillEvents\Tests\Unit\Abilities;
 
-if ( ! function_exists( 'as_schedule_single_action' ) ) {
-	function as_schedule_single_action( $timestamp, $hook, $args = array(), $group = '' ) {
-		return 1;
-	}
-}
-
 use ExtraChillEvents\Abilities\EventSubmissionAbilities;
+use ExtraChillEvents\Tests\Support\EventSubmissionReviewFixtures;
 use WP_UnitTestCase;
 
+require_once dirname( __DIR__, 2 ) . '/Support/EventSubmissionReviewFixtures.php';
+
 class EventSubmissionAbilitiesTest extends WP_UnitTestCase {
+	use EventSubmissionReviewFixtures {
+		set_up as private enter_review;
+	}
 
 	private EventSubmissionAbilities $abilities;
 
@@ -49,7 +49,7 @@ class EventSubmissionAbilitiesTest extends WP_UnitTestCase {
 	);
 
 	public function set_up(): void {
-		parent::set_up();
+		$this->enter_review();
 
 		// The public submission form is served to logged-out visitors, so the
 		// suite defaults to that vantage point. executeDirect() elevates the
@@ -60,10 +60,6 @@ class EventSubmissionAbilitiesTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 
 		$this->abilities = new EventSubmissionAbilities();
-	}
-
-	public function tear_down(): void {
-		parent::tear_down();
 	}
 
 	// ─── Registration ──────────────────────────────────────────────────
@@ -342,66 +338,28 @@ class EventSubmissionAbilitiesTest extends WP_UnitTestCase {
 
 	// ─── Notifications ─────────────────────────────────────────────────
 
-	public function test_submission_sends_two_emails(): void {
-		$sent_emails = array();
-		add_filter(
-			'wp_mail',
-			function ( $args ) use ( &$sent_emails ) {
-				$sent_emails[] = $args;
-				return $args;
-			}
-		);
-
+	public function test_submission_confirms_to_submitter_then_asks_admin_to_review_the_stored_event(): void {
 		$this->abilities->executeSubmitEvent( $this->valid_input );
 
-		// One to the submitter, one to admin.
-		$this->assertCount( 2, $sent_emails );
+		// Only the submitter hears about a submission that has not been stored yet.
+		$this->assertCount( 1, $this->submission_emails() );
+		$this->assertStringContainsString( 'Event Submission Received', $this->submission_emails()[0]['subject'] );
 
-		$subjects = wp_list_pluck( $sent_emails, 'subject' );
-		$this->assertTrue(
-			in_array(
-				true,
-				array_map(
-					function ( $s ) {
-						return str_contains( $s, 'Event Submission Received' );
-					},
-					$subjects
-				),
-				true
-			),
-			'Submitter confirmation email not sent.'
-		);
-		$this->assertTrue(
-			in_array(
-				true,
-				array_map(
-					function ( $s ) {
-						return str_contains( $s, 'New Event Submission' );
-					},
-					$subjects
-				),
-				true
-			),
-			'Admin notification email not sent.'
-		);
+		$event_id = $this->create_submission( $this->valid_input['event_title'], array( 'startDate' => '2026-04-17' ), array(), $this->valid_input['contact_email'] );
+		$this->finish_upsert( $event_id );
+
+		$emails = $this->submission_emails();
+		$this->assertCount( 2, $emails, 'Admin notification email not sent.' );
+		$this->assertStringContainsString( 'Review event submission: ' . $this->valid_input['event_title'], $emails[1]['subject'] );
+		$this->assertSame( array( get_option( 'admin_email' ) ), (array) $emails[1]['to'] );
 	}
 
 	public function test_submitter_email_goes_to_correct_address(): void {
 		// Anonymous submitter (the default per set_up()): the confirmation
 		// goes to whatever email address they typed into the form.
-		$sent_emails = array();
-		add_filter(
-			'wp_mail',
-			function ( $args ) use ( &$sent_emails ) {
-				$sent_emails[] = $args;
-				return $args;
-			}
-		);
-
 		$this->abilities->executeSubmitEvent( $this->valid_input );
 
-		$recipients = wp_list_pluck( $sent_emails, 'to' );
-		$this->assertContains( $this->valid_input['contact_email'], $recipients );
+		$this->assertSame( array( array( $this->valid_input['contact_email'] ) ), $this->recipients() );
 	}
 
 	public function test_logged_in_user_receives_confirmation_email(): void {
@@ -413,36 +371,45 @@ class EventSubmissionAbilitiesTest extends WP_UnitTestCase {
 		);
 		wp_set_current_user( $user_id );
 
-		$sent_emails = array();
-		add_filter(
-			'wp_mail',
-			function ( $args ) use ( &$sent_emails ) {
-				$sent_emails[] = $args;
-				return $args;
-			}
+		$this->abilities->executeSubmitEvent(
+			array(
+				'event_title' => 'Member Show',
+				'event_date'  => '2026-07-01',
+			)
 		);
 
-		$input = array(
-			'event_title' => 'Member Show',
-			'event_date'  => '2026-07-01',
-		);
+		$this->assertSame( array( array( 'fan@extrachill.com' ) ), $this->recipients() );
+	}
 
-		$this->abilities->executeSubmitEvent( $input );
+	/** Emails about submissions, without the admin notice for the account an anonymous submission creates. */
+	private function submission_emails(): array {
+		return array_values( array_filter( $this->emails, static fn( array $email ): bool => false !== stripos( $email['subject'], 'event submission' ) ) );
+	}
 
-		// Should get 2 emails: one to the logged-in user, one to admin.
-		$this->assertCount( 2, $sent_emails );
-		$recipients = wp_list_pluck( $sent_emails, 'to' );
-		$this->assertContains( 'fan@extrachill.com', $recipients );
+	/** Recipients of each submission email. */
+	private function recipients(): array {
+		return array_map( static fn( array $email ): array => (array) $email['to'], $this->submission_emails() );
 	}
 
 	// ─── Error Handling ────────────────────────────────────────────────
 
 	public function test_execute_direct_returns_error_when_dm_unavailable(): void {
-		// Verify the ability returns a WP_Error, not an exception or crash,
-		// when datamachine/execute-workflow is unavailable.
-		// This is implicitly tested by other tests succeeding.
-		// Direct test would require unregistering a core ability which
-		// triggers WP doing_it_wrong notices in the test framework.
-		$this->assertTrue( true );
+		$ability  = wp_get_ability( 'datamachine/execute-workflow' );
+		$registry = \WP_Abilities_Registry::get_instance();
+		$property = new \ReflectionProperty( $registry, 'registered_abilities' );
+		$all      = $property->getValue( $registry );
+		$this->assertNotNull( $ability );
+		$this->setExpectedIncorrectUsage( 'WP_Abilities_Registry::get_registered' );
+
+		wp_unregister_ability( 'datamachine/execute-workflow' );
+		try {
+			$result = $this->abilities->executeSubmitEvent( $this->valid_input );
+		} finally {
+			$property->setValue( $registry, $all );
+		}
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'dm_unavailable', $result->get_error_code() );
+		$this->assertSame( array(), $this->submission_emails() );
 	}
 }
