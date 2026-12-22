@@ -29,6 +29,12 @@
             "slug": "extrachill-artist-platform",
             "pluginFile": "extrachill-artist-platform/contract.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-booking",
+            "slug": "extrachill-booking",
+            "pluginFile": "extrachill-booking/extrachill-booking.php",
+            "activate": false
           }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed",
@@ -109,11 +115,6 @@
             "runtime": "host"
           },
           {
-            "name": "commerce-seller-notifications-unit",
-            "config": "phpunit-commerce-seller-notifications-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "eventbrite-import-unit",
             "config": "phpunit-eventbrite-import-unit.xml.dist",
             "runtime": "host"
@@ -141,31 +142,6 @@
           {
             "name": "event-type-titles-unit",
             "config": "phpunit-event-type-titles-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "music-event-policy-unit",
-            "config": "phpunit-music-event-policy-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "archive-layout-unit",
-            "config": "phpunit-archive-layout-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "promoted-events-unit",
-            "config": "phpunit-promoted-events-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "priority-promoter-unit",
-            "config": "phpunit-priority-promoter-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "event-publication-email-unit",
-            "config": "phpunit-event-publication-email-unit.xml.dist",
             "runtime": "host"
           },
           {
@@ -219,11 +195,6 @@
             "runtime": "host"
           },
           {
-            "name": "submission-trust-unit",
-            "config": "phpunit-submission-trust-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "submission-venue-unit",
             "config": "phpunit-submission-venue-unit.xml.dist",
             "runtime": "host"
@@ -271,11 +242,6 @@
           {
             "name": "venue-calendar-feed",
             "config": "phpunit-venue-calendar-feed.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "dme-ability-capabilities-unit",
-            "config": "phpunit-dme-ability-capabilities-unit.xml.dist",
             "runtime": "host"
           },
           {

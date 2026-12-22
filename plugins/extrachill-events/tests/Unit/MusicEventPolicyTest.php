@@ -5,16 +5,20 @@
  * @package ExtraChillEvents\Tests
  */
 
-use PHPUnit\Framework\TestCase;
+use DataMachineEvents\Blocks\Calendar\Cache\CalendarCache;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-require_once dirname( __DIR__, 2 ) . '/inc/core/data-machine-events/init.php';
+require_once dirname( __DIR__ ) . '/Support/EventsSiteFixtures.php';
 
 /** Exercise the registered callbacks through the filter interface. */
-final class MusicEventPolicyTest extends TestCase {
+final class MusicEventPolicyTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+	}
 
-	protected function setUp(): void {
-		$GLOBALS['ec_test_filters'] = array();
-		$GLOBALS['music_policy']    = array();
+	/** Register the music policy even when the sandbox loads this plugin before Data Machine Events. */
+	public function set_up(): void {
+		$this->enter_events_site();
 		extrachill_events_init_data_machine_integration();
 	}
 
@@ -44,7 +48,7 @@ final class MusicEventPolicyTest extends TestCase {
 		$hook = 'data_machine_events_normalize_performer_name';
 		$name = 'Nina &amp; Friends';
 		$this->assertSame( $name, apply_filters( $hook, $name, 'artist' ) );
-		$GLOBALS['music_policy']['lookup']['name']['artist']['nina'] = new WP_Term( 1, 'Nina' );
+		$this->create_term( 'artist', 'Nina' );
 		$this->assertSame( 'Nina', apply_filters( $hook, $name, 'artist' ) );
 		$this->assertSame( 'Nina', apply_filters( $hook, 'Nina and her band', 'artist' ) );
 		$this->assertSame( 'NINA & Friends', apply_filters( $hook, 'NINA & Friends', 'artist' ) );
@@ -71,67 +75,74 @@ final class MusicEventPolicyTest extends TestCase {
 		$this->assertSame( array(), apply_filters( $hook, array() ) );
 	}
 
+	/** Create a venue in a city. */
+	private function create_venue( string $name, string $city ): int {
+		$venue_id = $this->create_term( 'venue', $name );
+		update_term_meta( $venue_id, '_venue_city', $city );
+		return $venue_id;
+	}
+
 	public function test_prose_puts_tour_before_venue_and_history_after(): void {
-		$GLOBALS['music_policy'] = array(
-			'terms'  => array(
-				10 => array( 'artist' => array( new WP_Term( 41, 'A & B' ) ) ),
-				12 => array( 'venue' => array( new WP_Term( 51, 'Away Venue' ) ) ),
-				13 => array( 'venue' => array( new WP_Term( 52, 'Local Venue' ) ) ),
-			),
-			'venues' => array(
-				51 => array(
-					'city' => 'Asheville',
-					'name' => 'Away Venue',
-				),
-				52 => array(
-					'city' => 'charleston',
-					'name' => 'Local Venue',
-				),
-			),
-			'events' => array(
-				'upcoming' => array( 11 ),
-				'past'     => array( 12, 13 ),
-			),
-			'posts'  => array(
-				11 => new WP_Post( 11, 'Upcoming <Show>' ),
-				12 => new WP_Post( 12, 'Not Local' ),
-				13 => new WP_Post( 13, 'Past Local Show' ),
-			),
-			'dates'  => array(
-				11 => (object) array( 'start_datetime' => '2027-01-01 18:00:00' ),
-				13 => (object) array( 'start_datetime' => '2026-09-01 18:00:00' ),
-			),
+		update_option( 'date_format', 'Y-m-d' );
+		// Editors with unfiltered_html can store markup in titles; output must escape it.
+		kses_remove_filters();
+
+		$artist  = $this->create_term( 'artist', 'A & B' );
+		$other   = $this->create_term( 'artist', 'Someone Else' );
+		$away    = $this->create_venue( 'Away Venue', 'Asheville' );
+		$local   = $this->create_venue( 'Local Venue', 'charleston' );
+		$current = $this->create_event( array( 'post_title' => 'Current Show' ), '+5 days', array( 'artist' => $artist ) );
+		$next    = $this->create_event( array( 'post_title' => 'Upcoming <Show>' ), '+30 days', array( 'artist' => $artist ) );
+		$this->create_event( array( 'post_title' => 'Unrelated Show' ), '+20 days', array( 'artist' => $other ) );
+		$this->create_event(
+			array( 'post_title' => 'Not Local' ),
+			'-10 days',
+			array(
+				'artist' => $artist,
+				'venue'  => $away,
+			)
+		);
+		$this->create_event(
+			array( 'post_title' => 'Past Local Show' ),
+			'-20 days',
+			array(
+				'artist' => $artist,
+				'venue'  => $local,
+			)
 		);
 
 		$hook     = 'data_machine_events_prose_sections';
 		$venue    = array( 'venue' => '<section>Venue</section>' );
 		$context  = array( 'venue_data' => array( 'city' => 'Charleston' ) );
-		$sections = apply_filters( $hook, $venue, 10, $context );
+		$sections = apply_filters( $hook, $venue, $current, $context );
+		$date     = substr( $this->event_start( '+30 days' ), 0, 10 );
 
 		$this->assertSame( array( 'tour', 'venue', 'artist_history' ), array_keys( $sections ) );
 		$this->assertSame( $venue['venue'], $sections['venue'] );
 		$this->assertStringContainsString( 'event-prose--tour', $sections['tour'] );
-		$this->assertStringContainsString( 'Upcoming &lt;Show&gt;</a> (2027-01-01)', $sections['tour'] );
+		$this->assertStringContainsString( 'Upcoming &lt;Show&gt;</a> (' . $date . ')', $sections['tour'] );
 		$this->assertStringContainsString( 'A &amp; B', $sections['tour'] );
+		$this->assertStringNotContainsString( 'Current Show', $sections['tour'], 'The current event is excluded.' );
+		$this->assertStringNotContainsString( 'Unrelated Show', $sections['tour'], 'Only the same artist is queried.' );
 		$this->assertStringContainsString( 'event-prose--artist-city', $sections['artist_history'] );
 		$this->assertStringContainsString( 'Past Local Show</a>', $sections['artist_history'] );
 		$this->assertStringNotContainsString( 'Not Local', $sections['artist_history'] );
-		$this->assertSame( array( 'upcoming', 'past' ), array_column( $GLOBALS['music_policy']['queries'], 'scope' ) );
-		$this->assertSame( array( 10 ), $GLOBALS['music_policy']['queries'][0]['exclude'] );
-		$this->assertSame( array( 'artist' => array( 41 ) ), $GLOBALS['music_policy']['queries'][0]['tax_filters'] );
-		$this->assertSame( $sections, apply_filters( $hook, $venue, 10, $context ) );
-		$this->assertCount( 2, $GLOBALS['music_policy']['queries'] );
-		$GLOBALS['music_policy']['generation'] = 'changed';
-		apply_filters( $hook, $venue, 10, $context );
-		$this->assertCount( 4, $GLOBALS['music_policy']['queries'] );
+
+		// Rename the event behind the calendar's back: the cached prose stays until its generation changes.
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_title' => 'Renamed Show' ), array( 'ID' => $next ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Bypasses invalidation hooks on purpose.
+		wp_cache_delete( $next, 'posts' );
+		$this->assertSame( $sections, apply_filters( $hook, $venue, $current, $context ) );
+		CalendarCache::invalidate();
+		$this->assertStringContainsString( 'Renamed Show</a>', apply_filters( $hook, $venue, $current, $context )['tour'] );
 	}
 
 	public function test_prose_emits_zero_bytes_when_no_events_match(): void {
-		$GLOBALS['music_policy']['terms'][10]['artist'] = array( new WP_Term( 41, 'Artist' ) );
+		$current = $this->create_event( array(), '+5 days', array( 'artist' => $this->create_term( 'artist', 'Artist' ) ) );
 		$hook    = 'data_machine_events_prose_sections';
 		$context = array( 'venue_data' => array( 'city' => 'Charleston' ) );
-		$this->assertSame( '', implode( '', apply_filters( $hook, array(), 10, $context ) ) );
+		$this->assertSame( '', implode( '', apply_filters( $hook, array(), $current, $context ) ) );
 		$venue = array( 'venue' => '<section>Venue</section>' );
-		$this->assertSame( $venue, apply_filters( $hook, $venue, 10, $context ) );
+		$this->assertSame( $venue, apply_filters( $hook, $venue, $current, $context ) );
 	}
 }
