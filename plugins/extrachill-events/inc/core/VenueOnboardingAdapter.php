@@ -181,7 +181,7 @@ class VenueOnboardingAdapter implements TeamOnboardingAdapter, TeamClaimMessages
 	 *
 	 * @param array  $claim  Reviewed claim.
 	 * @param string $reason Reviewer reason (rendered by the notifier).
-	 * @return array {subject, intro, cta_url, cta_label, from_name}
+	 * @return array {subject, intro, cta_url, cta_label, from_name}, plus sections on approval.
 	 */
 	public function claim_decision_email( array $claim, string $reason ) {
 		unset( $reason );
@@ -203,11 +203,70 @@ class VenueOnboardingAdapter implements TeamOnboardingAdapter, TeamClaimMessages
 			/* translators: %s: Venue name. */
 			'subject'   => sprintf( __( 'Your claim on %s was approved', 'extrachill-events' ), $name ),
 			/* translators: %s: Venue name. */
-			'intro'     => sprintf( __( 'Good news: you now manage %s on Extra Chill. Update its calendar, profile and team from Venue Settings.', 'extrachill-events' ), $name ),
+			'intro'     => sprintf( __( 'Good news: you now manage %s on Extra Chill. Here is what you can do, all in one place.', 'extrachill-events' ), $name ),
+			'sections'  => $this->approval_sections( $subject['url'] ),
 			'cta_url'   => function_exists( 'ec_events_get_venue_settings_url' ) ? ec_events_get_venue_settings_url( $team_id ) : $subject['url'],
 			'cta_label' => __( 'Manage your venue', 'extrachill-events' ),
 			'from_name' => 'Extra Chill Events',
 		);
+	}
+
+	/**
+	 * The venue tools listed in the approval email.
+	 *
+	 * @param string $venue_url The venue's public Events page.
+	 * @return array[]
+	 */
+	private function approval_sections( string $venue_url ): array {
+		return array(
+			$this->section(
+				'events',
+				__( 'List and manage your events', 'extrachill-events' ),
+				__( 'Connect your venue calendar or submit shows one at a time. Each show gets a full listing on your venue page.', 'extrachill-events' ),
+				$venue_url,
+				__( 'Your venue page:', 'extrachill-events' )
+			),
+			$this->section(
+				'booking',
+				__( 'Booking portal', 'extrachill-events' ),
+				__( 'Take show requests through your own booking form and answer artists in one place.', 'extrachill-events' )
+			),
+			$this->section(
+				'door',
+				__( 'Door check-in', 'extrachill-events' ),
+				__( 'Check in guests and ticket buyers from your phone.', 'extrachill-events' )
+			),
+			$this->section(
+				'tickets',
+				__( 'Ticketing', 'extrachill-events' ),
+				__( 'Sell tickets on your event pages and track sales by show.', 'extrachill-events' )
+			),
+		);
+	}
+
+	/**
+	 * One tool in the approval email, with its example link when there is one.
+	 *
+	 * @param string $tool      Tool key in the `extrachill_team_claim_example_links` filter.
+	 * @param string $heading   Tool name.
+	 * @param string $text      One line on what it does.
+	 * @param string $own_url   The claimant's own page, linked when the tool has no example.
+	 * @param string $own_label Text before the own-page link.
+	 * @return array{heading: string, text: string, link_url?: string, link_label?: string}
+	 */
+	private function section( string $tool, string $heading, string $text, string $own_url = '', string $own_label = '' ): array {
+		$section = array(
+			'heading' => $heading,
+			'text'    => $text,
+		);
+		$example = function_exists( 'ec_users_team_claim_example_url' ) ? ec_users_team_claim_example_url( $tool ) : '';
+		if ( '' !== $example ) {
+			$section['link_url'] = $example;
+		} elseif ( '' !== $own_url ) {
+			$section['link_url']   = $own_url;
+			$section['link_label'] = $own_label;
+		}
+		return $section;
 	}
 
 	/** Build the signed accept-route URL for one invitation. */
