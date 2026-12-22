@@ -390,6 +390,15 @@ genre_test_assert(
 	'seeding stamps the hashed vocabulary option'
 );
 
+genre_test_assert(
+	array( 'Shoegaze', 'idk' ) === extrachill_network_unrecognized_genres( 'Rock, Shoegaze/Jazz, idk, idk, R&B, ' ),
+	'unknown genre values are reported once, as typed'
+);
+genre_test_assert(
+	array() === extrachill_network_unrecognized_genres( '' ),
+	'an empty genre value reports nothing'
+);
+
 $before = count( $GLOBALS['genre_test']['inserts'] );
 extrachill_network_maybe_seed_genre_vocabulary();
 genre_test_assert(

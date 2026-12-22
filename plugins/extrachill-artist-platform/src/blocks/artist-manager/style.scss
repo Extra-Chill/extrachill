@@ -18,6 +18,10 @@
   justify-content: flex-end;
 }
 
+.ec-am__save-status:empty {
+  display: none;
+}
+
 .ec-am .ec-field-group {
   margin-bottom: 0;
 

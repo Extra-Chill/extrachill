@@ -44,6 +44,7 @@ import ShowsTab from './components/ShowsTab';
 import WhereToPlayTab from './components/WhereToPlayTab';
 import ScenePicker from './components/ScenePicker';
 import { downloadSubscribersCsv } from './subscribers-csv';
+import { buildArtistPayload, genreLimitError, unrecognizedGenresMessage } from './artist-payload';
 
 const isValidEmail = (email) => {
 	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -72,6 +73,7 @@ const useConfig = () => {
 			return {
 				restUrl: config.restUrl,
 				nonce: config.nonce,
+				genreOptions: Array.isArray(config.genreOptions) ? config.genreOptions : [],
 				userArtists: Array.isArray(config.userArtists) ? config.userArtists : [],
 				selectedId: config.selectedId || 0,
 				initialTab: config.initialTab || '',
@@ -212,7 +214,7 @@ const InfoTab = ({ formState, setFormState, selectedId }) => {
 				</select>
 			</FieldGroup>
 
-			<FieldGroup label="Genre">
+			<FieldGroup label="Genre" help="Up to three genres, separated by commas.">
 				<input
 					type="text"
 					value={formState.genres}
@@ -618,9 +620,11 @@ const App = () => {
 	const [saving, setSaving] = useState(false);
 	const [saveSuccess, setSaveSuccess] = useState(false);
 	const [error, setError] = useState('');
+	const [genreNotice, setGenreNotice] = useState('');
 	const [formState, setFormState] = useState(() => getInitialFormState(null));
 
 	const loadArtist = async (id) => {
+		setGenreNotice('');
 		if (!id || id <= 0) {
 			setArtist(null);
 			setFormState(getInitialFormState(null));
@@ -646,6 +650,9 @@ const App = () => {
 	}, [ initialSelectedId ]);
 
 	const handleSave = async () => {
+		setSaveSuccess(false);
+		setGenreNotice('');
+
 		if (!selectedId) {
 			setError('No artist selected.');
 			return;
@@ -661,27 +668,20 @@ const App = () => {
 			return;
 		}
 
+		const genreError = genreLimitError(formState.genres);
+		if (genreError) {
+			setError(genreError);
+			return;
+		}
+
 		setSaving(true);
-		setSaveSuccess(false);
 		setError('');
 
-		const payload = {
-			name: formState.name,
-			bio: formState.bio,
-			...( formState.localScene ? { local_scene: formState.localScene } : {} ),
-			genres: formState.genres
-				.split(',')
-				.map((g) => g.trim())
-				.filter(Boolean),
-			performer_kind: formState.performerKind,
-			profile_image_id: formState.profileImageId,
-			header_image_id: formState.headerImageId,
-		};
-
 		try {
-			const updated = await updateArtist(selectedId, payload);
+			const updated = await updateArtist(selectedId, buildArtistPayload(formState));
 			setArtist(updated);
 			setFormState(getInitialFormState(updated));
+			setGenreNotice(unrecognizedGenresMessage(updated?.unrecognized_genres, config.genreOptions));
 			setSaveSuccess(true);
 			setTimeout(() => setSaveSuccess(false), 3000);
 		} catch (err) {
@@ -758,8 +758,6 @@ const App = () => {
 								selectedId={selectedId}
 								onChange={handleSelect}
 							/>
-							{error && <InlineStatus tone="error">{error}</InlineStatus>}
-							{saveSuccess && <InlineStatus tone="success">Saved!</InlineStatus>}
 							{artist?.slug && config.artistSiteUrl && (
 								<a
 									href={`${config.artistSiteUrl}/${artist.slug}`}
@@ -776,6 +774,11 @@ const App = () => {
 									{ __( 'Short Links', 'extrachill-artist-platform' ) }
 								</a>
 							)}
+							<div className="ec-am__save-status" role="status">
+								{error && <InlineStatus tone="error">{error}</InlineStatus>}
+								{saveSuccess && <InlineStatus tone="success">Saved!</InlineStatus>}
+								{genreNotice && <InlineStatus tone="warning">{genreNotice}</InlineStatus>}
+							</div>
 							<button
 								type="button"
 								className="button-primary button-small"

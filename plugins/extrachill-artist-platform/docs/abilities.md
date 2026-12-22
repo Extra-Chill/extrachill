@@ -52,7 +52,7 @@ Shared [actor helpers](../inc/abilities/helpers.php) resolve an Agents API princ
 
 - **Purpose:** Update an existing artist profile. Supports partial updates. See [existing documentation](profile-image-storage.md).
 - **Input:** `artist_id` (integer, required); `name` (string, optional); `bio` (string, optional); `local_scene` (string, optional); `local_city` (string, optional); `genres` (array of string, optional) [maxItems=3]; `profile_image_id` (integer, optional); `header_image_id` (integer, optional)
-- **Output:** Object with `id`, `name`, `slug`, `bio`, nullable `local_city`/`local_scene`, `local_scene_label`, `genres`/`genre_labels` arrays, nullable profile/header image IDs and URLs, and nullable `link_page_id`. If the read ability is absent, returns only `id`.
+- **Output:** Object with `id`, `name`, `slug`, `bio`, nullable `local_city`/`local_scene`, `local_scene_label`, `genres`/`genre_labels` arrays, nullable profile/header image IDs and URLs, and nullable `link_page_id`. When `genres` was supplied, `unrecognized_genres` lists the values that were dropped. If the read ability is absent, returns only `id`.
 - **Permission:** Artist-management check: nonzero `artist_id`/`id` and `ec_user_can('manage_artist', {artist_id, user_id: acting user})`. Trusted system execution accepts a nonzero artist ID. See the actor rules above.
 - **Exposure:** `show_in_rest: true`. API route: `PUT /artists/{id}`. CLI command: `wp extrachill artists update`.
 - **Side effects:** Updates supplied post fields, scene/city, genres and image metadata (0 removes images; empty genres clears). Projection-affecting updates lock the Link Page, push artist identity, and fire `ec_link_page_save` when a page exists.

@@ -38,6 +38,7 @@ $selected_artist_id = (int) $manager_state['selectedId'];
 $config = array(
 	'restUrl'         => rest_url( 'extrachill/v1/' ),
 	'nonce'           => wp_create_nonce( 'wp_rest' ),
+	'genreOptions'    => function_exists( 'extrachill_network_get_genre_vocabulary' ) ? array_values( extrachill_network_get_genre_vocabulary() ) : array(),
 	'userArtists'     => $manager_state['userArtists'],
 	'selectedId'      => $selected_artist_id,
 	'initialTab'      => $manager_state['initialTab'],

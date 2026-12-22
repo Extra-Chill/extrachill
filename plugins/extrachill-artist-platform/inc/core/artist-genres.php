@@ -64,6 +64,21 @@ function ec_artist_normalize_genre_input( $value ) {
 }
 
 /**
+ * List the submitted genres the network vocabulary does not recognize.
+ *
+ * ec_artist_set_genres() drops these, so callers use this to tell the artist.
+ *
+ * @param mixed $input Genre string, comma-separated string, or string[].
+ * @return string[] Unrecognized values as typed.
+ */
+function ec_artist_unrecognized_genres( $input ) {
+	if ( ! function_exists( 'extrachill_network_unrecognized_genres' ) ) {
+		return array();
+	}
+	return extrachill_network_unrecognized_genres( implode( ', ', ec_artist_normalize_genre_input( $input ) ) );
+}
+
+/**
  * Read the genre terms assigned to an artist profile.
  *
  * @param int $profile_id Artist profile post ID.

@@ -382,14 +382,27 @@ final class Artist_Link_Pages extends \ExtraChill\LinkPages\Owned_Link_Pages {
 	 * the storage blog, and re-checks the binding inside it. With no page the
 	 * callback receives 0, or `no_link_page` is returned when one is required.
 	 *
+	 * Only the lock and owner checks run on the storage blog. The callback runs
+	 * on the caller's blog, because it mutates artist data; page reads and
+	 * writes inside it must enter the storage blog themselves.
+	 *
 	 * @param int      $artist_id         Artist profile ID.
 	 * @param callable $callback          Mutation receiving the Link Page ID.
 	 * @param bool     $require_link_page Whether a missing page is an error.
 	 * @return mixed|\WP_Error
 	 */
 	public static function with_link_page_lock( int $artist_id, callable $callback, bool $require_link_page = false ) {
+		$caller_blog_id = (int) get_current_blog_id();
+		$run_callback   = static function ( int $link_page_id ) use ( $caller_blog_id, $callback ) {
+			return ec_with_blog(
+				$caller_blog_id,
+				static function () use ( $callback, $link_page_id ) {
+					return call_user_func( $callback, $link_page_id );
+				}
+			);
+		};
 		return ec_with_link_page_storage_blog(
-			static function () use ( $artist_id, $callback, $require_link_page ) {
+			static function () use ( $artist_id, $run_callback, $require_link_page ) {
 				$reference = self::owner_reference( $artist_id );
 				if ( is_wp_error( $reference ) ) {
 					return $reference;
@@ -400,19 +413,32 @@ final class Artist_Link_Pages extends \ExtraChill\LinkPages\Owned_Link_Pages {
 				}
 				$link_page_id = (int) $link_page_id;
 				if ( ! $link_page_id ) {
-					return $require_link_page ? new \WP_Error( 'no_link_page', 'No link page exists for this artist.' ) : call_user_func( $callback, 0 );
+					return $require_link_page ? new \WP_Error( 'no_link_page', 'No link page exists for this artist.' ) : $run_callback( 0 );
 				}
 				return ec_with_link_page_lock_scope(
 					$link_page_id,
-					static function () use ( $link_page_id, $reference, $callback ) {
+					static function () use ( $link_page_id, $reference, $run_callback ) {
 						$owner = ec_get_link_page_owner( $link_page_id );
 						if ( is_wp_error( $owner ) || $owner['reference'] !== $reference ) {
 							return new \WP_Error( 'artist_link_page_owner_mismatch', 'The canonical Link Page owner changed before the mutation.' );
 						}
-						return call_user_func( $callback, $link_page_id );
+						return $run_callback( $link_page_id );
 					},
 					'separate'
 				);
+			}
+		);
+	}
+
+	/**
+	 * Fire `ec_link_page_save` on the storage blog, where its page ID resolves.
+	 *
+	 * @param int $link_page_id Link Page ID on the storage blog.
+	 */
+	public static function announce_save( int $link_page_id ): void {
+		ec_with_link_page_storage_blog(
+			static function () use ( $link_page_id ) {
+				do_action( 'ec_link_page_save', $link_page_id );
 			}
 		);
 	}

@@ -199,6 +199,22 @@ function extrachill_api_artist_get_handler( WP_REST_Request $request ) {
 }
 
 /**
+ * Give ability input-validation failures a 400 status instead of the default 500.
+ *
+ * @param WP_Error $error Ability error.
+ * @return WP_Error The same error.
+ */
+function extrachill_api_artist_input_error( WP_Error $error ) {
+	$data = $error->get_error_data();
+	if ( 'ability_invalid_input' === $error->get_error_code() && ( ! is_array( $data ) || ! isset( $data['status'] ) ) ) {
+		$data           = is_array( $data ) ? $data : array();
+		$data['status'] = 400;
+		$error->add_data( $data, 'ability_invalid_input' );
+	}
+	return $error;
+}
+
+/**
  * POST handler - create artist via ability.
  */
 function extrachill_api_artist_post_handler( WP_REST_Request $request ) {
@@ -220,7 +236,7 @@ function extrachill_api_artist_post_handler( WP_REST_Request $request ) {
 	$result = $ability->execute( $input );
 
 	if ( is_wp_error( $result ) ) {
-		return $result;
+		return extrachill_api_artist_input_error( $result );
 	}
 
 	return rest_ensure_response( $result );
@@ -253,7 +269,7 @@ function extrachill_api_artist_put_handler( WP_REST_Request $request ) {
 	$result = $ability->execute( $input );
 
 	if ( is_wp_error( $result ) ) {
-		return $result;
+		return extrachill_api_artist_input_error( $result );
 	}
 
 	return rest_ensure_response( $result );

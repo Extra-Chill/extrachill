@@ -760,8 +760,8 @@ final class LinkPageOwnerReferenceTest extends EC_Artist_Platform_TestCase {
 
 		$this->assertSame( array(
 			'link_page_id' => $page,
-			'blog_id'      => $this->artistBlog(),
-		), $result );
+			'blog_id'      => 1,
+		), $result, 'The mutation runs on the caller blog while the storage-site lock is held.' );
 		$this->assertSame( 1, $blog_after_lock );
 		$this->assertSame( array(), $stack_after_lock, 'The caller context must survive the cross-blog mutation.' );
 		$this->assertArrayNotHasKey( 'ec_artist_link_page_local_lock', $GLOBALS );
