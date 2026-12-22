@@ -171,7 +171,6 @@ function extrachill_shop_get_manager_state( ?string $requested ): array {
 
 	foreach ( $sellers as &$seller ) {
 		$seller['storefront_url']   = extrachill_shop_get_seller_store_url( $seller );
-		$seller['manage_url']       = (string) ( $seller['manage_url'] ?? '' );
 		$seller['ticket_sales_url'] = extrachill_shop_seller_ticket_sales_url( $seller );
 	}
 	unset( $seller );

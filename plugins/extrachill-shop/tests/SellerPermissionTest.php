@@ -73,6 +73,11 @@ final class SellerPermissionTest extends TestCase {
 		);
 	}
 
+	public function test_unstructured_owner_response_is_refused(): void {
+		$GLOBALS['test_owner_callback'] = static fn() => '<html>Bad gateway</html>';
+		$this->assertSame( 'owner_runtime_invalid_response', $this->can( self::MEMBER, 'venue', 1524 )->get_error_code() );
+	}
+
 	public function test_artist_member_allowed_and_outsider_denied(): void {
 		$this->assertTrue( $this->can( self::MEMBER, 'artist', 9 ) );
 		$this->assertSame( 'cannot_manage_seller', $this->can( self::OUTSIDER, 'artist', 9 )->get_error_code() );

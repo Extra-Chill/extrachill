@@ -117,17 +117,19 @@ function extrachill_shop_execute_priority_boost_owner_ability( array $input ) {
 		return new WP_Error( 'owner_runtime_unavailable', __( 'The owning site runtime is unavailable.', 'extrachill-shop' ), array( 'status' => 503 ) );
 	}
 
-	return ec_cross_site_rest_request_http(
-		'events',
-		'POST',
-		EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_ROUTE,
-		array(
-			'user_id'           => 0,
-			'body'              => array( 'input' => $input ),
-			'service_assertion' => array(
-				'service_id' => EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_ID,
-				'scope'      => EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_SCOPE,
-			),
+	return extrachill_shop_owner_response(
+		ec_cross_site_rest_request_http(
+			'events',
+			'POST',
+			EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_ROUTE,
+			array(
+				'user_id'           => 0,
+				'body'              => array( 'input' => $input ),
+				'service_assertion' => array(
+					'service_id' => EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_ID,
+					'scope'      => EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_SCOPE,
+				),
+			)
 		)
 	);
 }

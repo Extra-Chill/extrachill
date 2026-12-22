@@ -45,12 +45,27 @@ function extrachill_shop_execute_owner_ability( $site_key, $ability, $method, ar
 		$args['body'] = array( 'input' => $input );
 	}
 
-	return ec_cross_site_rest_request_http(
-		$site_key,
-		$method,
-		'/wp-abilities/v1/abilities/' . $ability . '/run',
-		$args
+	return extrachill_shop_owner_response(
+		ec_cross_site_rest_request_http(
+			$site_key,
+			$method,
+			'/wp-abilities/v1/abilities/' . $ability . '/run',
+			$args
+		)
 	);
+}
+
+/**
+ * Accept only a structured answer from an owning site.
+ *
+ * @param array|string|WP_Error $response Cross-site response.
+ * @return array|WP_Error
+ */
+function extrachill_shop_owner_response( $response ) {
+	if ( is_array( $response ) || is_wp_error( $response ) ) {
+		return $response;
+	}
+	return new WP_Error( 'owner_runtime_invalid_response', __( 'The owning site returned an invalid response.', 'extrachill-shop' ), array( 'status' => 502 ) );
 }
 
 /**
