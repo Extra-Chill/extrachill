@@ -35,7 +35,10 @@ class TeamClaimNotifier {
 	 * Tell the team review address that a claim is waiting.
 	 *
 	 * @param array $claim   Pending claim.
-	 * @param array $context Optional submit context; `evidence_url` is shown.
+	 * @param array $context Optional submit context: `evidence_url` is shown, and
+	 *                       `evidence_signals` is a callable taking the claim and
+	 *                       returning advisory results as label => bool. It runs
+	 *                       only when a notice is sent.
 	 * @return bool Whether the email was queued.
 	 */
 	public function submitted( array $claim, array $context = array() ): bool {
@@ -65,9 +68,17 @@ class TeamClaimNotifier {
 			esc_html( $label ),
 			$entity
 		) . '</p>';
-		$body .= '' !== $evidence
+		$body   .= '' !== $evidence
 			? '<p>' . esc_html__( 'Evidence:', 'extrachill-users' ) . ' <a href="' . esc_url( $evidence ) . '">' . esc_html( $evidence ) . '</a></p>'
 			: '<p>' . esc_html__( 'No evidence link was provided.', 'extrachill-users' ) . '</p>';
+		$signals = is_callable( $context['evidence_signals'] ?? null ) ? (array) $context['evidence_signals']( $claim ) : array();
+		if ( ! empty( $signals ) ) {
+			$lines = array();
+			foreach ( $signals as $signal => $passed ) {
+				$lines[] = esc_html( $signal . ': ' . ( $passed ? __( 'yes', 'extrachill-users' ) : __( 'no', 'extrachill-users' ) ) );
+			}
+			$body .= '<p>' . esc_html__( 'Signals (advisory):', 'extrachill-users' ) . ' ' . implode( ' &middot; ', $lines ) . '</p>';
+		}
 		$body .= '<p>' . esc_html__( 'Approve or reject it in the Studio Review tab.', 'extrachill-users' ) . '</p>';
 
 		/* translators: 1: claim type (artist or venue), 2: entity name. */
