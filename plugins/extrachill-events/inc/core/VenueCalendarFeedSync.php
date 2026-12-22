@@ -403,14 +403,13 @@ class VenueCalendarFeedSync {
 		$query['post_status']            = array( 'publish', 'future', 'draft', 'pending', 'private', 'trash' );
 		$query['numberposts']            = -1;
 		$query['meta_query'][1]['value'] = array( $identity, $scoped );
-		unset( $query['meta_query'][2] );
+		unset( $query['meta_query'][2], $query['fields'] );
 
 		$source_id = $identity;
 		foreach ( get_posts( $query ) as $post ) {
-			$post_id = (int) ( is_object( $post ) ? $post->ID : $post );
-			$owner   = absint( get_post_meta( $post_id, self::META_FEED_VENUE, true ) );
+			$owner = absint( get_post_meta( $post->ID, self::META_FEED_VENUE, true ) );
 			if ( $owner === $venue_term_id ) {
-				return (string) get_post_meta( $post_id, '_datamachine_event_source_id', true );
+				return (string) get_post_meta( $post->ID, '_datamachine_event_source_id', true );
 			}
 			if ( $owner ) {
 				$source_id = $scoped;

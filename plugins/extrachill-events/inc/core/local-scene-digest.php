@@ -436,6 +436,10 @@ function extrachill_events_local_scene_digest_candidates( WP_Term $location, int
 		)
 	);
 	remove_filter( 'posts_results', $read_error, PHP_INT_MIN );
+	if ( '' === $query_error && empty( $query['posts'] ) ) {
+		// Date windows are read with direct SQL that never reaches posts_results.
+		$query_error = (string) $wpdb->last_error;
+	}
 	if ( ! isset( $query['posts'] ) || ! is_array( $query['posts'] ) || '' !== $query_error ) {
 		// The query contract always returns a posts list; anything else is a failed read.
 		// WP_Query may have cached a failed read as an empty list; expire it so a retry reaches the database.
