@@ -8,6 +8,31 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * Report an Events contract that lacks the artist mapping helpers.
+ *
+ * The plugins deploy separately, so the loaded contract may be missing or older.
+ *
+ * @return WP_Error|null Closed failure, or null when every helper is available.
+ */
+function ec_artist_events_contract_error(): ?WP_Error {
+	$helpers = array(
+		'extrachill_events_contract_artist_term',
+		'extrachill_events_contract_artist_slug_matches',
+		'extrachill_events_contract_site_artist_term',
+		'extrachill_events_contract_site_artist_slug_matches',
+		'extrachill_events_contract_acquire_artist_mapping_lock',
+		'extrachill_events_contract_release_artist_mapping_lock',
+	);
+	foreach ( $helpers as $helper ) {
+		// @phpstan-ignore function.alreadyNarrowedType (PHPStan scans the current contract; the deployed one may be older.)
+		if ( ! function_exists( $helper ) ) {
+			return new WP_Error( 'artist_events_contract_unavailable', __( 'Events artist mapping is temporarily unavailable.', 'extrachill-artist-platform' ), array( 'status' => 503 ) );
+		}
+	}
+	return null;
+}
+
+/**
  * Resolve a canonical main-site artist term to a validated local Events term.
  *
  * @param int  $artist_term_id Canonical main-site artist term ID.
@@ -20,9 +45,13 @@ function ec_artist_contract_resolve_events_term( int $artist_term_id, bool $allo
 	if ( $main_blog_id < 1 || $events_blog_id < 1 ) {
 		return new WP_Error( 'artist_sites_unresolved', __( 'Could not resolve the main and Events sites.', 'extrachill-artist-platform' ), array( 'status' => 500 ) );
 	}
+	$unavailable = ec_artist_events_contract_error();
+	if ( $unavailable ) {
+		return $unavailable;
+	}
 
-	$mapped_term_id = extrachill_artist_contract_run( static function () use ( $artist_term_id, $allow_mapping ) {
-		$canonical = extrachill_events_read_artist_term( $artist_term_id );
+	$mapped_term_id = extrachill_artist_contract_run( static function () use ( $artist_term_id, $allow_mapping, $main_blog_id ) {
+		$canonical = extrachill_events_contract_site_artist_term( $artist_term_id, $main_blog_id );
 		if ( is_wp_error( $canonical ) ) {
 			return $canonical;
 		}
@@ -35,7 +64,7 @@ function ec_artist_contract_resolve_events_term( int $artist_term_id, bool $allo
 			if ( ! $allow_mapping ) {
 				return new WP_Error( 'artist_mapping_missing', __( 'No Events artist mapping exists.', 'extrachill-artist-platform' ), array( 'status' => 404 ) );
 			}
-			$mapped_term_id = ec_artist_contract_maybe_map_events_term( $canonical );
+			$mapped_term_id = ec_artist_contract_maybe_map_events_term( $canonical, $main_blog_id );
 			if ( is_wp_error( $mapped_term_id ) ) {
 				return $mapped_term_id;
 			}
@@ -73,17 +102,18 @@ function ec_artist_contract_resolve_events_term( int $artist_term_id, bool $allo
  *
  * Must be called in main-site context. Existing mappings are never replaced.
  *
- * @param array   $canonical Canonical artist term.
+ * @param array $canonical    Canonical artist term.
+ * @param int   $main_blog_id Main site ID.
  * @return int|WP_Error Events term ID or a closed failure.
  */
-function ec_artist_contract_maybe_map_events_term( array $canonical ) {
+function ec_artist_contract_maybe_map_events_term( array $canonical, int $main_blog_id ) {
 	$missing      = new WP_Error( 'artist_mapping_missing', __( 'No Events artist mapping exists.', 'extrachill-artist-platform' ), array( 'status' => 404 ) );
 	$canonical_id = (int) $canonical['term_id'];
 	if ( absint( get_term_meta( $canonical_id, '_artist_profile_id', true ) ) < 1 ) {
 		return $missing;
 	}
 
-	$canonical_matches = extrachill_events_read_artist_slug_matches( (string) $canonical['slug'] );
+	$canonical_matches = extrachill_events_contract_site_artist_slug_matches( (string) $canonical['slug'], $main_blog_id );
 	if ( is_wp_error( $canonical_matches ) ) {
 		return $canonical_matches;
 	}
@@ -100,12 +130,12 @@ function ec_artist_contract_maybe_map_events_term( array $canonical ) {
 	}
 
 	$local_id = (int) $local_matches[0]['term_id'];
-	$lock     = \ExtraChillEvents\Core\ArtistMappingLock::acquire( $local_id );
+	$lock     = extrachill_events_contract_acquire_artist_mapping_lock( $local_id );
 	if ( is_wp_error( $lock ) ) {
 		return $lock;
 	}
 	try {
-		$result = ( static function () use ( $canonical_id, $canonical, $local_id, $missing ) {
+		$result = ( static function () use ( $canonical_id, $canonical, $local_id, $missing, $main_blog_id ) {
 			// A concurrent request may have mapped or rebound this artist while we waited.
 			if ( function_exists( 'wp_cache_delete' ) ) {
 				wp_cache_delete( $canonical_id, 'term_meta' );
@@ -114,7 +144,7 @@ function ec_artist_contract_maybe_map_events_term( array $canonical ) {
 			if ( $existing > 0 ) {
 				return $existing;
 			}
-			$matches = extrachill_events_read_artist_slug_matches( (string) $canonical['slug'] );
+			$matches = extrachill_events_contract_site_artist_slug_matches( (string) $canonical['slug'], $main_blog_id );
 			if ( is_wp_error( $matches ) ) {
 				return $matches;
 			}
@@ -147,7 +177,7 @@ function ec_artist_contract_maybe_map_events_term( array $canonical ) {
 				: $local_id;
 		} )();
 	} finally {
-		$released = \ExtraChillEvents\Core\ArtistMappingLock::release( $lock );
+		$released = extrachill_events_contract_release_artist_mapping_lock( $lock );
 	}
 	return is_wp_error( $released ) ? $released : $result;
 }
@@ -156,7 +186,7 @@ function ec_artist_contract_maybe_map_events_term( array $canonical ) {
  * Read reverse mapping claims without hiding taxonomy or database errors.
  *
  * Must be called in main-site context. Lock-owning mutation callers use this
- * after acquiring ArtistMappingLock so a concurrent canonical claim cannot pass.
+ * after acquiring the mapping lock so a concurrent canonical claim cannot pass.
  *
  * @param int $events_term_id Events artist term ID.
  * @return int[]|WP_Error Canonical claimant IDs or a read error.

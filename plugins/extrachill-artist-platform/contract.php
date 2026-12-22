@@ -659,9 +659,6 @@ if ( ! function_exists( 'ec_artist_resolve_events_term' ) ) {
 		if ( $term_id < 1 ) {
 			return new WP_Error( 'invalid_canonical_artist', __( 'The canonical artist term is missing or invalid.', 'extrachill-artist-platform' ), array( 'status' => 404 ) );
 		}
-		$plugins = defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( __DIR__ );
-		require_once $plugins . '/extrachill-events/inc/core/contract-artist-terms.php';
-		require_once $plugins . '/extrachill-events/inc/core/ArtistMappingLock.php';
 		require_once __DIR__ . '/inc/core/artist-contract-events-mapping.php';
 		return ec_artist_contract_resolve_events_term( $term_id, $allow_mapping );
 	}
@@ -680,15 +677,20 @@ if ( ! function_exists( 'ec_artist_events_mapping_claims' ) ) {
 }
 
 if ( ! function_exists( 'ec_artist_canonical_slug_matches' ) ) {
-	/** Read at most two exact-slug canonical artists. */
+	/**
+	 * Read at most two exact-slug canonical artists.
+	 *
+	 * @param string $slug Exact artist slug.
+	 * @return array<int,array{term_id:int,slug:string}>|WP_Error Matching terms or a read error.
+	 */
 	function ec_artist_canonical_slug_matches( string $slug ) {
 		$main = (int) ec_get_blog_id( 'main' );
 		if ( $main < 1 || '' === $slug ) {
 			return array();
 		}
-		$plugins = defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( __DIR__ );
-		require_once $plugins . '/extrachill-events/inc/core/contract-artist-terms.php';
-		return extrachill_artist_contract_run( static fn() => extrachill_events_read_artist_slug_matches( $slug ), $main );
+		require_once __DIR__ . '/inc/core/artist-contract-events-mapping.php';
+		$unavailable = ec_artist_events_contract_error();
+		return $unavailable ? $unavailable : extrachill_events_contract_site_artist_slug_matches( $slug, $main );
 	}
 }
 

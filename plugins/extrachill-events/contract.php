@@ -953,11 +953,34 @@ if ( ! function_exists( 'extrachill_events_canonical_public_entity_projections' 
 	}
 }
 
+if ( ! function_exists( 'extrachill_events_contract_load_artist_terms' ) ) {
+	/**
+	 * Load the artist term queries unless another release already declared them.
+	 *
+	 * A deploy can swap the plugin directory mid-request, so the same file may
+	 * already be loaded from a different real path that require_once cannot match.
+	 */
+	function extrachill_events_contract_load_artist_terms(): void {
+		if ( ! function_exists( 'extrachill_events_read_artist_term' ) ) {
+			require_once __DIR__ . '/inc/core/contract-artist-terms.php';
+		}
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_load_artist_mapping_lock' ) ) {
+	/** Load the artist mapping lock unless another release already declared it. */
+	function extrachill_events_contract_load_artist_mapping_lock(): void {
+		if ( ! class_exists( \ExtraChillEvents\Core\ArtistMappingLock::class, false ) ) {
+			require_once __DIR__ . '/inc/core/ArtistMappingLock.php';
+		}
+	}
+}
+
 if ( ! function_exists( 'extrachill_events_contract_artist_term' ) ) {
 	/** Read one Events artist without leaking a term object across sites. */
 	function extrachill_events_contract_artist_term( int $id ) {
 		return $id > 0 ? extrachill_events_contract_run( static function () use ( $id ) {
-			require_once __DIR__ . '/inc/core/contract-artist-terms.php';
+			extrachill_events_contract_load_artist_terms();
 			return extrachill_events_read_artist_term( $id );
 		} ) : null;
 	}
@@ -967,9 +990,69 @@ if ( ! function_exists( 'extrachill_events_contract_artist_slug_matches' ) ) {
 	/** Read at most two exact-slug Events artists. */
 	function extrachill_events_contract_artist_slug_matches( string $slug ) {
 		return '' !== $slug ? extrachill_events_contract_run( static function () use ( $slug ) {
-			require_once __DIR__ . '/inc/core/contract-artist-terms.php';
+			extrachill_events_contract_load_artist_terms();
 			return extrachill_events_read_artist_slug_matches( $slug );
 		} ) : array();
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_site_artist_term' ) ) {
+	/**
+	 * Read one uncached artist term on an explicit site, such as the main site.
+	 *
+	 * @param int $id      Artist term ID on that site.
+	 * @param int $blog_id Site to read. There is no Events default.
+	 * @return array{term_id:int,slug:string,taxonomy:string}|null|WP_Error Term, absence, or read error.
+	 */
+	function extrachill_events_contract_site_artist_term( int $id, int $blog_id ) {
+		return $id > 0 && $blog_id > 0 ? extrachill_events_contract_run( static function () use ( $id ) {
+			extrachill_events_contract_load_artist_terms();
+			return extrachill_events_read_artist_term( $id );
+		}, $blog_id ) : null;
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_site_artist_slug_matches' ) ) {
+	/**
+	 * Read at most two exact-slug artists on an explicit site, such as the main site.
+	 *
+	 * @param string $slug    Exact artist slug.
+	 * @param int    $blog_id Site to read. There is no Events default.
+	 * @return array<int,array{term_id:int,slug:string}>|WP_Error Matching terms or a read error.
+	 */
+	function extrachill_events_contract_site_artist_slug_matches( string $slug, int $blog_id ) {
+		return '' !== $slug && $blog_id > 0 ? extrachill_events_contract_run( static function () use ( $slug ) {
+			extrachill_events_contract_load_artist_terms();
+			return extrachill_events_read_artist_slug_matches( $slug );
+		}, $blog_id ) : array();
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_acquire_artist_mapping_lock' ) ) {
+	/**
+	 * Serialize mapping changes for one Events artist term.
+	 *
+	 * The lock is network-wide, so it does not depend on the current blog.
+	 *
+	 * @param int $events_term_id Events artist term ID.
+	 * @return string|WP_Error Lock name to release, or a stable failure.
+	 */
+	function extrachill_events_contract_acquire_artist_mapping_lock( int $events_term_id ) {
+		extrachill_events_contract_load_artist_mapping_lock();
+		return \ExtraChillEvents\Core\ArtistMappingLock::acquire( $events_term_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_release_artist_mapping_lock' ) ) {
+	/**
+	 * Release a lock taken by extrachill_events_contract_acquire_artist_mapping_lock().
+	 *
+	 * @param string $lock_name Lock name returned by the acquire helper.
+	 * @return true|WP_Error True on release, or a stable failure.
+	 */
+	function extrachill_events_contract_release_artist_mapping_lock( string $lock_name ) {
+		extrachill_events_contract_load_artist_mapping_lock();
+		return \ExtraChillEvents\Core\ArtistMappingLock::release( $lock_name );
 	}
 }
 
