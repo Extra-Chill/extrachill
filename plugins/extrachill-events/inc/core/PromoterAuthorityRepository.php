@@ -257,6 +257,28 @@ class PromoterAuthorityRepository {
 	}
 
 	/**
+	 * Whether a user owns an active promoter organization, and so may manage its finances.
+	 *
+	 * This is the only copy of the promoter-owner rule: an active organization
+	 * plus an active owner membership.
+	 *
+	 * @param int $promoter_term_id Exact promoter term ID.
+	 * @param int $user_id          Network user ID; 0 for an anonymous visitor.
+	 * @return bool|\WP_Error|null Null without an active organization; an error when it cannot be read.
+	 */
+	public function is_active_organization_owner( int $promoter_term_id, int $user_id ) {
+		$organization = $this->get_organization( $promoter_term_id );
+		if ( is_wp_error( $organization ) ) {
+			return $organization;
+		}
+		if ( ! is_array( $organization ) || self::STATUS_ACTIVE !== ( $organization['status'] ?? '' ) ) {
+			return null;
+		}
+		$membership = $user_id > 0 ? $this->get_active_membership( $promoter_term_id, $user_id ) : null;
+		return is_array( $membership ) && ! empty( $membership['is_owner'] );
+	}
+
+	/**
 	 * Test for one active membership in one current active promoter organization.
 	 *
 	 * @param int $user_id Network user ID.

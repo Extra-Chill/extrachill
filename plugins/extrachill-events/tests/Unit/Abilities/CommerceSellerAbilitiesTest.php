@@ -58,25 +58,25 @@ namespace ExtraChillEvents\Core {
 			return $GLOBALS['cs_venue_ids'];
 		}
 	}
-	if ( ! class_exists( PromoterAuthorityRepository::class, false ) ) {
-		class PromoterAuthorityRepository {
-			public const STATUS_ACTIVE = 'active';
-			public function list_active_memberships_for_user( int $user_id ) {
-				return array_map( static fn( $id ) => array( 'promoter_term_id' => $id ), array_keys( $GLOBALS['cs_members'] ) );
-			}
-			public function get_organization( int $id ) {
-				return $GLOBALS['cs_orgs'][ $id ] ?? null;
-			}
-			public function get_active_membership( int $id, int $user_id ) {
-				return $GLOBALS['cs_members'][ $id ][ $user_id ] ?? null;
-			}
+	require_once dirname( __DIR__, 3 ) . '/inc/core/PromoterAuthorityRepository.php';
+
+	/** Stored promoter rows are faked; the owner rule under test is the real one. */
+	class CommerceSellerPromoterRows extends PromoterAuthorityRepository {
+		public function list_active_memberships_for_user( int $user_id ) {
+			return array_map( static fn( $id ) => array( 'promoter_term_id' => $id ), array_keys( $GLOBALS['cs_members'] ) );
+		}
+		public function get_organization( int $id ) {
+			return $GLOBALS['cs_orgs'][ $id ] ?? null;
+		}
+		public function get_active_membership( int $id, int $user_id ) {
+			return $GLOBALS['cs_members'][ $id ][ $user_id ] ?? null;
 		}
 	}
 }
 
 namespace ExtraChillEvents\Tests\Unit\Abilities {
 	use ExtraChillEvents\Abilities\CommerceSellerAbilities;
-	use ExtraChillEvents\Core\PromoterAuthorityRepository;
+	use ExtraChillEvents\Core\CommerceSellerPromoterRows;
 	use PHPUnit\Framework\TestCase;
 
 	require_once dirname( __DIR__, 3 ) . '/inc/Abilities/CommerceSellerAbilities.php';
@@ -115,7 +115,7 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 					6 => array( 'is_owner' => false ),
 				),
 			);
-			$this->ability              = new CommerceSellerAbilities( new PromoterAuthorityRepository(), false );
+			$this->ability              = new CommerceSellerAbilities( new CommerceSellerPromoterRows(), false );
 		}
 
 		public function test_lists_only_finance_authorized_sellers_sorted_by_name(): void {
@@ -228,6 +228,19 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$GLOBALS['cs_orgs'][88]['status'] = 'revoked';
 			$this->assertSame(
 				'commerce_seller_not_found',
+				$this->ability->execute(
+					array(
+						'type' => 'promoter',
+						'id'   => 88,
+					)
+				)->get_error_code()
+			);
+		}
+
+		public function test_unreadable_promoter_organization_returns_its_error(): void {
+			$GLOBALS['cs_orgs'][88] = new \WP_Error( 'promoter_organization_corrupt_status' );
+			$this->assertSame(
+				'promoter_organization_corrupt_status',
 				$this->ability->execute(
 					array(
 						'type' => 'promoter',

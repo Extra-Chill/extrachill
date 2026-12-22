@@ -325,15 +325,13 @@ class CommerceSellerAbilities {
 			if ( ! $this->promoters ) {
 				return $not_found;
 			}
-			$organization = $this->promoters->get_organization( $id );
-			if ( is_wp_error( $organization ) ) {
-				return $organization;
+			$can = $this->promoters->is_active_organization_owner( $id, $user_id );
+			if ( is_wp_error( $can ) ) {
+				return $can;
 			}
-			if ( ! is_array( $organization ) || PromoterAuthorityRepository::STATUS_ACTIVE !== ( $organization['status'] ?? '' ) ) {
+			if ( null === $can ) {
 				return $not_found;
 			}
-			$membership = $user_id > 0 ? $this->promoters->get_active_membership( $id, $user_id ) : null;
-			$can        = is_array( $membership ) && ! empty( $membership['is_owner'] );
 		}
 
 		$url = get_term_link( $term );

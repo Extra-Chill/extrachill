@@ -3,8 +3,9 @@
  * Seller finance authority, readable from any blog through the Events contract.
  *
  * Loaded lazily by contract.php and run on the Events blog. Venue authority is
- * the same TeamCapabilities policy that `extrachill/get-commerce-seller` asks,
- * so both answers come from one implementation.
+ * the TeamCapabilities policy and promoter authority is
+ * PromoterAuthorityRepository::is_active_organization_owner(), the same two
+ * rules `extrachill/get-commerce-seller` asks.
  *
  * @package ExtraChillEvents\Core
  */
@@ -35,12 +36,6 @@ if ( ! function_exists( 'extrachill_events_read_seller_finance_authority' ) ) {
 		if ( null === $wpdb->get_var( $wpdb->prepare( 'SELECT term_id FROM %i WHERE term_id = %d AND taxonomy = %s', $wpdb->term_taxonomy, $id, 'promoter' ) ) || ! get_userdata( $user_id ) ) {
 			return false;
 		}
-		$promoters    = new \ExtraChillEvents\Core\PromoterAuthorityRepository();
-		$organization = $promoters->get_organization( $id );
-		if ( ! is_array( $organization ) || \ExtraChillEvents\Core\PromoterAuthorityRepository::STATUS_ACTIVE !== ( $organization['status'] ?? '' ) ) {
-			return false;
-		}
-		$membership = $promoters->get_active_membership( $id, $user_id );
-		return is_array( $membership ) && ! empty( $membership['is_owner'] );
+		return true === ( new \ExtraChillEvents\Core\PromoterAuthorityRepository() )->is_active_organization_owner( $id, $user_id );
 	}
 }
