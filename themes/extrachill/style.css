@@ -1393,13 +1393,15 @@ p.site-title {
 
 @media (max-width: 767px) {
     /*
-     * Phone masthead: account (and bell) left, logo centered, (cart and)
-     * search right. Equal side columns keep the logo centered whatever each
-     * side holds; items sharing a side are offset by their neighbor's width.
+     * Phone masthead: account left, logo centered, (cart, bell and) search
+     * right. Equal side columns keep the logo centered whatever each side
+     * holds; items on the right are offset by the width of their neighbors.
      */
     header#masthead.site-header {
         --header-avatar-size: 32px;
-        --header-search-size: 1.25em;
+        --header-icon-size: 1.25em;
+        --header-icon-gap: var(--spacing-md);
+        --header-icon-step: calc(var(--header-icon-size) + var(--header-icon-gap));
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
         align-items: center;
@@ -1410,24 +1412,34 @@ p.site-title {
         grid-area: 1 / 2;
     }
 
-    #masthead > .user-avatar-container,
-    #masthead > .notification-bell-icon {
+    #masthead > .user-avatar-container {
         grid-area: 1 / 1;
         justify-self: start;
     }
 
-    #masthead > .notification-bell-icon {
-        margin-left: calc(var(--header-avatar-size) + var(--spacing-md));
-    }
-
     #masthead > .search-icon,
+    #masthead > .notification-bell-icon,
     #masthead > .cart-icon {
         grid-area: 1 / 3;
         justify-self: end;
     }
 
+    #masthead > .notification-bell-icon,
     #masthead > .cart-icon {
-        margin-right: calc(var(--header-search-size) + var(--spacing-md));
+        margin-right: var(--header-icon-step);
+    }
+
+    /* Beside the bell, the cart shows only when it holds something. */
+    #masthead > .notification-bell-icon ~ .cart-icon {
+        margin-right: calc(2 * var(--header-icon-step));
+    }
+
+    #masthead > .notification-bell-icon ~ .cart-icon.is-empty {
+        display: none;
+    }
+
+    header#masthead.site-header:has(> .notification-bell-icon ~ .cart-icon:not(.is-empty)) {
+        --header-icon-gap: var(--spacing-sm);
     }
 }
 

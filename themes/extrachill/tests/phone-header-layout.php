@@ -13,8 +13,9 @@ $css = (string) preg_replace( '~/\*.*?\*/~s', '', (string) file_get_contents( di
 $checks = array(
 	'The phone masthead is a three-column grid with equal sides, at the specificity of the base flex rule.' => '/@media \(max-width: 767px\) \{\s*header#masthead\.site-header \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\);/',
 	'The logo sits in the center column.'     => '/#masthead > \.site-branding \{\s*grid-area: 1 \/ 2;/',
-	'Account and bell share the left column.' => '/#masthead > \.user-avatar-container,\s*#masthead > \.notification-bell-icon \{\s*grid-area: 1 \/ 1;/',
-	'Search and cart share the right column.' => '/#masthead > \.search-icon,\s*#masthead > \.cart-icon \{\s*grid-area: 1 \/ 3;/',
+	'The account sits alone on the left.'     => '/#masthead > \.user-avatar-container \{\s*grid-area: 1 \/ 1;/',
+	'Search, bell and cart share the right.'  => '/#masthead > \.search-icon,\s*#masthead > \.notification-bell-icon,\s*#masthead > \.cart-icon \{\s*grid-area: 1 \/ 3;/',
+	'An empty cart hides beside the bell.'    => '/\.notification-bell-icon ~ \.cart-icon\.is-empty \{\s*display: none;/',
 );
 
 foreach ( $checks as $message => $pattern ) {

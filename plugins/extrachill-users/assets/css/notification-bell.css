@@ -42,7 +42,7 @@
 @media (max-width: 767px) {
 	.notification-count {
 		top: 0;
-		right: -10px;
+		right: -8px;
 		line-height: 1.3;
 	}
 }
