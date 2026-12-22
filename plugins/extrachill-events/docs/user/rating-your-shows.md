@@ -11,7 +11,11 @@ Give every concert you went to a private star rating, from 1 to 5. Over time, yo
 
 Your rating saves right away. You can rate any past show in your history, including shows you added from years ago.
 
-Only shows you have marked **I Was There** can be rated. If a concert is missing, add it first. See [Marking Shows](https://docs.extrachill.com/events-calendar/marking-shows).
+Any show you've marked can be rated once it's over. If a concert is missing, add it first. See [Marking Shows](https://docs.extrachill.com/events-calendar/marking-shows).
+
+## Rate from Your Email
+
+If you marked a show before it ended, we email you the next morning to ask how it was. Tap a star, then tap **Save rating**. You won't get this email if **Email notifications** is off in your settings.
 
 ## Change or Clear a Rating
 

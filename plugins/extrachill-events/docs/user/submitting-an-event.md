@@ -1,31 +1,36 @@
 # Submit a Show
 
-Help fans find a show by sending its details to the Events Calendar. A clear flyer can save you from typing some of those details.
+Get your show in front of fans on the Events Calendar. It's free, and a flyer can save you most of the typing. Anyone can send a show, signed in or not.
 
-## Send One Event
+## Send One Show
 
 1. Open [Submit Event](https://events.extrachill.com/submit/).
-2. If you are not signed in, enter your name and email so the team can follow up. A free account is set up for that email, and you will receive a link to choose a password.
-3. Upload a JPG, PNG, WebP, or PDF flyer if you have one. The team can use it to read the event title, date, and venue.
-4. Enter the event title and date. These are required unless you attach a flyer. Add the show time, venue, city or region, lineup, ticket or information link, and any other details you know. If an organizer presents the event and no performers are billed, leave **Lineup / Headliners** blank and include a ticket or information link that identifies the organizer as the presenter.
-5. Complete the security check and send the event.
+2. Not signed in? Enter your name and email. We'll connect the show to a free account and email you a link to set a password.
+3. Have a flyer? Upload it as a JPG, PNG, WebP, or PDF. We read the title, date, and venue from it, so everything else about the show is optional.
+4. No flyer? Enter the event title and date. Add the show time, venue, city, lineup, and ticket link if you have them.
+5. Complete the security check and send the show.
 
-If the security check is still finishing when you send the event, the form tries to refresh it and continue. If it still cannot verify you, complete the check if prompted and try again. If no check appears, reload the page.
+**Venue:** start typing and pick it from the list. Not there? Type its name.
 
-When you enter a venue, choose a matching suggestion if one appears. If the venue is not listed, type its name. If you paste a venue and its street address together in the Venue field, the form separates the venue name from the address and city details. A city entered as **City, ST** is also split into city and state. For a city outside the United States, enter it as **City, Country** so the country is recorded with the event.
+**City:** use **City, ST**, or **City, Country** outside the United States.
+
+**No performers billed?** Leave **Lineup / Headliners** blank and add a link that shows who is presenting the event.
+
+If the security check doesn't finish, try sending again. If no check appears, reload the page.
+
+Have a page that lists all your dates? See [Add Your Tour or Venue Calendar](add-your-tour.md).
 
 ## What Happens Next
 
-The team reviews submissions before they appear on the calendar. Sending an event does not mean it will appear right away. Please do not send the same show more than once.
+We review your first show before it goes live. After you've had one published, shows you send while signed in go live right away, so check the details before you send. Please don't send the same show twice.
 
-If you are signed in, the form can also test a page that lists several upcoming dates for one artist or one venue. See [Add Your Tour or Venue Calendar](add-your-tour.md). Use the form above for a single show.
+When your show goes live, we email you its link. The email may also offer **Sell tickets for this show on Extra Chill** if the show doesn't already have tickets. We don't email you if a show is turned down. To ask about one, post in [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
 
-## Correct an Event
+## Fix a Mistake
 
-If a pending or published listing needs a correction, share its event page and the right details in [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
+- **Already live?** Post the event link and the fix in [The Lab](https://community.extrachill.com/r/the-lab).
+- **Still waiting for review?** Post the show's title, date, and venue with the fix.
 
-## After It Appears
+## After It's Live
 
-Share the event page with your audience. Signed-in fans can mark the show Going, add it to My Shows, and receive an in-app reminder before the event.
-
-When the event goes live, you'll receive an email with its page link and ideas for what to do next. Depending on the event's ticket setup, the email may also offer **Sell tickets for this show on Extra Chill**. That offer is left out when the event already has tickets enabled or a ticket link that uses another ticket seller.
+Share the event page. Fans can mark the show **Going** to save it and get a reminder by email and on Extra Chill.

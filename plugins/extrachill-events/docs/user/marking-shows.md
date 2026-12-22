@@ -1,39 +1,40 @@
 # Marking Shows
 
-Marking an event adds it to My Shows. Extra Chill uses one simple attendance record and changes the label based on the event's timing.
+Mark a show to save it in [My Shows](https://events.extrachill.com/my-shows/) and get a reminder before it starts.
 
-## What the Labels Mean
+## Mark a Show from Its Page
 
-- **Going** means the show is upcoming.
-- **Check In** appears while the show is happening.
-- **I Was There** means the show has passed.
+1. Open a show on [Extra Chill Events](https://events.extrachill.com/).
+2. Tap the button for that show:
+   - **Going** if it's coming up.
+   - **Check In** if it's happening now.
+   - **I Was There** if it's over.
 
-The label changes automatically. You never need to update a Going mark after the event ends.
+The show is saved in My Shows. You don't need to update it after the show ends.
 
-## Mark an Upcoming Show
+### Not Signed In?
 
-1. Open an event on [Extra Chill Events](https://events.extrachill.com/).
-2. Select **Going**.
-3. Sign in or create an account if prompted.
-4. Return to My Shows to find it under **Upcoming**.
+You can mark a show with just your email:
 
-Upcoming marks can schedule an in-app reminder before showtime.
+1. Tap the button on the show's page, enter your email, and tap **Remind me**. If the form opened because you tapped a ticket link during a show, the button says **Send me the show details**.
+2. Open the email we send and tap **Count me in**.
+3. Tap **Yes, confirm** on the page that opens.
 
-## Mark a Past Show
+The show isn't saved until you confirm. The link works for seven days. Already have an account? Tap **Log in instead**.
 
-You can mark a past event directly from its event page. You can also:
+Some shows give out passes and ask for your email a different way. See [Getting on a Guest List](getting-on-a-guest-list.md).
 
-1. Open [My Shows](https://events.extrachill.com/my-shows/).
-2. Choose **Past**.
-3. Search by artist, event, or venue.
-4. Select **I Was There** on the correct result.
+## Mark a Show in My Shows
 
-The show joins your Past list, calendar, map, and stats.
+1. Sign in and open [My Shows](https://events.extrachill.com/my-shows/).
+2. Choose **Past** or **Upcoming**.
+3. Search by artist, show name, or venue.
+4. Tap **+ Mark Attended** next to the right past show, or **I'm going** next to an upcoming one. It changes to **✓ Tracked** or **✓ Going**.
 
-## Remove a Mark
+## Remove a Show
 
-Select the marked attendance button again to remove the show. Removing an upcoming mark also cancels its pending reminder.
+Open the show's page while signed in and tap the button again. You can't remove a show from the My Shows list or search. Removing an upcoming show also cancels its reminder.
 
-## If You Cannot Find a Past Show
+## If You Can't Find a Show
 
-Try a shorter artist or venue search. If you already track your history elsewhere, [import your concert history](https://docs.extrachill.com/events-calendar/importing-concert-history). For other cases, see [Troubleshooting My Shows](https://docs.extrachill.com/events-calendar/troubleshooting-my-shows).
+Try a shorter artist or venue name. You can also [import your concert history](importing-concert-history.md) or see [Troubleshooting My Shows](troubleshooting-my-shows.md).
