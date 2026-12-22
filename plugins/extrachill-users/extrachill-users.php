@@ -238,8 +238,8 @@ function extrachill_users_init() {
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/notifications/comment-notify.php';
 	// Click-to-read redirect: marks a single notification read on click.
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/notifications/read-redirect.php';
-	// Header notification bell — renders network-wide via the theme header hook.
-	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/notifications/bell.php';
+	// Unread count for the avatar menu's dot and Notifications item.
+	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/notifications/unread-count.php';
 
 	// Private, network-wide entity update subscriptions.
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/entity-subscriptions/service.php';

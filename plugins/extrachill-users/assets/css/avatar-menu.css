@@ -27,8 +27,8 @@
 }
 
 .user-avatar-toggle img.avatar {
-    width: 40px;
-    height: 40px;
+    width: var(--header-avatar-size, 40px);
+    height: var(--header-avatar-size, 40px);
     border-radius: 50%;
     border: 1px solid var(--accent-2);
     display: block;
@@ -99,10 +99,40 @@
     color: var(--error-color);
 }
 
+/* Unread notifications: a dot on the account icon, a count in the menu. */
+.user-dropdown-menu .avatar-menu-notifications a {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.avatar-menu-notifications .unread-count {
+    color: var(--error-color);
+    font-weight: bold;
+}
+
+.user-avatar-toggle.has-unread {
+    position: relative;
+}
+
+.user-avatar-toggle.has-unread::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 9px;
+    height: 9px;
+    border: 2px solid var(--header-background);
+    border-radius: 50%;
+    background: var(--error-color);
+}
+
 /* Mobile responsiveness */
 @media (max-width: 767px) {
     .user-dropdown-menu {
-        right: -1rem;
+        /* The phone header puts the account icon on the left. */
+        right: auto;
+        left: 0;
         min-width: 180px;
     }
 }
