@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.98.0] - 2026-12-22
+
+### Added
+- send docs feedback to the team channel
+- link the artist tour page from signup emails and the artist homepage
+- check whether the claimant's email is on the evidence page
+
+### Fixed
+- resolve namespaced functions by full name
+
 ## [0.97.0] - 2026-12-22
 
 ### Added
