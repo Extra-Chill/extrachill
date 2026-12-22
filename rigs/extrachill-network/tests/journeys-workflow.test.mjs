@@ -4,6 +4,8 @@
  * Evaluates the workflow's own expressions and runs its shell scripts for each
  * event, against a temporary git repo and a stub `gh`, so a change that puts
  * journeys back on pull requests, or drops them from main, fails here.
+ *
+ * Also covers when homeboy.yml, the other check that runs after a merge, runs.
  */
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
@@ -15,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const workflow = await readFile(path.join(repoRoot, '.github/workflows/journeys.yml'), 'utf8');
+const homeboy = await readFile(path.join(repoRoot, '.github/workflows/homeboy.yml'), 'utf8');
 const temporary = await mkdtemp(path.join(os.tmpdir(), 'extrachill-journeys-workflow-'));
 after(() => rm(temporary, { recursive: true, force: true }));
 
@@ -57,9 +60,9 @@ function evaluate(expression, context) {
 }
 
 /** Evaluates a workflow value such as `group: a-${{ b }}` found by `pattern`. */
-function value(pattern, context) {
-  const source = workflow.match(pattern)?.[1];
-  assert.ok(source, `journeys.yml matches ${pattern}`);
+function value(pattern, context, from = workflow) {
+  const source = from.match(pattern)?.[1];
+  assert.ok(source, `the workflow matches ${pattern}`);
   return source.replace(/\$\{\{(.*?)\}\}/g, (_, expression) => String(evaluate(expression, context)));
 }
 
@@ -316,4 +319,29 @@ test('failed nightly and full main runs alert', async () => {
   assert.match(main.failed_journeys, /^- Journey ticket-web: failure$/);
   assert.equal((await send('schedule', failed)).title, 'Nightly network journeys failed');
   assert.equal(await send('push', [...failed, job('fan-buys-tickets', 'cancelled')]), null, 'a cancelled run stays quiet');
+});
+
+test('homeboy.yml finishes a run for every merge and skips release commits', () => {
+  const push = (sha, message = MERGE) => (
+    { ...github('push', message), sha, event: { head_commit: { message }, pull_request: {} } });
+  const pullRequest = (sha, number = 1) => ({ ...github('pull_request'), sha, event: { head_commit: {}, pull_request: { number } } });
+  const settings = (context) => ({
+    group: value(/^  group: (.+)$/m, { github: context }, homeboy),
+    cancel: value(/^  cancel-in-progress: (.+)$/m, { github: context }, homeboy),
+  });
+  assert.equal(settings(push('a')).cancel, 'false');
+  assert.notEqual(settings(push('a')).group, settings(push('b')).group, 'a later merge cannot replace a pending run');
+  assert.equal(settings(pullRequest('a')).cancel, 'true');
+  assert.equal(settings(pullRequest('a')).group, settings(pullRequest('b')).group, 'a PR shares one group');
+  assert.notEqual(settings(pullRequest('a')).group, settings(pullRequest('a', 2)).group);
+
+  const jobs = homeboy.slice(homeboy.indexOf('\njobs:\n')).split(/^(?=  [\w-]+:$)/m).slice(1);
+  assert.equal(jobs.length, 2);
+  for (const source of jobs) {
+    const runs = (context) => value(/^    if: (.+)$/m, { github: context }, source);
+    assert.equal(runs(push('a')), 'true');
+    assert.equal(runs(push('a', 'fix: release(x) wording')), 'true');
+    assert.equal(runs(pullRequest('a')), 'true');
+    for (const message of RELEASES) assert.equal(runs(push('a', message)), 'false');
+  }
 });

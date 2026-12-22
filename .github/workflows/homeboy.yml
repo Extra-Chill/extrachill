@@ -9,8 +9,10 @@ on:
     branches: [main]
 
 concurrency:
-  group: homeboy-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A newer push to a PR supersedes its run. On main each push checks only its
+  # own changes, so every push has its own group and its run always finishes.
+  group: homeboy-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The reusable ci.yml workflow requests contents:write, pull-requests:write,
 # and issues:write for PR comments. GitHub
@@ -26,7 +28,11 @@ jobs:
   # packages/*) the PR or push touched and runs each one's own lint and test
   # with its own homeboy.json, extensions and toolchain. Branch protection
   # requires the single aggregate `homeboy / Components` check.
+  #
+  # Both jobs skip a push of a release commit, which only changes versions and
+  # changelogs. Same rule as journeys.yml. Nothing waits on that run.
   homeboy:
+    if: ${{ !(startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) }}
     uses: Extra-Chill/homeboy-action/.github/workflows/ci.yml@v2
     with:
       components: changed
@@ -49,9 +55,13 @@ jobs:
   # the generated MONOREPO.md site map.
   site:
     name: Site infrastructure
+    if: ${{ !(startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          # The test fakes ratchet compares with the first parent.
+          fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -62,6 +72,15 @@ jobs:
       # touch another plugin or theme without changing extrachill-network.
       - name: Cross-site blog switch ratchet
         run: php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
+      # The first parent is the base branch for a PR and the previous commit on
+      # main for a push.
+      - name: Test fakes ratchet
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/test-fakes-base"
+          mkdir "$base"
+          git archive HEAD^1 plugins themes | tar -x -C "$base"
+          php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
       - name: PHP floor is consistent across the monorepo
         run: node --test tools/tests/php-floor.test.mjs
       - name: Deploy and server artifacts
