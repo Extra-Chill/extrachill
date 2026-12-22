@@ -5,63 +5,7 @@
  * @package ExtraChill\Users
  */
 
-/**
- * Records dispatch inputs and answers per channel.
- */
-final class EC_Users_Fake_Team_Dispatcher {
-	/**
-	 * Inputs received.
-	 *
-	 * @var array[]
-	 */
-	public $requests = array();
-
-	/**
-	 * Channels that report a successful send.
-	 *
-	 * @var string[]
-	 */
-	public $delivers = array();
-
-	/**
-	 * Input field that names the channel.
-	 *
-	 * @var string
-	 */
-	public $field = 'connector';
-
-	/**
-	 * Called with each input while it is being dispatched.
-	 *
-	 * @var callable|null
-	 */
-	public $during;
-
-	/**
-	 * Mirror WP_Ability::get_input_schema().
-	 *
-	 * @return array
-	 */
-	public function get_input_schema() {
-		return array( 'properties' => array( $this->field => array( 'type' => 'string' ) ) );
-	}
-
-	/**
-	 * Record a dispatch.
-	 *
-	 * @param array $input Dispatch input.
-	 * @return array|WP_Error
-	 */
-	public function execute( $input ) {
-		$this->requests[] = $input;
-		if ( $this->during ) {
-			( $this->during )( $input );
-		}
-		return in_array( $input[ $this->field ], $this->delivers, true )
-			? array( 'sent' => true )
-			: new WP_Error( 'dispatch_failed', 'Unavailable.' );
-	}
-}
+require_once dirname( __DIR__ ) . '/support/team-dispatcher-double.php';
 
 /**
  * Verify the shared team dispatch helper.
@@ -188,6 +132,63 @@ class Test_Team_Dispatch extends WP_UnitTestCase {
 		$this->assertNotFalse( $this->next_run( $job_id ) );
 		$this->assertSame( array(), $this->mail );
 		$this->assertSame( 10, has_action( EC_USERS_TEAM_DISPATCH_HOOK, 'ec_users_team_dispatch_deliver' ) );
+	}
+
+	public function test_notice_queued_on_another_site_is_stored_and_run_on_main(): void {
+		$studio = self::factory()->blog->create();
+		$result = ec_with_blog(
+			$studio,
+			static fn() => ec_users_queue_team_notice(
+				array(
+					'agent_message'  => 'Agent prompt',
+					'notice_message' => 'Plain notice',
+					'email'          => array(
+						'to'      => 'team@example.test',
+						'message' => 'Email body',
+					),
+				)
+			)
+		);
+
+		$this->assertTrue( $result );
+		$this->assertSame( (int) ec_get_blog_id( 'main' ), get_current_blog_id() );
+		$jobs = $this->jobs();
+		$this->assertCount( 1, $jobs );
+		$this->assertNotFalse( $this->next_run( $jobs[0] ) );
+		ec_with_blog(
+			$studio,
+			function () use ( $jobs ) {
+				$this->assertSame( array(), $this->jobs() );
+				$this->assertFalse( $this->next_run( $jobs[0] ) );
+			}
+		);
+
+		$this->assertSame( 'delivered', $this->deliver( $jobs[0] ) );
+		$this->assertCount( 1, $this->dispatcher->requests );
+	}
+
+	public function test_job_already_queued_on_another_site_is_delivered_there(): void {
+		$job_id = $this->queue();
+		$job    = json_decode( ec_users_team_dispatch_read( $job_id ), true );
+		ec_users_team_dispatch_finish( $job_id );
+		unset( $job['recipient'] ); // Jobs from before the helper stored one.
+
+		ec_with_blog(
+			self::factory()->blog->create(),
+			function () use ( $job_id, $job ) {
+				add_option( EC_USERS_TEAM_DISPATCH_JOB_PREFIX . $job_id, wp_json_encode( $job ), '', false );
+				$this->assertSame( 'delivered', $this->deliver( $job_id ) );
+				$this->assertSame( array(), $this->jobs() );
+			}
+		);
+		$this->assertSame( array( 'team-room' ), array_column( $this->dispatcher->requests, 'recipient' ) );
+	}
+
+	public function test_notice_can_name_its_own_recipient(): void {
+		$this->dispatcher->delivers = array( 'notice-line' );
+		$this->deliver( $this->queue( array( 'recipient' => 'editors-room' ) ) );
+
+		$this->assertSame( array( 'editors-room', 'editors-room' ), array_column( $this->dispatcher->requests, 'recipient' ) );
 	}
 
 	public function test_notice_without_a_fallback_email_is_rejected(): void {

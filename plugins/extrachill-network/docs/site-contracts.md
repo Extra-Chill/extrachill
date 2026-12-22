@@ -94,7 +94,7 @@ The `network` contract is published by **extrachill-network**, which registers t
 The `link_pages` contract is published by **extrachill-link-pages**. Its background sampler reads attachments and caches image samples in Link Pages storage without booting the editor runtime.
 ## The Blog contract: `extrachill-blog/contract.php`
 
-Registered as `main`. Studio uses it to read article status, review-queue rows and dispatch facts, resolve published article and legacy attachment URLs, and find an existing transcription draft. Its write helpers are limited to private metadata: submission provenance, review-dispatch markers and transcription stamps. None of these writes needs a post-save or status-transition hook.
+Registered as `main`. Studio uses it to read article status, review-queue rows, resolve published article and legacy attachment URLs, and find an existing transcription draft. Its write helpers are limited to private metadata: submission provenance and transcription stamps. None of these writes needs a post-save or status-transition hook.
 
 Creating or editing an article, creating attachments, and rendering the review article body use REST on the main-site runtime instead. The review endpoint checks both review permission and pending-team queue eligibility on main, including when called directly.
 
