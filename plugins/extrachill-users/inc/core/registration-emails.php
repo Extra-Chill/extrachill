@@ -196,6 +196,7 @@ function extrachill_send_welcome_email_complete( $user_data ) {
 	$email           = $user_data->user_email;
 	$reset_pass_link = ec_get_site_url( 'community' ) . '/reset-password';
 	$community_url   = ec_get_site_url( 'community' );
+	$tour_url        = ec_get_site_url( 'artist' ) . '/tour';
 
 	$subject = 'Welcome to the Extra Chill Community!';
 
@@ -204,6 +205,7 @@ function extrachill_send_welcome_email_complete( $user_data ) {
 	$body_html .= '<p><strong>Account Details:</strong><br>';
 	$body_html .= 'Username: <strong>' . esc_html( $username ) . '</strong><br>';
 	$body_html .= 'If you forget your password, you can reset it <a href="' . esc_url( $reset_pass_link ) . '">here</a>.</p>';
+	$body_html .= '<p>Make music? <a href="' . esc_url( $tour_url ) . '">See what you get as an artist on Extra Chill</a>.</p>';
 	$body_html .= '<p>See you around!</p>';
 	$body_html .= '<p>Much love,<br>Extra Chill</p>';
 
@@ -247,7 +249,7 @@ function extrachill_send_welcome_email_incomplete( $user_data ) {
 	$community_url = ec_get_site_url( 'community' );
 	$profile_url   = extrachill_get_user_community_profile_edit_url( $user_data->ID, $email );
 	$events_url    = ec_get_site_url( 'events' );
-	$artist_url    = ec_get_site_url( 'artist' );
+	$tour_url      = ec_get_site_url( 'artist' ) . '/tour';
 
 	$subject = 'Make yourself at home at Extra Chill';
 
@@ -260,7 +262,7 @@ function extrachill_send_welcome_email_incomplete( $user_data ) {
 	$body_html .= '<p><strong>Do I need to finish my profile?</strong><br>Nope. Add a photo, bio, links, username, and local scene now or come back later.</p>';
 	$body_html .= '<p><strong>Is Extra Chill just a music blog?</strong><br>No. Stories are one part of an interconnected publication, community, event calendar, and set of artist tools.</p>';
 	$body_html .= '<p><strong>Where should I start?</strong><br>See what’s happening and jump in whenever something grabs you.</p>';
-	$body_html .= '<p>If you make music, you can also explore the <a href="' . esc_url( $artist_url ) . '">artist platform</a> whenever you’re ready.</p>';
+	$body_html .= '<p>Make music? <a href="' . esc_url( $tour_url ) . '">See what you get as an artist on Extra Chill</a>.</p>';
 	$body_html .= '<p>Much love,<br>Extra Chill</p>';
 
 	$result = extrachill_send_registration_email(

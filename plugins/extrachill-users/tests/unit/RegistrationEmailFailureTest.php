@@ -294,6 +294,21 @@ class Test_Registration_Email_Failure extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '/\bfollow(?:er|ers|ing|s|ed)?\b/i', $args['context']['body_html'] );
 	}
 
+	public function test_both_welcome_emails_link_the_artist_tour_before_the_sign_off(): void {
+		$user_data = get_userdata( $this->make_user() );
+		$line      = 'Make music? <a href="' . esc_url( ec_get_site_url( 'artist' ) . '/tour' ) . '">See what you get as an artist on Extra Chill</a>.';
+
+		foreach ( array( 'extrachill_send_welcome_email_complete', 'extrachill_send_welcome_email_incomplete' ) as $send ) {
+			unset( $GLOBALS['test_ec_send_email_last_args'] );
+			$this->assertTrue( $send( $user_data ), $send );
+
+			$body = $GLOBALS['test_ec_send_email_last_args']['context']['body_html'];
+			$this->assertSame( 1, substr_count( $body, $line ), $send );
+			$this->assertLessThan( strpos( $body, 'Much love' ), strpos( $body, $line ), $send );
+			$this->assertStringNotContainsString( 'you can also explore the', $body, $send );
+		}
+	}
+
 	// ---------------------------------------------------------------------
 	// extrachill_log_email_failure() — log formatter
 	// ---------------------------------------------------------------------

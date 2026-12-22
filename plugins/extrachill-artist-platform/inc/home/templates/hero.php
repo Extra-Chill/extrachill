@@ -36,8 +36,8 @@ $user_artist_ids    = isset( $user_artist_ids ) ? $user_artist_ids : array();
 			<a href="<?php echo esc_url( home_url( '/login' ) ); ?>" class="button-secondary button-medium">
 				<?php esc_html_e( 'Log In', 'extrachill-artist-platform' ); ?>
 			</a>
-			<a href="<?php echo esc_url( ec_get_site_url( 'docs' ) . '/artist-platform' ); ?>" class="button-tertiary button-medium">
-				<?php esc_html_e( 'Learn More', 'extrachill-artist-platform' ); ?>
+			<a href="<?php echo esc_url( ec_get_site_url( 'artist' ) . '/tour' ); ?>" class="button-tertiary button-medium">
+				<?php esc_html_e( 'See What You Get', 'extrachill-artist-platform' ); ?>
 			</a>
 		</div>
 	</div>
@@ -52,8 +52,8 @@ $user_artist_ids    = isset( $user_artist_ids ) ? $user_artist_ids : array();
 			<a href="<?php echo esc_url( home_url( '/create-artist' ) ); ?>" class="button-primary button-medium">
 				<?php esc_html_e( 'Create Artist Profile', 'extrachill-artist-platform' ); ?>
 			</a>
-			<a href="<?php echo esc_url( ec_get_site_url( 'docs' ) . '/artist-platform' ); ?>" class="button-tertiary button-medium">
-				<?php esc_html_e( 'Learn More', 'extrachill-artist-platform' ); ?>
+			<a href="<?php echo esc_url( ec_get_site_url( 'artist' ) . '/tour' ); ?>" class="button-tertiary button-medium">
+				<?php esc_html_e( 'See What You Get', 'extrachill-artist-platform' ); ?>
 			</a>
 		</div>
 	</div>
