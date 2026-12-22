@@ -1,30 +1,34 @@
 # Understanding Link Page Analytics
 
-See which links fans choose and when they visit your page. Use these numbers to decide what to feature and whether a recent promotion brought more visits.
+See how many visits your link page gets and which links fans choose. You can see results for any artist you help manage.
 
 ## Open your results
 
-1. Sign in to your account and open the public link page you manage.
-2. Choose **Analytics** in the link page editor or from the **Analytics** link in the artist site menu. You can also open your page address and add **/analytics** to the end.
-3. Choose the artist and date range you want to review.
+1. Sign in and open your account menu.
+2. Choose **Analytics**. You'll see it once you have a link page.
+3. Pick **Last 7 days**, **Last 30 days**, **Last 90 days**, or **Custom dates**.
+
+Results are for one link page at a time. To see another artist, open that artist's public link page, tap the pencil icon, and choose **Analytics** in the editor.
 
 ## Read the numbers
 
-- **Page views** count visits to your link page. Repeat visits can count more than once, so views are not a count of different people.
-- **Link clicks** count clicks on the links in your page's main content.
-- **Top links** show which destinations received the most clicks.
-- **Click rate** compares clicks with views. It does not tell you how many people bought a ticket or listened to a song after leaving your page.
+- **Total Views** counts visits to your page. One person can visit more than once.
+- **Total Clicks** counts clicks on the links in your page's main content.
+- **Click Rate** compares clicks with views.
+- **Top Links** shows which links got the most clicks.
 
-The chart shows changes across the selected dates. A rise after you share your page can help you spot a useful time or place to promote it.
+A click doesn't tell you whether someone bought a ticket or played a song after leaving your page.
 
-Short Links have separate **QR scans** and **link clicks**. QR scans come from a QR code; link clicks come from someone opening or sharing the short address. Their total combines both. Older short links may count every visit as a QR scan, including visits from a shared address. Short Link counts cover the last 90 days.
+[Short links](link-page-advanced-features.md) have their own counts for the last 90 days. **QR scans** come from a QR code, and **link clicks** come from the short address. Older short links may count every visit as a QR scan.
 
 ## Use what you learn
 
-Move an important link higher if fans are missing it. Give links clear labels that tell people where they will go. Try one change at a time, then compare the results over similar date ranges.
+- Move an important link higher if fans are missing it.
+- Give each link a clear label.
+- Change one thing at a time, then compare similar date ranges.
 
-Results cover up to the last 90 days. Save a record of important results if you need to keep them longer.
+Results go back 90 days. Write down any numbers you want to keep longer.
 
-If there are no results yet, check that you chose the right artist and date range. New pages need visits before there is activity to show. Share and open your public page, then allow time for new results to appear.
+## If there are no results
 
-Built-in results do not show what fans do after they leave your link page. A click is not proof of a purchase or a new subscriber.
+Check the date range and that you're looking at the right artist's page. A new page needs visits first, so share your address and allow time for results to appear.

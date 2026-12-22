@@ -1,6 +1,6 @@
 # Connecting Your AI Client
 
-If you already use an AI assistant like ChatGPT or Claude, you can connect it to your Extra Chill account. Then you can just ask it to do things on Extra Chill for you, in plain words, without clicking through the site.
+If you already use an AI assistant like ChatGPT or Claude, you can connect it to your Extra Chill account. Then you can just ask it to do things on Extra Chill for you, in plain words, without clicking through the site. (Apps like these are also called AI clients.)
 
 For example, you could ask:
 
@@ -63,20 +63,20 @@ Your client can help with the same things you can do when signed in:
 
 Artists can also manage the artist profiles and link pages they own. Venue operators and promoters can run guest lists and door check-in for their own events, and use the booking, settlement, and reporting features they have been granted access to. Extra Chill team members can reach their team tools.
 
-Your client connects once and can search across the network. You do not need a separate connection for each Extra Chill site.
+One connection covers every Extra Chill site.
 
-## Approving access
+## What your assistant is allowed to do
 
-Connecting lets your client act **as your account**, with your permissions and no more. Access is checked for each action. Your client cannot manage another person's artist profile or a venue you do not have access to.
+Your AI client acts **as your account**, with your access and no more. It can't manage another person's artist profile or a venue you don't have access to.
 
-Connection approval covers your account access rather than a menu of individual permissions. Review requests carefully, especially when your client asks to delete or overwrite something. Approving an action changes real data.
+You approve access to your whole account, not a list of separate permissions. Read each request carefully, especially when your client asks to delete or replace something. The changes are real.
+
+## Revoking access
+
+Go to [your settings](https://community.extrachill.com/settings), then Security → Connected Apps. Revoking access immediately stops the client from renewing its connection. A session already in progress can continue for up to fifteen minutes before its current access expires.
 
 ## Connecting from another computer
 
 If your AI client runs on a different computer from your browser, choose its device sign-in option when available. Open the verification page it gives you, enter the displayed code, and approve access. Keep the client running while you finish.
 
 If approval finishes but your browser shows a connection-refused error, your client may be using a sign-in method that requires the browser and client to run on the same computer. Try device sign-in instead, or ask your client's support team which connection method it supports.
-
-## Revoking access
-
-Go to [your settings](https://community.extrachill.com/settings), then Security → Connected Apps. Revoking access immediately stops the client from renewing its connection. A session already in progress can continue for up to fifteen minutes before its current access expires.

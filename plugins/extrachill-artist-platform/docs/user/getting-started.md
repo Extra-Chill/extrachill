@@ -1,28 +1,29 @@
 # Getting started
 
-Give people one place to learn about your music, find your important links, and hear from you. Start with an artist profile, then make its link page ready to share.
+Make one free page for your music, tickets, and social links, then share its address anywhere.
 
-## Create your first artist profile
+## Make your link page
 
-1. Open [Join Extra Chill](https://extrachill.link/join).
-2. Sign in, or create an account if you do not have one.
-3. Name your artist and choose a **Performer Type**: **Music** (the default) or **Comedy**. Extra Chill lists comedy acts as performers rather than bands. Genre only applies to music.
-4. Save your artist profile.
-5. Open the link page editor and choose **Get your free link-in-bio** to create your link page. Add the destinations people need most, such as your music or tickets, then choose a picture and colors and save your changes.
-6. Open your public profile and link page to check what people will see.
+1. Open [Join Extra Chill](https://extrachill.link/join) and create a free account. Already have one? Log in instead, then go to step 3.
+2. Choose a username. Under **What's your Link Page for?**, keep **Me or my act** selected, then choose **Complete Setup**.
+3. Enter your **Artist Name**, choose **Music** or **Comedy** under **Performer Type**, and choose **Create Artist Profile**. A picture is optional.
+4. Choose **Create Link Page for** followed by your artist name. Your page is live right away, but empty.
+5. In **Info**, add a photo and a short bio. In **Links**, choose **Add Link** and add your music or tickets.
+6. Choose **Save changes** and wait for **Saved!** There is no separate publish step.
+7. Choose **View page** to check it. Your address is at the top of the editor and looks like extrachill.link/your-name. Copy it into your Instagram or TikTok bio.
 
-Use your existing account if you already have one. A second account can make it harder to find the artist you manage.
+Your artist profile and link page are public. Anyone with the address can see them.
 
-## Choose what to do next
+## If you get stuck
 
-- Update your name, bio, and pictures in [your artist profile](managing-your-artist-profile.md).
-- Add and arrange destinations on [your link page](managing-link-pages.md).
-- Set up your [merch store](creating-your-artist-merch-store.md).
-- Invite people you trust to help with [your artist team](managing-roster.md).
-- If you cannot create an artist profile, see [Artist access](artist-access-requirements.md).
+- **You see "Artist profiles are for artists and music professionals."** Your account needs artist access first. [Request it here](artist-access-requirements.md).
+- **You run a venue or promote shows.** Choose that option in step 2. Most people are then sent to our contact form to ask for a link page.
+- **You already have an account.** Use it. A second account can make it harder to find the artist you manage.
 
-Sign in at [your artist dashboard](https://artist.extrachill.com) to manage your profile and link page. If you manage more than one artist, check which one is selected before making changes.
+## What to do next
 
-## What people can expect
-
-Your artist profile and link page are public. Anyone with the address can view them. The email signup on your artist page is for your artist's mailing list; it is separate from Extra Chill newsletters and account notices.
+- Add to your [artist profile](managing-your-artist-profile.md).
+- Arrange and style [your link page](managing-link-pages.md).
+- [Add your shows](adding-your-shows.md).
+- [Invite a bandmate or manager](managing-roster.md).
+- [Sell merch](creating-your-artist-merch-store.md).
