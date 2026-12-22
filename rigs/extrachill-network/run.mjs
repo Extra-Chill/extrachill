@@ -15,8 +15,10 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+
+import { watchBrowserSteps, writeJourneyEvidence } from './journey-evidence.mjs';
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url));
 
@@ -641,6 +643,18 @@ function journeyStep(journey, dir, step) {
   };
 }
 
+/**
+ * Every journey browser step records its network and console logs, whatever
+ * its journey.json captures, so a failed step can be explained (extrachill#2916).
+ */
+function withDiagnosticCapture(step) {
+  if (!step.command.startsWith('wordpress.browser-')) return step;
+  const declared = step.args.find((arg) => arg.startsWith('capture='));
+  if (!declared) return step; // WP Codebox captures both by default.
+  const capture = `capture=${[...new Set([...declared.slice('capture='.length).split(','), 'console', 'network'])].join(',')}`;
+  return { ...step, args: [...step.args.filter((arg) => !arg.startsWith('capture=')), capture] };
+}
+
 function journeyPhaseStep(journey, dir, phase) {
   const phaseConfig = journey[phase];
   if (!phaseConfig?.codeFile) {
@@ -808,6 +822,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
     journeySteps.push(journeySeedStep(journeySeed));
   }
   for (const { journey, dir } of journeys) {
+    journeySteps.push(journeyPhpErrorLogStep('reset', journey.id));
     const seed = journeyPhaseStep(journey, dir, 'seed');
     if (seed) {
       if (cacheActive) {
@@ -823,7 +838,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
           prepared.args = prepared.args.map((arg) => arg.startsWith('steps-json=') ? `steps-json=${paceDemoSteps(arg.slice('steps-json='.length), journey.demo.pacing)}` : arg);
         }
       }
-      return prepared;
+      return withDiagnosticCapture(prepared);
     }));
     const grade = journeyPhaseStep(journey, dir, 'grade');
     if (grade) {
@@ -832,6 +847,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
       }
       journeySteps.push(grade);
     }
+    journeySteps.push(journeyPhpErrorLogStep('export', journey.id));
   }
 
   const workflowSteps = [
@@ -892,7 +908,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
           metadata: { kind: 'extrachill-network-loopback-worker' },
         },
         ...(theme.mounts ? theme.mounts : []),
-        ...(journeys.length > 0 ? [] : gateMounts()),
+        ...(journeys.length > 0 ? [phpErrorLogMount()] : gateMounts()),
         ...journeyFixtureMuPluginMounts,
       ],
       siteSeeds: [{
@@ -1557,16 +1573,43 @@ function gatePhpErrorLogStep(mode) {
   };
 }
 
-/** Files only the deploy gate mounts: the PHP error log, its scanner, and offline avatars. */
+/** The mu-plugin that logs PHP errors to wp-content/debug.log, on gate and journey boots. */
+function phpErrorLogMount() {
+  return {
+    type: 'file',
+    source: path.join(packageRoot, 'gate/php-error-log.php'),
+    target: `/wordpress/wp-content/mu-plugins/${GATE_PHP_ERROR_LOG_MU_PLUGIN_FILENAME}`,
+    mode: 'readonly',
+    metadata: { kind: 'extrachill-network-gate-php-error-log' },
+  };
+}
+
+/**
+ * Empties the PHP error log before a journey, or exports it after the grade.
+ * The log is diagnostic: a failed step must not count as a journey crash, so
+ * the metadata names the journey under its own key instead of `journey`,
+ * which the workflow's crash rule reads. bootstrap=none skips WordPress, so
+ * the export works even when WordPress no longer loads.
+ */
+function journeyPhpErrorLogStep(mode, journeyId) {
+  return {
+    command: 'wordpress.run-php',
+    args: [
+      mode === 'reset'
+        ? "code=<?php file_put_contents( '/wordpress/wp-content/debug.log', '' );"
+        : `code-file=${path.join(packageRoot, 'gate/php-error-export.php')}`,
+      'bootstrap=none',
+    ],
+    timeoutMs: 60000,
+    allowFailure: true,
+    metadata: { kind: `php-error-log-${mode}`, php_log_journey: journeyId },
+  };
+}
+
+/** Files the deploy gate mounts: the PHP error log, its scanner, and offline avatars. */
 export function gateMounts() {
   return [
-    {
-      type: 'file',
-      source: path.join(packageRoot, 'gate/php-error-log.php'),
-      target: `/wordpress/wp-content/mu-plugins/${GATE_PHP_ERROR_LOG_MU_PLUGIN_FILENAME}`,
-      mode: 'readonly',
-      metadata: { kind: 'extrachill-network-gate-php-error-log' },
-    },
+    phpErrorLogMount(),
     {
       type: 'file',
       source: path.join(packageRoot, 'gate/php-error-scan.php'),
@@ -1699,18 +1742,30 @@ async function main() {
   await writeFile(recipePath, `${JSON.stringify(recipe, null, 2)}\n`);
 
   try {
-    runCodebox(['recipe', 'validate', '--recipe', recipePath, '--json'], true);
+    await runCodebox(['recipe', 'validate', '--recipe', recipePath, '--json']);
     const args = recipeRunArgs(recipePath, recipe.artifacts.directory, settings, { dryRun });
     await mkdir(path.dirname(resultPath), { recursive: true });
+    // Journey evidence is diagnostic: failing to collect it is reported, never fatal.
+    const collectsEvidence = !dryRun && recipe.metadata?.extrachillJourneys !== undefined;
+    const staging = path.join(temporary, 'browser-steps');
+    const stopWatching = collectsEvidence ? watchBrowserSteps(recipe.artifacts.directory, staging) : async () => {};
+    const keepResult = async (stdout) => {
+      await writeFile(resultPath, stdout);
+      if (!collectsEvidence) return;
+      await writeJourneyEvidence(JSON.parse(stdout), recipe.artifacts.directory, staging)
+        .catch((error) => process.stderr.write(`Journey evidence is incomplete: ${error.message}\n`));
+    };
     let result;
     try {
-      result = runCodebox(args, true);
+      result = await runCodebox(args);
     } catch (error) {
+      await stopWatching();
       // A failed boot still prints its envelope; keep it so the caller can say why.
-      if (isJson(error.stdout)) await writeFile(resultPath, error.stdout);
+      if (isJson(error.stdout)) await keepResult(error.stdout);
       throw error;
     }
-    await writeFile(resultPath, result.stdout);
+    await stopWatching();
+    await keepResult(result.stdout);
     const envelope = JSON.parse(result.stdout);
     if (!dryRun && envelope.success !== true) {
       throw new Error('WP Codebox extrachill-network recipe did not succeed.');
@@ -1837,33 +1892,33 @@ async function listFiles(directory) {
   } catch { return []; }
 }
 
-export function runCodebox(args, capture = false) {
+/** Runs WP Codebox without blocking, so journey evidence can be copied while it runs. */
+export async function runCodebox(args) {
   const executable = process.env.HOMEBOY_WP_CODEBOX_BIN || process.env.WP_CODEBOX_BIN || 'wp-codebox';
   const maxBuffer = codeboxMaxBuffer();
   const env = { ...DEFAULT_DOWNLOAD_ENV, ...process.env };
-  const result = spawnSync(executable, args, { encoding: 'utf8', stdio: capture ? 'pipe' : 'inherit', maxBuffer, env });
-  if (result.error) {
-    result.error.stdout = result.stdout || '';
-    result.error.stderr = result.stderr || '';
-    result.error.maxBuffer = maxBuffer;
-    throw result.error;
+  const { error, stdout, stderr } = await new Promise((resolve) => {
+    const child = execFile(executable, args, { encoding: 'utf8', maxBuffer, env }, (failure, out, err) => resolve({ error: failure, stdout: out, stderr: err }));
+    child.stdin?.on('error', () => {}).end();
+  });
+  // execFile reports an exit status as a number; a spawn or buffer error has a string code.
+  const exited = !error || typeof error.code === 'number' || Boolean(error.signal);
+  if (!exited) {
+    throw Object.assign(error, { stdout, stderr, maxBuffer });
   }
-  if (capture && result.stderr) {
-    process.stderr.write(result.stderr);
+  if (stderr) {
+    process.stderr.write(stderr);
   }
-  if (result.status !== 0) {
+  if (error) {
     // Surface Codebox's own diagnostics: CI discards this script's stdout, so a
     // failing `recipe validate` would otherwise report only an exit status.
-    if (capture && result.stdout) {
-      process.stderr.write(result.stdout);
+    if (stdout) {
+      process.stderr.write(stdout);
     }
-    const error = new Error(`WP Codebox exited with status ${result.status}.`);
-    error.stdout = result.stdout || '';
-    error.stderr = result.stderr || '';
-    error.status = result.status;
-    throw error;
+    const status = typeof error.code === 'number' ? error.code : error.signal;
+    throw Object.assign(new Error(`WP Codebox exited with status ${status}.`), { stdout, stderr, status });
   }
-  return result;
+  return { stdout, stderr };
 }
 
 function codeboxMaxBuffer() {

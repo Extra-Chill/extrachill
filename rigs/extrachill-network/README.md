@@ -264,6 +264,26 @@ pinning its known findings to issues in its grade (see
 `journeys/musician-link-page-onboarding/README.md`), so a new finding, or a
 pinned one that now passes, fails the run.
 
+The `network-journeys-<journey>` artifact holds, next to `result.json` and the
+last browser step's files:
+
+- `php-errors-<journey>.log`: every PHP error from the journey's seed to its
+  grade. Journey boots mount the deploy gate's `gate/php-error-log.php`, and
+  `gate/php-error-export.php` exports the log after the grade, even when steps
+  failed or WordPress no longer loads. It keeps the first and last 128 KB and
+  removes credentials (tokens, passwords, cookies, stack-trace string
+  arguments, failed-query values) before the log leaves the sandbox.
+- `failed-browser-steps/<step index>-<journey>-<step>/`: `network.jsonl` and
+  `console.jsonl` of each failed browser step. WP Codebox writes every step to
+  the same `files/browser/`, so `journey-evidence.mjs` copies the logs while the
+  recipe runs. Every journey step captures both logs, whatever its
+  `journey.json` lists.
+
+When a journey fails, the job summary lists its distinct PHP fatals and the
+server errors (HTTP 5xx) of each failed browser step. This is diagnostic only:
+the grade and the crash rules decide the outcome, so a passing journey that
+logged a fatal still passes. A run that hits the recipe timeout has no PHP log.
+
 If the boot stops because a plugin, theme or WordPress zip could not be
 downloaded, the job summary says "Infrastructure failure", with the URL and
 HTTP status. No journey was judged; re-run the job.
