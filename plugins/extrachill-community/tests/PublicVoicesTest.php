@@ -3,7 +3,7 @@
 
 use AgentsAPI\AI\WP_Agent_Execution_Principal;
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** Members publish as artists and venues they manage and stay accountable for it. */
 class PublicVoicesTest extends WP_UnitTestCase {

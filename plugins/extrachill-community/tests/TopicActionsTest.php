@@ -1,7 +1,7 @@
 <?php
 /** @package ExtraChillCommunity */
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** Subscribe and favorite actions on the single topic page. */
 class TopicActionsTest extends WP_UnitTestCase {

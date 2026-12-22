@@ -1,7 +1,7 @@
 <?php
 /** @package ExtraChillCommunity */
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** The merged activity feed, its /recent cards and its public ability. */
 class ActivityFeedTest extends WP_UnitTestCase {

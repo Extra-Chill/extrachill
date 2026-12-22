@@ -1,7 +1,7 @@
 <?php
 /** @package ExtraChillCommunity */
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** A member's comments from articles and events on their Community profile. */
 class NetworkCommentsTest extends WP_UnitTestCase {

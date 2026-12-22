@@ -1,7 +1,7 @@
 <?php
 /** @package ExtraChillCommunity */
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** What each viewer can read through the forum abilities' REST routes. */
 class ForumReadAbilitiesTest extends WP_UnitTestCase {

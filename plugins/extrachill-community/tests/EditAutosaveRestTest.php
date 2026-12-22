@@ -1,7 +1,7 @@
 <?php
 /** @package ExtraChillCommunity */
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** Topics and replies enter REST only for the edit page and its autosave requests. */
 class EditAutosaveRestTest extends WP_UnitTestCase {

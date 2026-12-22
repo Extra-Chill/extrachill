@@ -1,7 +1,7 @@
 <?php
 /** @package ExtraChillCommunity */
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** Breadcrumbs and form headings on topic, reply and edit pages. */
 class EditPageTemplatesTest extends WP_UnitTestCase {

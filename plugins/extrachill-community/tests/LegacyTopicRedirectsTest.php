@@ -1,7 +1,7 @@
 <?php
 /** @package ExtraChillCommunity */
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** Retired mirror topics and sync-era shortlinks redirect to the main-site article. */
 class LegacyTopicRedirectsTest extends WP_UnitTestCase {

@@ -1,7 +1,7 @@
 <?php
 /** @package ExtraChillCommunity */
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** The published composer contract, entity continuation and topic term correction. */
 class DiscussionComposerTest extends WP_UnitTestCase {

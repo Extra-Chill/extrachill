@@ -3,7 +3,7 @@
 
 use AgentsAPI\AI\WP_Agent_Execution_Principal;
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** Whose authority a topic or reply write runs with, and whom it names as author. */
 class TopicReplyAuthorizationTest extends WP_UnitTestCase {

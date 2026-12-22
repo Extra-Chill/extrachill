@@ -1,7 +1,7 @@
 <?php
 /** @package ExtraChillCommunity */
 
-require_once __DIR__ . '/Support/CommunitySiteFixtures.php';
+require_once __DIR__ . '/support/CommunitySiteFixtures.php';
 
 /** Who gets the topic form in the homepage modal, and how the modal opens. */
 class HomepageTopicFormTest extends WP_UnitTestCase {
