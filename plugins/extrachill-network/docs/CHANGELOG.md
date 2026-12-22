@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.60.1] - 2026-12-22
+
+### Fixed
+- restore artist profile saves and explain rejected ones
+- resolve namespaced functions by full name
+- answer payout status from the synced seller record
+
 ## [2.60.0] - 2026-12-22
 
 ### Added
