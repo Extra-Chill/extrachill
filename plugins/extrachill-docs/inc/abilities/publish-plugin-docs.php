@@ -22,6 +22,9 @@ const EXTRACHILL_DOCS_PUBLISH_CRON_HOOK = 'extrachill_docs_publish_plugin_docs';
 /** Option storing the last published fingerprint per source repo. */
 const EXTRACHILL_DOCS_PUBLISHED_FINGERPRINTS_OPTION = 'extrachill_docs_published_fingerprints';
 
+/** Option listing repos already reported as having lost their installed docs. */
+const EXTRACHILL_DOCS_MISSING_DOCS_OPTION = 'extrachill_docs_missing_docs_repos';
+
 add_action( 'wp_abilities_api_init', 'extrachill_docs_register_publish_plugin_docs_ability' );
 
 /**
@@ -283,10 +286,52 @@ function extrachill_docs_find_orphaned_doc_pages( array $plan, string $repo_filt
 }
 
 /**
+ * Report mapped repos that published docs before but now ship none.
+ *
+ * Covers a missing plugin directory, a missing docs folder, and a folder with
+ * no publishable files. Each repo is reported once when its docs vanish; the
+ * flag clears when they return. Pages and stored fingerprints are not touched.
+ *
+ * @param array                $plan         Unfiltered output of extrachill_docs_plan_plugin_docs().
+ * @param array<string,string> $fingerprints Current fingerprints for that plan.
+ * @param array<string,string> $stored       Last published fingerprints.
+ */
+function extrachill_docs_report_missing_plugin_docs( array $plan, array $fingerprints, array $stored ): void {
+	$flagged = get_option( EXTRACHILL_DOCS_MISSING_DOCS_OPTION, array() );
+	$flagged = is_array( $flagged ) ? $flagged : array();
+	$missing = array();
+
+	$missing_plugins = array();
+	foreach ( $plan as $row ) {
+		if ( 'skipped_missing_plugin' === $row['action'] ) {
+			$missing_plugins[ $row['repo'] ] = true;
+		}
+	}
+
+	foreach ( extrachill_docs_load_platform_map() as $platform ) {
+		$repo = (string) ( $platform['repo'] ?? '' );
+		if ( empty( $stored[ $repo ] ) || isset( $fingerprints[ $repo ] ) || in_array( $repo, $missing, true ) ) {
+			continue;
+		}
+		$missing[] = $repo;
+		if ( in_array( $repo, $flagged, true ) ) {
+			continue;
+		}
+		$reason = isset( $missing_plugins[ $repo ] ) ? 'the plugin directory is missing' : 'the installed plugin has no publishable docs files';
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Operational signal: a deploy dropped docs that were published before.
+		error_log( sprintf( 'Extra Chill Docs: packaged user docs disappeared for %s: %s. Existing pages were kept.', $repo, $reason ) );
+	}
+
+	if ( $missing !== $flagged ) {
+		update_option( EXTRACHILL_DOCS_MISSING_DOCS_OPTION, $missing, false );
+	}
+}
+
+/**
  * Publish any repo whose installed docs changed since the last publish.
  *
  * Runs hourly, so a deploy that ships new docs is live within the hour
- * without anyone visiting wp-admin.
+ * without anyone visiting wp-admin. Also reports repos whose docs vanished.
  */
 function extrachill_docs_publish_changed_plugin_docs(): void {
 	if ( ! class_exists( 'WP_Markdown_CLI' ) || ! function_exists( 'markdown_db_register_content_layout_profile' ) ) {
@@ -302,8 +347,11 @@ function extrachill_docs_publish_changed_plugin_docs(): void {
 	$stored = is_array( $stored ) ? $stored : array();
 	$next   = $stored;
 
-	$plan = extrachill_docs_plan_plugin_docs( extrachill_docs_load_platform_map(), WP_PLUGIN_DIR );
-	foreach ( extrachill_docs_plugin_docs_fingerprints( $plan ) as $repo => $fingerprint ) {
+	$plan         = extrachill_docs_plan_plugin_docs( extrachill_docs_load_platform_map(), WP_PLUGIN_DIR );
+	$fingerprints = extrachill_docs_plugin_docs_fingerprints( $plan );
+	extrachill_docs_report_missing_plugin_docs( $plan, $fingerprints, $stored );
+
+	foreach ( $fingerprints as $repo => $fingerprint ) {
 		if ( ( $stored[ $repo ] ?? '' ) === $fingerprint ) {
 			continue;
 		}
