@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.100.0] - 2026-12-22
+
+### Added
+- send editorial submissions to the team channel from the main site
+
 ## [0.99.0] - 2026-12-22
 
 ### Added
