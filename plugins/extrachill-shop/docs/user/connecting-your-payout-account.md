@@ -1,6 +1,10 @@
 # Connecting Your Payout Account
 
-Your payout account is where buyers' money lands and how it reaches your bank. You need one before any product goes on sale. Every sale is paid straight into your account, so Extra Chill never holds your money.
+Your payout account is where buyers' money lands and how it reaches your bank. You need one before anything goes on sale.
+
+Sales are paid straight into your payout account, minus fees. The one part set aside is the buyer's shipping charge. It pays for your label, or comes back to you if you ship the order yourself.
+
+Only people who can manage the shop can do this: artist members with finance access, venue owners, and promoter organization owners. See [Opening Your Shop](opening-your-shop.md#who-can-open-a-shop).
 
 ## Connect Your Account
 
@@ -13,7 +17,7 @@ Your payout account is where buyers' money lands and how it reaches your bank. Y
 
 You must be at least 18 to sell. If you set up payouts for a band, venue, or business, you're confirming you're allowed to act for it.
 
-If you leave partway through, come back to the **Payments** tab and select **Connect payouts** again to pick up where you left off.
+If you leave partway through, come back to the **Payments** tab. Check **I agree to the Seller Agreement** if it isn't checked, then select **Continue payout setup**.
 
 ## Check Your Status
 
@@ -26,7 +30,7 @@ The **Payments** tab shows where your account stands:
 
 Select **Refresh Status** if you just finished setup and the tab hasn't caught up.
 
-If the status says **pending**, you started setup but haven't finished it. If it says **restricted**, you sent your details but more information is needed, or they're still being checked. Either way, select the button on the **Payments** tab to finish. When everything is ready, the status says **active**.
+If the status says **pending**, you started setup but haven't finished it. If it says **restricted**, you sent your details but more information is needed, or they're still being checked. Either way, select **Continue payout setup** to finish. When everything is ready, the status says **active**.
 
 Until your account can receive payments, you can't publish products and buyers can't check out with you.
 
@@ -36,9 +40,9 @@ Once you're connected, select **Open payout dashboard** on the **Payments** tab.
 
 Money moves to your bank on your payout account's schedule. See [Fees, Payouts, and Taxes](fees-payouts-and-taxes.md) for what Extra Chill takes from each sale.
 
-## Venues and Promoters
+## If You Sell Tickets
 
-Your shop's payout account also receives your ticket sales. Ticket prices are set on each show, and ticket payouts and refunds show in the same dashboard. See [Selling Event Tickets](selling-event-tickets.md).
+Artists, venues, and promoters get ticket sales in the same payout account. Ticket prices are set on each show, and ticket payouts and refunds show in the same payout dashboard. See [Selling Event Tickets](selling-event-tickets.md).
 
 ## Several People, One Shop
 

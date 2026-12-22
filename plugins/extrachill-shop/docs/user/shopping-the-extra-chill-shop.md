@@ -1,13 +1,12 @@
 # Shopping the Extra Chill Shop
 
-The [Extra Chill Shop](https://shop.extrachill.com/) is open to everyone. Buy merch straight from independent artists, venues, and promoters, plus Extra Chill's own merch and extras for your account or your events. When you buy from a seller, that seller handles your order and gets paid for it.
+The [Extra Chill Shop](https://shop.extrachill.com/) is open to everyone. Become an Extra Chill Supporter, boost an event, or buy merch straight from independent artists, venues, and promoters when they have it for sale. When you buy from a seller, that seller handles your order and gets paid for it.
 
 ## What You Can Buy
 
-- **Artist, venue, and promoter merch**, like shirts, stickers, and patches. Each seller packs and ships its own orders.
-- **Extra Chill merch**, like our stickers.
-- **Extra Chill Supporter (Lifetime).** A one-time way to support Extra Chill. You get the gold-heart Extra Chill Supporter badge next to your name and ad-free browsing on every Extra Chill site.
+- **Extra Chill Supporter (Lifetime).** A one-time way to support Extra Chill. You get the gold-heart Extra Chill Supporter badge next to your name, ad-free browsing on every Extra Chill site, and unlimited editable QR codes for your band, venue, or promoter team.
 - **Event Priority Boost.** Puts an upcoming event first on the calendar for its date.
+- **Artist, venue, and promoter merch**, like shirts, stickers, and patches. What's for sale changes as sellers add items. Each seller packs and ships its own orders.
 
 Tickets for shows are sold on each event's page, not in the shop. See [Buying Event Tickets](buying-event-tickets.md).
 
@@ -25,7 +24,7 @@ Every seller also has their own shop page, like shop.extrachill.com/artist/their
 
 Your cart can hold items from one seller at a time. If you try to add something from a different seller, you'll see "Your cart has items from another seller. Check out or empty it first."
 
-To buy from two sellers, check out with the first one, then shop the second. Extra Chill's own items (stickers, memberships, and event boosts) count as one seller, so you can buy those together.
+To buy from two sellers, check out with the first one, then shop the second. Extra Chill's own items, like memberships and event boosts, count as one seller, so you can buy those together.
 
 ## Place an Order
 

@@ -1,6 +1,6 @@
 # Your Orders, Shipping, and Returns
 
-After you check out, here's how to keep track of your order and get help if something goes wrong.
+Here's how to track your order, ask for a refund, and get help if something goes wrong.
 
 ## Who Handles Your Order
 
@@ -36,7 +36,7 @@ When your seller adds tracking, you can see the carrier and tracking number in y
 
 ## When Your Order Ships
 
-Sellers ship within the time they list, usually in the product description, or within 7 days if they don't list one. The order changes to **Completed** when it ships.
+Check the **Shipping & Returns** tab on the product page for the seller's shipping time. If they don't list one, they ship within 7 days. The order changes to **Completed** when it ships.
 
 If you can't find the tracking number, ask the seller. They have it once they've shipped.
 
