@@ -539,7 +539,6 @@ class VenueExpansionRunnerTest extends TestCase {
 
 	public function rejectedVerdicts(): array {
 		return array(
-			'flyer only'  => array( QualifyVerdict::QUALIFIED_FOR_FLYER ),
 			'unsupported' => array( QualifyVerdict::UNSUPPORTED_SOURCE ),
 			'no evidence' => array( QualifyVerdict::EXTRACTION_GAP ),
 			'covered'     => array( QualifyVerdict::COVERED_ELSEWHERE ),

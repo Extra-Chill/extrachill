@@ -471,12 +471,13 @@ class VenueExpansionAbilities {
 	/** Aggregate stable per-city report envelopes without losing evidence. */
 	public static function aggregateReports( array $reports, int $scheduled = 0 ): array {
 		$aggregate  = array(
-			'discovered' => 0,
-			'qualified'  => 0,
-			'enriched'   => 0,
-			'added'      => 0,
-			'rejected'   => 0,
-			'skipped'    => 0,
+			'discovered'      => 0,
+			'qualified'       => 0,
+			'enriched'        => 0,
+			'added'           => 0,
+			'added_instagram' => 0,
+			'rejected'        => 0,
+			'skipped'         => 0,
 		);
 		$reasons    = array();
 		$web_errors = array();
@@ -486,7 +487,9 @@ class VenueExpansionAbilities {
 			'failed'     => 0,
 			'processing' => 0,
 		);
-		foreach ( $reports as $report ) {
+		foreach ( $reports as $index => $report ) {
+			$reports[ $index ]['instagram_venues'] = self::instagramVenues( $report );
+
 			$city_status = (string) ( $report['status'] ?? 'processing' );
 			if ( ! isset( $statuses[ $city_status ] ) ) {
 				$city_status = 'processing';
@@ -538,6 +541,26 @@ class VenueExpansionAbilities {
 			);
 		}
 		return $result;
+	}
+
+	/**
+	 * List the venues one city run connected to Instagram.
+	 *
+	 * @param array $report Per-city report.
+	 * @return array<int, array{name:string, instagram:string, flow_id:int}>
+	 */
+	private static function instagramVenues( array $report ): array {
+		$connected = array();
+		foreach ( (array) ( $report['venues'] ?? array() ) as $row ) {
+			if ( is_array( $row ) && 'added_instagram' === ( $row['status'] ?? '' ) ) {
+				$connected[] = array(
+					'name'      => (string) ( $row['name'] ?? '' ),
+					'instagram' => (string) ( $row['instagram'] ?? '' ),
+					'flow_id'   => (int) ( $row['flow_id'] ?? 0 ),
+				);
+			}
+		}
+		return $connected;
 	}
 
 	private static function inputSchema(): array {
