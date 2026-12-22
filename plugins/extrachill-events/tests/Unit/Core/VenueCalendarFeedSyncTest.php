@@ -172,7 +172,15 @@ final class VenueCalendarFeedSyncTest extends WP_UnitTestCase {
 		$event_id = $this->event_ids()[0];
 		wp_publish_post( $event_id );
 
-		$result = $this->sync( $this->show( 'uid-1', array( 'SUMMARY' => 'Susto Album Release Party' ) ) );
+		$result = $this->sync(
+			$this->show(
+				'uid-1',
+				array(
+					'SUMMARY'     => 'Susto Album Release Party',
+					'DESCRIPTION' => 'Now with an opening set.',
+				)
+			)
+		);
 
 		$this->assertSame( 1, $result['updated'] );
 		$this->assertSame( array( $event_id ), $this->event_ids() );

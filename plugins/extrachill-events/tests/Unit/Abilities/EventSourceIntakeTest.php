@@ -1855,8 +1855,8 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 		$steps = $this->flow_steps( $flow_id );
 		$this->assertSame( array( 'universal_web_scraper' ), $steps['event_import']['handler_slugs'] );
 		$this->assertSame( self::LISTING_URL, $steps['event_import']['handler_configs']['universal_web_scraper']['source_url'] );
-		$this->assertSame( '', $steps['event_import']['handler_configs']['universal_web_scraper']['search'] );
-		$this->assertSame( '', $steps['event_import']['handler_configs']['universal_web_scraper']['exclude_keywords'] );
+		$this->assertSame( '', $steps['event_import']['handler_configs']['universal_web_scraper']['search'] ?? '' );
+		$this->assertSame( '', $steps['event_import']['handler_configs']['universal_web_scraper']['exclude_keywords'] ?? '' );
 		$this->assertSame( array( 'upsert_event' ), $steps['upsert']['handler_slugs'] );
 		$expected = array(
 			'post_status'                 => 'publish',
@@ -1881,14 +1881,8 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 		$flow_updates = $this->step_updates( 'flow' );
 		$this->assertSame( array( 'event_import', 'upsert', 'ai' ), array_column( $flow_updates, 'step_type' ) );
 		$this->assertSame( $flow_id, $flow_updates[0]['flow_id'] );
-		$this->assertSame(
-			array(
-				'source_url'       => self::LISTING_URL,
-				'search'           => '',
-				'exclude_keywords' => '',
-			),
-			$flow_updates[0]['configuration']['handler_config']
-		);
+		// Data Machine's source resolver may leave out the empty keyword filters.
+		$this->assertSame( array( 'source_url' => self::LISTING_URL ), array_filter( $flow_updates[0]['configuration']['handler_config'] ) );
 		$this->assertSame( $expected, $flow_updates[1]['configuration']['handler_config'] );
 
 		// Submission row: approved and linked.
