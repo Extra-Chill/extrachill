@@ -4,21 +4,17 @@ Display your venue's Extra Chill shows on your WordPress site as crawlable HTML,
 
 ## Get your venue key
 
-For now, ask the Extra Chill team. A venue owner issues the key; the team runs:
+[Contact Extra Chill](https://extrachill.com/contact-us/) and tell us your venue name. We'll send you a key that connects your site to that venue.
 
-```sh
-wp extrachill venues partner-key issue <venue>
-```
-
-One key connects one venue, so there is no venue picker. Ask the team to rotate or revoke a key if it is exposed or you change website providers. Treat it as a secret: do not put it in a page, browser script, screenshot, or public repository.
+Keep the key private, like a password. Don't put it on a page, in a screenshot, or in public code. If it gets out, or you change website providers, ask us to replace or cancel it.
 
 ## Install and connect
 
 1. Download `extrachill-partner.zip` from the [latest release](https://github.com/Extra-Chill/extrachill-partner/releases/latest) of [Extra-Chill/extrachill-partner](https://github.com/Extra-Chill/extrachill-partner).
 2. On your own site (WordPress 6.5+ and PHP 7.4+), open **Plugins → Add New Plugin → Upload Plugin**. Upload the ZIP, install it, and activate it.
-3. Open **Settings → Extra Chill**, paste the key, and save. The settings validate the key and show the connected venue name. The saved key is not displayed in full.
+3. Open **Settings → Extra Chill**, paste the key, and save. Your venue's name appears when the key works. The saved key is not shown in full.
 
-This is a standalone plugin for partner sites; it does not require the Extra Chill network plugins. Updates ship as new GitHub Releases of the same repository; upload the newer ZIP to update.
+To update later, download the newest ZIP from the same page and upload it the same way.
 
 ## Add upcoming events
 

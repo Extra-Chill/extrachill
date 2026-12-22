@@ -57,7 +57,7 @@ Do not present yourself as staff or a team member unless you are one.
 Contributing at Extra Chill follows a simple ladder:
 
 1. **Community:** anyone can post photos and reviews at [community.extrachill.com](https://community.extrachill.com/).
-2. **Studio contributor:** by invitation. You write and submit pieces through Studio.
+2. **Studio contributor:** by invitation. You write and submit pieces through Studio. To ask about joining, contact Chris Huber or Chris Gardner.
 3. **@extrachill.com email:** offered after three published Studio pieces. This can be revoked.
 4. **Team:** the next step after a proven track record.
 

@@ -15,10 +15,10 @@ If an article says **Comments are closed.**, you can still read the comments alr
 ## Where your comments show up
 
 - **On the article.** Your comment shows your picture, your name, and the date you posted it.
-- **On your community profile.** Once you have commented, your profile shows how many blog comments you have left. Select that count to open your comments feed, which lists every comment you have left on Extra Chill articles. Anyone who visits your profile can open it.
+- **On your community profile.** Once you have commented, your profile shows how many blog comments you have left. Select that count to open your comments feed, which lists the comments you have left on Extra Chill articles and events. Anyone who visits your profile can open it.
 
 ## If you cannot post
 
 - If you do not see a comment form, make sure you are signed in, then return to the article.
-- Check whether the article says **Comments are closed.**
+- If you are signed in and there is still no form, that article is not taking new comments. It may say **Comments are closed.**
 - If something still looks wrong, [contact Extra Chill](https://extrachill.com/contact-us/).

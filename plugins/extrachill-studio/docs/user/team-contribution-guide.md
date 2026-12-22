@@ -6,7 +6,11 @@ Read the [contributor guidelines](contributor-guidelines.md) first. They cover w
 
 ## Before You Start
 
-You need an Extra Chill account with team access. Sign in at [studio.extrachill.com](https://studio.extrachill.com/) and open the **Blog** tab.
+Studio is only open to Extra Chill team members and invited contributors. If you need access, contact Chris Huber or Chris Gardner.
+
+Sign in at [studio.extrachill.com](https://studio.extrachill.com/). If Studio asks you to accept the contributor guidelines, read them and select **I agree**. Then open the **Blog** tab.
+
+Studio also has tabs for transcribing audio, making QR codes, and seeing how Extra Chill's sites are doing. Some team members also see **Socials** for posting to social media.
 
 Studio Compose is intentionally focused on the story itself. You write the title and body; an editor handles categories, artists, venues, locations, the featured image, SEO details, and publication settings during review.
 
@@ -38,9 +42,9 @@ Studio does not currently provide a submitted-post list, withdrawal button, or r
 
 ## What Editors Do Next
 
-Editors can find pending posts in the **Studio dashboard → Posts → Studio Submissions**. Contributors without editorial permissions do not see this queue.
+Editors open the **Review** tab in Studio and choose **Submissions** if it isn't already showing. Only people who can review submissions see this list.
 
-From the queue, an editor can preview the submission or open it in the main Extra Chill editor. The editor reviews the writing, adds the required editorial metadata and featured image, and then publishes or schedules the post through the normal publishing flow.
+An editor selects a title to read the submission, then **Edit / publish on main** to open it in the main Extra Chill editor. The editor reviews the writing, adds the required editorial metadata and featured image, and then publishes or schedules the post through the normal publishing flow.
 
 ## When Your Post Goes Live
 

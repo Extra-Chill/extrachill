@@ -68,10 +68,13 @@ export default async function EventsPage() {
             {event.image && (
               <img src={event.image} alt="" loading="lazy" />
             )}
-            {event.ticket.url && (
+            {event.ticket.url ? (
               <a href={event.ticket.url} rel="noopener">
                 {event.ticket.label}
               </a>
+            ) : (
+              // "Sold Out" or "Cancelled"
+              <p>{event.ticket.label}</p>
             )}
             <script
               type="application/ld+json"
@@ -96,7 +99,7 @@ The example uses the current five-minute API TTL. If `cache_ttl` or `Cache-Contr
 - Respect `cache_ttl` and `Cache-Control: private, max-age=300`, isolating caches by key and arguments.
 - Render semantic event HTML on the server, including `<time datetime="…">`, in the venue's `timezone`. Escape text and attributes; treat all API data as untrusted.
 - Render each event's complete `schema` as its own `<script type="application/ld+json">` once per page. JSON-encode it and escape `<` as `\u003c`; do not interpolate raw strings into script markup.
-- Use `ticket.url` **as-is** for buy links, and `ticket.label` for their text. Omit a button when its URL is null.
+- Use `ticket.url` **as-is** for buy links, and `ticket.label` for their text. When the URL is null, show `ticket.label` as plain text: it reads `Sold Out` or `Cancelled`.
 - Distinguish a valid empty list from an outage; use a safe fallback or a last-known-good copy, without exposing keys or raw errors.
 - If adding booking, use only the optional booking iframe and configure the HTTPS origin allowlist as described in the [API reference](api.md). Events are never iframed.
 

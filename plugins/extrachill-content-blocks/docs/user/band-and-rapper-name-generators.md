@@ -8,10 +8,10 @@ You don't need an account or an email address to use either generator.
 
 Use the [Extra Chill Band Name Generator](https://extrachill.com/band-name-generator/) to come up with band name ideas in the style of your favorite genre.
 
-1. Type your name or any word in **Your Name/Word**. It always goes at the start of your band name.
+1. Type your name or any word in **Your Name/Word**. It goes before the generated words.
 2. Pick a **Genre**: Rock, Country, Metal, Indie, Punk, Jam, Electronic, or Random. Random mixes words from every genre, plus a few wild cards.
 3. Pick the **Number of Words** to add after your word: 2, 3, or 4.
-4. Check **Add "The" at the beginning** if you want "The" in front of the generated words.
+4. Check **Add "The" at the beginning** to put "The" at the very start, before your word.
 5. Check **Add "& The" in the middle** if you want a name like "Something & The Something."
 6. Select **Generate Band Name**.
 
