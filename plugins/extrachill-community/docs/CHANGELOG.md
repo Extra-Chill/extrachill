@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.38.1] - 2026-12-22
+
+### Changed
+- Rebuilt with homeboy 0.562.2; no source changes
+
 ## [1.38.0] - 2026-12-22
 
 ### Added
