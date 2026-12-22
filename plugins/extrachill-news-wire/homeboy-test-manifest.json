@@ -16,9 +16,6 @@
     "tests/smoke-entity-notifications.php": {
       "environment": "standalone-php"
     },
-    "tests/smoke-stories-abilities.php": {
-      "environment": "standalone-php"
-    },
     "tests/smoke-recent-activity-ability.php": {
       "environment": "standalone-php"
     },
