@@ -2,17 +2,12 @@
 /**
  * Real-registry contract tests for extrachill/regenerate-og-card (#254).
  *
- * tests/og-card-regeneration-ability-smoke.php covers the ability's rich
- * behavioral surface (dry-run, force, bulk pagination, per-card old/new URL
- * reporting) against a hand-rolled standalone stub of wp_get_ability() —
- * necessary because that file has to run in the standalone-php environment,
- * where no real WordPress boots. That stub replaces WP_Ability entirely, so
- * it performs NO input/output schema validation — which is exactly why
- * #253 shipped: `next_offset => null` against an output schema declaring
- * `'type' => 'integer'` sailed through every assertion because there was no
- * real WP_Ability::validate_output() in the loop to catch it.
+ * OgCardRegenerationTest covers the ability's behavior (dry-run, force, bulk
+ * pagination, per-card URLs). This file covers its schema: #253 shipped
+ * `next_offset => null` against an output schema declaring `integer` because
+ * nothing ran WP_Ability::validate_output().
  *
- * This file is the fix for that structural gap. It resolves the ability
+ * It resolves the ability
  * through the REAL registry (wp_get_ability(), no stub — `data-machine` is
  * mounted as a validation dependency so the ability actually registers) and
  * calls the REAL WP_Ability::execute(), which validates output against the

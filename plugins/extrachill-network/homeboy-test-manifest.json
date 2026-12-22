@@ -1,24 +1,6 @@
 {
   "schema": "homeboy/test-manifest/v1",
   "tests": {
-    "tests/og-card-background-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/qr-code-public-access-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/qr-code-logo-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/qr-code-art-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/rate-limit-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/feature-rate-limit-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/signed-token-smoke.php": {
       "environment": "standalone-php"
     },
@@ -29,12 +11,6 @@
       "environment": "standalone-php"
     },
     "tests/post-ad-free-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/comment-policy-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/ad-policy-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/apple-oauth-config-smoke.php": {
@@ -67,9 +43,6 @@
     "tests/cross-site-rest-dispatch-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/experiment-assignment-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/ExperimentAdminPermissionCliProbe.php": {
       "environment": "standalone-php"
     },
@@ -79,28 +52,10 @@
     "tests/frontend-path-resolver-runtime-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/mail-system-send-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/mediavine-cache-purge-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/multisite-guard-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/network-dropdown-experiment-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/network-dropdown-tracking-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/network-bridge-composer-fallback-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/og-card-content-addressed-cache-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/og-card-regeneration-ability-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/service-assertion-smoke.php": {
@@ -119,9 +74,6 @@
       "environment": "standalone-php"
     },
     "tests/commerce-credential-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/legacy-wire-redirect-smoke.php": {
       "environment": "standalone-php"
     }
   }

@@ -181,6 +181,49 @@ function generate_queued_card( int $post_id ): void {
 	}
 }
 
+/**
+ * Queue missing/stale cards for published events, in post ID order.
+ *
+ * @param int  $after   Resume after this post ID.
+ * @param int  $limit   Maximum events inspected.
+ * @param bool $dry_run Count candidates without queueing work.
+ * @return array{inspected: int, candidates: int, after: int}
+ */
+function backfill_cards( int $after, int $limit, bool $dry_run ): array {
+	global $wpdb;
+
+	// Keyset pagination keeps memory and query cost bounded across 30k+ events.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Bounded scan for the operator backfill; results must not be cached.
+	$ids        = $wpdb->get_col( $wpdb->prepare(
+		"SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_status = %s AND ID > %d ORDER BY ID ASC LIMIT %d",
+		EVENT_POST_TYPE,
+		'publish',
+		$after,
+		$limit
+	) );
+	$candidates = 0;
+	foreach ( $ids as $id ) {
+		$after = (int) $id;
+		$post  = get_post( $after );
+		if ( ! $post || has_post_thumbnail( $after ) ) {
+			continue;
+		}
+		$inspection = OgCardGenerationTask::inspect_for_post( $post );
+		if ( null === $inspection['template_id'] || empty( $inspection['data'] ) || $inspection['is_current'] ) {
+			continue;
+		}
+		++$candidates;
+		if ( ! $dry_run ) {
+			queue_card_generation( $after );
+		}
+	}
+	return array(
+		'inspected'  => count( $ids ),
+		'candidates' => $candidates,
+		'after'      => $after,
+	);
+}
+
 add_action( 'save_post', __NAMESPACE__ . '\\queue_card_generation', 20, 1 );
 add_action( 'extrachill_generate_og_card', __NAMESPACE__ . '\\generate_queued_card', 10, 1 );
 
