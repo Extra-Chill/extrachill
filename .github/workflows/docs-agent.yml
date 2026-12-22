@@ -38,12 +38,11 @@ jobs:
   config:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # Creates the batch base branch.
+      contents: write # Creates the frozen base branch.
     outputs:
       matrix: ${{ steps.config.outputs.matrix }}
       has_components: ${{ steps.config.outputs.has_components }}
       batch_base: ${{ steps.batch.outputs.base }}
-      batch_branch: ${{ steps.batch.outputs.branch }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -65,22 +64,18 @@ jobs:
           else
             python plugins/extrachill-docs/scripts/docs-agent-config.py --event workflow_dispatch "$COMPONENT" >> "$GITHUB_OUTPUT"
           fi
-      # Live runs collect every component on one batch branch. WP Codebox replaces
-      # a publication branch that no longer descends from its base, which would
-      # drop earlier components whenever main moves mid-run, so the batch gets
-      # its own base frozen at the commit every component checks out.
-      - name: Freeze the batch base
+      # Components add commits to one PR. WP Codebox replaces a branch that no
+      # longer descends from its base, dropping earlier components when main
+      # moves mid-run, so the PR targets a base frozen at this run's commit.
+      - name: Freeze the PR base
         id: batch
         if: steps.config.outputs.has_components == 'true' && (github.event_name == 'schedule' || !inputs.dry_run)
         env:
           GH_TOKEN: ${{ github.token }}
-          BATCH: docs-agent/batch-${{ github.run_id }}-${{ github.run_attempt }}
+          BASE: docs-agent/user-docs-${{ github.run_id }}-${{ github.run_attempt }}-base
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BATCH-base" -f sha="$GITHUB_SHA" --silent
-          {
-            echo "base=$BATCH-base"
-            echo "branch=$BATCH"
-          } >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BASE" -f sha="$GITHUB_SHA" --silent
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
 
   docs-agent:
     needs: config
@@ -88,7 +83,7 @@ jobs:
     if: needs.config.outputs.has_components == 'true'
     strategy:
       fail-fast: false
-      # One at a time: components add to the same batch branch.
+      # One at a time: components add to the same PR.
       max-parallel: 1
       matrix: ${{ fromJSON(needs.config.outputs.matrix) }}
     # A manual dispatch waits for the same component's scheduled job.
@@ -129,7 +124,7 @@ jobs:
       audience: ${{ matrix.config.audience }}
       run_kind: ${{ matrix.config.run_kind }}
       base_ref: ${{ needs.config.outputs.batch_base || matrix.config.base_ref }}
-      docs_branch: ${{ needs.config.outputs.batch_branch || matrix.config.docs_branch }}
+      docs_branch: docs-agent/user-docs-${{ github.run_id }}-${{ github.run_attempt }}
       docs_scope: ${{ matrix.component }}
       writable_paths: ${{ matrix.config.writable_paths }}
       context_repositories: ${{ toJSON(matrix.config.context_repositories) }}
@@ -145,38 +140,41 @@ jobs:
     secrets:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       EXTERNAL_PACKAGE_SOURCE_POLICY: ${{ secrets.DOCS_AGENT_EXTERNAL_PACKAGE_SOURCE_POLICY }}
-      # No PUBLISH_APP_*: the internal batch PR is published with github.token,
-      # which never triggers pull_request CI. Only the final PR runs CI.
+      # Publish docs PRs as the homeboy-ci GitHub App: PRs opened with
+      # github.token never trigger pull_request CI and are authored by
+      # github-actions[bot]. WP Codebox mints the installation token in the
+      # agent job; if the app secrets are unavailable it falls back to github.token.
+      PUBLISH_APP_ID: ${{ secrets.HOMEBOY_APP_ID }}
+      PUBLISH_APP_PRIVATE_KEY: ${{ secrets.HOMEBOY_APP_PRIVATE_KEY }}
 
   publish:
-    name: Publish the nightly docs PR
+    name: Open the nightly docs PR on main
     needs: [config, docs-agent]
     # Runs even when a component failed, so the others' docs still ship.
-    if: ${{ !cancelled() && needs.config.outputs.batch_branch != '' }}
+    if: ${{ !cancelled() && needs.config.outputs.batch_base != '' }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    permissions: {}
     steps:
-      # The homeboy-ci app opens the PR: PRs opened with github.token never
-      # trigger pull_request CI, and auto-merge requires this author.
       - name: Mint homeboy-ci app token
         id: app-token
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ secrets.HOMEBOY_APP_ID }}
           private-key: ${{ secrets.HOMEBOY_APP_PRIVATE_KEY }}
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
-      - name: Combine the batch into the shared PR
+      - name: Retarget the PR to main and delete the frozen base
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          BATCH_BASE: ${{ needs.config.outputs.batch_base }}
-          BATCH_BRANCH: ${{ needs.config.outputs.batch_branch }}
+          BASE: ${{ needs.config.outputs.batch_base }}
+          REPO: repos/${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python3 plugins/extrachill-docs/scripts/docs-agent-publish-batch.py \
-            --base-branch "$BATCH_BASE" \
-            --batch-branch "$BATCH_BRANCH" \
-            --shared-branch docs-agent/user-docs \
-            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          pr="$(gh api "$REPO/pulls?state=open&base=$BASE" --jq '.[0].number // empty')"
+          if [ -n "$pr" ]; then
+            gh api -X PATCH "$REPO/pulls/$pr" --silent -f base=main \
+              -f title='docs: nightly user docs maintenance' \
+              -f body="Automated user docs maintenance by Docs Agent, one commit per component. Workflow run: $RUN_URL"
+            # Retargeting starts no CI; reopening as the app does, once.
+            gh api -X PATCH "$REPO/pulls/$pr" --silent -f state=closed
+            gh api -X PATCH "$REPO/pulls/$pr" --silent -f state=open
+          fi
+          gh api -X DELETE "$REPO/git/refs/heads/$BASE"

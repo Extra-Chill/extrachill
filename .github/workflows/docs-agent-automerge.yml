@@ -48,8 +48,9 @@ jobs:
           python-version: '3.12'
       - name: Install platform map parser
         run: python -m pip install PyYAML==6.0.3
-      # Merging as the homeboy-ci app (not github.token) makes the push to
-      # main trigger release.yml like any other merge.
+      # Merge as the homeboy-ci app: pushes made with github.token start no
+      # workflows on main. Docs commits do not cut a release; they go live with
+      # the component's next release.
       - name: Mint homeboy-ci app token
         id: app-token
         uses: actions/create-github-app-token@v2

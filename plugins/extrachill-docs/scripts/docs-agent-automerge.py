@@ -6,18 +6,21 @@ auto-merge"): a Docs Agent PR merges to main on its own only when all gates
 pass. Otherwise it stays open with one comment naming the gates that held it.
 
 1. Author: the homeboy-ci GitHub App, head branch starting with docs-agent/.
-2. Paths: every changed file is under plugins/<component>/docs/user/. On the
-   shared nightly branch (docs-agent/user-docs), <component> is any component
-   with a runner block in platform-map.yml. On an older per-component PR it comes
-   from the branch (docs-agent/<component>-user-docs[-<12hex>]) or the PR title
-   (docs(<component>): ...).
+2. Paths: every changed file is under plugins/<component>/docs/user/. On a
+   nightly PR (docs-agent/user-docs-<run id>-<attempt>), <component> is any
+   component with a runner block in platform-map.yml. On an older per-component
+   PR it comes from the branch (docs-agent/<component>-user-docs[-<12hex>]) or
+   the PR title (docs(<component>): ...).
 3. Deletions, per component: deleted lines <= added lines and deleted lines <=
    MAX_DELETIONS.
 4. Checks: every REQUIRED_CHECKS check run is green on the head commit.
+5. Mergeable: the PR does not conflict with main.
 
-Nothing merges and no comment is posted while a Docs Agent run is queued or
-running, so a half-finished batch never lands. Per component, PRs are taken
-oldest first and at most one merges per run.
+Only PRs based on main are considered: a nightly PR targets a frozen base until
+its run finishes. Nothing merges and no comment is posted while a Docs Agent run
+is queued or running, so a half-finished batch never lands.
+
+Per component, PRs are taken oldest first and at most one merges per run.
 A newer PR never merges while an older one for the same component is still
 waiting on checks.
 
@@ -44,9 +47,9 @@ REQUIRED_CHECKS = ("homeboy / Components", "Site infrastructure", "User docs voi
 
 APP_LOGINS = {"homeboy-ci[bot]", "app/homeboy-ci", "homeboy-ci"}
 BRANCH_PREFIX = "docs-agent/"
-SHARED_BRANCH = "docs-agent/user-docs"
-SHARED_COMMIT_TITLE = "docs: nightly user docs maintenance"
 DOCS_AGENT_WORKFLOW = "docs-agent.yml"
+# WP Codebox adds the 12-hex suffix when the branch exists without an open PR.
+NIGHTLY_RE = re.compile(r"^docs-agent/user-docs-\d+-\d+(?:-[0-9a-f]{12})?$")
 BRANCH_RE = re.compile(r"^docs-agent/(?P<component>[a-z0-9][a-z0-9-]*?)-user-docs(?:-[0-9a-f]{12})?$")
 TITLE_RE = re.compile(r"^docs\((?P<component>[a-z0-9][a-z0-9-]*)\)!?:")
 COMMENT_MARKER = "<!-- docs-agent-automerge -->"
@@ -100,34 +103,22 @@ def gate_paths(files, component):
     return []
 
 
-def split_by_component(files, components):
-    """Group a shared PR's files by component. Returns (groups, outside).
-
-    outside lists paths that are not under any configured component's docs/user/.
-    """
-    groups, outside = {}, []
-    for item in files:
-        owners = {
-            next((name for name in components if not gate_paths([{"filename": path}], name)), None)
-            for path in (item.get("filename"), item.get("previous_filename")) if path
-        }
-        if len(owners) == 1 and None not in owners:
-            groups.setdefault(owners.pop(), []).append(item)
-        else:
-            # Outside every docs/user/, or renamed from one component to another.
-            outside.append(item.get("filename"))
-    return groups, sorted(outside)
-
-
-def gate_shared(files, components):
-    """Gates 2 and 3 on the shared nightly PR. Returns (components touched, reasons)."""
+def gate_components(files, components):
+    """Gates 2 and 3, per component. Returns (components touched, reasons)."""
     if not files:
         return [], ["the PR changes no files"]
-    groups, outside = split_by_component(files, components)
+    groups, outside = {}, []
+    for item in files:
+        component = next((name for name in components if not gate_paths([item], name)), None)
+        if component:
+            groups.setdefault(component, []).append(item)
+        else:
+            outside.append(item.get("filename"))
     reasons = []
     if outside:
-        listed = ", ".join(f"`{path}`" for path in outside[:10])
-        reasons.append(f"{len(outside)} changed file(s) outside one configured component's `docs/user/`: {listed}")
+        listed = ", ".join(f"`{path}`" for path in sorted(outside)[:10])
+        allowed = f"`plugins/{components[0]}/docs/user/`" if len(components) == 1 else "one configured component's `docs/user/`"
+        reasons.append(f"{len(outside)} changed file(s) outside {allowed}: {listed}")
     for component in sorted(groups):
         reasons += [f"`{component}`: {reason}" for reason in gate_deletions(*totals(groups[component]))]
     return sorted(groups), reasons
@@ -182,22 +173,22 @@ def gate_checks(check_runs, required=REQUIRED_CHECKS):
 def evaluate(pr, files, check_runs, components=()):
     """Run every gate on one PR. Returns {state, components, reasons}.
 
-    pr: {"author": login, "head_ref": str, "title": str}
+    pr: {"author": login, "head_ref": str, "title": str, "mergeable"?: bool or None}
     files: [{"filename", "previous_filename"?, "additions", "deletions"}]
     check_runs: [{"name", "status", "conclusion", "started_at"?, "id"?}]
-    components: every configured component, used for the shared nightly PR.
+    components: every configured component, any of which a nightly PR may touch.
     """
     reasons = gate_author(pr.get("author"), pr.get("head_ref"))
-    if pr.get("head_ref") == SHARED_BRANCH:
-        touched, shared_reasons = gate_shared(files, components)
-        reasons += shared_reasons
-    else:
+    if not NIGHTLY_RE.match(pr.get("head_ref") or ""):
         component, error = component_from(pr.get("head_ref"), pr.get("title"))
-        touched = [component] if component else []
+        components = [component] if component else []
         if error:
             reasons.append(error)
-        reasons += [f"`{component}`: {reason}" if component else reason
-                    for reason in gate_paths(files, component) + gate_deletions(*totals(files))]
+    touched, file_reasons = gate_components(files, components)
+    reasons += file_reasons
+    # GitHub runs no pull_request checks on a conflicted PR, so waiting is useless.
+    if pr.get("mergeable") is False:
+        reasons.append(f"{', '.join(f'`{name}`' for name in touched)}: conflicts with `main`")
     check_state, check_reasons = gate_checks(check_runs)
     # A failing author/path/deletion gate needs a human whatever the checks say.
     if reasons or check_state == HOLD:
@@ -215,7 +206,7 @@ def plan(prs):
     Returns [(number, action)] with action in {"merge", "hold", "wait", "queued"}.
     Per component, oldest first: a WAIT PR blocks newer ones ("queued"), the first
     PASS PR merges, and newer PASS PRs are queued for the next run (main moved).
-    The shared PR counts for every component it touches.
+    A nightly PR counts for every component it touches, also while queued.
     """
     actions = []
     blocked = set()
@@ -227,8 +218,7 @@ def plan(prs):
             continue
         if components & blocked:
             actions.append((pr["number"], "queued"))
-            continue
-        if state == WAIT:
+        elif state == WAIT:
             actions.append((pr["number"], "wait"))
         else:
             actions.append((pr["number"], "merge"))
@@ -239,11 +229,6 @@ def plan(prs):
 def active_runs(runs):
     """Ids of workflow runs that have not finished (queued, waiting, running...)."""
     return [run["id"] for run in runs if run.get("status") != "completed"]
-
-
-def commit_title(head_ref, title, number):
-    """Squash commit title: fixed for the shared PR, the PR title otherwise."""
-    return f"{SHARED_COMMIT_TITLE if head_ref == SHARED_BRANCH else title} (#{number})"
 
 
 def hold_comment(reasons):
@@ -336,20 +321,19 @@ def main(argv=None):
         return 0
     components = load_components()
 
-    open_prs = [pr for pr in gh.paged("/pulls?state=open&base=main")
-                if pr["head"]["ref"].startswith(BRANCH_PREFIX) and not pr.get("draft")]
+    open_prs = [pr for pr in gh.paged("/pulls?state=open")
+                if pr["base"]["ref"] == "main" and pr["head"]["ref"].startswith(BRANCH_PREFIX) and not pr.get("draft")]
     evaluated = {}
     for pr in open_prs:
         number = pr["number"]
         files = gh.paged(f"/pulls/{number}/files")
         runs = gh.paged(f"/commits/{pr['head']['sha']}/check-runs", key="check_runs")
         result = evaluate(
-            {"author": pr["user"]["login"], "head_ref": pr["head"]["ref"], "title": pr["title"]},
+            {"author": pr["user"]["login"], "head_ref": pr["head"]["ref"], "title": pr["title"],
+             "mergeable": gh.request("GET", f"/pulls/{number}").get("mergeable")},  # Not in the list response.
             files, runs, components,
         )
-        result.update(number=number, created_at=pr["created_at"], sha=pr["head"]["sha"],
-                      shared=pr["head"]["ref"] == SHARED_BRANCH,
-                      commit_title=commit_title(pr["head"]["ref"], pr["title"], number))
+        result.update(number=number, created_at=pr["created_at"], sha=pr["head"]["sha"], title=pr["title"])
         evaluated[number] = result
         print(f"#{number} [{', '.join(result['components'])}] {result['state']}: " + ("; ".join(result["reasons"]) or "all gates pass"))
 
@@ -365,8 +349,8 @@ def main(argv=None):
             try:
                 gh.request("PUT", f"/pulls/{number}/merge", {
                     "merge_method": "squash",
-                    "sha": result["sha"],  # Refuse if the branch moved meanwhile.
-                    "commit_title": result["commit_title"],
+                    "sha": result["sha"],  # Refuse if Docs Agent force-pushed meanwhile.
+                    "commit_title": f"{result['title']} (#{number})",
                 })
                 print(f"#{number}: merged")
             except urllib.error.HTTPError as error:
@@ -374,11 +358,9 @@ def main(argv=None):
                 print(f"#{number}: merge failed ({error.code}): {detail}", file=sys.stderr)
                 if error.code in (405, 409):
                     # Not mergeable (conflict) or head moved.
-                    next_step = ("the next Docs Agent run that changes docs rebuilds it on current main"
-                                 if result["shared"] else "merge it by hand or close it")
                     upsert_comment(gh, number, hold_comment(
                         [f"{', '.join(f'`{name}`' for name in result['components'])}: all gates passed but "
-                         f"GitHub refused the merge ({error.code}); {next_step}"]), args.dry_run)
+                         f"GitHub refused the merge ({error.code})"]), args.dry_run)
                 else:
                     status = 1
         else:

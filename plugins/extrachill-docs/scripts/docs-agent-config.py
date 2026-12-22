@@ -18,8 +18,6 @@ DEFAULT_MAX_TURNS = 40
 MAX_TURNS_CEILING = 120
 # Nightly schedule: a component runs when its source changed in this window.
 CHANGE_WINDOW_HOURS = 24
-# Every component's docs land in one PR on this branch.
-SHARED_DOCS_BRANCH = "docs-agent/user-docs"
 DEFAULT_MAP = "plugins/extrachill-docs/runner-configs/platform-map.yml"
 
 
@@ -41,8 +39,6 @@ def resolve(component, map_path):
     config = dict(entry["runner"])
     if config["writable_paths"] != f"{key}/{entry['docs_subpath']}/**":
         raise ValueError("Writable paths must match the component's documentation path")
-    if config["docs_branch"] != SHARED_DOCS_BRANCH:
-        raise ValueError(f"docs_branch must be the shared branch {SHARED_DOCS_BRANCH}")
     for field, default in (("bootstrap_contract", {}), ("source_delta", []), ("max_turns", DEFAULT_MAX_TURNS)):
         config.setdefault(field, default)
     turns = config["max_turns"]

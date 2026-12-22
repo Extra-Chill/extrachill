@@ -6,9 +6,6 @@ import unittest
 
 import yaml
 
-# Verification runs this file by name; importing the class runs those tests too.
-from test_docs_agent_publish_batch import PublishBatchTest  # noqa: F401
-
 ROOT = Path(__file__).resolve().parents[3]
 MAP = ROOT / "plugins/extrachill-docs/runner-configs/platform-map.yml"
 SPEC = importlib.util.spec_from_file_location(
@@ -30,8 +27,7 @@ class DocsAgentConfigTest(unittest.TestCase):
         for component in expected:
             settings = config.resolve(component, MAP)
             self.assertEqual(settings["audience"], "user")
-            # One nightly PR, but each run may only write its own docs/user/.
-            self.assertEqual(settings["docs_branch"], "docs-agent/user-docs")
+            # One PR per run, but each component may only write its own docs/user/.
             self.assertEqual(settings["writable_paths"], f"plugins/{component}/docs/user/**")
             self.assertIn(f"plugins/{component}/", settings["prompt"])
             self.assertIn(f"Read source only under plugins/{component}/", settings["prompt"])
@@ -64,37 +60,55 @@ class DocsAgentConfigTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 config.resolve("extrachill-shop", handle.name)
 
-    def test_rejects_a_component_specific_docs_branch(self):
-        import tempfile
-
-        platforms = yaml.safe_load(MAP.read_text())
-        platforms["plugins"]["plugins/extrachill-shop"]["runner"]["docs_branch"] = "docs-agent/extrachill-shop-user-docs"
-        with tempfile.NamedTemporaryFile("w", suffix=".yml") as handle:
-            yaml.safe_dump(platforms, handle)
-            handle.flush()
-            with self.assertRaises(ValueError):
-                config.resolve("extrachill-shop", handle.name)
-
-    def test_live_runs_batch_on_a_frozen_base_then_publish_once(self):
+    def test_live_runs_share_one_pr_on_a_frozen_base_then_retarget_it(self):
         jobs = yaml.safe_load((ROOT / ".github/workflows/docs-agent.yml").read_text())["jobs"]
         freeze = next(step for step in jobs["config"]["steps"] if step.get("id") == "batch")
         self.assertIn("!inputs.dry_run", freeze["if"])
         self.assertIn('sha="$GITHUB_SHA"', freeze["run"])
-        # Reruns need fresh branch names; the first attempt's are deleted.
-        self.assertIn("github.run_attempt", freeze["env"]["BATCH"])
 
         component = jobs["docs-agent"]
+        branch = "docs-agent/user-docs-${{ github.run_id }}-${{ github.run_attempt }}"
+        self.assertEqual(component["with"]["docs_branch"], branch)
+        self.assertEqual(freeze["env"]["BASE"], f"{branch}-base")
         self.assertTrue(component["with"]["base_ref"].startswith("${{ needs.config.outputs.batch_base ||"))
-        self.assertTrue(component["with"]["docs_branch"].startswith("${{ needs.config.outputs.batch_branch ||"))
-        # github.token PRs trigger no CI, so the internal batch PR stays quiet.
-        self.assertFalse([name for name in component["secrets"] if name.startswith("PUBLISH_")])
+        # Auto-merge requires the homeboy-ci app as the PR author.
+        self.assertIn("PUBLISH_APP_ID", component["secrets"])
+        self.assertIn("PUBLISH_APP_PRIVATE_KEY", component["secrets"])
 
         publish = jobs["publish"]
         self.assertEqual(publish["needs"], ["config", "docs-agent"])
         # A failed component must not stop the others from publishing.
         self.assertIn("!cancelled()", publish["if"])
-        self.assertIn("needs.config.outputs.batch_branch != ''", publish["if"])
-        self.assertIn(f"--shared-branch {config.SHARED_DOCS_BRANCH} ", publish["steps"][-1]["run"])
+        self.assertIn("needs.config.outputs.batch_base != ''", publish["if"])
+
+    def run_publish(self, pr):
+        """Run the publish step's shell with a fake gh. Returns the calls it made."""
+        import os
+        import subprocess
+        import tempfile
+
+        jobs = yaml.safe_load((ROOT / ".github/workflows/docs-agent.yml").read_text())["jobs"]
+        with tempfile.TemporaryDirectory() as directory:
+            fake = Path(directory) / "gh"
+            fake.write_text('#!/bin/sh\necho "$*" >> "$LOG"\ncase "$*" in *state=open\\&base=*) echo "$PR" ;; esac\n')
+            fake.chmod(0o755)
+            log = Path(directory) / "log"
+            subprocess.run(["bash", "-e", "-c", jobs["publish"]["steps"][-1]["run"]], check=True, env={
+                "PATH": f"{directory}:{os.environ['PATH']}", "LOG": str(log), "PR": pr,
+                "REPO": "repos/o/r", "BASE": "frozen", "RUN_URL": "url",
+            })
+            return log.read_text().splitlines()
+
+    def test_publish_retargets_before_reopening_and_deleting_the_base(self):
+        find, retarget, close, reopen, delete = self.run_publish("9")
+        self.assertIn("repos/o/r/pulls?state=open&base=frozen", find)
+        self.assertIn("PATCH repos/o/r/pulls/9 --silent -f base=main -f title=docs: nightly user docs maintenance", retarget)
+        self.assertTrue(close.endswith("pulls/9 --silent -f state=closed"))
+        self.assertTrue(reopen.endswith("pulls/9 --silent -f state=open"))
+        self.assertEqual(delete, "api -X DELETE repos/o/r/git/refs/heads/frozen")
+
+    def test_publish_without_a_pr_only_deletes_the_base(self):
+        self.assertEqual(self.run_publish("")[1:], ["api -X DELETE repos/o/r/git/refs/heads/frozen"])
 
     def test_max_turns_defaults_and_bounds(self):
         import tempfile
@@ -114,7 +128,7 @@ class DocsAgentConfigTest(unittest.TestCase):
 
     def test_pr_title_scope_and_pin(self):
         workflow = (ROOT / ".github/workflows/docs-agent.yml").read_text()
-        # Batch commits are titled docs(<component>): user docs <run_kind>.
+        # Each component's commit is titled docs(<component>): user docs <run_kind>.
         self.assertIn("docs_scope: ${{ matrix.component }}", workflow)
         pins = [line for line in workflow.splitlines() if "maintain-docs.yml@" in line]
         self.assertEqual(len(pins), 1)
