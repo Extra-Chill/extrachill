@@ -1,7 +1,7 @@
 name: Release
 # deploy/release-train.py reads this title: only a full run ("Release all")
-# has evaluated every component.
-run-name: "Release ${{ inputs.component || 'all' }}${{ inputs.dry-run && ' (dry run)' || '' }}"
+# has evaluated every component. A release commit's run is skipped.
+run-name: "Release ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) && 'skipped (release commit)' || inputs.component || 'all' }}${{ inputs.dry-run && ' (dry run)' || '' }}"
 
 permissions:
   contents: write
@@ -9,19 +9,22 @@ permissions:
   pull-requests: write
   id-token: write
 
-# Monorepo releases (homeboy-action#555): merged changes are released hourly
-# (#2846). Each run releases every component with unreleased commits since its
+# Monorepo releases (homeboy-action#555): a merge starts a run, which waits 60
+# minutes and then releases main's tip, so merges during the wait join it
+# (#2871). Each run releases every component with unreleased commits since its
 # own `<id>-vX.Y.Z` tag, serially in one job, each with its own version bump,
 # changelog and GitHub Release. Components with nothing to release are skipped,
 # and a component missed by one run is picked up by the next. Deploy runs when
 # a Release run completes and ships the new releases.
 #
-# To release right away: gh workflow run release.yml
+# The wait is the timer on the `release-window` environment (repository
+# settings). Without that environment or its timer, every merge releases right
+# away.
+#
+# To release without the wait: gh workflow run release.yml
 on:
-  schedule:
-    # Off-peak, and between deploy.yml's 7,37 polls. GitHub schedules are
-    # best-effort: a run can start late or be skipped.
-    - cron: '17 * * * *'
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       dry-run:
@@ -37,12 +40,40 @@ on:
         type: string
         default: ''
 
+# Merges share one group: one run waits or releases, and one more stays pending
+# with the newest merge. That pending run always follows, so no merge is left
+# out. Release commits (`release(...)` or `release:`) and manual runs get a group
+# of their own: they never replace a pending merge, and a manual run is not held
+# behind a waiting one. The release job's group keeps releases serial. The two
+# group names must differ, or a run would wait for itself.
 concurrency:
-  group: release
+  group: ${{ github.event_name == 'push' && !(startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) && 'release-window' || format('release-run-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
+  # Holds the run for the environment's wait timer. No runner is used until the
+  # timer ends.
+  window:
+    name: Wait for more merges
+    if: ${{ github.event_name == 'push' && !(startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) }}
+    environment: release-window
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "Release window closed; releasing main's tip."
+
   release:
+    needs: window
+    # Manual runs skip the window. A window job that fails still releases.
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.window.result != 'skipped') }}
+    # One release at a time. `queue: max` because by default a newer pending job
+    # cancels the older one, so a single-component or dry run could drop the
+    # full release that covers the last merge.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+      queue: max
     uses: Extra-Chill/homeboy-action/.github/workflows/release.yml@v2
     with:
       # A manual run with a component releases just that component, with
@@ -52,7 +83,7 @@ jobs:
       component: ${{ inputs.component }}
       args: ${{ inputs.component && inputs.bump && format('--bump {0} --force-lower-bump', inputs.bump) || '' }}
       # Release main's tip when the job starts. The default, the triggering
-      # commit, is skipped as stale if main has moved, which costs an hour.
+      # commit, is skipped as stale if main has moved during the wait.
       prepared-ref: ${{ inputs.component == '' && github.ref == 'refs/heads/main' && 'main' || '' }}
       dry-run: ${{ inputs.dry-run || false }}
       # Match the monorepo PHP floor and the production runtime.
