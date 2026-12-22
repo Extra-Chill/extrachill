@@ -181,23 +181,102 @@ class DataMachineFlowGateway {
 	}
 
 	/**
-	 * Read normalized pipeline configuration.
+	 * Delete a pipeline and its flows.
 	 *
-	 * @param array $selector `datamachine/get-pipeline-configuration` input.
+	 * @param int $pipeline_id Pipeline ID.
 	 * @return mixed Ability result, or a WP_Error when unavailable.
 	 */
-	public function describe_pipeline( array $selector ) {
-		return self::execute( 'datamachine/get-pipeline-configuration', $selector );
+	public function delete_pipeline( int $pipeline_id ) {
+		return self::execute( 'datamachine/delete-pipeline', array( 'pipeline_id' => $pipeline_id ) );
 	}
 
 	/**
-	 * Update one pipeline or flow step through the owner contract.
+	 * Set the system prompt of a pipeline's AI step.
 	 *
-	 * @param array $input `datamachine/update-step-configuration` input.
+	 * @param string $pipeline_step_id Pipeline step ID.
+	 * @param string $system_prompt    System prompt.
 	 * @return mixed Ability result, or a WP_Error when unavailable.
 	 */
-	public function update_step_configuration( array $input ) {
-		return self::execute( 'datamachine/update-step-configuration', $input );
+	public function set_system_prompt( string $pipeline_step_id, string $system_prompt ) {
+		return self::execute(
+			'datamachine/update-pipeline-step',
+			array(
+				'pipeline_step_id' => $pipeline_step_id,
+				// The ability unslashes the prompt.
+				'system_prompt'    => wp_slash( $system_prompt ),
+			)
+		);
+	}
+
+	/**
+	 * Find a pipeline by exact name, whoever owns it.
+	 *
+	 * The ability only offers a partial name search, so every page of matches
+	 * is compared. The oldest pipeline wins when several share the name.
+	 *
+	 * @param string $name Pipeline name.
+	 * @return int|\WP_Error Pipeline ID, 0 when there is none, or the read error.
+	 */
+	public function find_pipeline_id( string $name ) {
+		$ids    = array();
+		$offset = 0;
+		do {
+			$result = self::execute(
+				'datamachine/get-pipelines',
+				array(
+					'search'      => $name,
+					'output_mode' => 'summary',
+					'per_page'    => 100,
+					'offset'      => $offset,
+				)
+			);
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			foreach ( (array) ( $result['pipelines'] ?? array() ) as $pipeline ) {
+				if ( $name === $pipeline['pipeline_name'] ) {
+					$ids[] = (int) $pipeline['pipeline_id'];
+				}
+			}
+			$offset += 100;
+		} while ( $offset < (int) ( $result['total'] ?? 0 ) );
+
+		return $ids ? min( $ids ) : 0;
+	}
+
+	/**
+	 * Read one pipeline's steps, and optionally its flows with their steps.
+	 *
+	 * @param int  $pipeline_id   Pipeline ID.
+	 * @param bool $include_flows Whether to read the flows too.
+	 * @return array{steps:array<int,array>,flows:array<int,array{flow_id:int,steps:array<int,array>}>}|\WP_Error
+	 */
+	public function get_pipeline( int $pipeline_id, bool $include_flows = false ) {
+		$result = self::execute(
+			'datamachine/get-pipelines',
+			array(
+				'pipeline_id'   => $pipeline_id,
+				'include_flows' => $include_flows,
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$pipeline = $result['pipelines'][0] ?? null;
+		if ( ! is_array( $pipeline ) ) {
+			return new \WP_Error( 'pipeline_not_found', sprintf( 'Pipeline %d not found.', $pipeline_id ), array( 'status' => 404 ) );
+		}
+
+		return array(
+			'steps' => array_values( (array) ( $pipeline['pipeline_config'] ?? array() ) ),
+			'flows' => array_map(
+				static fn( array $flow ): array => array(
+					'flow_id' => (int) $flow['flow_id'],
+					'steps'   => array_values( (array) ( $flow['flow_config'] ?? array() ) ),
+				),
+				(array) ( $pipeline['flows'] ?? array() )
+			),
+		);
 	}
 
 	/**
@@ -210,7 +289,7 @@ class DataMachineFlowGateway {
 	public static function execute( string $name, array $input ) {
 		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $name ) : null;
 		if ( ! $ability ) {
-			return new \WP_Error( 'ability_unavailable', sprintf( 'Ability %s is not registered.', $name ) );
+			return new \WP_Error( 'ability_unavailable', sprintf( 'Ability %s is not registered.', $name ), array( 'status' => 503 ) );
 		}
 
 		$run = static fn() => $ability->execute( $input );

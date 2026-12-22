@@ -42,12 +42,6 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 	private const SCRAPER     = 'data-machine-events/test-event-scraper';
 	private const LISTING_URL = 'https://mosplaceradio.com/bandschedules';
 
-	/**
-	 * Data Machine owner contracts production calls that the pinned Data Machine does not register.
-	 * They are registered here over the real pipeline and flow tables.
-	 */
-	private const CONFIGURATION_ABILITIES = array( 'datamachine/get-pipeline-configuration', 'datamachine/update-step-configuration' );
-
 	private ArtistUrlImportAbilities $intake;
 	private int $venue_id;
 	private int $band_id;
@@ -65,9 +59,6 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 
 	/** @var WP_Ability|null Data Machine Events' own scraper ability while a test replaces it. */
 	private ?WP_Ability $scraper = null;
-
-	/** @var ArrayObject|null Inputs sent to datamachine/update-step-configuration. */
-	private ?ArrayObject $step_updates = null;
 
 	/** Install the network tables outside the per-test transaction. */
 	public static function wpSetUpBeforeClass(): void {
@@ -95,10 +86,6 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 
 	/** Remove the abilities this test registered. */
 	public function tear_down(): void {
-		if ( null !== $this->step_updates ) {
-			array_map( 'wp_unregister_ability', self::CONFIGURATION_ABILITIES );
-			$this->step_updates = null;
-		}
 		if ( null !== $this->scraper ) {
 			$abilities                   = new ReflectionProperty( WP_Abilities_Registry::class, 'registered_abilities' );
 			$registered                  = $abilities->getValue( WP_Abilities_Registry::get_instance() );
@@ -147,58 +134,21 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 
 	/** Let approval create real pipelines, flows and jobs. */
 	private function bind_approval_workflow(): void {
-		$this->bind_workflow_abilities( array( 'datamachine/create-pipeline', 'datamachine/create-flow', 'datamachine/run-flow' ) );
-		foreach ( self::CONFIGURATION_ABILITIES as $name ) {
-			$this->assertFalse( wp_has_ability( $name ), "Data Machine now registers $name: bind the real ability instead." );
-		}
-		$this->record_ability( self::CONFIGURATION_ABILITIES[0], array( $this, 'describe_pipeline' ) );
-		$this->step_updates = $this->record_ability(
-			self::CONFIGURATION_ABILITIES[1],
-			static fn(): array => array(
-				'success'  => true,
-				'revision' => 'sha256:' . str_repeat( 'b', 64 ),
+		$this->bind_workflow_abilities(
+			array(
+				'datamachine/get-pipelines',
+				'datamachine/create-pipeline',
+				'datamachine/update-pipeline-step',
+				'datamachine/delete-pipeline',
+				'datamachine/create-flow',
+				'datamachine/run-flow',
 			)
 		);
 	}
 
-	/**
-	 * Describe a stored pipeline and its flows.
-	 *
-	 * @param array $selector Pipeline ID or exact name.
-	 */
-	public function describe_pipeline( array $selector ): array {
-		foreach ( ( new Pipelines() )->get_all_pipelines() as $pipeline ) {
-			if ( (int) ( $selector['pipeline_id'] ?? 0 ) !== (int) $pipeline['pipeline_id'] && ( $selector['pipeline_name'] ?? null ) !== $pipeline['pipeline_name'] ) {
-				continue;
-			}
-			$revision = 'sha256:' . str_repeat( 'a', 64 );
-			return array(
-				'success'  => true,
-				'pipeline' => array(
-					'pipeline_id' => (int) $pipeline['pipeline_id'],
-					'revision'    => $revision,
-				),
-				'flows'    => array_map(
-					static fn( array $flow ): array => array(
-						'flow_id'  => (int) $flow['flow_id'],
-						'revision' => $revision,
-						'steps'    => array_values( $flow['flow_config'] ),
-					),
-					( new Flows() )->get_flows_for_pipeline( (int) $pipeline['pipeline_id'] )
-				),
-			);
-		}
-		return array(
-			'success'    => false,
-			'error_code' => 'pipeline_not_found',
-			'error'      => 'Pipeline not found',
-			'status'     => 404,
-		);
-	}
-
-	/** Step updates sent to one target, in order. */
-	private function step_updates( string $target ): array {
-		return array_values( array_filter( $this->step_updates->getArrayCopy(), static fn( array $update ): bool => $target === $update['target'] ) );
+	/** The stored system prompt of a pipeline's AI step, or null when it has none. */
+	private function system_prompt( int $pipeline_id ): ?string {
+		return array_column( $this->pipelines()[ $pipeline_id ]['pipeline_config'], null, 'step_type' )['ai']['system_prompt'] ?? null;
 	}
 
 	/** Stored pipelines keyed by ID. */
@@ -313,7 +263,7 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 	}
 
 	/** Store a pipeline with the event import, AI and upsert steps new flows are built from. */
-	private function event_pipeline( string $name ): int {
+	private function event_pipeline( string $name, string $system_prompt = '' ): int {
 		$steps = array();
 		foreach ( array( 'event_import', 'ai', 'upsert' ) as $order => $type ) {
 			$steps[ $type ] = array(
@@ -322,6 +272,7 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 				'execution_order'  => $order,
 			);
 		}
+		$steps['ai']['system_prompt'] = $system_prompt;
 		return $this->create_pipeline( $name, $steps );
 	}
 
@@ -1837,13 +1788,9 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'event_import', 'ai', 'upsert' ), array_values( array_column( $pipelines[ $pipeline_id ]['pipeline_config'], 'step_type' ) ) );
 
 		// Pipeline AI system prompt: region-neutral and set once on creation.
-		$pipeline_update = $this->step_updates( 'pipeline' );
-		$this->assertCount( 1, $pipeline_update );
-		$this->assertSame( $pipeline_id, $pipeline_update[0]['pipeline_id'] );
-		$this->assertSame( 'ai', $pipeline_update[0]['step_type'] );
 		$this->assertSame(
 			"You process events from regional listings sources for the Extra Chill Events feed. A listings source is a curated gig list (a radio station's band schedule, a regional calendar) covering many venues across many towns, so each event can be at any venue in the region the source covers. No venue or city is pre-selected: identify the venue, city/location, performing artist(s), and festival (if any) for each event from the event data. Keep venue and city spelling exactly as extracted. Skip WordPress categories and post tags entirely.\n\nTitles: write the title as a reader would want to see it on a calendar, led by the performing act(s). Fold in support acts when the source gives them.",
-			$pipeline_update[0]['configuration']['system_prompt']
+			$this->system_prompt( $pipeline_id )
 		);
 
 		// Flow: scraper → AI → upsert with nothing pinned, daily by default.
@@ -1876,14 +1823,6 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 		foreach ( array( 'venue', 'city', 'artist', 'festival' ) as $part ) {
 			$this->assertStringContainsString( $part, $message );
 		}
-
-		// Flow settings go through the revisioned owner contract too.
-		$flow_updates = $this->step_updates( 'flow' );
-		$this->assertSame( array( 'event_import', 'upsert', 'ai' ), array_column( $flow_updates, 'step_type' ) );
-		$this->assertSame( $flow_id, $flow_updates[0]['flow_id'] );
-		// Data Machine's source resolver may leave out the empty keyword filters.
-		$this->assertSame( array( 'source_url' => self::LISTING_URL ), array_filter( $flow_updates[0]['configuration']['handler_config'] ) );
-		$this->assertSame( $expected, $flow_updates[1]['configuration']['handler_config'] );
 
 		// Submission row: approved and linked.
 		$row = ArtistUrlSubmissionsTable::get( $id );
@@ -1921,20 +1860,22 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 		$intake                                = $this->intake_with( $this->listing_qualification(), $second );
 		$this->bind_approval_workflow();
 
-		$first  = $intake->executeApprove(
+		$first     = $intake->executeApprove(
 			array(
 				'submission_id' => $first_id,
 				'source_kind'   => 'listing',
 			)
 		);
-		$result = $intake->executeApprove(
+		$pipelines = $this->pipelines();
+		$result    = $intake->executeApprove(
 			array(
 				'submission_id'     => $second_id,
 				'schedule_interval' => 'weekly',
 			)
 		);
 
-		$this->assertSame( array( $first['pipeline_id'] ), array_map( 'intval', array_keys( $this->pipelines() ) ) );
+		$this->assertSame( array( $first['pipeline_id'] ), array_keys( $pipelines ) );
+		$this->assertSame( $pipelines, $this->pipelines() );
 		$this->assertSame( $first['pipeline_id'], $result['pipeline_id'] );
 		$this->assertNotSame( $first['flow_id'], $result['flow_id'] );
 		$this->assertFalse( $result['linked_existing_flow'] );
@@ -1944,7 +1885,6 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 		$this->assertSame( 'Regional Calendar — Listings', $flow['flow_name'] );
 		$this->assertSame( 'weekly', $flow['scheduling_config']['interval'] );
 		$this->assertSame( $other_url, $this->flow_steps( $result['flow_id'] )['event_import']['handler_configs']['universal_web_scraper']['source_url'] );
-		$this->assertCount( 1, $this->step_updates( 'pipeline' ) );
 		$this->assertSame( $result['flow_id'], (int) ArtistUrlSubmissionsTable::get( $second_id )['flow_id'] );
 	}
 
@@ -1988,7 +1928,6 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 		);
 		$this->assertCount( 1, $this->pipelines() );
 		$this->assertSame( $flows, $this->flows(), 'The hand-built flow keeps its own configuration.' );
-		$this->assertCount( 0, $this->step_updates );
 		$this->assertSame( 0, $this->runs( $flow_id ), 'The linked flow is already scheduled.' );
 		$row = ArtistUrlSubmissionsTable::get( $id );
 		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_APPROVED, $row['status'] );
@@ -2094,7 +2033,9 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 
 	public function test_artist_web_flow_keeps_message_without_updating_shared_pipeline(): void {
 		$this->bind_approval_workflow();
-		$pipeline_id = $this->event_pipeline( 'Artist Tour Import' );
+		$this->event_pipeline( 'Artist Tour Import Archive', 'Another pipeline.' );
+		$pipeline_id = $this->event_pipeline( 'Artist Tour Import', 'Written by an operator.' );
+		$pipelines   = $this->pipelines();
 		$id          = $this->store_submission( $this->pending_submission( 'artist' ) );
 
 		$result = $this->intake_with( $this->qualification( 'artist' ) )->executeApprove( array( 'submission_id' => $id ) );
@@ -2102,32 +2043,90 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result );
 		$this->assertSame( 'artist', $result['source_kind'] );
 		$this->assertSame( $pipeline_id, $result['pipeline_id'] );
-		$updates = $this->step_updates( 'flow' );
-		$this->assertCount( 3, $updates );
-		$this->assertSame( array(), $this->step_updates( 'pipeline' ) );
-		$message = $updates[2]['configuration']['user_message'];
+		$this->assertSame( $pipelines, $this->pipelines() );
+		$message = $this->flow_steps( $result['flow_id'] )['ai']['prompt_queue'][0]['prompt'];
 		$this->assertStringContainsString( 'The artist is already known and pre-selected.', $message );
 		$this->assertStringContainsString( 'tour page.', $message );
 	}
 
 
-	public function test_artist_shared_pipeline_creation_keeps_artist_prompt(): void {
+	public function test_artist_approval_creates_shared_pipeline_and_configured_flow(): void {
 		update_option( 'blogname', 'Events Test' );
 		$this->bind_approval_workflow();
 		$id = $this->store_submission( $this->pending_submission( 'artist' ) );
 
-		$result = $this->intake_with( $this->qualification( 'artist' ) )->executeApprove( array( 'submission_id' => $id ) );
+		$result = $this->intake_with( $this->qualification( 'artist' ) )->executeApprove(
+			array(
+				'submission_id'     => $id,
+				'schedule_interval' => 'weekly',
+			)
+		);
 
 		$this->assertIsArray( $result );
 		$this->assertSame( 'artist', $result['source_kind'] );
 		$pipelines = $this->pipelines();
 		$this->assertSame( array( $result['pipeline_id'] ), array_map( 'intval', array_keys( $pipelines ) ) );
 		$this->assertSame( 'Artist Tour Import', $pipelines[ $result['pipeline_id'] ]['pipeline_name'] );
-		$this->assertStringContainsString( 'tour/events pages for the Events Test events feed', $this->step_updates( 'pipeline' )[0]['configuration']['system_prompt'] );
-		$this->assertSame( $this->flows()[0]['flow_name'], 'The Band — Tour URL' );
-		$this->assertStringContainsString( 'pre-selected', $this->flow_steps( $result['flow_id'] )['ai']['prompt_queue'][0]['prompt'] );
+		$this->assertStringContainsString( 'tour/events pages for the Events Test events feed', (string) $this->system_prompt( $result['pipeline_id'] ) );
+		$this->assertCount( 1, $this->flows() );
+		$flow = ( new Flows() )->get_flow( $result['flow_id'] );
+		$this->assertSame( 'The Band — Tour URL', $flow['flow_name'] );
+		$this->assertSame( 'weekly', $flow['scheduling_config']['interval'] );
+		$steps = $this->flow_steps( $result['flow_id'] );
+		$this->assertSame( array( 'universal_web_scraper' ), $steps['event_import']['handler_slugs'] );
+		$this->assertSame( 'https://source.test/events', $steps['event_import']['handler_configs']['universal_web_scraper']['source_url'] );
+		$this->assertSame( array( 'upsert_event' ), $steps['upsert']['handler_slugs'] );
+		$expected = array(
+			'post_status'                 => 'publish',
+			'include_images'              => false,
+			'post_author'                 => 32,
+			'taxonomy_artist_selection'   => $this->band_id,
+			'taxonomy_location_selection' => 'ai_decides',
+			'taxonomy_festival_selection' => 'ai_decides',
+			'taxonomy_genre_selection'    => 'skip',
+			'taxonomy_promoter_selection' => 'skip',
+		);
+		foreach ( $expected as $key => $value ) {
+			$this->assertSame( $value, $steps['upsert']['handler_configs']['upsert_event'][ $key ], $key );
+		}
+		$this->assertSame(
+			"Process this event from The Band's tour page. The artist is already known and pre-selected. Identify the venue, city, and festival (if any) at extraction time.",
+			$steps['ai']['prompt_queue'][0]['prompt']
+		);
 		$row = ArtistUrlSubmissionsTable::get( $id );
+		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_APPROVED, $row['status'] );
 		$this->assertSame( 'artist', $row['source_kind'] );
 		$this->assertSame( $this->band_id, (int) $row['artist_term_id'] );
+	}
+
+	/** Pipeline writes that can fail after the pipeline row exists. */
+	public static function interrupted_pipeline_setups(): array {
+		return array(
+			'steps not stored'  => array( '/^UPDATE .*datamachine_pipelines/s' ),
+			'prompt not stored' => array( '/^UPDATE .*datamachine_pipelines.*system_prompt/s' ),
+		);
+	}
+
+	/**
+	 * A retry after an interrupted setup still ends with one prompted pipeline.
+	 *
+	 * @dataProvider interrupted_pipeline_setups
+	 * @param string $failed_write Regular expression for the write that fails.
+	 */
+	public function test_retry_after_interrupted_setup_ends_with_a_prompted_pipeline( string $failed_write ): void {
+		$this->bind_approval_workflow();
+		$id     = $this->store_submission( $this->pending_submission( 'artist' ) );
+		$intake = $this->intake_with( $this->qualification( 'artist' ), $this->qualification( 'artist' ) );
+		$this->fail_query( $failed_write );
+
+		$this->assertWPError( $intake->executeApprove( array( 'submission_id' => $id ) ) );
+		$this->assert_submission_untouched( $id );
+
+		$result = $intake->executeApprove( array( 'submission_id' => $id ) );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( array( $result['pipeline_id'] ), array_map( 'intval', array_keys( $this->pipelines() ) ) );
+		$this->assertStringContainsString( 'You process events from tour/events pages', (string) $this->system_prompt( $result['pipeline_id'] ) );
+		$this->assertCount( 1, $this->flows() );
 	}
 }
