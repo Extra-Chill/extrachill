@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.100.1] - 2026-12-22
+
+### Fixed
+- test Network, Users and Booking against current Data Machine and repair the notification sweeps
+- store notification titles and email subjects as plain text
+
 ## [0.100.0] - 2026-12-22
 
 ### Added
