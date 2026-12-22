@@ -14,8 +14,6 @@
 			<exclude>tests/Unit/Core/LocalSceneDigestTest.php</exclude>
 			<exclude>tests/Unit/Core/LocalSceneDigestGuestTest.php</exclude>
 			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
-			<exclude>tests/Unit/Core/NearMeCityRowsTest.php</exclude>
-			<exclude>tests/Unit/Core/SearchSuggestionsTest.php</exclude>
 			<exclude>tests/Unit/Core/SweatpantsRendererTest.php</exclude>
 			<!-- Pure-PHP Eventbrite import test with file-level doubles; runs in
 			     phpunit-eventbrite-import-unit.xml.dist. -->
@@ -23,12 +21,6 @@
 			<!-- Pure-PHP attendee-only rating policy test with attendance and
 			     blog doubles; runs in phpunit-qualify-v2-unit.xml.dist. -->
 			<exclude>tests/Unit/Core/SubmitCtasTest.php</exclude>
-			<!-- Pure-PHP CTA test with file-level WP doubles; runs in
-			     phpunit-artist-claim-cta-unit.xml.dist (extrachill#2232). -->
-			<exclude>tests/Unit/Core/ArtistClaimCtaTest.php</exclude>
-			<!-- Pure-PHP link test with file-level WP doubles; runs in
-			     phpunit-artist-where-to-play-link-unit.xml.dist (extrachill#2332). -->
-			<exclude>tests/Unit/Core/ArtistWhereToPlayLinkTest.php</exclude>
 			<exclude>tests/Unit/Core/SubmitLandingTest.php</exclude>
 			<exclude>tests/Unit/Abilities/PendingEventSubmissionsAbilityTest.php</exclude>
 			<!-- RSVP perk tests are pure-PHP with their own $wpdb/wp_verify_nonce
@@ -127,12 +119,20 @@
 			<file>tests/Unit/Abilities/EventsCalendarInputSchemaManagedTest.php</file>
 			<!-- Real-registry input validation for priority event abilities (extrachill#2187). -->
 			<file>tests/Unit/Abilities/PriorityEventInputSchemaManagedTest.php</file>
-			<!-- Isolated bridge doubles run in phpunit-single-event-network-bridge-unit.xml.dist. -->
 			<file>tests/Unit/Abilities/CommerceSellerNotificationsTest.php</file>
 			<file>tests/Unit/Abilities/SubmissionTrustPolicyTest.php</file>
 			<file>tests/Unit/MusicEventPolicyTest.php</file>
 			<file>tests/Unit/ConcertStatsPublicProfileRenderTest.php</file>
 			<file>tests/Integration/GuestListPassRoutingTest.php</file>
+			<file>tests/Integration/ArtistClaimCtaCrossSiteTest.php</file>
+			<file>tests/Integration/ArtistManageLinkCrossSiteTest.php</file>
+			<file>tests/Unit/Abilities/EventsUpcomingCountsTest.php</file>
+			<file>tests/Unit/RelatedEventsRenderTest.php</file>
+			<file>tests/Unit/SingleEvent/EventArtistClaimTest.php</file>
+			<file>tests/Unit/SingleEvent/EventCommentsTest.php</file>
+			<file>tests/Unit/SingleEvent/EventDigestOfferTest.php</file>
+			<file>tests/Unit/SingleEventNetworkBridgeTest.php</file>
+			<file>tests/Unit/Templates/CalendarEmptyFallbackTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

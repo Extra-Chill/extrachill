@@ -2,42 +2,39 @@
 /**
  * Events typo-tolerant search wiring tests (extrachill#2101).
  *
- * Drives the callbacks for the data-machine-events search filters and the
- * events-calendar ability fallback with the real shared matcher
- * (ExtraChill\Search\TermMatcher) over production-shaped term rows.
+ * Drives the data-machine-events search callbacks and the events-calendar
+ * ability fallback through the real extrachill-search matcher over
+ * production-shaped terms stored on the Events site.
  *
  * @package ExtraChillEvents\Tests
  */
 
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-require_once __DIR__ . '/Stubs/wp-stubs.php';
-
-$extrachill_search_root = dirname( __DIR__, 4 ) . '/extrachill-search';
-require_once $extrachill_search_root . '/inc/core/search-correction.php';
-
-if ( ! function_exists( 'extrachill_search_term_suggestions' ) ) {
-	/**
-	 * Test double for the shared matcher's DB lookup: ranks fixture rows
-	 * with the real TermMatcher.
-	 *
-	 * @param string $query Query.
-	 * @param array  $args  Args.
-	 * @return array
-	 */
-	function extrachill_search_term_suggestions( $query, $args = array() ) {
-		$rows = require dirname( __DIR__, 4 ) . '/extrachill-search/tests/fixtures/term-suggestion-rows.php';
-
-		return \ExtraChill\Search\TermMatcher::score( (string) $query, $rows, (int) ( $args['limit'] ?? 5 ) );
-	}
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/core/search-suggestions.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
 /**
  * Verifies the events calendar uses the shared matcher for fallback and suggestions.
  */
-final class SearchSuggestionsTest extends TestCase {
+final class SearchSuggestionsTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+	}
+
+	/** @var array<string,int> Term IDs keyed by "taxonomy:name". */
+	private array $term_ids = array();
+
+	/** Store the matcher's production-shaped rows as real terms. */
+	public function set_up(): void {
+		global $wpdb;
+		$this->enter_events_site();
+		foreach ( require WP_PLUGIN_DIR . '/extrachill-search/tests/fixtures/term-suggestion-rows.php' as $row ) {
+			$name    = html_entity_decode( $row['name'], ENT_QUOTES, 'UTF-8' );
+			$term_id = $this->create_term( $row['taxonomy'], $name );
+			$wpdb->update( $wpdb->term_taxonomy, array( 'count' => $row['count'] ), array( 'term_id' => $term_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Popularity without hundreds of event fixtures.
+			$this->term_ids[ $row['taxonomy'] . ':' . $name ] = $term_id;
+		}
+	}
 
 	public function test_corrected_query_is_the_confident_close_match(): void {
 		$this->assertSame( 'Kikagaku Moyo', extrachill_events_search_corrected_query( '', 'kikagaku moya', array() ) );
@@ -113,7 +110,7 @@ final class SearchSuggestionsTest extends TestCase {
 			$html = extrachill_events_search_prelude( '', 'kikagaku moya', array( 'total' => $total ) );
 
 			$this->assertStringContainsString( 'Did you mean:', $html );
-			$this->assertStringContainsString( 'href="https://events.example/all?event_search=Kikagaku%20Moyo">Kikagaku Moyo</a>', $html );
+			$this->assertStringContainsString( 'href="' . esc_url( home_url( '/all?event_search=Kikagaku%20Moyo' ) ) . '">Kikagaku Moyo</a>', $html );
 			$this->assertStringNotContainsString( 'No exact matches', $html );
 		}
 
@@ -131,7 +128,7 @@ final class SearchSuggestionsTest extends TestCase {
 	public function test_prelude_shows_exact_artist_lotus_first(): void {
 		$html = extrachill_events_search_prelude( '', 'Lotus', array( 'total' => 28, 'fallback' => false ) );
 
-		$this->assertStringContainsString( '<strong>Artist:</strong> <a href="https://events.example/artist/lotus">Lotus</a>', $html );
+		$this->assertStringContainsString( '<strong>Artist:</strong> <a href="' . esc_url( get_term_link( $this->term_ids['artist:Lotus'], 'artist' ) ) . '">Lotus</a>', $html );
 		$this->assertStringNotContainsString( 'Did you mean', $html );
 	}
 
@@ -163,7 +160,7 @@ final class SearchSuggestionsTest extends TestCase {
 		$this->assertSame( array( 'Charleston Pour House' ), $searched );
 		$this->assertTrue( $response['fallback'] );
 		$this->assertSame( 3, $response['total'] );
-		$this->assertSame( 1536, $response['fallback_term']['term_id'] );
+		$this->assertSame( $this->term_ids['venue:Charleston Pour House'], $response['fallback_term']['term_id'] );
 		$this->assertSame( 'No exact matches, showing close results for "Charleston Pour House".', $response['notice'] );
 	}
 

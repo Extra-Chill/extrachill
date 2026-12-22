@@ -36,6 +36,11 @@
 			<exclude>tests/Unit/Core/DataMachineEventsAbilityCapabilitiesTest.php</exclude>
 			<exclude>tests/Unit/Core/PriorityPromoterTest.php</exclude>
 			<exclude>tests/Unit/Core/PromotedEventsResolverTest.php</exclude>
+			<exclude>tests/Unit/Core/ArtistClaimCtaTest.php</exclude>
+			<exclude>tests/Unit/Core/ArtistWhereToPlayLinkTest.php</exclude>
+			<exclude>tests/Unit/Core/EventTypeTitlesTest.php</exclude>
+			<exclude>tests/Unit/Core/NearMeCityRowsTest.php</exclude>
+			<exclude>tests/Unit/Core/SearchSuggestionsTest.php</exclude>
 			<!-- Pure-PHP tests with file-level WP doubles that collide when
 			     loaded in one process; each runs in its own host suite
 			     declared in homeboy.json. -->
@@ -44,8 +49,6 @@
 			     phpunit-eventbrite-import-unit.xml.dist. -->
 			<exclude>tests/Unit/Core/EventbriteAttendeeImportTest.php</exclude>
 			<exclude>tests/Unit/Core/SubmitCtasTest.php</exclude>
-			<exclude>tests/Unit/Core/ArtistClaimCtaTest.php</exclude>
-			<exclude>tests/Unit/Core/ArtistWhereToPlayLinkTest.php</exclude>
 			<exclude>tests/Unit/Core/SubmitLandingTest.php</exclude>
 			<exclude>tests/Unit/Abilities/PendingEventSubmissionsAbilityTest.php</exclude>
 			<exclude>tests/Unit/Core/EventPerkTest.php</exclude>
@@ -57,8 +60,6 @@
 			<exclude>tests/Unit/Core/LocalSceneDigestSystemTaskTest.php</exclude>
 			<exclude>tests/Unit/Core/LocalSceneDigestTest.php</exclude>
 			<exclude>tests/Unit/Core/LocalSceneDigestGuestTest.php</exclude>
-			<exclude>tests/Unit/Core/NearMeCityRowsTest.php</exclude>
-			<exclude>tests/Unit/Core/SearchSuggestionsTest.php</exclude>
 			<exclude>tests/Unit/Core/QualifyFingerprinterScraperPermissionTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpPassEmailTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpGuestRsvpTest.php</exclude>

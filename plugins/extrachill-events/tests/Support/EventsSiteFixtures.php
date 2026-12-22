@@ -7,6 +7,7 @@
 
 namespace ExtraChillEvents\Tests\Support;
 
+use ArrayObject;
 use DataMachineEvents\Core\EventDatesTable;
 use ExtraChill\Users\Teams\TeamMembershipRepository;
 
@@ -43,6 +44,8 @@ trait EventsSiteFixtures {
 		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
 		$before = get_object_taxonomies( 'data_machine_events' );
 		extrachill_events_register_taxonomies();
+		// Other test classes re-register the venue taxonomy for posts only.
+		register_taxonomy_for_object_type( 'venue', 'data_machine_events' );
 		$this->attached_taxonomies = array_diff( get_object_taxonomies( 'data_machine_events' ), $before );
 	}
 
@@ -89,6 +92,88 @@ trait EventsSiteFixtures {
 				'parent'   => $parent_id,
 			)
 		);
+	}
+
+	/** Create a city under a shared country and state, the depth city features require. */
+	private function create_city( string $name, string $state = 'South Carolina', string $country = 'United States' ): int {
+		$parent_id = 0;
+		foreach ( array( $country, $state ) as $region ) {
+			$existing  = term_exists( $region, 'location', $parent_id );
+			$parent_id = $existing ? (int) $existing['term_id'] : $this->create_term( 'location', $region, $parent_id );
+		}
+		return $this->create_term( 'location', $name, $parent_id );
+	}
+
+	/**
+	 * Bind an Events artist term to a profile the way an approved claim does.
+	 *
+	 * A main-site term maps to the Events term, and that term and the artist-site profile point at each other.
+	 */
+	private function bind_artist_profile( int $events_term_id ): int {
+		$main_term_id = ec_with_blog(
+			(int) ec_get_blog_id( 'main' ),
+			function () use ( $events_term_id ): int {
+				$term_id = $this->create_term( 'artist', 'Canonical ' . $events_term_id );
+				update_term_meta( $term_id, EC_ARTIST_CLAIM_EVENTS_MAPPING_META, $events_term_id );
+				return $term_id;
+			}
+		);
+		return $this->create_artist_profile( $main_term_id );
+	}
+
+	/** Create an artist-site profile reciprocally bound to a main-site artist term. */
+	private function create_artist_profile( int $main_term_id, string $status = 'publish' ): int {
+		$profile_id = ec_with_blog(
+			(int) ec_get_blog_id( 'artist' ),
+			static function () use ( $main_term_id, $status ): int {
+				$post_id = self::factory()->post->create(
+					array(
+						'post_type'   => 'artist_profile',
+						'post_status' => $status,
+					)
+				);
+				update_post_meta( $post_id, '_artist_term_id', $main_term_id );
+				return $post_id;
+			}
+		);
+		ec_with_blog( (int) ec_get_blog_id( 'main' ), static fn() => update_term_meta( $main_term_id, '_artist_profile_id', $profile_id ) );
+		return $profile_id;
+	}
+
+	/**
+	 * Register an ability owned by a plugin this sandbox does not run, recording every input it receives.
+	 *
+	 * The test unregisters it in its own teardown.
+	 */
+	private function record_ability( string $name ): ArrayObject {
+		global $wp_current_filter;
+		$calls               = new ArrayObject();
+		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
+		wp_register_ability(
+			$name,
+			array(
+				'label'               => $name,
+				'description'         => 'Records calls for a test.',
+				'category'            => 'extrachill-events',
+				'input_schema'        => array( 'type' => 'object' ),
+				'execute_callback'    => static function ( $input ) use ( $calls ): int {
+					$calls->append( $input );
+					return count( $calls );
+				},
+				'permission_callback' => '__return_true',
+			)
+		);
+		array_pop( $wp_current_filter );
+		return $calls;
+	}
+
+	/** Assert that every class in the markup is defined by the extrachill theme. */
+	private function assert_theme_classes( string $html ): void {
+		preg_match_all( '/\bclass="([^"]*)"/', $html, $matches );
+		$used = preg_split( '/\s+/', implode( ' ', $matches[1] ), -1, PREG_SPLIT_NO_EMPTY );
+		preg_match_all( '/\.([a-z][a-z0-9_-]*)/i', (string) file_get_contents( WP_PLUGIN_DIR . '/extrachill-theme/style.css' ), $defined ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local stylesheet.
+		$this->assertNotEmpty( $used );
+		$this->assertSame( array(), array_values( array_diff( $used, $defined[1] ) ), 'These classes are not defined by the extrachill theme and would render unstyled.' );
 	}
 
 	/** Create a user with a role on the Events site. */
