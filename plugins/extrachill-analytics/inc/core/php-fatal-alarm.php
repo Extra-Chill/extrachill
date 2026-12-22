@@ -932,6 +932,7 @@ function extrachill_analytics_deliver_fatal_alarms( $alarms, $beacon, $dispatche
 				'code'    => 'delivery_unconfigured',
 				'message' => 'No alarm recipient or delivery channel is configured.',
 			);
+		extrachill_analytics_log_fatal_alarm_delivery_failure( 'all', $error['code'] );
 		foreach ( $alarms as $index => $alarm ) {
 			$beacon['deliveries'][ $index ] = array(
 				'signature'      => $alarm['signature'],
@@ -1007,6 +1008,7 @@ function extrachill_analytics_send_fatal_alarm_beacon( $alarm, $recipient, $disp
 	}
 
 	$delivery['dispatch_error'] = $dispatch['error'];
+	extrachill_analytics_log_fatal_alarm_delivery_failure( 'agent', $dispatch['error']['code'] );
 
 	$notify = extrachill_analytics_dispatch_fatal_alarm_message(
 		$dispatcher,
@@ -1020,9 +1022,31 @@ function extrachill_analytics_send_fatal_alarm_beacon( $alarm, $recipient, $disp
 	$delivery['delivered'] = $notify['sent'];
 	if ( ! $notify['sent'] ) {
 		$delivery['notify_error'] = $notify['error'];
+		extrachill_analytics_log_fatal_alarm_delivery_failure( 'notify', $notify['error']['code'] );
 	}
 
 	return $delivery;
+}
+
+/**
+ * Write a failed delivery's error code to the PHP error log.
+ *
+ * Only the path and code are logged, never the error text or alarm message.
+ * The alarm reads this same log, so the code is reduced to identifier
+ * characters: it can never form a line the parser counts as a fatal.
+ *
+ * @param string $path 'agent', 'notify', or 'all' when no path could be tried.
+ * @param string $code Error code.
+ * @return void
+ */
+function extrachill_analytics_log_fatal_alarm_delivery_failure( $path, $code ) {
+	// A path nobody configured was skipped, not failed.
+	if ( 'channel_unconfigured' === $code ) {
+		return;
+	}
+
+	$code = (string) preg_replace( '/[^A-Za-z0-9_.\\\\-]+/', '_', $code );
+	error_log( sprintf( 'extrachill_analytics_fatal_alarm: %1$s delivery failed: %2$s', $path, $code ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- intentional delivery-failure log without message content.
 }
 
 /**
@@ -1071,17 +1095,26 @@ function extrachill_analytics_dispatch_fatal_alarm_message( $dispatcher, $dispat
 		);
 	}
 
-	$response = $dispatcher->execute(
-		array(
-			'channel'   => $dispatch_channel,
-			'recipient' => $recipient,
-			'message'   => $message,
-			'metadata'  => array(
-				'source'    => EXTRACHILL_ANALYTICS_FATAL_ALARM_DISPATCH_SOURCE,
-				'signature' => $alarm['signature'],
-			),
-		)
-	);
+	// Agents API 0.26 renamed this field from `channel` to `connector`.
+	$schema = method_exists( $dispatcher, 'get_input_schema' ) ? $dispatcher->get_input_schema() : array();
+	$field  = isset( $schema['properties']['channel'] ) ? 'channel' : 'connector';
+
+	try {
+		$response = $dispatcher->execute(
+			array(
+				$field      => $dispatch_channel,
+				'recipient' => $recipient,
+				'message'   => $message,
+				'metadata'  => array(
+					'source'    => EXTRACHILL_ANALYTICS_FATAL_ALARM_DISPATCH_SOURCE,
+					'signature' => $alarm['signature'],
+				),
+			)
+		);
+	} catch ( \Throwable $exception ) {
+		// A throwing transport must not stop the notify-only fallback.
+		$response = new WP_Error( get_class( $exception ), $exception->getMessage() );
+	}
 
 	if ( is_wp_error( $response ) ) {
 		return array(
