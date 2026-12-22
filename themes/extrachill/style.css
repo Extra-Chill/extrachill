@@ -1395,7 +1395,6 @@ p.site-title {
     /*
      * Phone masthead: account left, logo centered, (cart and) search right.
      * Equal side columns keep the logo centered whatever each side holds.
-     * The bell folds into the account icon (extrachill-users avatar-menu.css).
      */
     header#masthead.site-header {
         --header-avatar-size: 32px;

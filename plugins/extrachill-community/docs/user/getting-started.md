@@ -17,7 +17,7 @@ Open your profile and choose **Edit Profile** to add a picture, a custom title, 
 
 ## Keep up with conversations
 
-The notification bell and **Notifications** page show activity that involves you, including replies to conversations you are subscribed to, mentions, and new topics tagged with artists or festivals you subscribe to. Open the page to see recent items and manage what you have read.
+The **Notifications** page, first in the account menu, shows activity that involves you, including replies to conversations you are subscribed to, mentions, and new topics tagged with artists or festivals you subscribe to. Open the page to see recent items and manage what you have read.
 
 Keep posts respectful and on topic. Share only pictures and music you have permission to share, and do not post private information. For community help, visit [The Lab](https://community.extrachill.com/r/the-lab), or [contact Extra Chill](https://extrachill.com/contact-us/).
 

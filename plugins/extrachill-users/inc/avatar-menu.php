@@ -41,9 +41,8 @@ function extrachill_display_user_avatar_menu() {
 		<div class="user-dropdown-menu" role="menu">
 			<ul>
 				<?php if ( $is_logged_in && $current_user ) : ?>
-					<?php // Phones only: wider screens show the notification bell instead. ?>
 					<li class="avatar-menu-notifications">
-						<a href="<?php echo esc_url( ec_get_site_url( 'community' ) . '/notifications' ); ?>" data-ec-track="notification-menu" data-ec-track-label="Notifications">
+						<a href="<?php echo esc_url( ec_get_site_url( 'community' ) . '/notifications' ); ?>" data-ec-track="notifications" data-ec-track-label="Notifications">
 							<?php esc_html_e( 'Notifications', 'extrachill-users' ); ?>
 							<?php if ( $unread_count > 0 ) : ?>
 								<span class="unread-count"><?php echo (int) $unread_count; ?><span class="screen-reader-text"> <?php esc_html_e( 'unread', 'extrachill-users' ); ?></span></span>

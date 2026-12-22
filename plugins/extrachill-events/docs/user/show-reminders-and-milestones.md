@@ -29,4 +29,4 @@ Milestones appear as in-app notifications and link back to My Shows.
 
 ## Finding Notifications
 
-Open the notification bell while signed in. Unread reminders remain there until viewed or until the event passes, when stale reminders are automatically resolved.
+While signed in, open the account menu and choose **Notifications**. Unread reminders remain there until viewed or until the event passes, when stale reminders are automatically resolved.

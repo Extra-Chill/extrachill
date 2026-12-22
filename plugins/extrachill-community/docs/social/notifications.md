@@ -2,16 +2,16 @@
 
 Real-time notification system tracking user mentions, replies, and forum interactions.
 
-## Notification Bell
+## Account Menu
 
 ### Header Display
-Notification bell icon appears in site header for logged-in users via `extrachill_header_top_right` action hook.
+The account menu in the site header (extrachill-users plugin) lists **Notifications** first for logged-in users.
 
-### Unread Count Badge
-Red badge displays unread notification count when notifications exist.
+### Unread Dot and Count
+A red dot on the account icon marks unread notifications; the menu item shows how many.
 
 ### Notification Page
-Click bell icon to navigate to `/notifications` page with full notification list.
+Choose **Notifications** to open the `/notifications` page with full notification list.
 
 ## Notification Types
 
@@ -112,4 +112,4 @@ Users receive notifications when:
 - Someone mentions them in forum content (facilitates conversations)
 - Community interactions require their attention
 
-Notification bell provides immediate feedback on community engagement without requiring email notifications.
+The unread dot provides immediate feedback on community engagement without requiring email notifications.
