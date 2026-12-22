@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.100.2] - 2026-12-22
+
+### Fixed
+- let agent invite links reach their page
+
 ## [0.100.1] - 2026-12-22
 
 ### Fixed
