@@ -1,41 +1,52 @@
 # Managing your link page
 
-Your link page gives people one address for your music, tickets, shop, and social pages. Keep the most useful destinations near the top so visitors can find them quickly.
+Your link page gives people one address for your music, tickets, shop, and social pages. Anyone who manages the artist can edit it. Keep the most useful links near the top.
 
-## Add and arrange destinations
+## Add and arrange links
 
-1. Sign in at [your artist dashboard](https://artist.extrachill.com) and open the link page editor. You can also choose **Edit link page** on your public link page.
-2. Choose the artist you want to update.
-3. Open **Links**, then choose **Add Section** if you want a heading to group destinations.
-4. Choose **Add Link**. Enter a short title and the full web address.
-5. Drag sections and links into the order you want people to see them.
-6. Choose **Save changes** and wait for **Saved!**
-7. Open your public page and test each address.
+1. Sign in, open your account menu, and choose **My Link Page**. You can also open your public link page and tap the pencil icon.
+2. Open **Links**. Choose **Add Section** if you want a heading to group links.
+3. Choose **Add Link**. Enter a short title and the full web address.
+4. Use **Up** and **Down** to move a section, and **Move Up** and **Move Down** to move a link.
+5. Choose **Save changes** and wait for **Saved!**
+6. Choose **View page** and test each link.
 
-Section headings are optional. Remove a link or section if you no longer need it. Check carefully before removing; the page will no longer show it after saving.
+If you manage more than one artist, open that artist's public link page and tap the pencil icon to edit the right one.
+
+To make one link stand out, check **Featured**. You can add the web address of a thumbnail image for it. Only the first featured link on the page counts. You can have up to 10 sections with 25 links in each.
+
+Section headings are optional. **Remove** takes a link or section off your page once you save.
+
+## Add your photo and bio
+
+Open **Info** to add a profile photo and a short bio, then save. A photo helps your page look finished.
 
 ## Add social links
 
-Open **Socials**, choose **Add Social Link**, and select the account type. Enter the address for that account, arrange the icons, and choose whether they appear above or below your links. Save and check the public page. Use a complete, working address so visitors reach the right place.
+1. Open **Socials**, choose **Add Social Link**, and pick the account type.
+2. Enter the full address for that account.
+3. Use **Move Up** and **Move Down** to arrange the icons.
+4. Under **Social Icon Position**, choose whether they appear above or below your links.
+5. Save your changes.
 
 ## Choose the page style
 
-Open **Customize** to change the title and body fonts, picture shape and size, background, colors, and button style. The preview shows how your choices fit together. Save changes, then check the public page on a phone as well as a larger screen.
+Open **Customize** to change the fonts, picture shape and size, background, colors, and buttons. The preview shows how your choices fit together. Save, then check the page on a phone.
 
-The editor provides a **QR Code** button for a scannable version of your page address. Test it with a phone before printing it on posters or merchandise.
+The **QR Code** button makes a scannable version of your page address. Test it with a phone before printing it on posters or merchandise.
 
 ## Choose how people sign up
 
-In **Newsletter**, under **How fans sign up**, choose a sign-up form on the page, a bell icon that opens one, or **Off**. Use **Message to fans** to say what you'll send. People who sign up this way join your artist's mailing list. Manage that list in **Subscribers** in the profile manager.
+In **Newsletter**, under **How fans sign up**, choose **Sign-up form on the page**, **Bell icon (opens a sign-up form)**, or **Off**. Use **Message to fans** to say what you'll send.
 
-A signup does not enroll someone in an Extra Chill newsletter. Account notices and mailing list signups are separate choices.
+People who sign up join your artist's mailing list, not an Extra Chill newsletter. See the list in **Subscribers** in the [profile manager](managing-your-artist-profile.md).
 
 ## If your changes do not appear
 
-Wait for **Saved!** before leaving the editor. If a message says saving failed, correct anything it calls out and try again. Check that you selected the intended artist. Reload the public page and check again; if a destination fails, correct its address and save.
+Wait for **Saved!** before leaving the editor. If saving failed, fix what the message calls out and try again. Then check that you edited the right artist and reload the public page.
 
-For time-limited destinations and other choices, see [Advanced link page features](https://docs.extrachill.com/artist-platform/link-page-advanced-features). To understand visits and clicks, see [Link page analytics](https://docs.extrachill.com/artist-platform/understanding-link-page-analytics).
+If someone sees a not-found page, the address they used doesn't match a link page. Copy the current one from the top of the editor and share it again.
 
-## If a shared page address does not open
+## Do more with your page
 
-An address that does not match a link page shows a not-found page; it does not send visitors to the home page. Check that the address is correct and share the current public link page address.
+For short links, end dates, and ad tracking, see [Advanced link page features](link-page-advanced-features.md). To see visits and clicks, see [Link page analytics](understanding-link-page-analytics.md).

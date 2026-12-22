@@ -1,6 +1,6 @@
 # Managing Your Artist Team
 
-Invite band members or trusted helpers to share the work of keeping your artist profile and link page up to date.
+Add a bandmate or manager so they can help keep your artist profile, shows, and link page up to date. Anyone who already manages the artist can send an invitation.
 
 ## Invite a profile manager
 
@@ -9,24 +9,32 @@ Invite band members or trusted helpers to share the work of keeping your artist 
 3. Enter the person's email address. Choose their account if it appears in the suggestions.
 4. Choose **Send Invite**.
 
-Pending invitations appear in the list until accepted. Invitees receive an email with a link to join. People without an account need to create one first.
-
-## Give a manager access to sales and payouts
-
-Every profile manager can edit the artist profile and shows. A manager with finance access can also see payouts and sales, use the Shop, and sell tickets as the artist. Only a manager who already has finance access can give it to another manager or remove it.
-
-In **Profile Managers**, use **Give finance access** or **Remove finance access** beside a manager's name. Keep at least one manager with finance access. The last manager with this access cannot have it removed. A manager without finance access can still help update the artist profile and shows, but cannot handle these money-related tasks.
-
-With finance access, a manager can open **Shows** and choose **See ticket sales** to see ticket buyers, refunds, and totals, and open a show's door list to check people in. Without this access, the ticket sales option is not shown.
-
-If you do not see the finance access controls, ask a manager who already has finance access to make the change.
+They'll get an email with a link to join. The invitation shows as **Pending** until they accept. To take it back, choose **Cancel** beside it.
 
 ## Accept an invitation
 
-Open the link in your invitation email and sign in or register when asked. Use the account intended for the invitation. If the link is invalid or expired, ask the person who invited you for a new invitation.
+- **You have an Extra Chill account:** choose **Accept Invitation** in the email. Sign in with the account that was invited if asked.
+- **You're new to Extra Chill:** don't sign up separately. We set up an account for the email address that was invited. Choose **Set Your Password** in the email, then go back to the same email and choose **Accept invitation**.
+
+Invitations last 7 days. If yours has expired or doesn't work, ask for a new one.
+
+## Give a manager access to sales and payouts
+
+Every profile manager can edit the artist profile and shows. A manager with finance access can also:
+
+- See payouts and sales.
+- Use the Shop.
+- Sell tickets as the artist.
+- Open **Shows** and choose **See ticket sales** to see buyers, refunds, and totals, and check people in from a show's door list.
+
+Only a manager who already has finance access can change who has it. In **Profile Managers**, use **Give finance access** or **Remove finance access** beside a name. At least one manager must keep it, so the last one can't have it removed.
+
+If you don't see these buttons, ask a manager with finance access to make the change.
 
 ## Remove a manager
 
-Find the person in **Profile Managers** and choose **Remove**. They will no longer be able to manage this artist's profile or link page through that membership. Removing a manager does not delete the artist's pages.
+Find the person in **Profile Managers** and choose **Remove**. Only a manager with finance access can remove someone who has it. Removing a manager does not delete the artist's pages.
 
-If you cannot access the artist you expected to manage, check that you are signed in to the right account. Ask an existing manager to check your membership, or visit [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
+## If you can't find your artist
+
+Check that you're signed in to the right account. Then ask an existing manager whether you're on the list, or visit [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.

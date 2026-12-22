@@ -1,28 +1,39 @@
 # Artist Access
 
-Artist access lets musicians and people who represent them create artist profiles and link pages. You can manage separate profiles for different projects.
+Artist access lets you create an artist profile and a link page. It's for musicians, comedians, and people who work with them. You don't need it to browse artists or take part in the community.
 
-## Join as an artist
+Pick the one that fits you:
 
-Start at [Join Extra Chill](https://extrachill.link/join) and follow the prompts. This joining process gives you artist access and helps you create your first profile and link page. Sign in first if you already have an Extra Chill account.
+- **New to Extra Chill?** Join.
+- **Already have an account?** Request access.
+- **Is your artist already on our events calendar?** Claim your artist.
+- **Does a bandmate already manage the profile?** Ask them to [invite you](managing-roster.md).
 
-## Request access from an existing account
+## Join with a new account
 
-1. Sign in to [Extra Chill Community](https://community.extrachill.com).
-2. Open your account settings and choose **Artist Platform**.
-3. Choose whether you are a musician or work in the music industry.
-4. Choose **Request Access**.
+Start at [Join Extra Chill](https://extrachill.link/join). You get artist access as part of sign-up. See [Getting started](getting-started.md) for each step.
 
-The Extra Chill team reviews these requests. An approval email explains how to get started. Do not create extra accounts while waiting. If you need help with a request, use [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
+## Request access with an account you already have
+
+If you haven't told us you're a musician or work in music, request access first. Logging in through the Join page does not add it.
+
+1. Open [your settings](https://community.extrachill.com/settings) and choose **Artist Platform**.
+2. Choose **I am a musician** or **I work in the music industry**.
+3. Choose **Request Access**.
+
+Our team reviews each request and emails you when it's approved. Then you can [create your artist profile](https://artist.extrachill.com/create-artist). Please don't make a second account while you wait. For help, ask in [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
 
 ## Claim an artist from an event page
 
-If you see **Claim this artist** on an artist's Events page, sign in and submit a claim to request access to that artist. You can include a full link to the artist's official website or social profile. The review team checks whether your email domain matches the website, whether the link matches a known artist link, whether the artist's name appears in the link, and whether your email appears on the linked page. Reviewers see only the details that match. These checks do not approve a claim automatically. If no detail matches, reviewers may check for an Instagram message from the artist's real account or confirm your connection with someone who knows them. Sending a claim does not give you access right away; the Extra Chill team must approve it first. If approved, you'll get an email with a **Manage your artist profile** link that opens the artist manager with the claimed artist selected. If the artist is already claimed by another artist profile, ask one of its members to invite you instead.
+1. Sign in and open the artist's Events page.
+2. Choose **Claim this artist**.
+3. Add a full link to the artist's official website or social profile if you have one. It helps us confirm the claim.
+4. Send your claim.
 
-## What access includes
+Our team reviews every claim, so you don't get access right away. We check whether your email and link match what's publicly known about the artist. If nothing matches, we may look for an Instagram message from the artist's real account or ask someone who knows them.
 
-You can update your artist's name, bio, pictures, and location; build a link page; view page visits and link clicks; invite profile managers; and collect and export direct artist email signups.
+If approved, you'll get an email with a **Manage your artist profile** link. If the artist is already claimed, ask one of its members to invite you instead.
 
-Being able to create artists does not give you control over someone else's profile. Ask an existing profile manager to invite you if you need to help manage their artist.
+## Managing more than one artist
 
-You do not need artist access to browse artists or take part in the community.
+You can create one artist profile yourself. You can also help manage other artists if you're invited or your claim is approved. If you need a second profile for another project, [contact us](https://extrachill.com/contact-us/).
