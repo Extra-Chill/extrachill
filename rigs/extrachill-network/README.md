@@ -235,10 +235,27 @@ ever silently converted into a pass.
 
 ### Regression journeys in CI
 
-`.github/workflows/journeys.yml` runs selected journeys nightly, on rig PRs,
-and on demand (`workflow_dispatch` with a `journeys` JSON array). It boots
-the network from Homeboy packages for the checked-out commit and release
-artifacts for external components, then uploads the browser evidence. The
+`.github/workflows/journeys.yml` runs the regression journeys nightly, on `main`
+after merges, and on demand (`workflow_dispatch`, optionally with a `journeys`
+JSON array). Pull requests run no journeys: the required `Journeys on the
+network rig` check passes there with an empty selection. A broken journey is
+therefore found after the merge and can already have been released. To run
+journeys before merging, dispatch the workflow on the branch:
+`gh workflow run journeys.yml --ref <branch>`.
+
+What a push to `main` runs:
+
+- **Merge:** every default journey if anything journey-relevant changed since
+  the last push run that ran them all, otherwise none. If that run cannot be
+  determined, every journey runs. A started run is never cancelled, and GitHub
+  keeps only the newest pending one, so merges that land close together share a
+  run. A failure alerts `#alerts`; a cancelled run does not.
+- **Release commit** (`release(...)` or `release:`): one journey, to refresh the
+  package cache. It has its own concurrency group and does not count as a full
+  run.
+
+Each journey job boots the network from Homeboy packages for the checked-out
+commit and release artifacts for external components, then uploads the browser evidence. The
 packaging step provisions WP Codebox, and the runner uses preinstalled Google
 Chrome (`WP_CODEBOX_BROWSER_CHANNEL=chrome`). The job fails before boot if
 it cannot execute either tool. A journey opts into regression semantics by

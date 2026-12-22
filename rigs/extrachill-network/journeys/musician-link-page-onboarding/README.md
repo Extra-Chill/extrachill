@@ -34,7 +34,7 @@ the fan's subscriber row.
 
 ## Regression contract
 
-This journey runs nightly and on rig PRs (`.github/workflows/journeys.yml`).
+This journey runs nightly and on `main` after merges (`.github/workflows/journeys.yml`).
 Every known finding is pinned in `grade.php`'s `$known_findings` to the issue
 that owns it. The grade throws, and the boot fails, when:
 
