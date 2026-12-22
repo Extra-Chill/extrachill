@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.19.1] - 2026-12-22
+
+### Fixed
+- stop core search rules hijacking pages under /search/
+
 ## [0.19.0] - 2026-12-22
 
 ### Added
