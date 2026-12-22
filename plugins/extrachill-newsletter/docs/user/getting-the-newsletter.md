@@ -18,6 +18,10 @@ You can use any Extra Chill newsletter form. You’ll find one in the site menu,
 
 These forms sign you up for the same Extra Chill newsletter. You only need to sign up once.
 
+## Do I need an account?
+
+No. Enter your email address in a newsletter form and select **Subscribe**. You do not need an Extra Chill account.
+
 ## Other ways to sign up
 
 - **When creating an Extra Chill account:** Select **Email me the Extra Chill newsletter** if you want to receive it. The box is optional and starts unchecked. The newsletter goes to the email address for your account.
@@ -27,6 +31,6 @@ These forms sign you up for the same Extra Chill newsletter. You only need to si
 
 Check your spam or promotions folder. Also check that you signed up with the same email address you use for your inbox.
 
-If the form shows "Please enter a valid email address.", check your email address for typing errors and submit the form again. If it shows "Subscription service unavailable" or "Subscription failed, please try again", try again later.
+If the form shows "Please enter a valid email address." or "Invalid email address", check your email address for typing errors and submit the form again. If it shows "Subscription service unavailable" or "Subscription failed, please try again", try again later.
 
-If you sign up with an address that is already subscribed, the form shows "Email already subscribed." The address stays on the list and nothing changes. To stop future issues, see [Unsubscribing from the Newsletter](unsubscribing.md).
+If you sign up with an address that is already subscribed, the form shows "Email already subscribed". The address stays on the list and nothing changes. To stop future issues, see [Unsubscribing from the Newsletter](unsubscribing.md).
