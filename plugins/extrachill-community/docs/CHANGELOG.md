@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.38.2] - 2026-12-22
+
+### Fixed
+- honor the reply form's subscription checkbox
+
 ## [1.38.1] - 2026-12-22
 
 ### Changed
