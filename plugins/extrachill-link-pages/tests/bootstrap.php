@@ -629,8 +629,6 @@ function wp_get_ability( $name ) {
 	return $GLOBALS['ec_test']['abilities'][ $name ] ?? null; }
 function current_user_can( $capability ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- stub mirrors the WordPress core signature.
 	return true; }
-function current_time() {
-	return (int) ( $GLOBALS['ec_test']['now'] ?? time() ); }
 function current_datetime() {
 	return new DateTimeImmutable( '@' . (int) ( $GLOBALS['ec_test']['now'] ?? time() ) ); }
 function wp_timezone() {
