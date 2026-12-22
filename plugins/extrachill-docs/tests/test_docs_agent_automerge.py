@@ -256,7 +256,14 @@ class NightlyPrTest(unittest.TestCase):
     def test_components_come_from_the_platform_map(self):
         components = automerge.load_components()
         self.assertIn("extrachill-shop", components)
-        self.assertNotIn("extrachill-studio", components)
+        self.assertIn("extrachill-studio", components)
+        self.assertNotIn("extrachill-mcp", components)
+
+    def test_partner_guides_are_held_for_review(self):
+        partner = {"filename": "plugins/extrachill-api/docs/partner/api.md", "additions": 1, "deletions": 0}
+        result = automerge.evaluate(NIGHTLY_PR, [partner], GREEN, automerge.load_components())
+        self.assertEqual(result["state"], automerge.HOLD)
+        self.assertIn(partner["filename"], result["reasons"][0])
 
 
 class MainTest(unittest.TestCase):

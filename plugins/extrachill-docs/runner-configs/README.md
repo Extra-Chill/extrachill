@@ -5,6 +5,7 @@ This directory holds the **editorial content** that controls how `Automattic/doc
 ## Files
 
 - **`writing-rules.md`** — the editorial voice rules from extrachill-docs issue #6. Read verbatim by the `datamachine_agent_mode_docs` filter callback and injected into the AI's system context whenever an AI step runs with `agent_modes: ['docs']`. Edit this file and the next docs-agent run picks up the change automatically.
+- **`live-facts.md`** — a short, dated list of facts about the live site that source cannot show. Every runner prompt tells the agent to read it and let it override source. Update it when a setting or rollout changes.
 - **`platform-map.yml`** — platform identity keyed by monorepo plugin path, plus optional `runner` settings for CI (audience lane, writable paths, bootstrap contract, source delta, drift checks, model and full prompt). The PHP loader preserves legacy `Extra-Chill/plugin-name` identifiers for publishing and migration.
 - **`prompt-template.md`** — scaffold preserved from an earlier design iteration. Currently unused. May be repurposed as a per-target context template once the active-workspace exposure lands in Data Machine Code.
 
