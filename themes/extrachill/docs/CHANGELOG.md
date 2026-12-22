@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.34.0] - 2026-12-22
+
+### Added
+- center the logo on phones and replace the notification bell with an avatar dot
+
 ## [2.33.2] - 2026-12-22
 
 ### Fixed
