@@ -17,7 +17,7 @@ The Extra Chill team reviews these requests. An approval email explains how to g
 
 ## Claim an artist from an event page
 
-If you see **Claim this artist** on an artist's Events page, sign in and submit a claim to request access to that artist. You can include a full link to the artist's official website or social profile. Sending a claim does not give you access right away; the Extra Chill team must approve it first. If approved, you'll get an email with a **Manage your artist profile** link that opens the artist manager with the claimed artist selected. If the artist is already claimed by another artist profile, ask one of its members to invite you instead.
+If you see **Claim this artist** on an artist's Events page, sign in and submit a claim to request access to that artist. You can include a full link to the artist's official website or social profile. The review team checks whether your email domain matches the website, whether the link matches a known artist link, whether the artist's name appears in the link, and whether your email appears on the linked page. Reviewers see only the details that match. These checks do not approve a claim automatically. If no detail matches, reviewers may check for an Instagram message from the artist's real account or confirm your connection with someone who knows them. Sending a claim does not give you access right away; the Extra Chill team must approve it first. If approved, you'll get an email with a **Manage your artist profile** link that opens the artist manager with the claimed artist selected. If the artist is already claimed by another artist profile, ask one of its members to invite you instead.
 
 ## What access includes
 
