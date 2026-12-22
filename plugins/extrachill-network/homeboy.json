@@ -5,7 +5,10 @@
   "extensions": {
     "wordpress": {
       "settings": {
-        "validation_dependencies": ["data-machine", "data-machine-events"],
+        "validation_dependencies": [
+          "data-machine",
+          { "source_type": "github", "repo": "Extra-Chill/data-machine", "slug": "data-machine-events", "package_path": "plugins/data-machine-events" }
+        ],
         "test_path_excludes": [
           "tests/frontend-path-resolver-runtime-smoke.php"
         ],
