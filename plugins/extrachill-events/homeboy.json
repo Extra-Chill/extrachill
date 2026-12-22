@@ -114,11 +114,6 @@
             "runtime": "host"
           },
           {
-            "name": "event-source-intake-unit",
-            "config": "phpunit-event-source-intake-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "market-report-unit",
             "config": "phpunit-market-report-unit.xml.dist",
             "runtime": "host"

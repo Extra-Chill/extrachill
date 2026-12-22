@@ -210,7 +210,7 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 		) as $tool => $ability ) {
 			$this->assertSame( $ability, $tools[ $tool ]['ability'] );
 			$this->assertSame( array( 'pipeline' ), $tools[ $tool ]['modes'] );
-			// Data Machine Events does not register get-event today (reported in #2865's PR).
+			// The Data Machine Events release the sandbox mounts (0.78.0) predates get-event; current releases register it.
 			if ( 'events_get_event' !== $tool ) {
 				$this->assertNotNull( wp_get_ability( $ability ), "$ability must exist." );
 			}

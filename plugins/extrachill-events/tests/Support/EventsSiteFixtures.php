@@ -207,9 +207,9 @@ trait EventsSiteFixtures {
 	/**
 	 * Register an ability owned by a plugin this sandbox does not run, recording every input it receives.
 	 *
-	 * The test unregisters it in its own teardown.
+	 * The test unregisters it in its own teardown. Without a callback it returns the call count.
 	 */
-	private function record_ability( string $name ): ArrayObject {
+	private function record_ability( string $name, ?callable $callback = null ): ArrayObject {
 		global $wp_current_filter;
 		$calls               = new ArrayObject();
 		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
@@ -220,9 +220,9 @@ trait EventsSiteFixtures {
 				'description'         => 'Records calls for a test.',
 				'category'            => 'extrachill-events',
 				'input_schema'        => array( 'type' => 'object' ),
-				'execute_callback'    => static function ( $input ) use ( $calls ): int {
+				'execute_callback'    => static function ( $input ) use ( $calls, $callback ) {
 					$calls->append( $input );
-					return count( $calls );
+					return $callback ? $callback( $input ) : count( $calls );
 				},
 				'permission_callback' => '__return_true',
 			)
