@@ -19,6 +19,7 @@ Centralized endpoints for the artist marketplace on `shop.extrachill.com`.
 - `products`: CRUD operations for artist merch.
 - `orders`: Artist-scoped order management and fulfillment.
 - `stripe-connect`: Onboarding and status for marketplace payouts using the **Separate Charges and Transfers** pattern.
+- `tickets/finances`: Payout status and ticket sales totals for a seller in one request.
 - `shipping-labels`: USPS label purchase via Shippo ($5.00 flat rate domestic).
 - `shipping-address`: Artist fulfillment address management stored on `artist_profile`.
 - `stripe-webhook`: Platform-level processing for Stripe payout and account events.

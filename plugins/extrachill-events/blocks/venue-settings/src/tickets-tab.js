@@ -19,8 +19,7 @@ import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
  * Internal dependencies
  */
 import { errorDetails, runAbility } from './api';
-import { getSellerPayoutStatus } from './payouts';
-import { getSellerSalesTotals } from './sales-totals';
+import { getSellerTicketFinances } from './ticket-finances';
 import { LoadingPanel, Status } from './status';
 
 const STATUS = {
@@ -93,7 +92,7 @@ export const salesSummary = ( event ) =>
 /**
  * Plain money line for a show's totals in one currency, from Shop's orders.
  *
- * @param {Object} totals Totals from get-seller-ticket-sales-totals.
+ * @param {Object} totals Totals from get-seller-ticket-finances.
  * @return {string} e.g. "Buyers paid: $47.20 · Extra Chill fees: $4.00 · You keep: $43.20".
  */
 export const totalsSummary = ( totals ) => {
@@ -309,57 +308,57 @@ export function TicketsTab( { seller, docsUrls } ) {
 	const [ payouts, setPayouts ] = useState( null );
 	// undefined while loading, null when Shop could not answer.
 	const [ salesTotals, setSalesTotals ] = useState( undefined );
-	const totalsRequest = useRef( 0 );
+	// Only the newest load may write, so a slow answer never replaces a newer one.
+	const latestLoad = useRef( 0 );
 	const [ status, setStatus ] = useState( null );
 	const [ refunding, setRefunding ] = useState( '' );
 	const [ cancelling, setCancelling ] = useState( 0 );
 
-	// Shop owns Stripe status; ask it separately so a slow or failed check
-	// never holds up the sales list.
-	const loadPayouts = useCallback(
-		async ( managerUrl ) => {
-			const payoutState = await getSellerPayoutStatus( seller );
-			setPayouts( { status: payoutState, managerUrl } );
-		},
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- Keyed by the seller's identity.
-		[ seller.type, seller.id ]
-	);
-
-	// Shop owns the order amounts; like payouts, they load after the list.
-	const loadTotals = useCallback(
+	const load = useCallback(
 		async () => {
-			const request = ++totalsRequest.current;
-			setSalesTotals( undefined );
-			const byEvent = await getSellerSalesTotals( seller );
-			if ( request === totalsRequest.current ) {
-				setSalesTotals( byEvent );
+			const request = ++latestLoad.current;
+			const isLatest = () => request === latestLoad.current;
+			let managerUrl;
+			try {
+				const result = await runAbility(
+					'extrachill/list-seller-ticket-sales',
+					{ type: seller.type, id: seller.id }
+				);
+				if ( ! isLatest() ) {
+					return;
+				}
+				setEvents( result?.events || [] );
+				managerUrl = result?.shop_manager_url || '';
+			} catch ( error ) {
+				if ( isLatest() ) {
+					setEvents( [] );
+					setPayouts( null );
+					setStatus( {
+						tone: 'error',
+						message: errorDetails( error ).message,
+					} );
+				}
+				return;
 			}
+
+			// Shop owns payout status and order amounts. Ask once for both,
+			// after the list and without waiting, so a slow or failed Shop
+			// never holds the list up.
+			setSalesTotals( undefined );
+			getSellerTicketFinances( seller ).then( ( finances ) => {
+				if ( isLatest() ) {
+					setPayouts( { status: finances.payouts, managerUrl } );
+					setSalesTotals( finances.totals );
+				}
+			} );
 		},
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- Keyed by the seller's identity.
 		[ seller.type, seller.id ]
 	);
-
-	const load = useCallback( async () => {
-		try {
-			const result = await runAbility(
-				'extrachill/list-seller-ticket-sales',
-				{ type: seller.type, id: seller.id }
-			);
-			setEvents( result?.events || [] );
-			loadPayouts( result?.shop_manager_url || '' );
-			loadTotals();
-		} catch ( error ) {
-			setEvents( [] );
-			setPayouts( null );
-			setStatus( {
-				tone: 'error',
-				message: errorDetails( error ).message,
-			} );
-		}
-	}, [ seller.type, seller.id, loadPayouts, loadTotals ] );
 
 	useEffect( () => {
 		setEvents( null );
+		setPayouts( null );
 		setStatus( null );
 		load();
 	}, [ load ] );

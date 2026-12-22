@@ -510,7 +510,8 @@ try {
   const cancelClick = cancelActions.findIndex((action) => action.kind === 'click' && action.selector.includes('Show cancelled? Refund everyone'));
   const cancelEvidence = cancelActions.findIndex((action) => action.kind === 'evaluate' && action.expression.includes('label:"cancel"'));
   assert.ok(cancelClick > 0 && cancelEvidence > cancelClick);
-  assert.ok(cancelActions.slice(0, cancelClick).some((action) => action.kind === 'waitFor' && action.selector?.includes('data-sales-totals') && action.selector.includes('Payouts are ready')), 'initial Shop reads settle before the cancel click');
+  assert.ok(cancelActions.slice(0, cancelClick).some((action) => action.kind === 'waitFor' && action.selector?.includes('data-sales-totals') && action.selector.includes('Payouts are ready')), 'the initial Shop read settles before the cancel click');
+  assert.ok(cancelActions.slice(0, cancelClick).some((action) => action.kind === 'evaluate' && action.expression.includes("url.includes('/shop/tickets/finances')")), 'the cancel step tracks the one Shop read the Tickets tab makes');
   assert.ok(cancelActions.slice(cancelClick + 1, cancelEvidence).some((action) => action.kind === 'waitFor' && action.selector?.includes('[role="status"]') && action.selector.includes('[role="alert"]')), 'the cancel result is rendered before evidence is written');
   assert.ok(cancelActions.every((action) => action.waitFor !== 'duration'), 'no fixed cancellation sleeps');
   assert.ok(webIds.indexOf('seller-cancels') < webIds.indexOf('cancelled-event') && webIds.indexOf('cancelled-machine') < webIds.indexOf('stripe-after-cancel'));

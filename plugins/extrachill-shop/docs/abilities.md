@@ -1,6 +1,6 @@
 # Extra Chill Shop abilities
 
-Extra Chill Shop registers 30 abilities, all in the `extrachill-shop` category ("Shop operations: orders, products, shipping, Stripe Connect, and taxonomy counts"). They cover seller products and images, seller orders and refunds, shipping addresses and Shippo labels, Stripe Connect onboarding, seller-settled event tickets, shop manager seller selection, a public product taxonomy count, and operator-only tools for running the shop. Every file registers on `wp_abilities_api_init`; `inc/abilities/register.php` loads them and registers the category.
+Extra Chill Shop registers 38 abilities, all in the `extrachill-shop` category ("Shop operations: orders, products, shipping, Stripe Connect, and taxonomy counts"). They cover seller products and images, seller orders and refunds, shipping addresses and Shippo labels, Stripe Connect onboarding, seller-settled event tickets, shop manager seller selection, a public product taxonomy count, and operator-only tools for running the shop. Every file registers on `wp_abilities_api_init`; `inc/abilities/register.php` loads them and registers the category.
 
 The abilities are the domain layer. `extrachill-api` routes, `wp extrachill shop` commands, the shop manager block (through core `/wp-abilities/v1/abilities/<name>/run`) and other network sites execute them.
 
@@ -292,8 +292,17 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Input:** `seller` (`{ type, id }`, required). No other properties.
 - **Output:** `{ events }`. Each event: `event_id` and `totals`, one entry per currency charged: `currency`, `currency_exponent` (decimal places in its minor unit: 2 for cents, 0 for yen), `orders`, `gross_minor` (what buyers paid), `fees_minor` (application fees; 0 on a refunded order), `refunds_minor`, `net_minor` (gross − refunds − fees) and `card_fees_paid_by_seller` (Stripe also takes its card processing fee from the payout; Shop does not record that fee). Amounts are the same per-order figures as `extrachill/get-event-ticket-order-report`, summed over the paid, completed, disputed and refunded ticket orders whose `_extrachill_seller` is this seller. Shows without paid orders are left out.
 - **Permission:** `extrachill_shop_authorize_seller_read_input`: finance authority on the seller, read in-process.
-- **Exposure:** `show_in_rest` true, read-only and idempotent. REST: `GET /extrachill/v1/shop/tickets/sales-totals` (extrachill-api), which the Events Tickets tab calls after loading the sales list. No CLI command.
+- **Exposure:** `show_in_rest` true, read-only and idempotent. REST: `GET /extrachill/v1/shop/tickets/sales-totals` (extrachill-api), for API clients. The Events Tickets tab reads the same totals through `extrachill/get-seller-ticket-finances`. No CLI command.
 - **Side effects:** None.
+
+### `extrachill/get-seller-ticket-finances`
+
+- **Purpose:** Payout status and ticket sales totals in one read, so the Tickets tab asks Shop once (extrachill#2829). Composes `extrachill/shop-stripe-status` and `extrachill/get-seller-ticket-sales-totals`; the logic stays in those two.
+- **Input:** `seller` (`{ type, id }`, required). No other properties.
+- **Output:** `{ payout_status, sales_totals }`: the output of `extrachill/shop-stripe-status` and of `extrachill/get-seller-ticket-sales-totals`. A part that fails is `{ error: { code, message } }` instead, and the other part is still returned. An unexpected exception in a part is logged and reported as `seller_finances_unavailable`.
+- **Permission:** `extrachill_shop_authorize_seller_read_input`: finance authority on the seller, read in-process, checked for both parts together.
+- **Exposure:** `show_in_rest` true, read-only and idempotent. REST: `GET /extrachill/v1/shop/tickets/finances` ([ticket finances route](../../extrachill-api/docs/routes/shop/ticket-finances.md)), which the Events Tickets tab calls after loading the sales list. No CLI command.
+- **Side effects:** Those of `extrachill/shop-stripe-status`: a live check updates the seller's stored Stripe record.
 
 ### `extrachill/list-my-ticket-orders`
 
