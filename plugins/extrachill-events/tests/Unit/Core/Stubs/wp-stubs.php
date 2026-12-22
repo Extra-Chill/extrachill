@@ -8,8 +8,7 @@
  * ArchiveEventsFirstTest's stubs at extraction time) so the test file keeps
  * a single OO declaration. Every stub is guarded: when the managed suite
  * loads real WordPress, these definitions are skipped entirely. Suites with
- * their own expectations own their doubles locally — see the near-me-unit
- * precedent.
+ * their own expectations own their doubles locally.
  *
  * @package ExtraChillEvents\Tests\Unit\Core
  */
