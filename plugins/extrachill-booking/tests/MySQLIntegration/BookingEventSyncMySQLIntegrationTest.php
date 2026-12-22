@@ -67,7 +67,6 @@ final class BookingEventSyncMySQLIntegrationTest extends WP_UnitTestCase {
 	public function tear_down(): void {
 		global $wpdb;
 		remove_filter( 'datamachine_events_upsert_event_permission', '__return_true' );
-		remove_all_actions( 'datamachine_events_after_event_venue_mutation' );
 		if ( isset( $this->contender ) ) {
 			$this->contender->close();
 		}
@@ -189,19 +188,16 @@ final class BookingEventSyncMySQLIntegrationTest extends WP_UnitTestCase {
 		) );
 
 		$observed = null;
-		add_action(
-			'datamachine_events_after_event_venue_mutation',
-			function () use ( &$observed, $event_id ): void {
-				global $wpdb;
-				$content  = $this->contender->query( "SELECT post_content FROM {$wpdb->posts} WHERE ID = {$event_id}" )->fetch_row()[0];
-				$terms    = $this->contender->query( "SELECT tt.term_id FROM {$wpdb->term_relationships} tr JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {$event_id} AND tt.taxonomy = 'venue'" )->fetch_all( MYSQLI_NUM );
-				$old_lock = BookingHoldRepository::venue_lock_name( $this->old_venue_id );
-				$new_lock = BookingHoldRepository::venue_lock_name( $this->new_venue_id );
-				$observed = array( $content, array_map( 'intval', array_column( $terms, 0 ) ), $this->get_lock( $old_lock ), $this->get_lock( $new_lock ) );
-			},
-			10,
-			0
-		);
+		// The venue is assigned before the post is saved, so by now both writes are pending.
+		$observe = function () use ( &$observed, $event_id ): void {
+			global $wpdb;
+			$content  = $this->contender->query( "SELECT post_content FROM {$wpdb->posts} WHERE ID = {$event_id}" )->fetch_row()[0];
+			$terms    = $this->contender->query( "SELECT tt.term_id FROM {$wpdb->term_relationships} tr JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {$event_id} AND tt.taxonomy = 'venue'" )->fetch_all( MYSQLI_NUM );
+			$old_lock = BookingHoldRepository::venue_lock_name( $this->old_venue_id );
+			$new_lock = BookingHoldRepository::venue_lock_name( $this->new_venue_id );
+			$observed = array( $content, array_map( 'intval', array_column( $terms, 0 ) ), $this->get_lock( $old_lock ), $this->get_lock( $new_lock ) );
+		};
+		add_action( 'save_post_data_machine_events', $observe, 10, 0 );
 		$ability = wp_get_ability( 'extrachill/reconcile-booking-event' );
 		$this->assertNotNull( $ability );
 		$result = $ability->execute( array(
@@ -213,6 +209,7 @@ final class BookingEventSyncMySQLIntegrationTest extends WP_UnitTestCase {
 				'performance_end_at'   => '2030-03-11 03:00:00',
 			),
 		) );
+		remove_action( 'save_post_data_machine_events', $observe, 10 );
 		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_code() : '' );
 		$this->assertStringContainsString( '"startTime":"19:00"', $observed[0] );
 		$this->assertSame( array( $this->old_venue_id ), $observed[1] );
