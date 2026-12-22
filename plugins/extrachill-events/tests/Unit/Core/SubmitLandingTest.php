@@ -1,40 +1,40 @@
 <?php
-/** Tests for the /submit landing section (#959). */
+/**
+ * Tests for the /submit landing section (#959).
+ *
+ * @package ExtraChillEvents\Tests\Unit\Core
+ */
 
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-if ( ! function_exists( 'esc_html' ) ) {
-	function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
-}
-if ( ! function_exists( 'esc_attr' ) ) {
-	function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
-}
-if ( ! function_exists( 'esc_url' ) ) {
-	function esc_url( $url ) { return htmlspecialchars( (string) $url, ENT_QUOTES ); }
-}
-if ( ! function_exists( 'esc_attr_e' ) ) {
-	function esc_attr_e( $text, $domain = 'default' ) { echo htmlspecialchars( (string) $text, ENT_QUOTES ); }
-}
-if ( ! function_exists( 'esc_html_e' ) ) {
-	function esc_html_e( $text, $domain = 'default' ) { echo htmlspecialchars( (string) $text, ENT_QUOTES ); }
-}
-if ( ! function_exists( 'number_format_i18n' ) ) {
-	function number_format_i18n( $number ) { return number_format( (float) $number ); }
-}
-if ( ! function_exists( 'extrachill_events_get_calendar_stats' ) ) {
-	function extrachill_events_get_calendar_stats(): array { return $GLOBALS['submit_landing_stats'] ?? array(); }
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/core/submit-landing.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
 /** @covers ::extrachill_events_render_submit_landing */
-final class SubmitLandingTest extends TestCase {
-	protected function setUp(): void {
-		$GLOBALS['submit_landing_stats'] = array(
-			'events'    => 33658,
-			'venues'    => 4100,
-			'locations' => 787,
+final class SubmitLandingTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+	}
+
+	/** Warm the calendar stats cache with production-sized counts. */
+	public function set_up(): void {
+		$this->enter_events_site();
+		set_transient(
+			'extrachill_calendar_stats',
+			array(
+				'events'    => 33658,
+				'venues'    => 4100,
+				'locations' => 787,
+			)
 		);
+	}
+
+	/** Render the submission block with the given attributes. */
+	private function render_block_template( array $attributes = array() ): string {
+		ob_start();
+		( static function () use ( $attributes ): void {
+			include EXTRACHILL_EVENTS_PLUGIN_DIR . 'blocks/event-submission/render.php';
+		} )();
+		return (string) ob_get_clean();
 	}
 
 	public function test_intro_is_short_and_points_to_paths(): void {
@@ -77,10 +77,8 @@ final class SubmitLandingTest extends TestCase {
 	}
 
 	public function test_reach_line_is_omitted_without_stats(): void {
-		$GLOBALS['submit_landing_stats'] = array(
-			'events'    => 0,
-			'locations' => 0,
-		);
+		// Cold cache on a calendar with no events.
+		delete_transient( 'extrachill_calendar_stats' );
 
 		$this->assertSame( '', extrachill_events_submit_landing_reach() );
 		$this->assertStringNotContainsString( 'upcoming events across', extrachill_events_render_submit_landing( 'ec-event-form-1' ) );
@@ -97,23 +95,48 @@ final class SubmitLandingTest extends TestCase {
 		$this->assertStringContainsString( 'data-ec-track-placement="manual"', $html );
 	}
 
-	public function test_block_render_template_wires_landing_and_anchor(): void {
-		$render = (string) file_get_contents( dirname( __DIR__, 3 ) . '/blocks/event-submission/render.php' );
-		$block  = json_decode( (string) file_get_contents( dirname( __DIR__, 3 ) . '/blocks/event-submission/block.json' ), true );
-
+	public function test_block_renders_landing_above_and_mechanics_below_the_form(): void {
+		$block = json_decode( (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'blocks/event-submission/block.json' ), true );
 		$this->assertTrue( $block['attributes']['landing']['default'] );
-		$this->assertStringContainsString( 'extrachill_events_render_submit_landing( $form_id )', $render );
-		$this->assertStringContainsString( 'extrachill_events_render_submit_how_it_works()', $render );
-		$this->assertLessThan(
-			strpos( $render, 'extrachill_events_render_submit_how_it_works()' ),
-			strpos( $render, '</form>' ),
-			'How it works must render after the form.'
+
+		$html = $this->render_block_template(
+			array(
+				'headline'    => 'Submit an Event',
+				'description' => 'Tell us about it.',
+			)
 		);
-		$this->assertStringContainsString( '-contact-email-hint', $render );
-		$this->assertStringContainsString( '-flyer-hint', $render );
-		$this->assertSame( 2, substr_count( $render, 'id="<?php echo esc_attr( $import_anchor ); ?>"' ), 'Both import panels (signed in and signed out) need the anchor id.' );
+
+		$this->assertSame( 1, preg_match( '/<form\s+id="(ec-event-form-\d+)"/', $html, $form ) );
+		$this->assertStringContainsString( 'href="#' . $form[1] . '"', $html, 'The landing links to this form.' );
+		$this->assertLessThan( strpos( $html, '<form' ), strpos( $html, 'class="ec-submit-landing"' ) );
+		$this->assertGreaterThan( strpos( $html, '</form>' ), strpos( $html, 'class="ec-submit-how"' ), 'How it works must render after the form.' );
+		$this->assertStringContainsString( 'id="' . $form[1] . '-contact-email-hint"', $html );
+		$this->assertStringContainsString( 'id="' . $form[1] . '-flyer-hint"', $html );
 		// The block's own headline/description are suppressed under the landing (#987).
-		$this->assertStringContainsString( '$headline && ! $show_landing', $render );
-		$this->assertStringContainsString( '$description && ! $show_landing', $render );
+		$this->assertStringNotContainsString( 'Submit an Event', $html );
+		$this->assertStringNotContainsString( 'Tell us about it.', $html );
+	}
+
+	public function test_block_keeps_its_headline_without_the_landing(): void {
+		$html = $this->render_block_template(
+			array(
+				'landing'     => false,
+				'headline'    => 'Submit an Event',
+				'description' => 'Tell us about it.',
+			)
+		);
+
+		$this->assertStringContainsString( 'Submit an Event', $html );
+		$this->assertStringContainsString( 'Tell us about it.', $html );
+		$this->assertStringNotContainsString( 'ec-submit-landing', $html );
+		$this->assertStringNotContainsString( 'ec-submit-how', $html );
+	}
+
+	public function test_import_panel_has_the_landing_anchor_signed_in_and_signed_out(): void {
+		$anchor = 'id="' . EXTRACHILL_EVENTS_SUBMIT_IMPORT_ANCHOR . '"';
+		$this->assertSame( 1, substr_count( $this->render_block_template(), $anchor ) );
+
+		wp_set_current_user( $this->create_user() );
+		$this->assertSame( 1, substr_count( $this->render_block_template(), $anchor ) );
 	}
 }
