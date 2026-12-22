@@ -88,6 +88,19 @@
 			<file>tests/Unit/Abilities/ManagedEventAbilitiesTest.php</file>
 			<file>tests/Unit/Abilities/GuestListImageAbilitiesTest.php</file>
 			<file>tests/Unit/Abilities/VenueDoorShowsAbilityTest.php</file>
+			<file>tests/Unit/Partner/PartnerVenueEventsTest.php</file>
+			<file>tests/Unit/Partner/VenuePartnerKeyTest.php</file>
+			<file>tests/PromoterAuthorityTest.php</file>
+			<file>tests/PromoterWorkspaceRenderTest.php</file>
+			<file>tests/Unit/LocationVenueBadgesTemplateTest.php</file>
+			<file>tests/VenueOnboardingTest.php</file>
+			<file>tests/VenueMembershipAuthorizationTest.php</file>
+			<file>tests/VenueTeamOnboardingTest.php</file>
+			<file>tests/VenueProfileTest.php</file>
+			<file>tests/VenueBookingConfigTest.php</file>
+			<file>tests/VenueMembershipLockTest.php</file>
+			<file>tests/TeamAuthorizationTest.php</file>
+			<file>tests/DoorAccessTest.php</file>
 			<file>tests/EventManagementAuthorityTest.php</file>
 		</testsuite>
 	</testsuites>

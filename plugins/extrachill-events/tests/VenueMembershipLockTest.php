@@ -5,48 +5,78 @@
  * @package ExtraChillEvents\Tests
  */
 
+use ExtraChill\Users\Teams\TeamMembershipRepository;
+use ExtraChillEvents\Core\PromoterAuthorityRepository;
 use ExtraChillEvents\Core\VenueMembershipRepository;
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\GuestListFixtures;
+
+require_once __DIR__ . '/Support/EventsSiteFixtures.php';
+require_once __DIR__ . '/Support/GuestListFixtures.php';
 
 /** Tests raw lock results and database failures without owning the transaction. */
-final class VenueMembershipLockTest extends TestCase {
+final class VenueMembershipLockTest extends WP_UnitTestCase {
+	use GuestListFixtures;
+
+	/** Record the team membership statements a callback runs. */
+	private function record_statements( callable $callback ): array {
+		$statements = array();
+		$filter     = static function ( $query ) use ( &$statements ) {
+			if ( str_contains( $query, TeamMembershipRepository::table() ) ) {
+				$statements[] = $query;
+			}
+			return $query;
+		};
+		add_filter( 'query', $filter, 1 );
+		$callback();
+		remove_filter( 'query', $filter, 1 );
+		return $statements;
+	}
+
+	/** Read one stored row, whatever its team type. */
+	private function stored( string $type, int $team, int $user ): array {
+		global $wpdb;
+		return (array) $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE team_type = %s AND team_id = %d AND user_id = %d', TeamMembershipRepository::table(), $type, $team, $user ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads stored state.
+	}
+
 	/** Both lock methods preserve database error details. */
 	public function test_lock_database_errors(): void {
-		$original = $GLOBALS['wpdb'];
-		try {
-			$GLOBALS['wpdb'] = new class() {
-				public $base_prefix = 'wp_';
-	public $prefix     = 'wp_7_';
-				public $last_error = '';
-				public $queries    = array();
+		$repository = new VenueMembershipRepository();
+		foreach ( array(
+			static fn() => $repository->lock_for_venue( 55 ),
+			static fn() => $repository->lock_member( 55, 22 ),
+		) as $lock ) {
+			$this->fail_query( '/ec_team_members .*FOR UPDATE$/' );
+			$error = $lock();
+			$this->assertWPError( $error );
+			$this->assertSame( 'venue_membership_read_failed', $error->get_error_code() );
+			$this->assertSame( 'Venue memberships could not be locked.', $error->get_error_message() );
+			$this->assertStringContainsString( 'ec_simulated_failure', $error->get_error_data()['database_error'] );
+		}
+	}
 
-				public function prepare( $query, ...$values ) {
-					return vsprintf( $query, 1 === count( $values ) && is_array( $values[0] ) ? $values[0] : $values );
-				}
+	/** Each lock covers exactly its own venue or member rows, in ID order. */
+	public function test_locks_select_only_the_requested_rows(): void {
+		$this->add_team_member( 'venue', 55, 22, true );
+		$this->add_team_member( 'venue', 55, 21, false );
+		$this->add_team_member( 'venue', 56, 22, true );
+		$this->add_team_member( 'promoter', 55, 23, true );
 
-				public function get_results( $query, $format ) {
-					$this->queries[]  = $query;
-					$this->last_error = 'lock timeout';
-					return null;
-				}
-			};
-			$repository      = new VenueMembershipRepository();
-			foreach ( array( $repository->lock_for_venue( 55 ), $repository->lock_member( 55, 22 ) ) as $error ) {
-				$this->assertInstanceOf( WP_Error::class, $error );
-				$this->assertSame( 'venue_membership_read_failed', $error->get_error_code() );
-				$this->assertSame( 'Venue memberships could not be locked.', $error->get_error_message() );
-				$this->assertSame( array( 'database_error' => 'lock timeout' ), $error->get_error_data() );
+		$repository = new VenueMembershipRepository();
+		$venue      = array();
+		$member     = array();
+		$statements = $this->record_statements(
+			static function () use ( $repository, &$venue, &$member ): void {
+				$venue  = $repository->lock_for_venue( 55 );
+				$member = $repository->lock_member( 55, 22 );
 			}
-			$columns = 'id, team_id AS venue_term_id, user_id, is_owner, status, version, created_by_user_id, created_at, updated_at, revoked_at, revoked_by_user_id, access_changed_by_user_id, access_changed_at';
-			$this->assertSame(
-				array(
-					"SELECT {$columns} FROM wp_ec_team_members WHERE team_type = venue AND team_id = 55 ORDER BY id ASC FOR UPDATE",
-					"SELECT {$columns} FROM wp_ec_team_members WHERE team_type = venue AND team_id = 55 AND user_id = 22 ORDER BY id ASC FOR UPDATE",
-				),
-				$GLOBALS['wpdb']->queries
-			);
-		} finally {
-			$GLOBALS['wpdb'] = $original;
+		);
+
+		$this->assertSame( array( 22, 21 ), array_map( 'intval', array_column( $venue, 'user_id' ) ) );
+		$this->assertSame( array( 22 ), array_map( 'intval', array_column( $member, 'user_id' ) ) );
+		$this->assertSame( array( 55 ), array_map( 'intval', array_column( $member, 'venue_term_id' ) ) );
+		$this->assertCount( 2, $statements );
+		foreach ( $statements as $statement ) {
+			$this->assertStringEndsWith( 'ORDER BY id ASC FOR UPDATE', $statement );
 		}
 	}
 
@@ -69,96 +99,70 @@ final class VenueMembershipLockTest extends TestCase {
 		}
 	}
 
-	/** Every statement is scoped to one supported team type. */
+	/** Reads and writes for one team type never touch another type's rows for the same IDs. */
 	public function test_team_type_isolation(): void {
-		$original = $GLOBALS['wpdb'];
-		try {
-			$GLOBALS['wpdb'] = new class() {
-				public $base_prefix = 'wp_';
-	public $prefix        = 'wp_7_';
-				public $term_taxonomy = 'wp_7_term_taxonomy';
-				public $termmeta = 'wp_7_termmeta';
-				public $last_error    = '';
-				public $queries       = array();
-				public $writes        = array();
-
-				public function prepare( $query, ...$values ) {
-					$values = 1 === count( $values ) && is_array( $values[0] ) ? $values[0] : $values;
-					return vsprintf( str_replace( '%s', "'%s'", $query ), $values );
-				}
-
-				public function get_results( $query ) {
-					$this->queries[] = $query;
-					return array();
-				}
-
-				public function get_row( $query ) {
-					$this->queries[] = $query;
-					return null;
-				}
-
-				public function get_col( $query ) {
-					$this->queries[] = $query;
-					return array();
-				}
-
-				public function get_var( $query ) {
-					$this->queries[] = $query;
-					return null;
-				}
-
-				public function query( $query ) {
-					$this->queries[] = $query;
-					return 1;
-				}
-
-				public function insert( $table, $row ) {
-					$this->writes[] = array( $table, $row );
-					return 1;
-				}
-
-				public function update( $table, $data, $where ) {
-					$this->writes[] = array( $table, $where );
-					return 1;
-				}
-			};
-			$repository      = new \ExtraChill\Users\Teams\TeamMembershipRepository();
-			foreach ( array( 'venue', 'promoter', 'artist' ) as $type ) {
-				$GLOBALS['wpdb']->queries = array();
-				$GLOBALS['wpdb']->writes  = array();
-				$repository->get( $type, 55, 22 );
-				$repository->lock_team( $type, 55, 10 );
-				$repository->lock_member( $type, 55, 22 );
-				$repository->select( $type, array( 'user_id' => 22 ), 'id ASC', null, true );
-				$repository->select( $type, array( 'user_id' => 22, 'status' => 'active' ), 'id ASC', 10, false, 5 );
-				$repository->select( $type, array( 'term' => 55, 'is_owner' => true ), 'id ASC', 10 );
-				$repository->term_ids( $type, array( 'status' => 'active' ) );
-				$repository->list_team( $type, 55, array( 'is_owner' => true ), 10, 0, 22 );
-				if ( 'artist' !== $type ) {
-					'venue' === $type ? ( new \ExtraChillEvents\Core\VenueMembershipRepository() )->has_active_venue_for_user( 22 ) : ( new \ExtraChillEvents\Core\PromoterAuthorityRepository() )->has_active_organization_for_user( 22 );
-				}
-				$repository->mutate( $type, 55, 22, 1, true, false, 9 );
-				$repository->insert( $type, $repository->new_row( $type, 55, 22, false, 9 ) );
-				$repository->update( $type, 55, 22, 1, array( 'status' => 'active' ) );
-				$this->assertCount( 'artist' === $type ? 9 : 10, $GLOBALS['wpdb']->queries );
-				foreach ( $GLOBALS['wpdb']->queries as $query ) {
-					$this->assertStringContainsString( 'wp_ec_team_members', $query );
-					$this->assertMatchesRegularExpression( "/(^|\\.| )team_type = '{$type}'/", $query );
-				}
-				$this->assertSame( array( 'wp_ec_team_members', $type, 55 ), array( $GLOBALS['wpdb']->writes[0][0], $GLOBALS['wpdb']->writes[0][1]['team_type'], $GLOBALS['wpdb']->writes[0][1]['team_id'] ) );
-				$this->assertArrayNotHasKey( 'artist' === $type ? 'artist_id' : $type . '_term_id', $GLOBALS['wpdb']->writes[0][1] );
-				$this->assertSame( array( 'team_type' => $type, 'team_id' => 55, 'user_id' => 22, 'version' => 1 ), $GLOBALS['wpdb']->writes[1][1] );
-			}
-			$this->expectException( InvalidArgumentException::class );
-			$repository->lock_team( 'unsupported', 55 );
-		} finally {
-			$GLOBALS['wpdb'] = $original;
+		$repository = new TeamMembershipRepository();
+		$types      = array( 'venue', 'promoter', 'artist' );
+		foreach ( $types as $type ) {
+			$this->add_team_member( $type, 55, 22, true );
 		}
+		foreach ( $types as $position => $type ) {
+			$others     = array_diff( $types, array( $type ) );
+			$before     = array_map( fn( $other ) => $this->stored( $other, 55, 22 ), $others );
+			$id_key     = $repository->id_key( $type );
+			$new_user   = 100 + $position;
+			$statements = $this->record_statements(
+				function () use ( $repository, $type, $id_key, $new_user ): void {
+					$reads = array(
+						array( $repository->get( $type, 55, 22 ) ),
+						$repository->lock_team( $type, 55, 10 ),
+						$repository->lock_member( $type, 55, 22 ),
+						$repository->select( $type, array( 'user_id' => 22 ), 'id ASC', null, true ),
+						$repository->select(
+							$type,
+							array(
+								'term'     => 55,
+								'is_owner' => true,
+							),
+							'id ASC',
+							10
+						),
+						$repository->list_team( $type, 55, array( 'is_owner' => true ), 10, 0, 22 ),
+					);
+					foreach ( $reads as $rows ) {
+						$this->assertCount( 1, $rows );
+						$this->assertSame( 55, (int) $rows[0][ $id_key ] );
+					}
+					$this->assertSame( array(), $repository->select( $type, array( 'user_id' => 22 ), 'id ASC', 10, false, 5 ) );
+					$this->assertSame( array( 55 ), $repository->term_ids( $type, array( 'status' => 'active' ) ) );
+					if ( 'venue' === $type ) {
+						( new VenueMembershipRepository() )->has_active_venue_for_user( 22 );
+					} elseif ( 'promoter' === $type ) {
+						( new PromoterAuthorityRepository() )->has_active_organization_for_user( 22 );
+					}
+					$this->assertSame( 1, $repository->mutate( $type, 55, 22, 1, false, false, 9 ) );
+					$this->assertSame( 1, $repository->insert( $type, $repository->new_row( $type, 55, $new_user, false, 9 ) ) );
+					$this->assertSame( 1, $repository->update( $type, 55, 22, 2, array( 'status' => 'paused' ) ) );
+				}
+			);
+			foreach ( $statements as $statement ) {
+				$pattern = str_starts_with( $statement, 'INSERT' ) ? "/, '{$type}', '55'\\)$/" : "/(^|\\.| )`?team_type`? = '{$type}'/";
+				$this->assertMatchesRegularExpression( $pattern, $statement );
+			}
+			$this->assertCount( 'artist' === $type ? 11 : 12, $statements );
+			$this->assertSame( array( '0', 'paused' ), array( $this->stored( $type, 55, 22 )['is_owner'], $this->stored( $type, 55, 22 )['status'] ) );
+			$this->assertSame( $before, array_map( fn( $other ) => $this->stored( $other, 55, 22 ), $others ) );
+			foreach ( $others as $other ) {
+				$this->assertSame( array(), $this->stored( $other, 55, $new_user ) );
+			}
+		}
+		$this->expectException( InvalidArgumentException::class );
+		$repository->lock_team( 'unsupported', 55 );
 	}
 
 	/** Shared hydration preserves typed keys, status rules and nullable revokers. */
 	public function test_shared_typed_hydration(): void {
-		$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
+		$repository = new TeamMembershipRepository();
 		$row        = array(
 			'id'                 => '1',
 			'venue_term_id'      => '55',
@@ -193,33 +197,24 @@ final class VenueMembershipLockTest extends TestCase {
 
 	/** Shared writes always bind the natural key and expected version. */
 	public function test_shared_write_version_guard(): void {
-		$original = $GLOBALS['wpdb'];
-		try {
-			$GLOBALS['wpdb'] = new class() {
-				public $base_prefix = 'wp_';
-	public $prefix = 'wp_7_';
-				public $query;
+		$repository = new TeamMembershipRepository();
+		foreach ( array( 'venue', 'promoter' ) as $type ) {
+			$this->add_team_member( $type, 55, 22, true );
+			$this->add_team_member( $type, 55, 23, true );
+			$original = $this->stored( $type, 55, 22 );
+			$this->assertSame( 0, $repository->mutate( $type, 55, 22, 3, false, false, 9 ) );
+			$this->assertSame( 0, $repository->mutate( $type, 55, 22, 3, null, true, 9 ) );
+			$this->assertSame( $original, $this->stored( $type, 55, 22 ) );
 
-				public function prepare( $query, $values ) {
-					return vsprintf( str_replace( '%s', "'%s'", $query ), $values );
-				}
+			$this->assertSame( 1, $repository->mutate( $type, 55, 22, 1, false, false, 9 ) );
+			$changed = $this->stored( $type, 55, 22 );
+			$this->assertSame( array( '0', '2', 'active' ), array( $changed['is_owner'], $changed['version'], $changed['status'] ) );
 
-				public function query( $query ) {
-					$this->query = $query;
-					return 0;
-				}
-			};
-			$repository      = new \ExtraChill\Users\Teams\TeamMembershipRepository();
-			foreach ( array( 'venue', 'promoter' ) as $type ) {
-				$this->assertSame( 0, $repository->mutate( $type, 55, 22, 3, false, false, 9 ) );
-				$this->assertStringContainsString( "WHERE team_type = '{$type}' AND team_id = 55 AND user_id = 22 AND version = 3", $GLOBALS['wpdb']->query );
-				$this->assertStringContainsString( 'version = version + 1', $GLOBALS['wpdb']->query );
-				$this->assertSame( 0, $repository->mutate( $type, 55, 22, 3, null, true, 9 ) );
-				$this->assertStringContainsString( "status = 'revoked'", $GLOBALS['wpdb']->query );
-				$this->assertTrue( str_contains( $GLOBALS['wpdb']->query, 'revoked_by_user_id = 9' ) );
-			}
-		} finally {
-			$GLOBALS['wpdb'] = $original;
+			$this->assertSame( 1, $repository->mutate( $type, 55, 22, 2, null, true, 9 ) );
+			$revoked = $this->stored( $type, 55, 22 );
+			$this->assertSame( array( '3', 'revoked', '9' ), array( $revoked['version'], $revoked['status'], $revoked['revoked_by_user_id'] ) );
+			$this->assertNotEmpty( $revoked['revoked_at'] );
+			$this->assertSame( '1', $this->stored( $type, 55, 23 )['version'] );
 		}
 	}
 
