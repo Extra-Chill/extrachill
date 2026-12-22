@@ -467,6 +467,7 @@
         "themes/extrachill/tests/share-template.php": 6,
         "themes/extrachill/tests/share-urls.php": 5,
         "themes/extrachill/tests/single-post-template.php": 3,
+        "themes/extrachill/tests/sticky-header.php": 3,
         "themes/extrachill/tests/support/ui-doubles.php": 25,
         "themes/extrachill/tests/taxonomy-badge-palette.php": 14,
         "themes/extrachill/tests/taxonomy-badge-term-order.php": 2,
@@ -560,8 +561,8 @@
         "plugins/extrachill-shop/phpunit.xml.dist"
     ],
     "totals": {
-        "functions": 5781,
-        "function_files": 471,
+        "functions": 5784,
+        "function_files": 472,
         "bootstraps": 13,
         "host_configs": 70
     }
