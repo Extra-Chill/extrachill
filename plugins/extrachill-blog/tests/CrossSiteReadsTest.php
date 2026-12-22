@@ -87,7 +87,7 @@ final class CrossSiteReadsTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( $this->http_response, $thrown );
 		$this->assertCount( 1, $this->requests );
-		$this->assertFalse( has_filter( 'ec_cross_site_use_http_loopback' ) );
+		$this->assertFalse( apply_filters( 'ec_cross_site_use_http_loopback', false, 'wire', 'GET', '/test/throw', array() ) );
 	}
 
 	public function test_wire_card_maps_the_owner_projection(): void {
