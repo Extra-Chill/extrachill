@@ -64,13 +64,15 @@ class BrandTokensLogoTest extends WP_UnitTestCase {
 			// Create (or reuse) a second site and make it current, so we are
 			// definitely not on the main site when resolving.
 			$other_site_id = self::factory()->blog->create();
+			$this->assertIsInt( $other_site_id );
+			$this->assertNotSame( (int) $main_site_id, $other_site_id );
 			switch_to_blog( $other_site_id );
 
 			$resolved = main_site_upload_path( $relative );
 
 			$this->assertSame( $absolute, $resolved, 'Must resolve to the main site\'s file, not the current site\'s uploads dir' );
 			$this->assertSame(
-				(int) $main_site_id,
+				$other_site_id,
 				get_current_blog_id(),
 				'main_site_upload_path() must restore the original current blog before returning'
 			);
