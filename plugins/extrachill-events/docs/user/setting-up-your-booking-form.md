@@ -4,7 +4,7 @@ Get the details you need from artists the first time they ask, so you spend less
 
 Booking inquiries are open to a small number of venues right now. To take inquiries for your room, [contact Extra Chill](https://extrachill.com/contact-us/).
 
-To get started:
+Only venue owners can change these settings. To get started:
 
 1. Log in and open [Venue settings](https://events.extrachill.com/venue-settings).
 2. Pick your venue.
@@ -51,6 +51,10 @@ Entering your address doesn't add the form for you. It only shows up once the co
 
 Under **Booking operation**, check **Accept booking inquiries** to take inquiries. Uncheck it to stop. When it's off, the **Submit a booking inquiry** button disappears from your venue page.
 
+### Booking Days
+
+Under **Booking days**, check the days artists can ask for. Leave them all unchecked to accept any day.
+
 ### Spaces
 
 If you have more than one room or stage, add each one as a space. Artists pick a space when they ask for a date, and each space keeps its own calendar. Two artists can be held on the same night if they're in different rooms.
@@ -75,10 +79,6 @@ Set the terms you usually offer, so you don't start from scratch every time:
 - **Currency.**
 
 These are only starting terms. Each booking keeps its own deal, so you can change the terms for one show without changing the rest.
-
-### Private Booking Files
-
-You'll see options for collecting files like press kits, stage plots, and riders. File sharing isn't open yet, so saving these choices won't turn it on.
 
 ### Save Your Rules
 

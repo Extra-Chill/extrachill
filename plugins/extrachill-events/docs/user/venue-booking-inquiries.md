@@ -6,7 +6,7 @@ If a venue takes inquiries, its page on [Extra Chill Events](https://events.extr
 
 ## Send an Inquiry
 
-You don't need an Extra Chill account to send one.
+You don't need an Extra Chill account. Sending an inquiry doesn't hold the date or confirm the booking.
 
 1. Open the venue's page and select **Submit a booking inquiry**.
 2. Select **Start a booking inquiry**.
@@ -19,7 +19,7 @@ Your inquiry goes only to the venue. It never appears on the public venue page.
 
 If the date is taken, the form tells you right away so you can pick another one.
 
-Your answers are saved as you type. If you leave and come back in the same browser, they're restored. If your connection drops while sending, your details stay on the page. Send again and the inquiry won't be created twice.
+Your answers are saved as you type, but only in that browser tab and for up to 24 hours. If you close the tab before you send, you'll need to start over. If your connection drops while sending, your details stay on the page. Send again and the inquiry won't be created twice.
 
 ## After You Send It
 
@@ -27,13 +27,13 @@ You'll see an **Inquiry received** screen with your reference. A confirmation em
 
 The email includes your reference. If you sent the inquiry while logged out, it also includes a private access code.
 
-Sending an inquiry doesn't hold the date or confirm the booking. To talk with the venue, reply to the confirmation email. Your replies stay in the same booking conversation.
+To talk with the venue, reply to the confirmation email. Your reply goes to the venue's inbox. It won't show up on your inquiry page.
 
 ## Check Your Inquiry
 
-Go back to the venue's page. If you're using the same browser, your inquiry opens automatically.
+Go back to the venue's page. If you still have the same browser tab open, your inquiry opens by itself.
 
-On another device:
+In a new tab or on another device:
 
 1. Open the venue's page. Below the **Start a booking inquiry** button, select **Recover an existing inquiry**.
 2. Enter the **Confirmation reference** from your email.
