@@ -162,6 +162,121 @@ final class FatalRateAlarmDeliveryTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
+	 * Both paths name the channel with the field the installed schema declares.
+	 *
+	 * @dataProvider provide_dispatch_contracts
+	 *
+	 * @param bool   $legacy Whether the ability uses the pre-0.26 schema.
+	 * @param string $field  Field expected to carry the channel.
+	 * @param string $absent Field that must not be sent.
+	 */
+	public function test_both_paths_send_the_field_the_schema_requires( bool $legacy, string $field, string $absent ): void {
+		$this->configure( 'agent', 'notify' );
+		if ( $legacy ) {
+			$this->dispatcher->use_legacy_schema();
+		}
+		$this->dispatcher->error_channels = array( 'agent' );
+		$this->dispatcher->sent_channels  = array( 'notify' );
+		$this->write_live_fatals( array( 'Contract fatal' ) );
+
+		$result = extrachill_analytics_evaluate_fatal_alarm( false, false, $this->dispatcher );
+
+		// The agent path passed validation and failed in its transport.
+		$this->assertSame( 'dispatch_failed', $result['beacon']['deliveries'][0]['dispatch_error']['code'] );
+		$this->assertTrue( $result['beacon']['deliveries'][0]['notify'] );
+		$this->assertSame( array( 'agent', 'notify' ), array_column( $this->dispatcher->requests, $field ) );
+		$this->assertSame( array(), array_column( $this->dispatcher->requests, $absent ) );
+	}
+
+	/**
+	 * Dispatch-message contracts the alarm supports.
+	 *
+	 * @return array<string, array{bool, string, string}>
+	 */
+	public static function provide_dispatch_contracts(): array {
+		return array(
+			'connector (current)' => array( false, 'connector', 'channel' ),
+			'channel (legacy)'    => array( true, 'channel', 'connector' ),
+		);
+	}
+
+	/**
+	 * A required field the alarm does not send fails both paths, so contract drift fails tests.
+	 */
+	public function test_unmet_schema_requirement_fails_both_paths(): void {
+		$this->configure( 'agent', 'notify' );
+		$this->dispatcher->sent_channels            = array( 'agent', 'notify' );
+		$this->dispatcher->input_schema['required'] = array( 'connector', 'recipient', 'message', 'future_field' );
+		$this->write_live_fatals( array( 'Drifted contract fatal' ) );
+
+		$result = extrachill_analytics_evaluate_fatal_alarm( false, false, $this->dispatcher );
+
+		$delivery = $result['beacon']['deliveries'][0];
+		$this->assertSame( 'delivery_failed', $result['beacon']['outcome'] );
+		$this->assertSame( 'ability_invalid_input', $delivery['dispatch_error']['code'] );
+		$this->assertSame( 'ability_invalid_input', $delivery['notify_error']['code'] );
+		$this->assertSame( array(), $this->state() );
+	}
+
+	/**
+	 * Each failed path logs its code, without message content or a parseable fatal.
+	 */
+	public function test_failed_delivery_logs_error_codes_only(): void {
+		$this->configure( 'agent', 'notify' );
+		$this->dispatcher->error_channels = array( 'agent' );
+		$this->write_live_fatals( array( 'Logged failure fatal' ) );
+		$before = (string) file_get_contents( $this->log_path );
+
+		extrachill_analytics_evaluate_fatal_alarm( false, false, $this->dispatcher );
+
+		$logged = substr( (string) file_get_contents( $this->log_path ), strlen( $before ) );
+		$this->assertStringContainsString( 'agent delivery failed: dispatch_failed', $logged );
+		$this->assertStringContainsString( 'notify delivery failed: not_sent', $logged );
+		$this->assertStringNotContainsString( 'Logged failure fatal', $logged );
+		$this->assertStringNotContainsString( 'Channel unavailable.', $logged );
+		$this->assertStringNotContainsString( 'alerts-recipient', $logged );
+
+		// The alarm reads this log: its own lines must not become alarms.
+		$again = extrachill_analytics_evaluate_fatal_alarm( true, false, $this->dispatcher );
+		$this->assertCount( 1, $again['alarms'] );
+	}
+
+	/**
+	 * An alarm with nowhere to go logs why; a delivered one logs nothing.
+	 */
+	public function test_unconfigured_delivery_is_logged_and_success_is_not(): void {
+		$this->write_live_fatals( array( 'Nowhere to go fatal' ) );
+		extrachill_analytics_evaluate_fatal_alarm( false, false, $this->dispatcher );
+		$this->assertStringContainsString( 'all delivery failed: delivery_unconfigured', (string) file_get_contents( $this->log_path ) );
+
+		// An unconfigured agent path is skipped, not failed.
+		$this->configure( '', 'notify' );
+		$this->dispatcher->sent_channels = array( 'notify' );
+		$this->write_live_fatals( array( 'Notify-only fatal' ) );
+		$result = extrachill_analytics_evaluate_fatal_alarm( false, false, $this->dispatcher );
+		$this->assertSame( 'delivered', $result['beacon']['outcome'] );
+		$this->assertStringNotContainsString( 'delivery failed', (string) file_get_contents( $this->log_path ) );
+	}
+
+	/**
+	 * A transport that throws is a failed path, so the fallback still pages.
+	 */
+	public function test_throwing_dispatch_falls_back_to_notify(): void {
+		$this->configure( 'agent', 'notify' );
+		$this->dispatcher->throwing_channels = array( 'agent' );
+		$this->dispatcher->sent_channels     = array( 'notify' );
+		$this->write_live_fatals( array( 'Throwing transport fatal' ) );
+
+		$result = extrachill_analytics_evaluate_fatal_alarm( false, false, $this->dispatcher );
+
+		$this->assertSame( 'delivered', $result['beacon']['outcome'] );
+		$this->assertSame( 'RuntimeException', $result['beacon']['deliveries'][0]['dispatch_error']['code'] );
+		$log = (string) file_get_contents( $this->log_path );
+		$this->assertStringContainsString( 'agent delivery failed: RuntimeException', $log );
+		$this->assertStringNotContainsString( 'Transport crashed.', $log );
+	}
+
+	/**
 	 * A WP_Error from the dispatch ability is recorded on the failed path
 	 * (issue #308: the error used to be swallowed, leaving only dispatch:false).
 	 */
