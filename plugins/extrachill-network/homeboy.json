@@ -102,11 +102,7 @@
     "test": [
       "php tests/signed-token-smoke.php",
       "php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php",
-      "php tests/frontend-path-resolver-smoke.php",
-      "php tests/post-ad-free-smoke.php",
-      "php tests/cross-site-http-errors-smoke.php",
       "node tests/NetworkDropdownExperimentJsTest.js",
-      "php tests/service-assertion-smoke.php",
       "node tests/ExperimentAssignmentJsTest.js",
       "php tests/media-webp-smoke.php"
     ]

@@ -4,15 +4,6 @@
     "tests/signed-token-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/optional-ability-input-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/ability-site-affinity-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/post-ad-free-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/apple-oauth-config-smoke.php": {
       "environment": "standalone-php"
     },
@@ -40,16 +31,7 @@
     "tests/bridge-instrumentation-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/cross-site-http-errors-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/cross-site-rest-dispatch-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/ExperimentAdminPermissionCliProbe.php": {
-      "environment": "standalone-php"
-    },
-    "tests/frontend-path-resolver-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/frontend-path-resolver-runtime-smoke.php": {
@@ -61,9 +43,6 @@
     "tests/network-bridge-composer-fallback-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/service-assertion-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/user-profile-links-smoke.php": {
       "environment": "standalone-php"
     },
@@ -71,9 +50,6 @@
       "environment": "standalone-php"
     },
     "tests/network-contract-support-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/internal-loopback-auth-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/commerce-credential-smoke.php": {

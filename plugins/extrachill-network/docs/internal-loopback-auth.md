@@ -33,4 +33,4 @@ An assertion authorizes a user, not one exact method, path and body. Binding the
 
 ## Tests
 
-`php tests/internal-loopback-auth-smoke.php`, run by `composer test`.
+`tests/InternalLoopbackAuthTest.php`, run by the managed WordPress suite (`homeboy review test extrachill-network`).
