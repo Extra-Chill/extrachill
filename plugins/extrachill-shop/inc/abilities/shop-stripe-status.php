@@ -56,7 +56,7 @@ function extrachill_shop_register_stripe_status_ability(): void {
 				),
 			),
 			'execute_callback'    => 'extrachill_shop_ability_stripe_status',
-			'permission_callback' => 'extrachill_shop_authorize_seller_input',
+			'permission_callback' => 'extrachill_shop_authorize_seller_read_input',
 			'meta'                => array(
 				'show_in_rest' => true,
 				'annotations'  => array(
@@ -72,7 +72,10 @@ function extrachill_shop_register_stripe_status_ability(): void {
 // ─── Execute callback ──────────────────────────────────────────────────────────
 
 /**
- * Get Stripe Connect status for an artist.
+ * Get Stripe Connect status for a seller.
+ *
+ * A freshly synced active record answers without Stripe; anything else is
+ * checked live and stored.
  *
  * @param array $input Ability input.
  * @return array|WP_Error
@@ -97,6 +100,11 @@ function extrachill_shop_ability_stripe_status( array $input ): array|WP_Error {
 		);
 	}
 
+	$stored = extrachill_shop_get_fresh_account_status( $seller, $account_id );
+	if ( null !== $stored ) {
+		return array( 'connected' => true ) + $stored + array( 'fees' => extrachill_shop_seller_fee_rates( $seller ) );
+	}
+
 	if ( ! function_exists( 'extrachill_shop_get_account_status' ) ) {
 		return new WP_Error( 'stripe_not_available', 'Payouts are not available right now.', array( 'status' => 500 ) );
 	}
@@ -108,16 +116,7 @@ function extrachill_shop_ability_stripe_status( array $input ): array|WP_Error {
 	}
 
 	$safe_status = isset( $status['status'] ) ? (string) $status['status'] : '';
-	extrachill_shop_set_seller_stripe_account_record(
-		$seller,
-		array(
-			'account_id'          => $account_id,
-			'status'              => $safe_status,
-			'onboarding_complete' => ! empty( $status['details_submitted'] ),
-			'status_synced_at'    => gmdate( 'c' ),
-			'fee_payer'           => (string) ( $status['fee_payer'] ?? '' ),
-		)
-	);
+	extrachill_shop_store_live_account_status( $seller, $account_id, $status );
 
 	return array(
 		'connected'            => true,

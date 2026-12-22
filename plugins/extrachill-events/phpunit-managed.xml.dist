@@ -135,6 +135,8 @@
 			<!-- Real-registry output validation for get/update-venue-profile (extrachill#1693). -->
 			<file>tests/Unit/Abilities/VenueProfileOutputSchemaManagedTest.php</file>
 			<file>tests/Unit/Abilities/VenueIdentityManagedTest.php</file>
+			<!-- Finance authority: site contract and get-commerce-seller agree (extrachill#2813). -->
+			<file>tests/Unit/Abilities/SellerFinanceAuthorityParityManagedTest.php</file>
 			<!-- Real-registry input validation for events-calendar (extrachill#2097). -->
 			<file>tests/Unit/Abilities/EventsCalendarInputSchemaManagedTest.php</file>
 			<!-- Real-registry input validation for priority event abilities (extrachill#2187). -->

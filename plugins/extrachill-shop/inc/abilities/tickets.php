@@ -343,7 +343,7 @@ function extrachill_shop_register_ticket_abilities() {
 				),
 			),
 		),
-		'permission_callback' => 'extrachill_shop_authorize_seller_input',
+		'permission_callback' => 'extrachill_shop_authorize_seller_read_input',
 		'execute_callback'    => 'extrachill_shop_get_seller_ticket_sales_totals',
 		'meta'                => array(
 			'show_in_rest' => true,

@@ -6,10 +6,38 @@
     "wordpress": {
       "settings": {
         "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_multisite": true,
+        "wp_codebox_phpunit_bootstrap_mode": "managed",
+        "wp_codebox_phpunit_suites": [
+          { "name": "unit", "config": "phpunit.xml.dist", "runtime": "host" },
+          { "name": "managed-wordpress", "config": "phpunit-managed.xml.dist", "runtime": "sandbox" }
+        ],
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-events",
+            "slug": "extrachill-events",
+            "pluginFile": "extrachill-events/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-artist-platform",
+            "slug": "extrachill-artist-platform",
+            "pluginFile": "extrachill-artist-platform/contract.php",
+            "activate": false
+          }
+        ],
+        "wp_config_defines": {
+          "EC_BLOG_ID_SHOP": 1,
+          "EC_BLOG_ID_EVENTS": 2,
+          "EC_BLOG_ID_COMMUNITY": 3
+        },
         "standalone_php_test_paths": ["tests/ticket-webhooks-smoke.php", "tests/ticket-service-rest-contract-smoke.php"],
         "standalone_php_requires_wordpress_core": true,
         "validation_dependencies": [
-          { "source_type": "wp.org", "slug": "woocommerce" }
+          { "source_type": "wp.org", "slug": "woocommerce" },
+          "data-machine",
+          "../extrachill-network",
+          "../extrachill-users"
         ],
         "local_workspace_dependencies": [
           {
