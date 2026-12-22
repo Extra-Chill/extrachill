@@ -5,7 +5,7 @@ How to run [Docs Agent](https://github.com/Automattic/docs-agent) against a mono
 ## Moving parts
 
 - `.github/workflows/docs-agent.yml` runs Docs Agent nightly and on manual dispatch. It has one SHA pin to `Automattic/docs-agent/.github/workflows/maintain-docs.yml`, which in turn pins a WP Codebox release. The comment above the `uses:` line records why each pin moved.
-- `runner-configs/platform-map.yml` holds each component's `runner` block: lane, `run_kind`, `docs_branch`, writable paths, `source_delta`, drift checks, `max_turns`, model, and the full prompt.
+- `runner-configs/platform-map.yml` holds each component's `runner` block: lane, `run_kind`, writable paths, `source_delta`, drift checks, `max_turns`, model, and the full prompt.
 - `scripts/docs-agent-config.py` resolves and validates runner blocks and prints the workflow's job matrix (`--event workflow_dispatch <component>` or `--event schedule`). `tests/test_docs_agent_config.py` checks the map, the dispatch choices, the schedule filter, and the pin.
 - `runner-configs/writing-rules.md` is the voice standard the prompt tells the agent to follow. The drift check `scripts/check-user-docs-voice.php` enforces part of it.
 
@@ -15,7 +15,7 @@ How to run [Docs Agent](https://github.com/Automattic/docs-agent) against a mono
 # Validate configuration only (dry_run defaults to true).
 gh workflow run docs-agent.yml -R Extra-Chill/extrachill -f component=extrachill-shop
 
-# Live run: the agent edits docs and opens or updates a pull request.
+# Live run: the agent edits docs and opens a pull request.
 gh workflow run docs-agent.yml -R Extra-Chill/extrachill -f component=extrachill-shop -f dry_run=false
 ```
 
@@ -33,10 +33,10 @@ The workflow also runs every night at 07:00 UTC (`cron: '0 7 * * *'`, US night).
 - **Which components:** every component with a `runner` block in `platform-map.yml`. There is no hand-maintained list; adding a runner block adds the component to the nightly run.
 - **Skip rule:** a component runs only if a commit on `main` in the last 24 hours (`CHANGE_WINDOW_HOURS` in `scripts/docs-agent-config.py`) changed a file under `plugins/<component>/` outside `plugins/<component>/docs/`. Docs-only changes, including merged docs PRs, do not trigger a run. Scheduled runs check out `main` with full history and the config job runs `git log HEAD --since="24 hours ago" --name-only -- plugins/`.
 - **Nothing changed:** the matrix is empty, `has_components` is `false`, and the `docs-agent` job is skipped. The workflow still succeeds.
-- **Limits:** the matrix uses `fail-fast: false`, so one failing component does not cancel the others, and `max-parallel: 2`. Runs share a concurrency group per component (`docs-agent-<component>`), so a manual dispatch waits for that component's scheduled run instead of racing it.
-- **Output:** a scheduled run only opens or updates the component's stable `docs_branch` PR. Nothing is auto-merged; the review below still applies.
+- **Limits:** the matrix uses `fail-fast: false`, so one failing component does not cancel the others, and `max-parallel: 1`, so components run one after another. Jobs share a concurrency group per component (`docs-agent-<component>`), so a manual dispatch waits for that component's scheduled job.
+- **Output:** one PR covering every component whose docs changed. See [One PR per night](#one-pr-per-night).
 
-A source change that lands just before a run is picked up that night. If a scheduled run fails or is missed, the change leaves the 24-hour window, so dispatch that component by hand.
+A source change that lands just before a run is picked up that night. If a scheduled run fails or is missed, the change leaves the 24-hour window, so dispatch that component by hand. Do not use **Re-run failed jobs** on a component after the `publish` job has finished: the base branch it needs is gone.
 
 Each maintenance run gets a list of the source commits since its docs last changed, so the agent checks what shipped. Any docs edit resets that window. To catch features that shipped before a recent docs fix, dispatch the component with `since` set to a date (`2026-11-01`) or a day count (`30d`):
 
@@ -49,6 +49,23 @@ To preview tonight's matrix locally:
 ```sh
 python3 plugins/extrachill-docs/scripts/docs-agent-config.py --event schedule --ref origin/main
 ```
+
+## One PR per night
+
+Every live run, scheduled or manual, opens at most one PR of its own, titled `docs: nightly user docs maintenance`:
+
+1. The `config` job creates `docs-agent/user-docs-<run id>-<attempt>-base`, a branch frozen at the commit the run started from.
+2. Each component publishes to `docs-agent/user-docs-<run id>-<attempt>` against that base, one at a time, as the homeboy-ci app. The first opens the PR and the rest add commits to it.
+3. The `publish` job retargets the PR to `main`, sets its title, closes and reopens it to start CI, and deletes the base branch. It runs even when a component failed. If no component changed its docs, there is no PR and it only deletes the base.
+
+The base is frozen because WP Codebox v0.43.1 keeps earlier commits only while the PR branch descends from its base. If the PR targeted `main` and `main` moved during the run, the next component would replace the earlier ones' work. GitHub compares a PR with its merge base, so after retargeting the PR shows only the docs changes even when `main` has moved.
+
+Until the PR is retargeted, workflows filtered to `branches: [main]` do not run on it. `journeys.yml` has no such filter, but it selects no journeys for docs-only changes.
+
+A run never adds to an earlier night's PR. See [Review and auto-merge](#review-and-auto-merge) for the order they merge in.
+
+- **Cancelled run:** `publish` is skipped. Close the PR if there is one, and delete the run's `docs-agent/user-docs-*` branches by hand.
+- **`publish` failed:** re-run that job. If the PR already targets `main`, close and reopen it by hand instead to start CI, and delete the base branch.
 
 ## When packaged docs disappear
 
@@ -72,10 +89,9 @@ To fix it, check that the plugin's release package contains its docs folder, the
 | `run_kind` | `bootstrap` writes a first docs surface and must publish a PR. It needs `bootstrap_contract`, for example `required_globs` with a minimum page count. `maintenance` updates existing docs and may finish with no changes. |
 | `source_delta` | Required for maintenance. Each item names the source the run must check (`source_refs`, each under a `plugins/<plugin>/` directory; a component may watch another plugin that powers its product, as artist-platform does for link pages). With `requires_documentation_change: true`, the run fails unless docs change. |
 | `max_turns` | Agent turn budget, 1–120, default 40. Raise it only with run evidence and note the run ID beside the value (see the shop entry). |
-| `docs_branch` | Stable PR branch, used exactly as written, for example `docs-agent/extrachill-shop-user-docs`. A later run adds to the open PR on that branch. If the branch exists but has no open PR, the run publishes to `<docs_branch>-<base-sha-12>` instead. |
 | `writable_paths` | Must equal `plugins/<component>/docs/user/**`. The config script rejects anything else. |
 
-The PR is titled `docs(<component>): user docs <run_kind>`, for example `docs(extrachill-shop): user docs maintenance`, because the workflow passes the component as `docs_scope`. The PR body links the run and lists the changed files.
+Each component's commit in the PR is titled `docs(<component>): user docs <run_kind>`, because the workflow passes the component as `docs_scope`. The PR body links the run.
 
 ## Reading a run
 
@@ -92,7 +108,7 @@ The fields in `.codebox/agent-task-workflow-result.json` to check:
 - `failure` is `null` on success. On failure it is `{stage, code, message}`. `stage` is one of `agent`, `apply`, `verification`, or `publication`.
 - `workspace_apply.status` should be `applied` or `no-op`. `writes-not-applied` means the agent's edits never reached the checkout, and `unapplied_paths` lists them. `rejected` paths fell outside `writable_paths`.
 - `agent_turn_limit` reports `turn_count` against `max_turns`. If `max_turns_reached` is `true` (code `max_turns_exceeded`), the agent ran out of turns while still working. Its partial work is not applied. Raise `max_turns` with that run as the evidence, or narrow the prompt.
-- `publication` holds the branch, commit, and `pull_request` (`url`, `opened` or `reused`).
+- `publication` holds the branch, commit, and `pull_request` (`url`, `opened` or `reused`). Every component after the first reports `reused`.
 
 The transcript is `.codebox/agent-task-artifacts/transcript.json`. To list every tool call with its status:
 
@@ -111,16 +127,19 @@ jq -c '.executions[].parsed.tool_observability.calls[] | {sequence, turn, tool_n
 
 A green run means the agent finished, its edits applied, and the drift checks passed. It does not mean the docs are right. The real risk is the agent stripping accurate content, so only small, docs-only PRs merge without a human.
 
-`.github/workflows/docs-agent-automerge.yml` runs `plugins/extrachill-docs/scripts/docs-agent-automerge.py` when `Homeboy` or `User docs voice` finishes on a `docs-agent/` branch, every 30 minutes, and on manual dispatch (dry run by default). It squash-merges a Docs Agent PR only when all of these gates pass:
+`.github/workflows/docs-agent-automerge.yml` runs `plugins/extrachill-docs/scripts/docs-agent-automerge.py` when `Homeboy` or `User docs voice` finishes on a `docs-agent/` branch, every 30 minutes, and on manual dispatch (dry run by default). It does nothing while a Docs Agent run is queued or running, so a half-finished batch never merges, and it ignores PRs whose base is not `main`. Otherwise it squash-merges a Docs Agent PR only when all of these gates pass:
 
 1. The homeboy-ci app opened it, and the head branch starts with `docs-agent/`.
-2. Every changed file, including the old path of a rename, is under `plugins/<component>/docs/user/`. The component comes from the branch (`docs-agent/<component>-user-docs[-<12hex>]`) or the title (`docs(<component>): ...`). If both name a component, they must match.
-3. Deleted lines are no more than added lines, and no more than 10. The thresholds (`MAX_DELETIONS`, `REQUIRED_CHECKS`) sit at the top of the script.
+2. Every changed file, including the old path of a rename, is under `plugins/<component>/docs/user/` for a component with a `runner` block. A rename may not cross components.
+3. For each component separately, deleted lines are no more than added lines, and no more than 10. The thresholds (`MAX_DELETIONS`, `REQUIRED_CHECKS`) sit at the top of the script.
 4. `homeboy / Components`, `Site infrastructure` and `User docs voice` are green on the head commit.
+5. It does not conflict with `main`.
 
-The merge uses the homeboy-ci app token, so the push to `main` triggers `release.yml` like any other merge. A `docs:` commit does not cut a release. The docs go live with the component's next normal deploy. When several docs PRs are open for one component, the oldest merges first, and at most one per component merges per run. A newer PR waits while an older one is still running checks. If a newer PR conflicts after the older one merges, the next Docs Agent run rebuilds it on current `main`.
+The nightly PR lands as one commit, `docs: nightly user docs maintenance (#N)`. A `docs:` commit does not cut a release. The docs go live with each component's next release.
 
-A PR that fails a gate stays open with one comment, `Docs Agent auto-merge: held for human review`, listing the gates that held it. The comment is updated in place when the PR is re-evaluated. A PR only waiting on checks gets no comment.
+Per-component PRs opened before the nightly PR (`docs-agent/<component>-user-docs[-<12hex>]`) still merge under the same gates, limited to the component named by the branch or title. When several open PRs touch one component, the oldest merges first and the others wait for a later pass. If a newer one then conflicts, it is held with a comment; later runs do not rebuild it.
+
+A PR that fails a gate stays open with one comment, `Docs Agent auto-merge: held for human review`, listing each component that failed and why. One failing component holds the whole nightly PR. The comment is updated in place when the PR is re-evaluated. A PR only waiting on checks gets no comment.
 
 A held PR needs a human review. Before merging it:
 
@@ -129,4 +148,4 @@ A held PR needs a human review. Before merging it:
 3. Spot-check new claims against the plugin source under `plugins/<component>/`.
 4. Run `php plugins/extrachill-docs/scripts/check-user-docs-voice.php plugins/<component>/docs/user`.
 
-If a run strips content, close the PR without merging and file the problem against `Automattic/docs-agent`. Its maintenance packages own the content-preservation rule. For component-specific facts, tighten the prompt in `platform-map.yml`.
+If a run strips content, close the PR without merging (this drops every component's changes in it, so dispatch the others again) and file the problem against `Automattic/docs-agent`. Its maintenance packages own the content-preservation rule. For component-specific facts, tighten the prompt in `platform-map.yml`.

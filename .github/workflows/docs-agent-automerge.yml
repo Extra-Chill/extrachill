@@ -2,8 +2,9 @@ name: Docs Agent auto-merge
 
 # Squash-merges Docs Agent PRs (homeboy-ci app, docs-agent/ branches) that pass
 # the deterministic gates in plugins/extrachill-docs/scripts/docs-agent-automerge.py:
-# author, paths under plugins/<component>/docs/user/, a deletion limit, and the
-# required checks. Anything else stays open with one comment naming the gate.
+# author, paths under plugins/<component>/docs/user/, a deletion limit per
+# component, and the required checks. Anything else stays open with one comment
+# naming the component and gate. Nothing merges while a Docs Agent run is active.
 # Policy: plugins/extrachill-docs/docs/docs-agent-runner.md ("Review and auto-merge").
 #
 # Runs from main only (workflow_run, schedule, dispatch), so PR code never runs
@@ -25,6 +26,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # Sees whether a Docs Agent run is still active.
 
 concurrency:
   group: docs-agent-automerge
@@ -41,8 +43,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: main
-      # Merging as the homeboy-ci app (not github.token) makes the push to
-      # main trigger release.yml like any other merge.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install platform map parser
+        run: python -m pip install PyYAML==6.0.3
+      # Merge as the homeboy-ci app: pushes made with github.token start no
+      # workflows on main. Docs commits do not cut a release; they go live with
+      # the component's next release.
       - name: Mint homeboy-ci app token
         id: app-token
         uses: actions/create-github-app-token@v2
@@ -52,10 +60,11 @@ jobs:
       - name: Evaluate and merge
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ACTIONS_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
-            python3 plugins/extrachill-docs/scripts/docs-agent-automerge.py --dry-run
+            python plugins/extrachill-docs/scripts/docs-agent-automerge.py --dry-run
           else
-            python3 plugins/extrachill-docs/scripts/docs-agent-automerge.py
+            python plugins/extrachill-docs/scripts/docs-agent-automerge.py
           fi
