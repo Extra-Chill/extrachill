@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.1] - 2026-12-22
+
+### Fixed
+- test Network, Users and Booking against current Data Machine and repair the notification sweeps
+
 ## [2.62.0] - 2026-12-22
 
 ### Added
