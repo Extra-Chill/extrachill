@@ -1,6 +1,14 @@
 # Extra Chill News Wire abilities
 
-Extra Chill News Wire registers one ability, in the `extrachill-news-wire` category (registered by this plugin). It is a bounded, read-only projection of recent public Festival Wire stories for other network sites, without exposing Wire storage details.
+Extra Chill News Wire owns the `extrachill-news-wire` ability category. Its recent activity projection exposes public stories without exposing Wire storage details.
+
+### Pulse operator abilities
+
+On Wire (blog 11), `extrachill/pulse-snapshot-charts` runs snapshots and retention.
+Pass `dry_run: true` to fetch without writing. `extrachill/pulse-list-sources`
+takes no input and returns the configured charts without fetching feeds. Both
+require `manage_options` or a local WP-CLI invocation and are not exposed via
+REST. See [Pulse operations](pulse.md) for configuration and CLI usage.
 
 ### `extrachill-news-wire/get-recent-activity`
 

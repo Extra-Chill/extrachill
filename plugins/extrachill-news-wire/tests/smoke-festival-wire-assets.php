@@ -23,6 +23,7 @@ $is_archive       = false;
 
 function add_action() {}
 function add_filter() {}
+function register_deactivation_hook() {}
 function apply_filters( $hook, $value ) { return $value; }
 function get_site_option( $name, $default = false ) { return $default; }
 function plugin_dir_path( $file ) { return dirname( $file ) . '/'; }
