@@ -149,6 +149,69 @@ class NotificationCaptureTest extends WP_UnitTestCase {
 		$this->assertNotEmpty( get_post_meta( $topic, EXTRACHILL_COMMUNITY_ARTIST_TOPIC_NOTIFIED_META, true ) );
 	}
 
+	/** Tags added after posting alert subscribers once per taxonomy, whatever is tagged later. */
+	public function test_tags_added_after_posting_alert_once(): void {
+		$this->follow( 'festival', $this->actor, $this->carol );
+		$this->follow( 'artist', $this->dave );
+		$topic = $this->publish_topic( 'Lineup talk' );
+		$this->assertSame( array(), $this->notified( 'festival_discussion' ) );
+
+		$this->tag( $topic, 'festival' );
+		$this->assertRow( $this->notifications( 'festival_discussion' ), $this->carol, $topic, 'extrachill-community/festival-topics', 'topic:' . $topic, bbp_get_topic_permalink( $topic ) );
+		$this->assertSame( array(), $this->notified( 'artist_discussion' ) );
+		$this->tag( $topic, 'artist' );
+		$this->assertRow( $this->notifications( 'artist_discussion' ), $this->dave, $topic, 'extrachill-community/artist-topics', 'topic:' . $topic, bbp_get_topic_permalink( $topic ) );
+
+		// A new follower of a second tag shows the guard, not the receipt, stops the repeat.
+		$this->clear_notifications();
+		foreach ( array( 'festival', 'artist' ) as $taxonomy ) {
+			$this->assertIsArray( extrachill_users_subscribe_to_entity( $this->author, $taxonomy, $taxonomy, $taxonomy . '-second' ) );
+			$this->tag( $topic, $taxonomy, $taxonomy . '-second' );
+			$this->assertSame( array(), $this->notified( $taxonomy . '_discussion' ) );
+		}
+	}
+
+	/** Saving unchanged tags does not alert someone who followed after the topic was tagged. */
+	public function test_saving_the_same_tags_does_not_alert(): void {
+		$topic = $this->publish_topic( 'Lineup talk', array( 'festival' ) );
+		$this->follow( 'festival', $this->carol );
+		$this->tag( $topic, 'festival' );
+		$this->assertSame( array(), $this->notified( 'festival_discussion' ) );
+	}
+
+	/** Only topics inside the publication window alert. */
+	public function test_tagging_an_old_topic_does_not_alert(): void {
+		$this->follow( 'festival', $this->carol );
+		$this->follow( 'artist', $this->carol );
+		$ages = array(
+			'old'    => EXTRACHILL_COMMUNITY_TOPIC_NOTIFICATION_WINDOW + HOUR_IN_SECONDS,
+			'recent' => EXTRACHILL_COMMUNITY_TOPIC_NOTIFICATION_WINDOW - HOUR_IN_SECONDS,
+		);
+		foreach ( $ages as $age => $seconds ) {
+			$topic = $this->create_topic( $this->forum, array( 'post_author' => $this->actor, 'post_date' => wp_date( 'Y-m-d H:i:s', time() - $seconds ) ) );
+			foreach ( array( 'festival', 'artist' ) as $taxonomy ) {
+				$this->tag( $topic, $taxonomy );
+				$this->assertSame( 'old' === $age ? array() : array( $this->carol ), $this->notified( $taxonomy . '_discussion' ), $age );
+			}
+		}
+	}
+
+	/** Topics that are not public, and other post types, never alert. */
+	public function test_tagging_unpublished_or_other_content_does_not_alert(): void {
+		$this->follow( 'festival', $this->carol );
+		$this->follow( 'artist', $this->carol );
+		$posts = array( self::factory()->post->create( array( 'post_author' => $this->actor ) ) );
+		foreach ( array( 'draft', 'pending', 'spam', 'trash' ) as $status ) {
+			$posts[] = $this->create_topic( $this->forum, array( 'post_author' => $this->actor, 'post_status' => $status ) );
+		}
+		foreach ( $posts as $post ) {
+			$this->tag( $post, 'festival' );
+			$this->tag( $post, 'artist' );
+		}
+		$this->assertSame( array(), $this->notified( 'festival_discussion' ) );
+		$this->assertSame( array(), $this->notified( 'artist_discussion' ) );
+	}
+
 	/** A failed delivery releases the topic's claim so it can be retried. */
 	public function test_failed_receipt_releases_the_claim(): void {
 		global $wpdb;
@@ -280,11 +343,24 @@ class NotificationCaptureTest extends WP_UnitTestCase {
 	private function publish_topic( string $content, array $taxonomies = array() ): int {
 		$topic = $this->create_topic( $this->forum, array( 'post_author' => $this->actor, 'post_content' => $content ) );
 		foreach ( $taxonomies as $taxonomy ) {
-			$term = wp_insert_term( ucfirst( $taxonomy ), $taxonomy, array( 'slug' => $taxonomy . '-slug' ) );
-			wp_set_object_terms( $topic, array( (int) $term['term_id'] ), $taxonomy );
+			$this->tag( $topic, $taxonomy );
 		}
 		do_action( 'bbp_new_topic', $topic, $this->forum, array(), $this->actor );
 		return $topic;
+	}
+
+	/**
+	 * Set a post's only term in a taxonomy, creating the term when needed.
+	 *
+	 * @param int    $post_id  Post ID.
+	 * @param string $taxonomy Taxonomy.
+	 * @param string $slug     Term slug; defaults to the one follow() uses.
+	 */
+	private function tag( int $post_id, string $taxonomy, string $slug = '' ): void {
+		$slug = '' !== $slug ? $slug : $taxonomy . '-slug';
+		$term = get_term_by( 'slug', $slug, $taxonomy );
+		$id   = $term ? $term->term_id : wp_insert_term( $slug, $taxonomy, array( 'slug' => $slug ) )['term_id'];
+		$this->assertIsArray( wp_set_object_terms( $post_id, array( (int) $id ), $taxonomy ) );
 	}
 
 	/**
