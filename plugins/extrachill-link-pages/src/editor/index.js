@@ -16,6 +16,11 @@ import {
  * Internal dependencies
  */
 import './style.scss';
+import {
+	browserTimeZone,
+	expirationFromInput,
+	expirationToInput,
+} from './expiration';
 import PageLayout from './page-layout';
 import SourceSections from './source-sections';
 
@@ -226,6 +231,7 @@ const Field = ( { label, children, help } ) => {
 };
 
 function LinksPanel( { draft, change, limits } ) {
+	const expirationHelpId = useId();
 	const updateSection = ( index, patch ) => {
 		const links = [ ...draft.page.links ];
 		links[ index ] = { ...links[ index ], ...patch };
@@ -433,24 +439,39 @@ function LinksPanel( { draft, change, limits } ) {
 									/>
 									{ draft.page.settings
 										.link_expiration_enabled && (
-										<input
-											aria-label="Expiration date"
-											type="datetime-local"
-											value={ link.expires_at || '' }
-											onChange={ ( event ) => {
-												const items = [
-													...section.links,
-												];
-												items[ linkIndex ] = {
-													...link,
-													expires_at:
-														event.target.value,
-												};
-												updateSection( sectionIndex, {
-													links: items,
-												} );
-											} }
-										/>
+										<>
+											<input
+												aria-label="Expiration date"
+												aria-describedby={ `${ expirationHelpId }-${ sectionIndex }-${ linkIndex }` }
+												type="datetime-local"
+												max="9999-12-31T23:59"
+												value={ expirationToInput(
+													link.expires_at
+												) }
+												onChange={ ( event ) => {
+													const items = [
+														...section.links,
+													];
+													items[ linkIndex ] = {
+														...link,
+														expires_at:
+															expirationFromInput(
+																event.target
+																	.value
+															),
+													};
+													updateSection(
+														sectionIndex,
+														{ links: items }
+													);
+												} }
+											/>
+											<small
+												id={ `${ expirationHelpId }-${ sectionIndex }-${ linkIndex }` }
+											>
+												{ `Link ends at this time in your time zone: ${ browserTimeZone() }.` }
+											</small>
+										</>
 									) }
 								</div>
 								<button

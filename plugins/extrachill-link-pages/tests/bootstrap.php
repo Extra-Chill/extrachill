@@ -633,6 +633,8 @@ function current_time() {
 	return (int) ( $GLOBALS['ec_test']['now'] ?? time() ); }
 function current_datetime() {
 	return new DateTimeImmutable( '@' . (int) ( $GLOBALS['ec_test']['now'] ?? time() ) ); }
+function wp_timezone() {
+	return new DateTimeZone( $GLOBALS['ec_test']['timezone'] ?? 'America/New_York' ); }
 function get_option( $key, $default_value = false ) {
 	return $GLOBALS['ec_test']['options'][ $key ] ?? $default_value; }
 function update_option( $key, $value ) {

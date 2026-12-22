@@ -100,7 +100,8 @@
 	font-weight: 600;
 }
 
-.ec-lpe-field small {
+.ec-lpe-field small,
+.ec-link-item__fields small {
 	color: var(--muted-text, #aaa);
 }
 
