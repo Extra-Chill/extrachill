@@ -10,16 +10,9 @@
 		<testsuite name="managed-wordpress">
 			<directory>tests/Unit/Core</directory>
 			<file>tests/Unit/Core/class-datamachineintegrationloadertest.php</file>
-			<exclude>tests/Unit/Core/LocalSceneDigestSystemTaskTest.php</exclude>
-			<exclude>tests/Unit/Core/LocalSceneDigestTest.php</exclude>
-			<exclude>tests/Unit/Core/LocalSceneDigestGuestTest.php</exclude>
-			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
 			<exclude>tests/Unit/Core/SweatpantsRendererTest.php</exclude>
 			<!-- Pure-PHP attendee-only rating policy test with attendance and
 			     blog doubles; runs in phpunit-qualify-v2-unit.xml.dist. -->
-			<!-- Pure-PHP system-task test with Data Machine doubles; runs in
-			     phpunit-local-scene-unit.xml.dist (extrachill#1833). -->
-			<exclude>tests/Unit/Core/VenueShowUpdatesSystemTaskTest.php</exclude>
 			<!-- Host-process tests: LocationSeoCountTest exec()s a fresh PHP
 			     request and RecurringScheduleGateTest runs in child processes.
 			     The WASM sandbox cannot spawn processes. Both run in
@@ -31,14 +24,14 @@
 			     in phpunit-qualify-v2-unit.xml.dist (extrachill#1833). -->
 			<exclude>tests/Unit/Core/RootLocationReconcilerTest.php</exclude>
 			<exclude>tests/Unit/Core/DocsLinksTest.php</exclude>
-			<!-- Resolves the scraper through the bootstrap's wp_get_ability()
-			     double ($GLOBALS['ec_test_ability_resolver']). Under real
-			     WordPress the core registry wins, so the double never applies
-			     and the test can only fail here. Runs in phpunit-artist-unit. -->
-			<exclude>tests/Unit/Core/QualifyFingerprinterScraperPermissionTest.php</exclude>
 			<!-- Pure-PHP test on an ActionScheduler spy that real WordPress replaces;
 			     runs in phpunit-qualify-v2-unit.xml.dist. -->
 			<exclude>tests/Unit/Core/FlowOpsResumeTest.php</exclude>
+			<file>tests/Unit/Providers/LifecycleProviderSchemaLockTest.php</file>
+			<file>tests/Unit/Abilities/EventsByArtistAbilityTest.php</file>
+			<file>tests/Unit/Abilities/ArtistUrlImportConfigurationContractTest.php</file>
+			<file>tests/Integration/PersistedQualificationContextTest.php</file>
+			<file>tests/ArtistSeoTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationTicketmasterPrecheckTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationDeadlineTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationHeadlessRetryTest.php</file>

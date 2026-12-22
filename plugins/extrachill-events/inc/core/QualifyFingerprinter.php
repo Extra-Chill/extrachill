@@ -416,6 +416,10 @@ class QualifyFingerprinter {
 		);
 		$input_schema  = (array) $ability->get_input_schema();
 		$properties    = is_array( $input_schema['properties'] ?? null ) ? $input_schema['properties'] : array();
+		if ( $properties && ! isset( $properties['output_mode'] ) ) {
+			// Scrapers that list their inputs reject unknown ones; without raw output there is only no preview.
+			unset( $ability_input['output_mode'] );
+		}
 		if ( null !== $handler_config ) {
 			$config_properties               = (array) ( $properties['handler_config']['properties'] ?? array() );
 			$ability_input['handler_config'] = array_intersect_key( $handler_config, $config_properties );

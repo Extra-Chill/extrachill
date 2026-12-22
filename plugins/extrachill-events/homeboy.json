@@ -84,28 +84,8 @@
             "runtime": "host"
           },
           {
-            "name": "artist-unit",
-            "config": "phpunit-artist-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "venue-unit",
             "config": "phpunit-venue-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "local-scene-unit",
-            "config": "phpunit-local-scene-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "schema-lifecycle-unit",
-            "config": "phpunit-schema-lifecycle-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "local-scene-digest-guest-unit",
-            "config": "phpunit-local-scene-digest-guest-unit.xml.dist",
             "runtime": "host"
           },
           {

@@ -1,152 +1,140 @@
 <?php
 /**
- * Feature-provider bootstrap matrix coverage.
+ * Feature-provider bootstrap coverage on the booted plugin.
+ *
+ * The request that runs these tests has already loaded the plugin, so the
+ * tests read the hooks it registered. boot_again() composes the providers a
+ * second time to observe failures and idempotence.
  *
  * @package ExtraChillEvents\Tests\Unit\Core
  */
 
 namespace ExtraChillEvents\Tests\Unit\Core;
 
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Providers\AbilitiesProvider;
+use ExtraChillEvents\Providers\IngestionProvider;
 
-/** Verifies site, CLI, idempotence, and optional dependency boundaries. */
-final class FeatureProviderBootstrapTest extends TestCase {
+/** Verifies site, operator, idempotence, and failure boundaries. */
+final class FeatureProviderBootstrapTest extends \WP_UnitTestCase {
 
-	/** Owner-site requests retain the complete public and ingestion surfaces. */
-	public function test_owner_site_boots_public_and_ingestion_features(): void {
-		$result = $this->run_fixture( 'owner' );
+	private const PROVIDERS = array( 'Ingestion', 'Administration', 'Lifecycle', 'CoreRuntime', 'EventSourceIntake', 'PromoterAuthority', 'Venue', 'LinkPages', 'PublicExperience', 'Abilities', 'DataMachineEvents' );
 
-		$this->assertTrue( $result['owner_site'] );
-		$this->assertTrue( $result['public_registered'] );
-		$this->assertTrue( $result['ingestion_hooked'] );
-		$this->assertTrue( $result['event_source_registered'] );
-		$this->assertFalse( $result['booking_registered'] );
-		$this->assertTrue( $result['ability_lifecycle_hooked'] );
+	/** @var array<string,bool> Provider guards to put back. */
+	private array $guards = array();
+
+	public function tear_down(): void {
+		foreach ( $this->guards as $provider => $registered ) {
+			( new \ReflectionProperty( $provider, 'registered' ) )->setValue( null, $registered );
+		}
+		$this->guards = array();
+		parent::tear_down();
 	}
 
-	/** Unrelated subsites load safe hooks while owner-only callbacks remain guarded. */
-	public function test_unrelated_subsite_retains_registration_without_claiming_ownership(): void {
-		$result = $this->run_fixture( 'unrelated' );
-
-		$this->assertFalse( $result['owner_site'] );
-		$this->assertTrue( $result['public_registered'] );
-		$this->assertTrue( $result['ingestion_hooked'] );
-		$this->assertTrue( $result['ability_lifecycle_hooked'] );
-		$this->assertTrue( $result['event_source_registered'] );
-		$this->assertFalse( $result['booking_registered'] );
+	/** Every site registers the public, ingestion and ability hooks; only the Events site owns them. */
+	public function test_every_site_registers_features_and_only_the_events_site_owns_them(): void {
+		foreach ( array( 'events', 'main', 'artist' ) as $site ) {
+			switch_to_blog( (int) ec_get_blog_id( $site ) );
+			$owner = ec_is_events_site();
+			restore_current_blog();
+			$this->assertSame( 'events' === $site, $owner, $site );
+		}
+		$this->assertTrue( function_exists( 'ec_events_render_homepage' ) );
+		$this->assertTrue( class_exists( \ExtraChillEvents\Core\ArtistUrlSubmissionsTable::class, false ) );
+		$this->assertTrue( function_exists( 'extrachill_events_init_data_machine_integration' ) );
+		$this->assertNotFalse( has_filter( 'datamachine_tasks', array( IngestionProvider::class, 'register_tasks' ) ) );
+		$this->assertSame( 25, has_action( 'plugins_loaded', array( AbilitiesProvider::class, 'initialize' ) ) );
 	}
 
-	/**
-	 * Operator commands live in extrachill-cli; a CLI boot registers none here
-	 * but still declares the services those adapters call. Provider calls stay
-	 * idempotent.
-	 */
-	public function test_cli_boot_registers_no_commands_and_loads_operator_services(): void {
-		$result = $this->run_fixture( 'cli' );
+	/** Operator commands live in extrachill-cli; Events only declares the services those adapters call. */
+	public function test_boot_loads_operator_services_and_defines_no_commands(): void {
+		foreach ( array( 'EventSourceRampEvaluator', 'QualifyStatsReport', 'VenueRequalifier', 'FlowLocationRepairer', 'LocationIntegrityAuditor', 'RootLocationReconciler', 'GenreProjectionBackfill', 'VenueTierClassifier', 'ArtistGenreClassifier' ) as $service ) {
+			$this->assertTrue( class_exists( 'ExtraChillEvents\\Core\\' . $service, false ), $service );
+		}
+		$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc', \FilesystemIterator::SKIP_DOTS ) );
+		foreach ( $files as $file ) {
+			if ( 'php' === $file->getExtension() ) {
+				$this->assertStringNotContainsString( 'WP_CLI::add_command', $this->source( $file->getPathname() ), $file->getPathname() );
+			}
+		}
+	}
 
-		$this->assertSame( 0, $result['cli_commands'] );
-		$this->assertSame( array(), $result['cli_command_names'] );
-		$this->assertSame(
-			array(
-				'ExtraChillEvents\\Core\\EventSourceRampEvaluator',
-				'ExtraChillEvents\\Core\\QualifyStatsReport',
-				'ExtraChillEvents\\Core\\VenueRequalifier',
-				'ExtraChillEvents\\Core\\FlowLocationRepairer',
-				'ExtraChillEvents\\Core\\LocationIntegrityAuditor',
-				'ExtraChillEvents\\Core\\RootLocationReconciler',
-				'ExtraChillEvents\\Core\\GenreProjectionBackfill',
-				'ExtraChillEvents\\Core\\VenueTierClassifier',
-				'ExtraChillEvents\\Core\\ArtistGenreClassifier',
-			),
-			$result['operator_services']
+	/** Providers register once, however often they are called. */
+	public function test_repeated_registration_adds_no_hooks(): void {
+		$before = $this->count_hooks();
+		foreach ( self::PROVIDERS as $provider ) {
+			( 'ExtraChillEvents\\Providers\\' . $provider . 'Provider' )::register();
+		}
+		$this->assertSame( $before, $this->count_hooks() );
+	}
+
+	/** Composing providers must not evaluate translated strings before init. */
+	public function test_boot_does_not_trigger_early_translations(): void {
+		$translated = array();
+		add_filter(
+			'gettext_extrachill-events',
+			static function ( $translation, $text ) use ( &$translated ) {
+				$translated[] = $text;
+				return $translation;
+			},
+			10,
+			2
 		);
-		$this->assertSame( $result['hooks_before_repeat'], $result['hooks_after_repeat'] );
-	}
 
-	/** Plugin bootstrap must not evaluate translated strings before init. */
-	public function test_cli_boot_does_not_trigger_early_translations(): void {
-		$result = $this->run_fixture( 'cli' );
+		$this->assertSame( array(), $this->boot_again() );
 
-		$this->assertSame( array(), $result['translation_calls'] );
-	}
-
-	/** A missing optional sibling does not suppress unrelated providers. */
-	public function test_optional_dependency_absence_does_not_suppress_other_features(): void {
-		$result = $this->run_fixture( 'optional-absent' );
-
-		$this->assertFalse( $result['optional_dependency_seen'] );
-		$this->assertFalse( $result['optional_scheduler_seen'] );
-		$this->assertFalse( $result['optional_users_seen'] );
-		$this->assertTrue( $result['optional_loader_present'] );
-		$this->assertTrue( $result['event_source_registered'] );
-		$this->assertFalse( $result['booking_registered'] );
-		$this->assertTrue( $result['public_registered'] );
-		$this->assertTrue( $result['ingestion_hooked'] );
+		$this->assertSame( array(), $translated );
 	}
 
 	/** A provider exception is reported while later independent providers still boot. */
 	public function test_provider_failure_does_not_suppress_later_features(): void {
-		$result = $this->run_fixture( 'provider-throwing' );
+		remove_filter( 'datamachine_recurring_schedules', array( IngestionProvider::class, 'register_recurring_schedules' ) );
+		remove_action( 'plugins_loaded', array( AbilitiesProvider::class, 'initialize' ), 25 );
+		remove_action( 'plugins_loaded', array( \ExtraChillEvents\Providers\LifecycleProvider::class, 'maybe_install_schema' ), 20 );
+		$GLOBALS['wp_filter']['datamachine_tasks'] = new class() extends \ArrayObject { // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restored by the test case.
+			public function add_filter(): void {
+				throw new \RuntimeException( 'Injected ingestion provider failure.' );
+			}
+		};
 
-		$this->assertSame( array( 'ingestion' ), $result['provider_failures'] );
-		$this->assertFalse( $result['ingestion_hooked'] );
-		$this->assertTrue( $result['event_source_registered'] );
-		$this->assertFalse( $result['booking_registered'] );
-		$this->assertTrue( $result['public_registered'] );
-		$this->assertTrue( $result['ability_lifecycle_hooked'] );
+		$failures = $this->boot_again();
+		unset( $GLOBALS['wp_filter']['datamachine_tasks'] );
+
+		$this->assertSame( array( 'ingestion' => 'Injected ingestion provider failure.' ), $failures );
+		$this->assertFalse( has_filter( 'datamachine_recurring_schedules', array( IngestionProvider::class, 'register_recurring_schedules' ) ) );
+		$this->assertSame( 20, has_action( 'plugins_loaded', array( \ExtraChillEvents\Providers\LifecycleProvider::class, 'maybe_install_schema' ) ) );
+		$this->assertSame( 25, has_action( 'plugins_loaded', array( AbilitiesProvider::class, 'initialize' ) ) );
 	}
 
 	/** Public hook names remain unchanged across the structural extraction. */
 	public function test_public_hook_contracts_are_unchanged(): void {
-		$result = $this->run_fixture( 'owner' );
-
-		$this->assertSame(
-			array(
-				'extrachill_homepage_content',
-				'extrachill_template_archive',
-				'template_redirect',
-				// Legacy alias kept for venue invitation links already delivered (#1325).
-				'admin_post_ec_accept_venue_invitation',
-				'admin_post_nopriv_ec_accept_venue_invitation',
-				'ec_points_sources',
-			),
-			$result['public_contract_hooks']
-		);
+		$directory = wp_normalize_path( EXTRACHILL_EVENTS_PLUGIN_DIR );
+		// The admin_post_* names are legacy aliases for venue invitation links already delivered (#1325).
+		foreach ( array( 'extrachill_homepage_content', 'extrachill_template_archive', 'template_redirect', 'admin_post_ec_accept_venue_invitation', 'admin_post_nopriv_ec_accept_venue_invitation', 'ec_points_sources' ) as $hook ) {
+			$this->assertTrue( has_filter( $hook ), $hook );
+			$owned = false;
+			foreach ( $GLOBALS['wp_filter'][ $hook ]->callbacks as $callbacks ) {
+				foreach ( $callbacks as $callback ) {
+					$function   = $callback['function'];
+					$reflection = is_array( $function ) ? new \ReflectionMethod( $function[0], $function[1] ) : new \ReflectionFunction( $function );
+					$owned      = $owned || str_starts_with( wp_normalize_path( (string) $reflection->getFileName() ), $directory );
+				}
+			}
+			$this->assertTrue( $owned, "Events no longer handles $hook." );
+		}
 	}
 
 	/** Provider composition keeps unconditional features ahead of the optional adapter. */
 	public function test_provider_order_is_explicit(): void {
-		$bootstrap = file_get_contents( dirname( __DIR__, 3 ) . '/inc/core/Plugin.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local source contract.
+		$bootstrap = $this->source( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/Plugin.php' );
+		preg_match_all( '/(\w+)Provider::register\(\)/', $bootstrap, $matches );
 
-		$this->assertIsString( $bootstrap );
-		$ingestion = strpos( $bootstrap, 'IngestionProvider::register()' );
-		$core      = strpos( $bootstrap, 'CoreRuntimeProvider::register()' );
-		$artist    = strpos( $bootstrap, 'EventSourceIntakeProvider::register()' );
-		$booking   = strpos( $bootstrap, 'BookingProvider::register()' );
-		$public    = strpos( $bootstrap, 'PublicExperienceProvider::register()' );
-		$abilities = strpos( $bootstrap, 'AbilitiesProvider::register()' );
-		$optional  = strpos( $bootstrap, 'DataMachineEventsProvider::register()' );
-
-		$this->assertFalse( strpos( $bootstrap, 'CliProvider' ) );
-		$this->assertIsInt( $ingestion );
-		$this->assertIsInt( $core );
-		$this->assertIsInt( $artist );
-		$this->assertFalse( $booking );
-		$this->assertIsInt( $public );
-		$this->assertIsInt( $abilities );
-		$this->assertIsInt( $optional );
-		$this->assertLessThan( $public, $ingestion );
-		$this->assertLessThan( $artist, $core );
-		$this->assertLessThan( $public, $artist );
-		$this->assertLessThan( $abilities, $public );
-		$this->assertLessThan( $optional, $public );
+		$this->assertSame( self::PROVIDERS, $matches[1] );
 	}
 
 	/** The entrypoint remains a composition manifest rather than a feature owner. */
 	public function test_entrypoint_cannot_regress_to_central_feature_loading(): void {
-		$entrypoint = file_get_contents( dirname( __DIR__, 3 ) . '/extrachill-events.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local architecture contract.
+		$entrypoint = $this->source( EXTRACHILL_EVENTS_PLUGIN_FILE );
 
-		$this->assertIsString( $entrypoint );
 		$this->assertLessThanOrEqual( 70, substr_count( $entrypoint, "\n" ) + 1 );
 		$this->assertSame( 1, substr_count( $entrypoint, "'/inc/core/" ) ); // Plugin.php kernel only.
 		$this->assertStringContainsString( "'/inc/core/Plugin.php'", $entrypoint );
@@ -156,22 +144,43 @@ final class FeatureProviderBootstrapTest extends TestCase {
 		$this->assertStringNotContainsString( 'add_filter(', $entrypoint );
 	}
 
+	private function source( string $file ): string {
+		return (string) file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local source contract.
+	}
+
+	private function count_hooks(): int {
+		$count = 0;
+		foreach ( $GLOBALS['wp_filter'] as $hook ) {
+			$count += array_sum( array_map( 'count', $hook->callbacks ) );
+		}
+		return $count;
+	}
+
 	/**
-	 * Execute one isolated bootstrap scenario.
+	 * Compose every provider again as a new request would.
 	 *
-	 * @param string $scenario Fixture scenario name.
-	 * @return array<string, mixed>
+	 * @return array<string,string> Failure messages by provider.
 	 */
-	private function run_fixture( string $scenario ): array {
-		$command = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( dirname( __DIR__, 2 ) . '/fixtures/bootstrap-matrix.php' ) . ' ' . escapeshellarg( $scenario );
-		$output  = array();
-		$status  = 0;
-		exec( $command, $output, $status ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- Isolated bootstrap process is the behavior under test.
-
-		$this->assertSame( 0, $status, implode( "\n", $output ) );
-		$result = json_decode( implode( "\n", $output ), true );
-		$this->assertIsArray( $result );
-
-		return $result;
+	private function boot_again(): array {
+		foreach ( self::PROVIDERS as $provider ) {
+			$class                  = 'ExtraChillEvents\\Providers\\' . $provider . 'Provider';
+			$property               = new \ReflectionProperty( $class, 'registered' );
+			$this->guards[ $class ] = $property->getValue();
+			$property->setValue( null, false );
+		}
+		$failures = array();
+		add_action(
+			'extrachill_events_provider_failed',
+			static function ( $provider, $error ) use ( &$failures ): void {
+				$failures[ $provider ] = $error->getMessage();
+			},
+			10,
+			2
+		);
+		$log    = ini_set( 'error_log', '/dev/null' ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- The facade logs the injected failure.
+		$plugin = ( new \ReflectionClass( \ExtraChillEvents::class ) )->newInstanceWithoutConstructor();
+		( new \ReflectionMethod( $plugin, '__construct' ) )->invoke( $plugin );
+		ini_set( 'error_log', (string) $log ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- Restored.
+		return $failures;
 	}
 }

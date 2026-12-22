@@ -5,47 +5,31 @@
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable -- Isolated unit fixtures intentionally use lightweight ability doubles and reflection.
-
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/ArtistUrlImportAbilities.php';
-
 use ExtraChillEvents\Abilities\ArtistUrlImportAbilities;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-final class ArtistUrlImportConfigurationContractTest extends BookingTestCase {
-	private ArtistUrlImportAbilities $instance;
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-	protected function setUp(): void {
-		parent::setUp();
-		$GLOBALS['ec_artist_test'] = array( 'ability_objects' => array() );
+// phpcs:disable WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local source contracts.
 
-		$reflection     = new ReflectionClass( ArtistUrlImportAbilities::class );
-		$this->instance = $reflection->newInstanceWithoutConstructor();
-	}
+final class ArtistUrlImportConfigurationContractTest extends WP_UnitTestCase {
 
-	private function ability( callable $execute ): object {
-		return new class( $execute ) {
-			private $execute;
+	use EventsSiteFixtures;
 
-			public function __construct( callable $execute ) {
-				$this->execute = $execute;
-			}
-
-			public function execute( array $input ) {
-				return ( $this->execute )( $input );
-			}
-		};
-	}
+	private const READ   = 'datamachine/get-pipeline-configuration';
+	private const UPDATE = 'datamachine/update-step-configuration';
 
 	private function invoke( string $method, ...$arguments ) {
 		$reflection = new ReflectionMethod( ArtistUrlImportAbilities::class, $method );
 
-		return $reflection->invoke( $this->instance, ...$arguments );
+		return $reflection->invoke( new ArtistUrlImportAbilities(), ...$arguments );
 	}
 
 	public function test_shared_pipeline_lookup_uses_public_exact_name_contract(): void {
 		$selectors = array();
-		$GLOBALS['ec_artist_test']['ability_objects']['datamachine/get-pipeline-configuration'] = $this->ability(
-			static function ( array $input ) use ( &$selectors ): array {
+		$this->replace_ability(
+			self::READ,
+			static function ( $input ) use ( &$selectors ): array {
 				$selectors[] = $input;
 				return array(
 					'success'  => true,
@@ -64,7 +48,8 @@ final class ArtistUrlImportConfigurationContractTest extends BookingTestCase {
 
 	public function test_flow_configuration_updates_supported_steps_and_chains_revisions(): void {
 		$updates = array();
-		$GLOBALS['ec_artist_test']['ability_objects']['datamachine/get-pipeline-configuration'] = $this->ability(
+		$this->replace_ability(
+			self::READ,
 			static fn(): array => array(
 				'success'  => true,
 				'pipeline' => array( 'pipeline_id' => 42 ),
@@ -76,8 +61,9 @@ final class ArtistUrlImportConfigurationContractTest extends BookingTestCase {
 				),
 			)
 		);
-		$GLOBALS['ec_artist_test']['ability_objects']['datamachine/update-step-configuration'] = $this->ability(
-			static function ( array $input ) use ( &$updates ): array {
+		$this->replace_ability(
+			self::UPDATE,
+			static function ( $input ) use ( &$updates ): array {
 				$updates[] = $input;
 				return array(
 					'success'  => true,
@@ -106,15 +92,18 @@ final class ArtistUrlImportConfigurationContractTest extends BookingTestCase {
 	}
 
 	public function test_missing_configuration_dependency_fails_explicitly(): void {
+		$this->remove_ability( self::READ );
+		$this->setExpectedIncorrectUsage( 'WP_Abilities_Registry::get_registered' );
 		$result = $this->invoke( 'getPipelineConfiguration', array( 'pipeline_id' => 42 ) );
 
-		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertWPError( $result );
 		$this->assertSame( 'datamachine_configuration_unavailable', $result->get_error_code() );
 		$this->assertSame( 503, $result->get_error_data()['status'] );
 	}
 
 	public function test_owner_not_found_error_is_preserved(): void {
-		$GLOBALS['ec_artist_test']['ability_objects']['datamachine/get-pipeline-configuration'] = $this->ability(
+		$this->replace_ability(
+			self::READ,
 			static fn(): array => array(
 				'success'    => false,
 				'error_code' => 'pipeline_not_found',
@@ -131,7 +120,8 @@ final class ArtistUrlImportConfigurationContractTest extends BookingTestCase {
 	}
 
 	public function test_stale_write_conflict_is_preserved(): void {
-		$GLOBALS['ec_artist_test']['ability_objects']['datamachine/update-step-configuration'] = $this->ability(
+		$this->replace_ability(
+			self::UPDATE,
 			static fn(): array => array(
 				'success'    => false,
 				'error_code' => 'configuration_conflict',
@@ -147,7 +137,8 @@ final class ArtistUrlImportConfigurationContractTest extends BookingTestCase {
 	}
 
 	public function test_rejected_configuration_field_is_preserved(): void {
-		$GLOBALS['ec_artist_test']['ability_objects']['datamachine/update-step-configuration'] = $this->ability(
+		$this->replace_ability(
+			self::UPDATE,
 			static fn(): array => array(
 				'success'    => false,
 				'error_code' => 'unknown_field',
@@ -164,7 +155,8 @@ final class ArtistUrlImportConfigurationContractTest extends BookingTestCase {
 
 	public function test_owner_wp_error_is_returned_unchanged(): void {
 		$owner_error = new WP_Error( 'ability_invalid_permissions', 'Sorry, you are not allowed.', array( 'status' => 403 ) );
-		$GLOBALS['ec_artist_test']['ability_objects']['datamachine/get-pipeline-configuration'] = $this->ability(
+		$this->replace_ability(
+			self::READ,
 			static fn() => $owner_error
 		);
 
