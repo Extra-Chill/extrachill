@@ -66,6 +66,7 @@
 			<file>tests/Unit/Abilities/SubmissionTrustPolicyTest.php</file>
 			<file>tests/Unit/Abilities/PendingEventSubmissionsAbilityTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionApprovalTest.php</file>
+			<file>tests/Unit/Abilities/EventSubmissionAutoReviewTest.php</file>
 			<file>tests/Unit/Abilities/VenueAddAbilitiesTest.php</file>
 			<file>tests/Unit/Abilities/CityAbilitiesTest.php</file>
 			<file>tests/Unit/Abilities/UncoveredVenuesAbilitiesTest.php</file>

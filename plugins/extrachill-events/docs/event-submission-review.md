@@ -79,8 +79,7 @@ Corrections are measured against the first persisted review snapshot (event fiel
 ## Verification
 
 ```sh
-vendor/bin/phpunit -c phpunit-event-submission-auto-review-unit.xml.dist
-vendor/bin/phpunit -c phpunit.xml.dist
+homeboy review test extrachill-events
 ```
 
-The pending-submissions and approval tests run on real WordPress and Data Machine in the managed suite (`homeboy review test extrachill-events`). On a coordinated WordPress install, additionally submit an anonymous event, open each link while logged out (GET must not mutate), confirm via POST, verify repeat use is harmless, and check that approval sends the existing submitter publication email.
+The pending-submissions, approval and auto-review tests run on real WordPress and Data Machine in the managed suite. On a coordinated WordPress install, additionally submit an anonymous event, open each link while logged out (GET must not mutate), confirm via POST, verify repeat use is harmless, and check that approval sends the existing submitter publication email.

@@ -73,8 +73,8 @@ trait EventSubmissionReviewFixtures {
 	}
 
 	/** Create a Data Machine agent owned by an administrator. */
-	private function create_agent( string $slug ): int {
-		$agent_id = ( new Agents() )->create_if_missing( $slug, $slug, $this->create_user( 'administrator' ) );
+	private function create_agent( string $slug, string $owner_role = 'administrator' ): int {
+		$agent_id = ( new Agents() )->create_if_missing( $slug, $slug, $this->create_user( $owner_role ) );
 		$this->assertGreaterThan( 0, $agent_id );
 		return $agent_id;
 	}
