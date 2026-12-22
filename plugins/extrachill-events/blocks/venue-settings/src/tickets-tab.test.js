@@ -21,12 +21,12 @@ import {
 	salesSummary,
 	totalsSummary,
 } from './tickets-tab';
-import { getSellerPayoutStatus } from './payouts';
-import { getSellerSalesTotals } from './sales-totals';
+import { getSellerTicketFinances } from './ticket-finances';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
-jest.mock( './payouts', () => ( { getSellerPayoutStatus: jest.fn() } ) );
-jest.mock( './sales-totals', () => ( { getSellerSalesTotals: jest.fn() } ) );
+jest.mock( './ticket-finances', () => ( {
+	getSellerTicketFinances: jest.fn(),
+} ) );
 
 jest.mock(
 	'@extrachill/components',
@@ -128,8 +128,9 @@ describe( 'TicketsTab', () => {
 	} );
 	beforeEach( () => {
 		apiFetch.mockReset();
-		getSellerPayoutStatus.mockReset().mockResolvedValue( 'ready' );
-		getSellerSalesTotals.mockReset().mockResolvedValue( {} );
+		getSellerTicketFinances
+			.mockReset()
+			.mockResolvedValue( { payouts: 'ready', totals: {} } );
 		container = document.createElement( 'div' );
 		container.innerHTML = `
 			<div class="ec-venue-settings__root" data-context-id="ticket-config"></div>
@@ -157,7 +158,10 @@ describe( 'TicketsTab', () => {
 	};
 
 	const mountWithPayouts = async ( payoutStatus ) => {
-		getSellerPayoutStatus.mockResolvedValue( payoutStatus );
+		getSellerTicketFinances.mockResolvedValue( {
+			payouts: payoutStatus,
+			totals: {},
+		} );
 		apiFetch.mockResolvedValue( {
 			events: [],
 			shop_manager_url:
@@ -195,7 +199,7 @@ describe( 'TicketsTab', () => {
 	} );
 
 	it( 'renders the sales list while payout status is still loading', async () => {
-		getSellerPayoutStatus.mockReturnValue( new Promise( () => {} ) );
+		getSellerTicketFinances.mockReturnValue( new Promise( () => {} ) );
 		apiFetch.mockResolvedValue( {
 			events: [ show( [] ) ],
 			shop_manager_url: '',
@@ -288,21 +292,26 @@ describe( 'TicketsTab', () => {
 	} );
 
 	it( 'shows Shop’s totals for each show once they load', async () => {
-		getSellerSalesTotals.mockResolvedValue( { 9: [ totals ] } );
+		getSellerTicketFinances.mockResolvedValue( {
+			payouts: 'unknown',
+			totals: { 9: [ totals ] },
+		} );
 		apiFetch.mockResolvedValue( { events: [ show( [ paid ] ) ] } );
 		await mount();
-		expect( getSellerSalesTotals ).toHaveBeenCalledWith( {
-			type: 'venue',
-			id: 1524,
-		} );
+		expect( getSellerTicketFinances.mock.calls ).toEqual( [
+			[ { type: 'venue', id: 1524 } ],
+		] );
 		expect(
 			container.querySelector( '[data-sales-totals]' ).textContent
 		).toBe( totalsSummary( totals ) );
+		expect( container.textContent ).toContain(
+			'Could not confirm payout status.'
+		);
 	} );
 
 	it( 'keeps the sales list visible while totals load or when Shop fails', async () => {
 		let answer;
-		getSellerSalesTotals.mockReturnValue(
+		getSellerTicketFinances.mockReturnValue(
 			new Promise( ( resolve ) => {
 				answer = resolve;
 			} )
@@ -313,7 +322,8 @@ describe( 'TicketsTab', () => {
 		expect(
 			container.querySelector( '[data-sales-totals]' ).dataset.salesTotals
 		).toBe( 'loading' );
-		await act( async () => answer( null ) );
+		await act( async () => answer( { payouts: 'ready', totals: null } ) );
+		expect( container.textContent ).toContain( 'Payouts are ready.' );
 		expect( container.textContent ).toContain(
 			'Couldn’t load sales totals.'
 		);
@@ -355,7 +365,7 @@ describe( 'TicketsTab', () => {
 			path: '/wp-abilities/v1/abilities/extrachill/list-seller-ticket-sales/run?input%5Btype%5D=artist&input%5Bid%5D=21',
 			method: 'GET',
 		} );
-		expect( getSellerSalesTotals ).toHaveBeenCalledWith( {
+		expect( getSellerTicketFinances ).toHaveBeenCalledWith( {
 			type: 'artist',
 			id: 21,
 		} );
@@ -391,6 +401,51 @@ describe( 'TicketsTab', () => {
 		} );
 		expect( apiFetch ).toHaveBeenCalledTimes( 3 );
 		expect( container.textContent ).toContain( 'Refunded Ada.' );
+	} );
+
+	it( 'ignores a Shop answer older than the reload after a refund', async () => {
+		const answers = [];
+		getSellerTicketFinances.mockImplementation(
+			() => new Promise( ( resolve ) => answers.push( resolve ) )
+		);
+		apiFetch
+			.mockResolvedValue( { events: [ show( [ paid ] ) ] } )
+			.mockResolvedValueOnce( { events: [ show( [ paid ] ) ] } )
+			.mockResolvedValueOnce( { refunded: true } );
+		window.confirm = jest.fn( () => true );
+		await mount();
+		await act( async () => container.querySelector( 'button' ).click() );
+		await flush();
+		expect( answers ).toHaveLength( 2 );
+
+		await act( async () =>
+			answers[ 1 ]( { payouts: 'ready', totals: { 9: [ totals ] } } )
+		);
+		await act( async () =>
+			answers[ 0 ]( { payouts: 'not_ready', totals: null } )
+		);
+		expect( container.textContent ).toContain( 'Payouts are ready.' );
+		expect(
+			container.querySelector( '[data-sales-totals]' ).textContent
+		).toBe( totalsSummary( totals ) );
+	} );
+
+	it( 'ignores the previous seller’s sales list', async () => {
+		let answer;
+		apiFetch
+			.mockReturnValueOnce(
+				new Promise( ( resolve ) => {
+					answer = resolve;
+				} )
+			)
+			.mockResolvedValueOnce( { events: [ show( [ paid ] ) ] } );
+		await mount( { type: 'venue', id: 1 } );
+		await mount( { type: 'venue', id: 2 } );
+		await act( async () => answer( { events: [] } ) );
+		expect( container.textContent ).toContain( 'Late Show' );
+		expect( getSellerTicketFinances.mock.calls ).toEqual( [
+			[ { type: 'venue', id: 2 } ],
+		] );
 	} );
 
 	it( 'does nothing when the refund is not confirmed', async () => {

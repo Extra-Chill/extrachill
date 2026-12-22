@@ -41,6 +41,7 @@ The seller's new-order email and order detail show sizes for that order. Shop Ma
 
 ### 3. API Endpoints
 - `GET /shop/stripe-connect/status`: Checks account status and capabilities
+- `GET /shop/tickets/finances`: Payout status and ticket sales totals for a seller in one request
 - `POST /shop/stripe-connect/onboarding-link`: Generates URL for Stripe Express setup
 - `POST /shop/stripe-connect/dashboard-link`: Generates URL for artist's Stripe dashboard
 
