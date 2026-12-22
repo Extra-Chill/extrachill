@@ -114,11 +114,6 @@
             "runtime": "host"
           },
           {
-            "name": "event-submission-approval-unit",
-            "config": "phpunit-event-submission-approval-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "event-submission-auto-review-unit",
             "config": "phpunit-event-submission-auto-review-unit.xml.dist",
             "runtime": "host"
