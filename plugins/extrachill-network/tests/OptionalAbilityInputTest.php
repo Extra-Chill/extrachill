@@ -34,4 +34,11 @@ final class OptionalAbilityInputTest extends WP_UnitTestCase {
 			$this->assertContains( 'extrachill/' . $slug, $checked );
 		}
 	}
+
+	/** Core indexes `properties` as an array, so an object there is a fatal error once a caller sends a field. */
+	public function test_mail_site_id_accepts_an_unknown_field(): void {
+		$ability = wp_get_ability( 'extrachill/mail-site-id' );
+		$this->assertIsArray( $ability->get_input_schema()['properties'] );
+		$this->assertTrue( $ability->validate_input( array( 'unexpected' => 1 ) ) );
+	}
 }
