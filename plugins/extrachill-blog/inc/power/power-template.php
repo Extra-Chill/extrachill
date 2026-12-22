@@ -68,7 +68,7 @@ function extrachill_blog_power_stats() {
 		return array();
 	}
 
-	$stats = ec_get_network_stats(
+	return ec_get_network_stats(
 		array(
 			'events_count',
 			'events_cities',
@@ -79,8 +79,6 @@ function extrachill_blog_power_stats() {
 			'total_posts',
 		)
 	);
-
-	return is_array( $stats ) ? $stats : array();
 }
 
 /**
