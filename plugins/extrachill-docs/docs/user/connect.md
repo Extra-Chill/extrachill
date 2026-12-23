@@ -1,6 +1,6 @@
 # Connecting Your AI Client
 
-If you already use an AI assistant like ChatGPT or Claude, you can connect it to your Extra Chill account. Then you can just ask it to do things on Extra Chill for you, in plain words, without clicking through the site. (Apps like these are also called AI clients.)
+If you already use an AI assistant like ChatGPT or Claude, you can connect it to your Extra Chill account if your account has access to the connection feature. Then you can just ask it to do things on Extra Chill for you, in plain words, without clicking through the site. (Apps like these are also called AI clients.)
 
 For example, you could ask:
 
@@ -15,7 +15,7 @@ Setting it up takes about two minutes, and you only do it once. You need an Extr
 
 ## Your connection address
 
-Every AI client connects to the same address:
+You need an Extra Chill account that has access to this feature, and you must be signed in to connect. Every AI client connects to the same address:
 
 [https://auth.extrachill.com/wp-json/extrachill-mcp/v1/mcp](https://auth.extrachill.com/wp-json/extrachill-mcp/v1/mcp)
 
@@ -60,6 +60,7 @@ Your client can help with the same things you can do when signed in:
 - Mark shows you are attending and import your concert history.
 - Submit event sources, venue claims, and booking inquiries.
 - Request artist access.
+- Delete your account. Staff accounts cannot be deleted here.
 
 Artists can also manage the artist profiles and link pages they own. Venue operators and promoters can run guest lists and door check-in for their own events, and use the booking, settlement, and reporting features they have been granted access to. Extra Chill team members can reach their team tools.
 
@@ -74,6 +75,12 @@ You approve access to your whole account, not a list of separate permissions. Re
 ## Revoking access
 
 Go to [your settings](https://community.extrachill.com/settings), then Security → Connected Apps. Revoking access immediately stops the client from renewing its connection. A session already in progress can continue for up to fifteen minutes before its current access expires.
+
+## Deleting your account
+
+You can delete your own account from [Settings](https://community.extrachill.com/settings). Staff accounts cannot be deleted here. Deleting your account removes your profile and sign-in from every Extra Chill site, along with your forum topics and replies, articles, concert history, and ratings. Topics you started go along with everyone’s replies in them. You will also stop getting the Extra Chill newsletter.
+
+Your comments on articles and events can stay public. Some artist profiles or events you added can stay public too; others are deleted with your account. If you want public content removed or need to hand over an artist profile, venue, or shop, contact the Extra Chill team before deleting your account. Type DELETE to confirm. Account deletion cannot be undone.
 
 ## Connecting from another computer
 
