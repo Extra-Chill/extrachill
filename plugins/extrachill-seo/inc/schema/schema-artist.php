@@ -72,8 +72,8 @@ function ec_seo_emit_artist_schema( $graph ) {
 
 		// Genre is a music vocabulary: only music acts publish it.
 		$is_music = 'MusicGroup' === $music_group['@type'];
-		if ( $is_music && ! empty( $artist_data['genre'] ) ) {
-			$music_group['genre'] = $artist_data['genre'];
+		if ( $is_music && ! empty( $artist_data['genre_labels'] ) ) {
+			$music_group['genre'] = $artist_data['genre_labels'];
 		}
 
 		// Add profile image
