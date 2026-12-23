@@ -5,7 +5,7 @@ You can permanently delete your account at any time. One account works across ev
 ## Before You Delete
 
 - **Stop artist emails.** Deleting your account doesn't take you off artists' own mailing lists. Leave those first in **Settings**, on the **Subscriptions** tab.
-- **Ask about things that stay up.** Comments on articles, and some artist profiles or events you added, can stay public. [Contact the Extra Chill team](https://extrachill.com/contact-us/) before you delete if you want them removed.
+- **Ask about things that stay up.** Comments on articles and events, and some artist profiles or events you added, can stay public. [Contact the Extra Chill team](https://extrachill.com/contact-us/) before you delete if you want them removed.
 - **Hand over your pages.** If you run an artist profile, a venue, or a shop, contact the team first. They can help you hand it to someone else, so your band or venue doesn't lose its page.
 
 You may not need to delete your account:
