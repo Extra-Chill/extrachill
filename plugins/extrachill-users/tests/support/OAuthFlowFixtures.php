@@ -257,4 +257,29 @@ trait ExtraChill_Users_OAuth_Flow_Fixtures {
 		$this->assertSame( $this->device_id, $session['device_id'] );
 		$this->assertSame( $device_name, wp_native_auth_list_user_sessions( $user_id )[0]['device_name'] );
 	}
+
+	/** The destination is unchanged except for the one-time token that confirms the new account. */
+	private function assert_new_account_redirect( string $expected, string $redirect_url, int $user_id ): void {
+		$this->assertSame( $expected, remove_query_arg( EC_USERS_ACCOUNT_CREATED_PARAM, $redirect_url ) );
+		parse_str( (string) wp_parse_url( $redirect_url, PHP_URL_QUERY ), $query );
+		$this->assertTrue( ec_users_consume_account_created_token( $query[ EC_USERS_ACCOUNT_CREATED_PARAM ] ?? '', $user_id ) );
+	}
+
+	/** A web sign-in paused for 2FA: the login block can resume it, and nobody is signed in. */
+	private function assert_challenge_handoff( array $result, string $provider ): void {
+		$this->assertSame( array( 'redirect_url' ), array_keys( $result ) );
+		$this->assertStringStartsWith( 'https://community.extrachill.com/login/', $result['redirect_url'] );
+		$this->assertStringContainsString( 'oauth_challenge=1', $result['redirect_url'] );
+
+		$staged = ec_oauth_web_read_challenge();
+		$this->assertIsArray( $staged );
+		$this->assertTrue( $staged['challenge']['challenge_required'] );
+		$this->assertArrayNotHasKey( 'access_token', $staged['challenge'] );
+		$this->assertArrayNotHasKey( 'refresh_token', $staged['challenge'] );
+
+		$this->assertCount( 1, $this->challenges );
+		list( $user_id, $context ) = $this->challenges[0];
+		$this->assertSame( $provider, $context['extrachill']['provider'] );
+		$this->assert_not_signed_in( $user_id );
+	}
 }
