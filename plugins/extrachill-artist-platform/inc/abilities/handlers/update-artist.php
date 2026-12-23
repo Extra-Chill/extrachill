@@ -11,6 +11,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Update an existing artist profile. Supports partial updates.
  *
+ * Callable from any site; attachment IDs belong to the artist site.
+ *
  * @param array $input { artist_id: int, name?: string, bio?: string, local_city?: string, genres?: string[], performer_kind?: string, profile_image_id?: int, header_image_id?: int }.
  * @return array|WP_Error
  */
@@ -21,6 +23,15 @@ function extrachill_artist_platform_ability_update_artist( $input ) {
 	}
 	if ( ! extrachill_artist_platform_ability_artist_permission( $input ) ) {
 		return new WP_Error( 'artist_access_denied', 'You are not allowed to manage this artist.' );
+	}
+	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
+	if ( $artist_blog_id && get_current_blog_id() !== $artist_blog_id ) {
+		return extrachill_artist_contract_run(
+			static function () use ( $input ) {
+				return extrachill_artist_platform_ability_update_artist( $input );
+			},
+			$artist_blog_id
+		);
 	}
 	$projection_fields  = array( 'name', 'bio', 'genres', 'performer_kind', 'profile_image_id' );
 	$affects_projection = (bool) array_intersect( $projection_fields, array_keys( $input ) );

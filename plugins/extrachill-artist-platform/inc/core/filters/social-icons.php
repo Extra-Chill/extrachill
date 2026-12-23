@@ -194,9 +194,10 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 * @since 1.1.0
 	 * @param int $artist_id Artist profile post ID
 	 * @param array $social_links Array of social link objects
+	 * @param bool $composed Whether a composed Link Page save holds the page lock
 	 * @return bool|WP_Error True on success, WP_Error on failure
 	 */
-	public function save( $artist_id, $social_links ) {
+	public function save( $artist_id, $social_links, $composed = false ) {
 		$artist_id = absint( $artist_id );
 		$is_artist = $artist_id && ec_artist_contract_is_profile( $artist_id );
 		if ( ! $is_artist ) {
@@ -224,7 +225,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 		$sanitized_links = apply_filters( 'extrachill_artist_platform_save_social_links', $sanitized_links, $artist_id, $social_links );
 
 		if ( $this->page_storage_available() ) {
-			$result = $this->write_page_socials( $artist_id, $sanitized_links );
+			$result = $this->write_page_socials( $artist_id, $sanitized_links, $composed );
 		} else {
 			$result = ec_artist_contract_save_legacy_socials( $artist_id, $sanitized_links ) ? true : new WP_Error( 'save_failed', __( 'Failed to save social links.', 'extrachill-artist-platform' ) );
 		}
@@ -252,14 +253,15 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 *
 	 * @param int   $artist_id       Artist profile ID.
 	 * @param array $sanitized_links Sanitized links.
+	 * @param bool  $composed        Whether a composed Link Page save holds the page lock.
 	 * @return true|WP_Error
 	 */
-	public function write_page_socials( $artist_id, $sanitized_links ) {
+	public function write_page_socials( $artist_id, $sanitized_links, $composed = false ) {
 		$link_page_id = $this->link_page_id( $artist_id );
 		if ( ! $link_page_id || ! function_exists( 'ec_artist_save_link_page_fields' ) ) {
 			return new WP_Error( 'link_page_not_found', __( 'This artist has no link page to hold social links.', 'extrachill-artist-platform' ) );
 		}
-		$saved = ec_artist_save_link_page_fields( $link_page_id, array( 'social_links' => $sanitized_links ) );
+		$saved = ec_artist_save_link_page_fields( $link_page_id, array( 'social_links' => $sanitized_links ), $composed );
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
 		}

@@ -91,7 +91,7 @@ function ec_finalize_external_artist_link_page_save( $link_page_id, $artist_id, 
 		}
 	}
 	if ( ! is_wp_error( $result ) && isset( $save_data['social_icons'] ) && is_array( $save_data['social_icons'] ) ) {
-		$social_result = extrachill_artist_platform_social_links()->save( $artist_id, $save_data['social_icons'] );
+		$social_result = extrachill_artist_platform_social_links()->save( $artist_id, $save_data['social_icons'], true );
 		if ( is_wp_error( $social_result ) || false === $social_result ) {
 			$result = is_wp_error( $social_result ) ? $social_result : new WP_Error( 'artist_social_save_failed', 'Artist social links could not be persisted.' );
 		}
@@ -114,7 +114,7 @@ function ec_finalize_external_artist_link_page_save( $link_page_id, $artist_id, 
 	if ( is_wp_error( $result ) ) {
 		$restored = ec_artist_restore_owned_meta_snapshots( $link_page_id, $snapshots );
 		if ( isset( $save_data['social_icons'] ) ) {
-			$social_restore = extrachill_artist_platform_social_links()->save( $artist_id, is_array( $old_socials ) ? $old_socials : array() );
+			$social_restore = extrachill_artist_platform_social_links()->save( $artist_id, is_array( $old_socials ) ? $old_socials : array(), true );
 			$restored       = ! is_wp_error( $social_restore ) && false !== $social_restore && $restored;
 		}
 		if ( array_key_exists( 'profile_image_id', $save_data ) || ! empty( $files_data ) || isset( $save_data['remove_profile_image'] ) ) {

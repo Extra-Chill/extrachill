@@ -118,6 +118,8 @@
 			<file>tests/Unit/Blocks/VenueDoorTabDesignSystemTest.php</file>
 			<file>tests/Unit/Templates/RoundupSharingTest.php</file>
 			<file>tests/RsvpPassDesignSystemTest.php</file>
+			<file>tests/VenueLinkPagesCoordinatedRuntimeTest.php</file>
+			<file>tests/PromoterLinkPagesCoordinatedRuntimeTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>
