@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.3] - 2026-12-23
+
+### Fixed
+- resolve Events artist terms through the events contract
+
 ## [2.62.2] - 2026-12-23
 
 ### Fixed
