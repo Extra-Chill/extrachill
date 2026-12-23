@@ -14,14 +14,23 @@ namespace ExtraChill\CLI\Tests\Support;
 use WP_CLI;
 use WP_CLI\ExitException;
 
+/** Stands in for WP_CLI::confirm() ending PHP when its question is declined. */
+final class DeclinedQuestion extends \RuntimeException {}
+
 /** Turns what a command writes to the terminal, as WP-CLI does with CSV, into echoed output. */
 final class EchoedStdout extends \php_user_filter {
+
+	/** Whether the first question stops the command. */
+	public static bool $declines = false;
 
 	public function filter( $in, $out, &$consumed, bool $closing ): int {
 		$bucket = stream_bucket_make_writeable( $in );
 		while ( $bucket ) {
 			$consumed += $bucket->datalen;
 			echo $bucket->data; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Recorded, never shown.
+			if ( self::$declines && str_ends_with( $bucket->data, ' [y/n] ' ) ) {
+				throw new DeclinedQuestion();
+			}
 			$bucket = stream_bucket_make_writeable( $in );
 		}
 		return PSFS_FEED_ME;
@@ -86,6 +95,19 @@ final class CliRecorder {
 			putenv( false === $shell_pipe ? 'SHELL_PIPE' : 'SHELL_PIPE=' . $shell_pipe ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- Restores the environment.
 			$capture_exit->setValue( null, false );
 			WP_CLI::set_logger( $logger );
+		}
+	}
+
+	/** Run a command and decline its first question. Returns whether it asked one. */
+	public function decline( callable $command ): bool {
+		EchoedStdout::$declines = true;
+		try {
+			$this->run( $command );
+			return false;
+		} catch ( DeclinedQuestion $declined ) {
+			return true;
+		} finally {
+			EchoedStdout::$declines = false;
 		}
 	}
 

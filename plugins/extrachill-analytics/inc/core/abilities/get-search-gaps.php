@@ -202,7 +202,10 @@ function extrachill_analytics_ability_get_search_gaps( $input ) {
 	// 241,666 — the 29,883 explicitly-true bots are now dropped, and all 227,175
 	// NULL/no-flag legacy rows are retained. (`CAST('true' AS JSON)` errored on
 	// this server, so it is intentionally avoided).
-	$where[] = "JSON_EXTRACT(event_data, '$.is_bot') IS NOT TRUE";
+	//
+	// On MySQL that form also drops rows stamped `false`, so the shared filter
+	// compares the value as text.
+	$where[] = extrachill_analytics_human_events_sql();
 
 	// Defense-in-depth for legacy-contaminated rows. The OLD search rule
 	// (is_bot = ua_bot || (no-cookie && empty-UA)) — the #51 root cause — wrote
