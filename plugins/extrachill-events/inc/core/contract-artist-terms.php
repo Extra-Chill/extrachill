@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
  * Read at most two exact-slug artists, preserving database failures.
  *
  * @param string $slug Exact artist slug on the current site.
- * @return array[]|WP_Error Matching terms or a read error.
+ * @return array<int,array{term_id:int,slug:string}>|WP_Error Matching terms or a read error.
  */
 function extrachill_events_read_artist_slug_matches( string $slug ) {
 	global $wpdb;
@@ -46,7 +46,7 @@ function extrachill_events_read_artist_slug_matches( string $slug ) {
  * Read one uncached artist term while preserving database failures.
  *
  * @param int $artist_term_id Artist term ID on the current site.
- * @return array|null|WP_Error Term, absence, or read error.
+ * @return array{term_id:int,slug:string,taxonomy:string}|null|WP_Error Term, absence, or read error.
  */
 function extrachill_events_read_artist_term( int $artist_term_id ) {
 	global $wpdb;

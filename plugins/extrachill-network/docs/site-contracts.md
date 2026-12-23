@@ -122,6 +122,9 @@ Owner: `extrachill-events`, registered as `events`.
 | `extrachill_events_concert_stats( int $user_id )` | The network-active Users stats payload for the current viewer, or `null` if unavailable or denied |
 | `extrachill_events_public_venue( int $venue_id )` | Public venue identity as `array{id, name, link, avatar_url}`, or `null` if missing |
 | `extrachill_events_can_manage_seller_finances( string $type, int $id, int $user_id )` | Whether the user may manage a venue's or promoter's finances, by the same policy as `extrachill/get-commerce-seller`; `false` for unknown sellers |
+| `extrachill_events_contract_artist_term( int $id )`, `extrachill_events_contract_artist_slug_matches( string $slug )` | One Events artist term as a plain array or `null`; at most two exact-slug matches. `WP_Error` on a failed read |
+| `extrachill_events_contract_site_artist_term( int $id, int $blog_id )`, `extrachill_events_contract_site_artist_slug_matches( string $slug, int $blog_id )` | The same reads on an explicit site, for canonical main-site artists. `$blog_id` has no Events default |
+| `extrachill_events_contract_acquire_artist_mapping_lock( int $events_term_id )`, `extrachill_events_contract_release_artist_mapping_lock( string $lock_name )` | Take and release the network-wide lock on one Events artist mapping. `WP_Error` on failure |
 | `extrachill_events_upcoming_published_count()` | Number of distinct published events starting today or later in the Events timezone, or `null` if the site or table is missing |
 
 `$blog_id = 0` means the canonical Events blog (`ec_get_blog_id( 'events' )`). Callers that already carry an explicit Events blog ID (multisite tests, the users plugin's `extrachill_users_events_blog_id` filter) pass it through.
