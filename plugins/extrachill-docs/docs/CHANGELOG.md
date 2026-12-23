@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.19.2] - 2026-12-23
+
+### Fixed
+- make section links work in help articles
+
 ## [0.19.1] - 2026-12-22
 
 ### Fixed

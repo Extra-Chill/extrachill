@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.2] - 2026-12-23
+
+### Fixed
+- alert subscribers when topics are tagged after posting
+
 ## [2.62.1] - 2026-12-22
 
 ### Fixed
