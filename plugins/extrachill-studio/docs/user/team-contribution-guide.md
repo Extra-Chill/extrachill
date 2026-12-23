@@ -48,7 +48,7 @@ An editor selects a title to read the submission, then **Edit / publish on main*
 
 ## When Your Post Goes Live
 
-You receive an Extra Chill notification when an editor publishes your Studio submission. The notification includes the post title and links to the live article. Depending on your notification preferences, it may also be delivered by email or digest.
+You receive an Extra Chill notification when an editor publishes your Studio submission. The notification includes the post title and links to the live article. You also receive an email with a link to the live article.
 
 Studio does not currently send a separate notification while a post is waiting, when an editor requests revisions, or when a post is scheduled.
 
