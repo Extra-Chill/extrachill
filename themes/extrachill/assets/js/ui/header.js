@@ -1,10 +1,11 @@
 /**
  * `extrachill/ui` header piece (`extrachill_ui_header_scroll()`).
  *
- * Marks the pinned header hidden while the reader scrolls down and shows it
- * again on a small scroll up. style.css decides where that hides anything
- * (phones only). The header always shows near the top of the page, while the
- * search overlay is open and while one of its menus is expanded.
+ * Marks the pinned header scrolled away while the reader scrolls down and
+ * clears the mark on a small scroll up. style.css tucks the secondary header
+ * behind the masthead while marked (phones only); the masthead stays pinned.
+ * The mark clears near the top of the page, while the search overlay is open
+ * and while a header menu is expanded.
  *
  * The directives sit on an empty marker inside `.site-header-sticky`, so the
  * header's own markup is not hydrated as one region.
@@ -22,7 +23,7 @@ let anchor = null;
 
 export const { callbacks } = store( 'extrachill/ui', {
 	callbacks: {
-		/** Hide or show the pinned header (on hydration and scroll). */
+		/** Mark or clear the scrolled-away state (on hydration and scroll). */
 		updateHeader() {
 			const { ref } = getElement();
 			const header = ref?.parentElement;
