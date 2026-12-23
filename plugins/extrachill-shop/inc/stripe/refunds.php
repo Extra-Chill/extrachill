@@ -184,9 +184,11 @@ function extrachill_shop_refund_merch_payment( $order, $amount, $reason = '' ) {
 	try {
 		$refund = \Stripe\Refund::create( $params, $options );
 		if ( ! in_array( $refund->status ?? 'succeeded', array( 'succeeded', 'pending' ), true ) ) {
+			extrachill_shop_forget_total_refunded( $order );
 			return new WP_Error( 'refund_failed', 'The payment refund failed.' );
 		}
 	} catch ( \Exception $e ) {
+		extrachill_shop_forget_total_refunded( $order );
 		return new WP_Error( 'refund_failed', 'The payment refund failed. Please retry.' );
 	}
 	// Tag the WooCommerce refund row with this refund ID once it is final
@@ -201,6 +203,20 @@ function extrachill_shop_refund_merch_payment( $order, $amount, $reason = '' ) {
 		}
 	}
 	return true;
+}
+
+/**
+ * Drop WooCommerce's cached refund total after a refused refund.
+ *
+ * WooCommerce deletes the refund row it saved but keeps the total cached with
+ * that refund in it, so the order would read as refunded and block a retry.
+ *
+ * @param WC_Order $order Order.
+ */
+function extrachill_shop_forget_total_refunded( $order ): void {
+	if ( class_exists( 'WC_Cache_Helper' ) ) {
+		wp_cache_delete( WC_Cache_Helper::get_cache_prefix( 'orders' ) . 'total_refunded' . $order->get_id(), 'orders' );
+	}
 }
 
 /**

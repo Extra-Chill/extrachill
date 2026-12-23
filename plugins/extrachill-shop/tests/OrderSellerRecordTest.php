@@ -6,7 +6,7 @@
  */
 
 // Reuse the suite's Stripe, checkout, Shippo and mail doubles.
-require_once __DIR__ . '/MerchCheckoutTest.php';
+require_once __DIR__ . '/fixtures/merch-checkout-order.php';
 require_once __DIR__ . '/ShippingAddressTest.php';
 require_once __DIR__ . '/SellerOrderNotificationsTest.php';
 require_once dirname( __DIR__ ) . '/inc/core/order-seller-index.php';

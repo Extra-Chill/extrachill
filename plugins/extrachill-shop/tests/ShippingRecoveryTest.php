@@ -9,7 +9,7 @@ namespace {
 	use PHPUnit\Framework\TestCase;
 
 	require_once __DIR__ . '/fixtures/class-stripe-application-fee.php';
-	require_once __DIR__ . '/MerchCheckoutTest.php';
+	require_once __DIR__ . '/fixtures/merch-checkout-order.php';
 	require_once __DIR__ . '/SellerOrderNotificationsTest.php';
 	require_once __DIR__ . '/SellerListingTest.php';
 	require_once __DIR__ . '/ShippingAddressTest.php';

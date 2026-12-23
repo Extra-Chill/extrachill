@@ -5,8 +5,7 @@ namespace {
 	function get_userdata( $id ) { return (object) array( 'ID' => $id, 'user_email' => "user$id@example.com" ); }
 	if ( ! function_exists( 'esc_html' ) ) { function esc_html( $text ) { return htmlspecialchars( (string) $text ); } }
 	function ec_send_email( $data ) { $GLOBALS['notification_mail'][] = $data; }
-	// Products registered in `$GLOBALS['test_wc_products']` (Buy now tests) win.
-	function wc_get_product( $id ) { if ( isset( $GLOBALS['test_wc_products'][ $id ] ) ) { return $GLOBALS['test_wc_products'][ $id ]; } return new class( $id ) {
+	function wc_get_product( $id ) { return new class( $id ) {
 		private $id;
 		public function __construct( $id ) { $this->id = $id; }
 		public function get_name() { return 'Product ' . $this->id; }

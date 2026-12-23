@@ -1,7 +1,7 @@
 <?php
 // phpcs:disable -- Test doubles and WordPress/WooCommerce stubs.
 /** Block checkout payment method registration for the Stripe Checkout gateway. */
-require_once __DIR__ . '/MerchCheckoutTest.php';
+require_once __DIR__ . '/fixtures/merch-checkout-order.php';
 require_once __DIR__ . '/fixtures/AbstractPaymentMethodType.php';
 require_once dirname( __DIR__ ) . '/inc/stripe/class-merch-gateway.php';
 
