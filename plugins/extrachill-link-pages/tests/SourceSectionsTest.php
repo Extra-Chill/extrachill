@@ -5,50 +5,20 @@
  * @package ExtraChillLinkPages
  */
 
-use PHPUnit\Framework\TestCase;
-
-if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-	function ec_cross_site_rest_request( $site_key, $method, $path, $args = array() ) {
-		$GLOBALS['ec_test']['cross_site_requests'][] = array( $site_key, $method, $path, $args );
-		return $GLOBALS['ec_test']['cross_site_response'] ?? array();
-	}
-}
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
 /**
  * One-switch sections round trip through the abilities, storage gate and public render.
  */
-final class SourceSectionsTest extends TestCase {
+final class SourceSectionsTest extends LinkPagesTestCase {
 	private $sections;
 
-	protected function setUp(): void {
-		ec_test_reset();
-		unset( $GLOBALS['ec_link_page_tab_route'] );
-		// The registry is append-only per process; duplicates are rejected.
+	public function set_up(): void {
+		parent::set_up();
 		ec_register_link_page_feed_sources();
 		ec_register_link_page_platform_feed_sources();
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array(
-			'ID'          => 40,
-			'post_type'   => 'ec_link_page',
-			'post_status' => 'publish',
-			'post_title'  => 'Band',
-			'post_name'   => 'band',
-		);
-		$GLOBALS['ec_test']['blogs'][4]['posts'][20] = (object) array(
-			'ID'          => 20,
-			'post_type'   => 'profile',
-			'post_status' => 'publish',
-		);
-		$GLOBALS['wp_query']                         = new class() extends stdClass {
-			public $posts      = array();
-			public $query_vars = array();
-			public $is_404     = true;
-
-			public function get_queried_object() {
-				return $this->queried_object ?? null;
-			}
-		};
-		$_SERVER['HTTP_HOST']                        = wp_parse_url( ec_link_page_public_base_url(), PHP_URL_HOST );
-		$_SERVER['REQUEST_URI']                      = '/band/';
+		$this->create_link_page( 40, array( 'post_title' => 'Band', 'post_name' => 'band' ) );
+		$this->create_profile();
 		$this->sections                              = array(
 			array(
 				'id'            => '40-section-1',
@@ -65,14 +35,14 @@ final class SourceSectionsTest extends TestCase {
 		$this->assertTrue( ec_assign_link_page_owner( 40, 'post:4:profile:20' ) );
 		update_post_meta( 40, '_link_page_links', $this->sections );
 		update_post_meta( 40, '_link_page_next_section_id', 1 );
-		$GLOBALS['ec_test']['cross_site_requests'] = array();
-		$GLOBALS['ec_test']['cross_site_response'] = array(
+		$this->cross_site_requests = array();
+		$this->cross_site_response = array(
 			'owner_type' => 'artist',
 			'upcoming'   => array(
 				array(
 					'title'        => 'Far Signal Tour at Signal Room',
 					'permalink'    => 'https://events.test/far-signal-tour/',
-					'date_iso'     => '2030-06-14T20:00:00+00:00',
+					'date_iso'     => '2099-06-14T20:00:00+00:00',
 					'venue_name'   => 'Signal Room DIY',
 					'ticket_offer' => array(
 						'state' => 'open',
@@ -82,10 +52,6 @@ final class SourceSectionsTest extends TestCase {
 				),
 			),
 		);
-	}
-
-	protected function tearDown(): void {
-		unset( $_SERVER['HTTP_HOST'], $_SERVER['REQUEST_URI'], $GLOBALS['ec_link_page_tab_route'] );
 	}
 
 	private function allow_owner(): void {
@@ -109,11 +75,10 @@ final class SourceSectionsTest extends TestCase {
 		);
 	}
 
-	private function render_page(): string {
+	private function visit(): string {
+		$this->request( '/band/' );
 		ec_resolve_link_page_public_query();
-		ob_start();
-		require dirname( __DIR__ ) . '/templates/single-link-page.php';
-		return ob_get_clean();
+		return $this->render_page();
 	}
 
 	private function entry( array $document, string $id ): array {
@@ -143,7 +108,7 @@ final class SourceSectionsTest extends TestCase {
 			),
 			$this->entry( $listed, 'shows' )
 		);
-		$this->assertSame( array(), $GLOBALS['ec_test']['cross_site_requests'], 'Opening the editor never calls another site.' );
+		$this->assertSame( array(), $this->cross_site_requests, 'Opening the editor never calls another site.' );
 
 		$document = $this->set( 'shows', true );
 		$this->assertSame(
@@ -166,17 +131,17 @@ final class SourceSectionsTest extends TestCase {
 		$this->assertSame( $document, $this->set( 'shows', true ), 'Turning it on again changes nothing.' );
 		$this->assertCount( 2, get_post_meta( 40, '_link_page_links', true ) );
 
-		$html = $this->render_page();
+		$html = $this->visit();
 		$this->assertStringContainsString( '<h2 class="extrch-link-page-section-title">Upcoming Shows</h2>', $html );
 		$this->assertStringContainsString( 'href="https://events.test/far-signal-tour/#buy-tickets"', $html );
 		$this->assertStringContainsString( 'Far Signal Tour at Signal Room', $html );
 		$this->assertStringContainsString( 'Buy tickets — USD 15.00', $html );
 		$this->assertStringContainsString( 'Listen', $html );
-		$inputs = array_map( static fn( $request ) => $request[3]['query']['input'] ?? null, $GLOBALS['ec_test']['cross_site_requests'] );
+		$inputs = array_map( static fn( $request ) => $request[3]['query']['input'] ?? null, $this->cross_site_requests );
 		$this->assertContains(
 			array(
 				'owner_reference' => 'post:4:profile:20',
-				'limit'           => 10,
+				'limit'           => '10',
 			),
 			$inputs,
 			'Shows come from the page owner, never from anything typed.'
@@ -185,19 +150,16 @@ final class SourceSectionsTest extends TestCase {
 		$off = $this->set( 'shows', false );
 		$this->assertFalse( $this->entry( $off, 'shows' )['enabled'] );
 		$this->assertSame( $this->sections, get_post_meta( 40, '_link_page_links', true ) );
-		$this->assertStringNotContainsString( 'Far Signal Tour at Signal Room', $this->render_page() );
+		$this->assertStringNotContainsString( 'Far Signal Tour at Signal Room', $this->visit() );
 	}
 
 	public function test_venue_owner_gets_the_same_switch_and_its_shows_come_from_the_venue(): void {
-		$GLOBALS['ec_test']['blogs'][7]['terms'][1524] = (object) array(
-			'term_id'  => 1524,
-			'taxonomy' => 'venue',
-		);
+		$this->create_place( 1524, 'venue' );
 		delete_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY );
 		$this->assertTrue( ec_assign_link_page_owner( 40, 'term:7:venue:1524' ) );
 		$this->allow_owner();
-		$GLOBALS['ec_test']['cross_site_response']['owner_type'] = 'venue';
-		$GLOBALS['ec_test']['cross_site_requests']               = array();
+		$this->cross_site_response['owner_type'] = 'venue';
+		$this->cross_site_requests               = array();
 
 		$document = $this->set( 'shows', true );
 		$this->assertSame(
@@ -208,10 +170,9 @@ final class SourceSectionsTest extends TestCase {
 			),
 			$this->entry( $document, 'shows' )
 		);
-		$this->assertSame( 'term:7:venue:1524', $GLOBALS['ec_test']['cross_site_requests'][0][3]['query']['input']['owner_reference'] );
-		$html = $this->render_page();
+		$this->assertSame( 'term:7:venue:1524', $this->cross_site_requests[0][3]['query']['input']['owner_reference'] );
+		$html = $this->visit();
 		$this->assertStringContainsString( 'href="https://events.test/far-signal-tour/#buy-tickets"', $html );
-		unset( $GLOBALS['ec_test']['blogs'][7]['terms'][1524] );
 	}
 
 	public function test_a_later_editor_save_keeps_the_shows_section(): void {
@@ -224,7 +185,7 @@ final class SourceSectionsTest extends TestCase {
 
 	public function test_empty_state_counts_zero_and_renders_nothing_until_a_show_exists(): void {
 		$this->allow_owner();
-		$GLOBALS['ec_test']['cross_site_response'] = array( 'upcoming' => array() );
+		$this->cross_site_response = array( 'upcoming' => array() );
 		$document                                  = $this->set( 'shows', true );
 		$this->assertSame(
 			array(
@@ -234,7 +195,7 @@ final class SourceSectionsTest extends TestCase {
 			),
 			$this->entry( $document, 'shows' )
 		);
-		$this->assertStringNotContainsString( 'Upcoming Shows', $this->render_page() );
+		$this->assertStringNotContainsString( 'Upcoming Shows', $this->visit() );
 	}
 
 	public function test_switch_needs_page_permission_and_a_one_switch_source(): void {
@@ -316,19 +277,27 @@ final class SourceSectionsTest extends TestCase {
 	 *
 	 * The read-only render adapter never creates the artist mapping, so without
 	 * this the page stayed empty until someone opened the artist profile.
-	 *
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
 	 */
 	public function test_turning_shows_on_for_an_artist_links_them_to_their_events_calendar(): void {
-		// Isolated process: these network helpers would change other tests' owner resolution.
-		eval( 'function ec_get_blog_id( $name ) { return array( "artist" => 4, "events" => 7, "main" => 1 )[ $name ] ?? 0; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Defined only inside this isolated process.
-		eval( 'function ec_get_artist_identity( $args ) { return 20 === (int) $args["profile_id"] ? array( "binding_valid" => true, "status" => "publish", "term_id" => 501 ) : array(); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Defined only inside this isolated process.
-		$GLOBALS['ec_test']['blogs'][4]['posts'][20]->post_type = 'artist_profile';
+		$term_id = ec_with_blog(
+			(int) ec_get_blog_id( 'main' ),
+			static function (): int {
+				$term_id = self::factory()->term->create( array( 'taxonomy' => 'artist' ) );
+				update_term_meta( $term_id, '_artist_profile_id', 20 );
+				return $term_id;
+			}
+		);
+		ec_with_blog(
+			(int) ec_get_blog_id( 'artist' ),
+			static function () use ( $term_id ): void {
+				set_post_type( 20, 'artist_profile' );
+				update_post_meta( 20, '_artist_term_id', $term_id );
+			}
+		);
 		delete_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY );
 		$this->assertTrue( ec_assign_link_page_owner( 40, 'post:4:artist_profile:20' ) );
 		$this->allow_owner();
-		$GLOBALS['ec_test']['cross_site_requests'] = array();
+		$this->cross_site_requests = array();
 
 		$this->assertTrue( $this->entry( $this->set( 'shows', true ), 'shows' )['enabled'] );
 		$this->assertSame(
@@ -339,20 +308,20 @@ final class SourceSectionsTest extends TestCase {
 				array(
 					'body' => array(
 						'input' => array(
-							'artist_term_id' => 501,
+							'artist_term_id' => $term_id,
 							'scope'          => 'upcoming',
 							'limit'          => 1,
 						),
 					),
 				),
 			),
-			$GLOBALS['ec_test']['cross_site_requests'][0],
+			$this->cross_site_requests[0],
 			'Events resolves the artist before the first render.'
 		);
 
-		$GLOBALS['ec_test']['cross_site_requests'] = array();
+		$this->cross_site_requests = array();
 		$this->set( 'shows', true );
-		$paths = array_column( $GLOBALS['ec_test']['cross_site_requests'], 2 );
+		$paths = array_column( $this->cross_site_requests, 2 );
 		$this->assertNotContains( '/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run', $paths, 'An already-on section is not linked again.' );
 	}
 }

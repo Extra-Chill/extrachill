@@ -12,7 +12,7 @@ You can search Extra Chill, Extra Chill Community, Extra Chill Events, Extra Chi
 
 ## Can I search the forums?
 
-Yes. Search from the community site with **This site** picked, or pick **Entire network** from anywhere. Forum replies appear as **Re:** followed by the topic's title, and opening one takes you right to that reply.
+Yes. Search from the community site with **This site** picked, or pick **Entire network** from anywhere. Replies are grouped by topic. If the topic itself matches, the result opens the topic. If only replies match, it starts with **Re:** and opens the best matching reply.
 
 ## Can I find shows and concerts?
 
@@ -26,7 +26,7 @@ Link pages don't appear in search. Search for the artist's name to find their ar
 
 A few things to try:
 
-- Check the spelling.
+- Check the spelling, or pick a name under **Did you mean:** if you see one.
 - Use whole words. Partial words like "guita" won't match "guitar."
 - Use fewer, more specific words.
 - Search again with **Entire network** picked.
@@ -37,7 +37,7 @@ When nothing contains every word you typed, search shows results that match some
 
 ## How are results ordered?
 
-The closest matches come first. An exact title match ranks highest, followed by titles containing your words, then results that mention your words often. Newer content gets a small boost when matches are close.
+You can choose **Sort by Relevance**, **Sort by Recent**, or **Sort by Oldest** above your results. With relevance, the closest matches come first. An exact title match ranks highest, followed by titles containing your words, then results that mention your words often. Newer content gets a small boost when matches are close.
 
 ## Do I need an account to search?
 

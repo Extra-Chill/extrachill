@@ -5,6 +5,100 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.194.2] - 2026-12-23
+
+### Fixed
+- qualify venues whose listings link to Event JSON-LD pages
+
+## [0.194.1] - 2026-12-23
+
+### Changed
+- use the Agents API approval store and resolver
+
+## [0.194.0] - 2026-12-23
+
+### Added
+- send claim and event submission review notices to the team channel
+
+### Fixed
+- stop unknown input crashing two abilities with empty schemas
+
+## [0.193.3] - 2026-12-23
+
+### Fixed
+- resolve Events artist terms through the events contract
+
+## [0.193.2] - 2026-12-22
+
+### Fixed
+- approve artist and listings sources with current Data Machine abilities
+
+## [0.193.1] - 2026-12-22
+
+### Fixed
+- keep calendar feed shows and digest errors correct, tested on real WordPress
+
+## [0.193.0] - 2026-12-22
+
+### Added
+- verify artists by Instagram DM and show reviewers only what matched
+
+## [0.192.0] - 2026-12-22
+
+### Added
+- connect flyer-only venues to Instagram during expansion
+
+### Changed
+- load Tickets tab payouts and totals in one request
+
+### Fixed
+- answer payout status from the synced seller record
+
+## [0.191.1] - 2026-12-22
+
+### Fixed
+- return schema-valid scope_evidence for claimed event sources
+
+## [0.191.0] - 2026-12-22
+
+### Added
+- turn the claim approval email into a guide to the platform tools
+
+## [0.190.0] - 2026-12-22
+
+### Added
+- center the logo on phones and replace the notification bell with an avatar dot
+
+## [0.189.0] - 2026-12-21
+
+### Added
+- own music-specific event behavior behind data-machine-events filters
+
+## [0.188.8] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
+## [0.188.7] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
+## [0.188.6] - 2026-12-21
+
+### Changed
+- route cross-site storage through owner contracts
+
+## [0.188.5] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
+## [0.188.4] - 2026-12-21
+
+### Changed
+- route remaining cross-site reads through site contracts
+
 ## [0.188.3] - 2026-12-20
 
 ### Fixed

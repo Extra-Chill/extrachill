@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Extra Chill News Wire
  * Description: Music news coverage with topic archives and custom story templates.
- * Version: 0.10.0
+ * Version: 0.10.1
  * Requires PHP: 8.4
  * Requires Plugins: data-machine
  * Author: Chris Huber
@@ -21,6 +21,7 @@ define( 'EC_NEWS_WIRE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EC_NEWS_WIRE_INCLUDE_DIR', EC_NEWS_WIRE_PLUGIN_DIR . 'includes/' );
 define( 'EC_NEWS_WIRE_TEMPLATE_DIR', EC_NEWS_WIRE_PLUGIN_DIR . 'templates/' );
 
+require_once __DIR__ . '/contract.php';
 require_once EC_NEWS_WIRE_INCLUDE_DIR . 'core/post-types.php';
 require_once EC_NEWS_WIRE_INCLUDE_DIR . 'news-wire-post-type.php';
 require_once EC_NEWS_WIRE_INCLUDE_DIR . 'news-wire-meta.php';

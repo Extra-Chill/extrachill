@@ -34,6 +34,44 @@ if ( defined( 'EXTRACHILL_EVENTS_CONTRACT_FILE' ) ) {
 }
 define( 'EXTRACHILL_EVENTS_CONTRACT_FILE', __FILE__ );
 
+if ( ! function_exists( 'extrachill_events_upcoming_published_count' ) ) {
+	/**
+	 * Count events starting today or later, or return null if storage is unavailable.
+	 *
+	 * The owner post type may not be registered in the origin process after
+	 * switch_to_blog(). Query the dates table against Events local midnight.
+	 */
+	function extrachill_events_upcoming_published_count(): ?int {
+		$blog_id = extrachill_events_contract_blog_id();
+		if ( $blog_id < 1 ) {
+			return null;
+		}
+
+		return extrachill_events_contract_run(
+			static function (): ?int {
+				global $wpdb;
+
+				$table = $wpdb->prefix . 'datamachine_event_dates';
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Check whether the owner schema is installed.
+				if ( $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
+					return null;
+				}
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Landing-page metrics cache the result.
+				return (int) $wpdb->get_var(
+					$wpdb->prepare(
+						'SELECT COUNT(DISTINCT post_id) FROM %i WHERE post_status = %s AND start_datetime >= %s',
+						$table,
+						'publish',
+						current_time( 'Y-m-d' ) . ' 00:00:00'
+					)
+				);
+			},
+			$blog_id
+		);
+	}
+}
+
 if ( ! defined( 'EXTRACHILL_EVENTS_CONTRACT_ROUTES' ) ) {
 	define(
 		'EXTRACHILL_EVENTS_CONTRACT_ROUTES',
@@ -118,7 +156,112 @@ if ( ! function_exists( 'extrachill_events_contract_run' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_events_read_upcoming_term_counts' ) ) {
+	/**
+	 * Read the warm bulk term-count cache on Events, or null on a cold miss.
+	 *
+	 * @param string $taxonomy Taxonomy slug.
+	 * @param int    $blog_id  Events blog ID.
+	 * @return array|null
+	 */
+	function extrachill_events_read_upcoming_term_counts( string $taxonomy, int $blog_id ): ?array {
+		if ( $blog_id < 1 || ! preg_match( '/\A[a-z0-9_-]+\z/', $taxonomy ) ) {
+			return null;
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $taxonomy ): ?array {
+				$terms = get_transient( 'ec_upcoming_counts_' . $taxonomy );
+				return is_array( $terms ) ? $terms : null;
+			},
+			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_cache_upcoming_term_counts' ) ) {
+	/**
+	 * Cache the term rows returned by the Events bulk counts route.
+	 *
+	 * @param string $taxonomy Taxonomy slug.
+	 * @param array  $terms    Bulk count rows.
+	 * @param int    $blog_id  Events blog ID.
+	 */
+	function extrachill_events_cache_upcoming_term_counts( string $taxonomy, array $terms, int $blog_id ): void {
+		if ( $blog_id < 1 || ! preg_match( '/\A[a-z0-9_-]+\z/', $taxonomy ) ) {
+			return;
+		}
+
+		extrachill_events_contract_run(
+			static fn() => set_transient( 'ec_upcoming_counts_' . $taxonomy, $terms, 6 * HOUR_IN_SECONDS ),
+			$blog_id
+		);
+	}
+}
+
 // ---- Plain-value readers for other blogs.
+if ( ! function_exists( 'extrachill_events_attendance_target_state' ) ) {
+	/** Read the event target state without passing a foreign post object to Users. */
+	function extrachill_events_attendance_target_state( int $event_id, int $blog_id ): string {
+		if ( $event_id < 1 ) {
+			return 'event_not_found';
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $event_id ): string {
+				$post = get_post( $event_id );
+				if ( ! $post instanceof WP_Post ) {
+					return 'event_not_found';
+				}
+				if ( 'data_machine_events' !== $post->post_type ) {
+					return 'invalid_event_post_type';
+				}
+				return 'publish' === $post->post_status ? 'published' : 'event_not_published';
+			},
+			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_event_permalink' ) ) {
+	/** Resolve an event's permalink in its own site context. */
+	function extrachill_events_event_permalink( int $event_id, int $blog_id ): string {
+		if ( $event_id < 1 ) {
+			return '';
+		}
+		return extrachill_events_contract_run( static fn (): string => (string) get_permalink( $event_id ), $blog_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_event_title' ) ) {
+	/** Resolve the formatted title in its own site context. */
+	function extrachill_events_event_title( int $event_id, int $blog_id ): string {
+		if ( $event_id < 1 ) {
+			return '';
+		}
+		return extrachill_events_contract_run( static fn (): string => get_the_title( $event_id ), $blog_id );
+	}
+}
+if ( ! function_exists( 'extrachill_events_term_archive_url' ) ) {
+	/** Resolve a supported Events taxonomy archive on the target site. */
+	function extrachill_events_term_archive_url( string $slug, string $taxonomy, int $blog_id ): string {
+		if ( '' === $slug || ! in_array( $taxonomy, array( 'artist', 'venue', 'location' ), true ) ) {
+			return '';
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $slug, $taxonomy ): string {
+				$term = get_term_by( 'slug', $slug, $taxonomy );
+				if ( ! $term instanceof WP_Term ) {
+					return '';
+				}
+				$link = get_term_link( $term, $taxonomy );
+				return is_wp_error( $link ) ? '' : $link;
+			},
+			$blog_id
+		);
+	}
+}
+
 if ( ! function_exists( 'extrachill_events_event_scene_city' ) ) {
 	/**
 	 * An event's digest city (city-depth `location` term), from any blog.
@@ -216,6 +359,33 @@ if ( ! function_exists( 'extrachill_events_artist_home_city_for_term' ) ) {
 				return $term instanceof WP_Term ? extrachill_events_artist_home_city( $term ) : '';
 			},
 			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_artist_top_show_city' ) ) {
+	/**
+	 * The city an Events artist term plays most, from any blog.
+	 *
+	 * Unlike extrachill_events_artist_home_city_for_term(), this never falls
+	 * back to the profile's hometown and is not cached.
+	 *
+	 * @param int $artist_term_id Events artist term ID.
+	 * @return string City label such as "Charleston, SC", or '' when unknown.
+	 */
+	function extrachill_events_artist_top_show_city( int $artist_term_id ): string {
+		if ( $artist_term_id < 1 ) {
+			return '';
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $artist_term_id ): string {
+				$city_id = extrachill_events_pick_home_city_term(
+					extrachill_events_artist_location_counts( $artist_term_id ),
+					'extrachill_events_location_is_city'
+				);
+				return $city_id > 0 ? extrachill_events_location_city_label( $city_id ) : '';
+			}
 		);
 	}
 }
@@ -647,5 +817,280 @@ if ( ! function_exists( 'extrachill_events_artist_home_city' ) ) {
 
 		set_transient( $key, array( 'city' => $city ), EXTRACHILL_EVENTS_ARTIST_HOME_CITY_TTL );
 		return $city;
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_artist_term_url' ) ) {
+	/** Return the Events artist archive, or the Events home URL on lookup failure. */
+	function extrachill_events_artist_term_url( int $term_id ): string {
+		if ( $term_id < 1 || ! ec_get_blog_id( 'events' ) ) {
+			return home_url( '/' );
+		}
+		return extrachill_events_contract_run( static function () use ( $term_id ): string {
+			$link = get_term_link( $term_id, 'artist' );
+			return is_wp_error( $link ) ? home_url( '/' ) : (string) $link;
+		} );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_artist_instagram_url' ) ) {
+	/**
+	 * The Instagram profile stored on an Events artist term, from any blog.
+	 *
+	 * This is the link the artist archive shows. An approved Instagram event
+	 * source also fills it, so pass a user to leave out an account that user
+	 * submitted.
+	 *
+	 * @param int $term_id         Events artist term ID.
+	 * @param int $exclude_user_id User whose own submissions do not count, or 0.
+	 * @return string Profile URL, or '' when there is none.
+	 */
+	function extrachill_events_artist_instagram_url( int $term_id, int $exclude_user_id = 0 ): string {
+		if ( $term_id < 1 ) {
+			return '';
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $term_id, $exclude_user_id ): string {
+				require_once __DIR__ . '/inc/core/contract-artist-instagram.php';
+				return extrachill_events_read_artist_instagram_url( $term_id, $exclude_user_id );
+			}
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_invalidate_artist_claim_cache' ) ) {
+	/** Purge the legacy Events transient and the optional public archive cache. */
+	function extrachill_events_invalidate_artist_claim_cache( int $term_id, string $archive_url ): void {
+		$blog_id = (int) ec_get_blog_id( 'events' );
+		if ( $term_id < 1 || $blog_id < 1 ) {
+			return;
+		}
+		extrachill_events_contract_run( static function () use ( $term_id ): void {
+			delete_transient( 'extrachill_events_artist_claim_state_' . $term_id );
+		} );
+		if ( '' !== $archive_url && function_exists( 'extrachill_cache_delete_url' ) ) {
+			extrachill_cache_delete_url( $archive_url, $blog_id );
+		}
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_claim_subject' ) ) {
+	/**
+	 * Resolve the public label and URL of a venue or promoter claim subject.
+	 *
+	 * @param string $taxonomy Venue or promoter taxonomy.
+	 * @param int    $term_id  Events term ID.
+	 * @return array{name:string,url:string}
+	 */
+	function extrachill_events_claim_subject( string $taxonomy, int $term_id ): array {
+		$empty = array(
+			'name' => '',
+			'url'  => '',
+		);
+		if ( $term_id < 1 || ! in_array( $taxonomy, array( 'venue', 'promoter' ), true ) ) {
+			return $empty;
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $taxonomy, $term_id, $empty ): array {
+				$term = get_term( $term_id, $taxonomy );
+				if ( ! $term || is_wp_error( $term ) ) {
+					return $empty;
+				}
+				$link = get_term_link( $term );
+				return array(
+					'name' => (string) $term->name,
+					'url'  => is_wp_error( $link ) ? '' : $link,
+				);
+			}
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_canonical_locations' ) ) {
+	/**
+	 * Read canonical Events locations as plain projections.
+	 *
+	 * @param array $input Ability query fields.
+	 * @param int   $blog_id Canonical Events site ID.
+	 * @return array|WP_Error
+	 */
+	function extrachill_events_canonical_locations( array $input, int $blog_id ): array|WP_Error {
+		if ( $blog_id < 1 ) {
+			return new WP_Error( 'events_site_unavailable', __( 'The canonical Events site is unavailable.', 'extrachill-events' ), array( 'status' => 500 ) );
+		}
+		foreach ( array( 'mode', 'search', 'slug' ) as $field ) {
+			if ( isset( $input[ $field ] ) && ! is_string( $input[ $field ] ) ) {
+				return new WP_Error( 'invalid_location_input', __( 'Location query fields must be strings.', 'extrachill-events' ), array( 'status' => 400 ) );
+			}
+		}
+		require_once __DIR__ . '/inc/core/contract-public-entities.php';
+		return extrachill_events_contract_run( static fn() => extrachill_events_read_locations( $input ), $blog_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_canonical_public_entity_projections' ) ) {
+	/**
+	 * Read canonical Events public entity projections as plain projections.
+	 *
+	 * @param array $input Ability query fields.
+	 * @param int   $blog_id Canonical Events site ID.
+	 * @return array|WP_Error
+	 */
+	function extrachill_events_canonical_public_entity_projections( array $input, int $blog_id ): array|WP_Error {
+		if ( $blog_id < 1 ) {
+			return new WP_Error( 'events_site_unavailable', __( 'The canonical Events site is unavailable.', 'extrachill-events' ), array( 'status' => 500 ) );
+		}
+		if ( ! isset( $input['items'] ) || ! is_array( $input['items'] ) ) {
+			return new WP_Error( 'invalid_projection_items', __( 'Projection items are required.', 'extrachill-events' ), array( 'status' => 400 ) );
+		}
+		foreach ( $input['items'] as $item ) {
+			if ( ! is_array( $item ) || ! in_array( $item['entity_type'] ?? null, array( 'venue', 'location', 'local_scene_digest' ), true ) || ! is_string( $item['slug'] ?? null ) || '' === $item['slug'] ) {
+				return new WP_Error( 'invalid_projection_items', __( 'Projection items require an entity type and slug.', 'extrachill-events' ), array( 'status' => 400 ) );
+			}
+		}
+		require_once __DIR__ . '/inc/core/contract-public-entities.php';
+		return extrachill_events_contract_run( static fn() => extrachill_events_read_public_entity_projections( $input ), $blog_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_load_artist_terms' ) ) {
+	/**
+	 * Load the artist term queries unless another release already declared them.
+	 *
+	 * A deploy can swap the plugin directory mid-request, so the same file may
+	 * already be loaded from a different real path that require_once cannot match.
+	 */
+	function extrachill_events_contract_load_artist_terms(): void {
+		if ( ! function_exists( 'extrachill_events_read_artist_term' ) ) {
+			require_once __DIR__ . '/inc/core/contract-artist-terms.php';
+		}
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_load_artist_mapping_lock' ) ) {
+	/** Load the artist mapping lock unless another release already declared it. */
+	function extrachill_events_contract_load_artist_mapping_lock(): void {
+		if ( ! class_exists( \ExtraChillEvents\Core\ArtistMappingLock::class, false ) ) {
+			require_once __DIR__ . '/inc/core/ArtistMappingLock.php';
+		}
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_artist_term' ) ) {
+	/** Read one Events artist without leaking a term object across sites. */
+	function extrachill_events_contract_artist_term( int $id ) {
+		return $id > 0 ? extrachill_events_contract_run( static function () use ( $id ) {
+			extrachill_events_contract_load_artist_terms();
+			return extrachill_events_read_artist_term( $id );
+		} ) : null;
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_artist_slug_matches' ) ) {
+	/** Read at most two exact-slug Events artists. */
+	function extrachill_events_contract_artist_slug_matches( string $slug ) {
+		return '' !== $slug ? extrachill_events_contract_run( static function () use ( $slug ) {
+			extrachill_events_contract_load_artist_terms();
+			return extrachill_events_read_artist_slug_matches( $slug );
+		} ) : array();
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_site_artist_term' ) ) {
+	/**
+	 * Read one uncached artist term on an explicit site, such as the main site.
+	 *
+	 * @param int $id      Artist term ID on that site.
+	 * @param int $blog_id Site to read. There is no Events default.
+	 * @return array{term_id:int,slug:string,taxonomy:string}|null|WP_Error Term, absence, or read error.
+	 */
+	function extrachill_events_contract_site_artist_term( int $id, int $blog_id ) {
+		return $id > 0 && $blog_id > 0 ? extrachill_events_contract_run( static function () use ( $id ) {
+			extrachill_events_contract_load_artist_terms();
+			return extrachill_events_read_artist_term( $id );
+		}, $blog_id ) : null;
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_site_artist_slug_matches' ) ) {
+	/**
+	 * Read at most two exact-slug artists on an explicit site, such as the main site.
+	 *
+	 * @param string $slug    Exact artist slug.
+	 * @param int    $blog_id Site to read. There is no Events default.
+	 * @return array<int,array{term_id:int,slug:string}>|WP_Error Matching terms or a read error.
+	 */
+	function extrachill_events_contract_site_artist_slug_matches( string $slug, int $blog_id ) {
+		return '' !== $slug && $blog_id > 0 ? extrachill_events_contract_run( static function () use ( $slug ) {
+			extrachill_events_contract_load_artist_terms();
+			return extrachill_events_read_artist_slug_matches( $slug );
+		}, $blog_id ) : array();
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_acquire_artist_mapping_lock' ) ) {
+	/**
+	 * Serialize mapping changes for one Events artist term.
+	 *
+	 * The lock is network-wide, so it does not depend on the current blog.
+	 *
+	 * @param int $events_term_id Events artist term ID.
+	 * @return string|WP_Error Lock name to release, or a stable failure.
+	 */
+	function extrachill_events_contract_acquire_artist_mapping_lock( int $events_term_id ) {
+		extrachill_events_contract_load_artist_mapping_lock();
+		return \ExtraChillEvents\Core\ArtistMappingLock::acquire( $events_term_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_release_artist_mapping_lock' ) ) {
+	/**
+	 * Release a lock taken by extrachill_events_contract_acquire_artist_mapping_lock().
+	 *
+	 * @param string $lock_name Lock name returned by the acquire helper.
+	 * @return true|WP_Error True on release, or a stable failure.
+	 */
+	function extrachill_events_contract_release_artist_mapping_lock( string $lock_name ) {
+		extrachill_events_contract_load_artist_mapping_lock();
+		return \ExtraChillEvents\Core\ArtistMappingLock::release( $lock_name );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_event_exists' ) ) {
+	/**
+	 * Check for an Events record regardless of publication status.
+	 *
+	 * @param int $event_id Events post ID.
+	 */
+	function extrachill_events_event_exists( int $event_id ): bool {
+		$blog_id = (int) ec_get_blog_id( 'events' );
+		return $blog_id > 0 && $event_id > 0 && ec_with_blog(
+			$blog_id,
+			static fn(): bool => 'data_machine_events' === get_post_type( $event_id )
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_can_manage_seller_finances' ) ) {
+	/**
+	 * Whether a user may manage a venue's or promoter's finances.
+	 *
+	 * Lets Shop answer read-only seller requests without booting an Events
+	 * worker just to ask. Unknown sellers and failed reads are refused.
+	 *
+	 * @param string $type    Seller type: venue or promoter.
+	 * @param int    $id      Events term ID.
+	 * @param int    $user_id Network user ID.
+	 */
+	function extrachill_events_can_manage_seller_finances( string $type, int $id, int $user_id ): bool {
+		if ( $id < 1 || $user_id < 1 || ! in_array( $type, array( 'venue', 'promoter' ), true ) ) {
+			return false;
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $type, $id, $user_id ): bool {
+				require_once __DIR__ . '/inc/core/contract-seller-finances.php';
+				return extrachill_events_read_seller_finance_authority( $type, $id, $user_id );
+			}
+		);
 	}
 }

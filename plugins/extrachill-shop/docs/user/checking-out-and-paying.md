@@ -14,12 +14,11 @@ Checkout takes a couple of minutes. You enter where your order should go, agree 
 2. Enter your email address and your billing and shipping details. Double-check the address, because the seller ships to exactly what you type.
 3. Check your total. Shipping is a flat $5 per order, or free when every item ships free.
 4. Check the box to agree to the [Terms of Service](https://extrachill.com/terms-of-service/) and [Privacy Policy](https://extrachill.com/privacy-policy/). You can't place the order without it.
-5. Choose **Pay securely** to go to the secure payment page.
-6. Pay on the secure payment page.
+5. Select **Place Order**. You'll go to a secure page to pay.
 
 ## Pay on the Secure Payment Page
 
-After you place your order, you go to a secure payment page that shows each item and your shipping. Pay there.
+The payment page shows each item and your shipping. Pay there.
 
 When your payment goes through, you come back to an order confirmation page and get a confirmation email. See [Your Orders, Shipping, and Returns](your-orders.md) for what happens next.
 

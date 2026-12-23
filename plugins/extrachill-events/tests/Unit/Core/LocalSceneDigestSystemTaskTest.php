@@ -3,15 +3,22 @@
 
 namespace ExtraChillEvents\Tests\Unit\Core;
 
-use PHPUnit\Framework\TestCase;
+use DateTimeImmutable;
+use DateTimeZone;
+use ExtraChillEvents\Providers\IngestionProvider;
+use ExtraChillEvents\Steps\LocalSceneDigest\LocalSceneDigestSystemTask;
+use ExtraChillEvents\Tests\Support\DigestFixtures;
+use WP_UnitTestCase;
 
-require_once __DIR__ . '/Stubs/digest-stubs.php';
-require_once __DIR__ . '/Stubs/system-task-base-stub.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Steps/LocalSceneDigest/LocalSceneDigestSystemTask.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
+require_once dirname( __DIR__, 2 ) . '/Support/DigestFixtures.php';
 
-class LocalSceneDigestSystemTaskTest extends TestCase {
+/** Runs the weekly digest task against stored Data Machine jobs. */
+class LocalSceneDigestSystemTaskTest extends WP_UnitTestCase {
+	use DigestFixtures;
+
 	public function test_task_is_feature_gated_and_manually_runnable(): void {
-		$task = new \ExtraChillEvents\Steps\LocalSceneDigest\LocalSceneDigestSystemTask();
+		$task = new LocalSceneDigestSystemTask();
 		$meta = $task::getTaskMeta();
 		$this->assertSame( 'extrachill_local_scene_digest', $task->getTaskType() );
 		$this->assertSame( 'extrachill_local_scene_digest_enabled', $meta['setting_key'] );
@@ -26,101 +33,81 @@ class LocalSceneDigestSystemTaskTest extends TestCase {
 	}
 
 	public function test_execute_fails_job_for_retryable_runner_evidence(): void {
-		$GLOBALS['ec_test_systemtask_calls']          = array();
-		$GLOBALS['ec_test_plugin_settings_reads']     = array();
-		$GLOBALS['ec_test_plugin_settings']           = array( 'extrachill_local_scene_digest_enabled' => true );
-		$task = new class() extends \ExtraChillEvents\Steps\LocalSceneDigest\LocalSceneDigestSystemTask {
-			protected function runDigest( array $params ): array {
-				return array(
-					'counts'            => array( 'retryable_failures' => 1 ),
-					'failures'          => array( 'candidate_query_failed' => 1 ),
-					'retryable_failure' => true,
-				);
-			}
-		};
-		$task->executeTask( 41, array( 'dry_run' => true ) );
+		$this->publish_austin_show();
+		remove_filter( 'extrachill_users_entity_subscription_producer_authorized', 'extrachill_events_authorize_local_scene_digest_producer' );
 
-		$this->assertEmpty( $GLOBALS['ec_test_plugin_settings_reads'] );
-		$this->assertSame( 'failJob', $GLOBALS['ec_test_systemtask_calls'][0]['method'] );
-		$this->assertSame( 'Local Scene digest encountered a retryable delivery failure.', $GLOBALS['ec_test_systemtask_calls'][0]['message'] );
-		$this->assertStringNotContainsString( 'location', strtolower( $GLOBALS['ec_test_systemtask_calls'][0]['message'] ) );
+		$job = $this->run_task( new LocalSceneDigestSystemTask(), array( 'dry_run' => true ) );
+
+		$this->assertStringStartsWith( 'failed', $job['status'] );
+		$evidence = $job['status'] . ' ' . wp_json_encode( $job['engine_data'] );
+		$this->assertStringContainsString( 'Local Scene digest encountered a retryable delivery failure.', $evidence );
+		$this->assertStringNotContainsString( 'austin', strtolower( $evidence ) );
 	}
 
 	public function test_execute_completes_nonretryable_evidence(): void {
-		$GLOBALS['ec_test_systemtask_calls'] = array();
-		$GLOBALS['ec_test_plugin_settings']  = array( 'extrachill_local_scene_digest_enabled' => true );
-		$task = new class() extends \ExtraChillEvents\Steps\LocalSceneDigest\LocalSceneDigestSystemTask {
-			protected function runDigest( array $params ): array {
-				return array(
-					'counts'            => array( 'candidate_queries_truncated' => 1, 'retryable_failures' => 0 ),
-					'failures'          => array( 'candidate_query_truncated' => 1 ),
-					'retryable_failure' => false,
-				);
-			}
-		};
-		$task->executeTask( 42, array() );
+		$this->set_feature( 'extrachill_local_scene_digest_enabled', true );
+		add_filter( 'extrachill_local_scene_digest_candidate_cap', static fn(): int => 20 );
+		$this->publish_austin_show( 21 );
 
-		$this->assertSame( 'completeJob', $GLOBALS['ec_test_systemtask_calls'][0]['method'] );
-		$this->assertFalse( $GLOBALS['ec_test_systemtask_calls'][0]['data']['retryable_failure'] );
-		$this->assertSame( 1, $GLOBALS['ec_test_systemtask_calls'][0]['data']['counts']['candidate_queries_truncated'] );
+		$job = $this->run_task( new LocalSceneDigestSystemTask(), array() );
+
+		$this->assertSame( 'completed', $job['status'] );
+		$this->assertFalse( $job['engine_data']['retryable_failure'] );
+		$this->assertSame( 1, $job['engine_data']['counts']['candidate_queries_truncated'] );
 	}
 
 	public function test_disabled_dry_run_executes_preview(): void {
-		$GLOBALS['ec_test_systemtask_calls']      = array();
-		$GLOBALS['ec_test_plugin_settings_reads'] = array();
-		$GLOBALS['ec_test_plugin_settings']       = array( 'extrachill_local_scene_digest_enabled' => false );
-		$GLOBALS['ec_test_digest_params']         = array();
-		$task = new class() extends \ExtraChillEvents\Steps\LocalSceneDigest\LocalSceneDigestSystemTask {
-			protected function runDigest( array $params ): array {
-				$GLOBALS['ec_test_digest_params'][] = $params;
-				return array(
-					'dry_run'           => true,
-					'counts'            => array( 'qualified_events' => 3, 'recipients' => 2 ),
-					'failures'          => array(),
-					'retryable_failure' => false,
-				);
-			}
-		};
-		$task->executeTask( 43, array( 'days' => 7, 'limit' => 8, 'dry_run' => true ) );
+		$this->set_feature( 'extrachill_local_scene_digest_enabled', false );
+		$this->publish_austin_show( 3 );
+		foreach ( range( 1, 2 ) as $unused ) {
+			$this->subscribe( $this->create_user(), 'austin' );
+		}
 
-		$this->assertEmpty( $GLOBALS['ec_test_plugin_settings_reads'], 'Dry runs must not depend on the live sender setting.' );
-		$this->assertSame( array( 'days' => 7, 'limit' => 8, 'dry_run' => true ), $GLOBALS['ec_test_digest_params'][0] );
-		$this->assertSame( 'completeJob', $GLOBALS['ec_test_systemtask_calls'][0]['method'] );
-		$this->assertTrue( $GLOBALS['ec_test_systemtask_calls'][0]['data']['dry_run'] );
-		$this->assertSame( 3, $GLOBALS['ec_test_systemtask_calls'][0]['data']['counts']['qualified_events'] );
-		$this->assertSame( 2, $GLOBALS['ec_test_systemtask_calls'][0]['data']['counts']['recipients'] );
+		$job = $this->run_task(
+			new LocalSceneDigestSystemTask(),
+			array(
+				'days'    => 7,
+				'limit'   => 8,
+				'dry_run' => true,
+			)
+		);
+
+		$this->assertSame( 'completed', $job['status'] );
+		$this->assertTrue( $job['engine_data']['dry_run'], 'Dry runs must not depend on the live sender setting.' );
+		$this->assertSame( 3, $job['engine_data']['counts']['qualified_events'] );
+		$this->assertSame( 2, $job['engine_data']['counts']['recipients'] );
+		$this->assertSame( array(), $this->deliver_queued_mail() );
 	}
 
 	public function test_disabled_live_run_remains_skipped(): void {
-		$GLOBALS['ec_test_systemtask_calls']      = array();
-		$GLOBALS['ec_test_plugin_settings_reads'] = array();
-		$GLOBALS['ec_test_plugin_settings']       = array( 'extrachill_local_scene_digest_enabled' => false );
-		$GLOBALS['ec_test_digest_params']         = array();
-		$task = new class() extends \ExtraChillEvents\Steps\LocalSceneDigest\LocalSceneDigestSystemTask {
-			protected function runDigest( array $params ): array {
-				$GLOBALS['ec_test_digest_params'][] = $params;
-				return array();
-			}
-		};
-		$task->executeTask( 44, array( 'dry_run' => false ) );
+		$this->set_feature( 'extrachill_local_scene_digest_enabled', false );
+		$this->publish_austin_show();
+		$this->subscribe( $this->create_user(), 'austin' );
 
-		$this->assertSame( array( array( 'extrachill_local_scene_digest_enabled', false ) ), $GLOBALS['ec_test_plugin_settings_reads'] );
-		$this->assertEmpty( $GLOBALS['ec_test_digest_params'] );
-		$this->assertSame( 'completeJob', $GLOBALS['ec_test_systemtask_calls'][0]['method'] );
-		$this->assertSame(
-			array(
-				'skipped' => true,
-				'reason'  => 'Weekly Local Scene digest disabled.',
-			),
-			$GLOBALS['ec_test_systemtask_calls'][0]['data']
-		);
+		$job = $this->run_task( new LocalSceneDigestSystemTask(), array( 'dry_run' => false ) );
+
+		$this->assertSame( 'completed', $job['status'] );
+		$this->assertTrue( $job['engine_data']['skipped'] );
+		$this->assertSame( 'Weekly Local Scene digest disabled.', $job['engine_data']['reason'] );
+		$this->assertArrayNotHasKey( 'counts', $job['engine_data'], 'The digest never runs.' );
+		$this->assertSame( array(), $this->deliver_queued_mail() );
 	}
 
 	public function test_recurring_schedule_is_default_disabled_and_explicitly_delivers(): void {
-		$bootstrap = file_get_contents( dirname( __DIR__, 3 ) . '/inc/Providers/IngestionProvider.php' );
-		$this->assertIsString( $bootstrap );
-		$this->assertMatchesRegularExpression( "/'enabled_setting'\\s*=>\\s*'extrachill_local_scene_digest_enabled'/", $bootstrap );
-		$this->assertMatchesRegularExpression( "/'default_enabled'\\s*=>\\s*false/", $bootstrap );
-		$this->assertMatchesRegularExpression( "/'dry_run'\\s*=>\\s*false/", $bootstrap );
+		$schedule = IngestionProvider::register_recurring_schedules( array() )['extrachill_local_scene_digest'];
+		$this->assertSame( 'extrachill_local_scene_digest_enabled', $schedule['enabled_setting'] );
+		$this->assertFalse( $schedule['default_enabled'] );
+		$this->assertFalse( $schedule['task_params']['dry_run'] );
+	}
+
+	/** Publish shows in Austin tomorrow night. */
+	private function publish_austin_show( int $count = 1 ): void {
+		$terms = array(
+			'location' => $this->create_city( 'Austin', 'Texas' ),
+			'venue'    => $this->create_venue( 'Club' ),
+		);
+		foreach ( range( 1, $count ) as $number ) {
+			$this->create_show( 'Show ' . $number, $terms, new DateTimeImmutable( 'tomorrow 20:00', new DateTimeZone( 'America/Chicago' ) ) );
+		}
 	}
 }

@@ -90,32 +90,47 @@ function ec_events_user_has_managed_identity( int $user_id ): bool {
 	if ( $user_id < 1 ) {
 		return false;
 	}
-	if ( ! class_exists( BookingSchema::class ) || ! class_exists( TeamAuthorization::class ) || ! class_exists( VenueMembershipRepository::class ) || ! class_exists( PromoterAuthorityRepository::class ) ) {
-		return false;
-	}
 	$events_blog_id = (int) ec_get_blog_id( 'events' );
 	if ( $events_blog_id < 1 ) {
 		return false;
 	}
 
-	$switched = get_current_blog_id() !== $events_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $events_blog_id );
-	}
-	try {
-		if ( ! ( new TeamAuthorization() )->has_feature_access( $user_id ) ) {
+	if ( get_current_blog_id() !== $events_blog_id ) {
+		if ( get_current_user_id() !== $user_id || ! function_exists( 'ec_cross_site_rest_request' ) ) {
 			return false;
 		}
-		if ( BookingSchema::is_ready() && true === ( new VenueMembershipRepository() )->has_active_venue_for_user( $user_id ) ) {
-			return true;
-		}
-		return true === ( new PromoterAuthorityRepository() )->has_active_organization_for_user( $user_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
+		$result = ec_cross_site_rest_request( 'events', 'GET', '/events/booking-workspace-access', array( 'target_runtime' => true ) );
+		return is_array( $result ) && true === ( $result['allowed'] ?? false );
 	}
+
+	if ( ! class_exists( BookingSchema::class ) || ! class_exists( TeamAuthorization::class ) || ! class_exists( VenueMembershipRepository::class ) || ! class_exists( PromoterAuthorityRepository::class ) ) {
+		return false;
+	}
+	if ( ! ( new TeamAuthorization() )->has_feature_access( $user_id ) ) {
+		return false;
+	}
+	if ( BookingSchema::is_ready() && true === ( new VenueMembershipRepository() )->has_active_venue_for_user( $user_id ) ) {
+		return true;
+	}
+	return true === ( new PromoterAuthorityRepository() )->has_active_organization_for_user( $user_id );
 }
+
+/** Register the current user's workspace access check on Events. */
+function ec_booking_register_workspace_access_route(): void {
+	if ( get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) ) {
+		return;
+	}
+	register_rest_route(
+		'extrachill/v1',
+		'/events/booking-workspace-access',
+		array(
+			'methods'             => WP_REST_Server::READABLE,
+			'permission_callback' => 'is_user_logged_in',
+			'callback'            => static fn() => array( 'allowed' => ec_events_user_has_managed_identity( get_current_user_id() ) ),
+		)
+	);
+}
+add_action( 'rest_api_init', 'ec_booking_register_workspace_access_route' );
 
 /**
  * Add one Events workspace to the shared avatar menu for active identities.

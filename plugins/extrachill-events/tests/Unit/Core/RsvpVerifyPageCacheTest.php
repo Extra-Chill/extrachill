@@ -1,85 +1,59 @@
 <?php
 /**
- * RSVP verify page — page-cache exemption (#883 review finding).
+ * RSVP verify page: page-cache exemption (#883) and template routing (#2400).
  *
- * Pure-PHP unit test matching this repo's established pure-suite convention
- * (see RsvpPassQrUrlsTest.php): the handful of WordPress functions this
- * file's target touches are stubbed faithfully for the exact call shapes
- * used, not the full WP test framework.
+ * extrachill-cache stores anonymous 200 GET responses keyed by full URL,
+ * query string included, for a day. What /rsvp-verify/?code=XYZ shows depends
+ * on who is viewing and on the code, so without an opt-out the first
+ * signed-out visit would be served to every later visitor of that URL. These
+ * tests pin that answering the route defines DONOTCACHEPAGE, the constant
+ * extrachill-cache checks before storing a response.
  *
- * Why this test exists: extrachill-cache's page cache
- * (wp-content/plugins/extrachill-cache/inc/page-cache.php) stores anonymous
- * 200 GET responses keyed by full URL including the query string, for a
- * day. /rsvp-verify/?code=XYZ's entire output depends on who is viewing and
- * which code is in the query string — without an explicit opt-out, the
- * first logged-out visit to a given ?code= URL (e.g. an unauthorized scan,
- * or a real attendee checking their own pass while logged out) would be
- * cached and served to every later anonymous visitor of that exact URL for
- * the cache's TTL. This test pins that
- * extrachill_events_rsvp_verify_answer_uncached() defines DONOTCACHEPAGE
- * (the constant extrachill-cache's page-cache.php actually checks before
- * storing a response) and calls nocache_headers(). The route-matching that
- * decides *whether* to call it (extrachill_events_rsvp_verify_pre_handle_404(),
- * which takes a real \WP_Query) is intentionally not exercised here — the
- * split exists precisely so the cache-exemption behavior is testable
- * without a \WP_Query stand-in.
+ * The no-cache headers themselves are not asserted: PHPUnit has already sent
+ * output, and nocache_headers() does nothing once headers are sent.
  *
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable Generic.Files.OneObjectStructurePerFile,Universal.Files.SeparateFunctionsFromOO -- File intentionally pairs WP function shims with the test case class.
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-if ( ! function_exists( 'nocache_headers' ) ) {
-	function nocache_headers(): void {
-		++$GLOBALS['ec_rsvp_verify_cache_test']['nocache_headers_calls'];
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
+
+final class RsvpVerifyPageCacheTest extends WP_UnitTestCase {
+	use EventsSiteFixtures;
+
+	/** Open the verify route as the front end does. */
+	private function visit_verify_page(): void {
+		add_filter( 'query_vars', static fn( array $vars ) => array_merge( $vars, array( 'ec_rsvp_verify' ) ) );
+		$this->go_to( home_url( '/?ec_rsvp_verify=1&code=XYZ' ) );
 	}
-}
 
-if ( ! function_exists( 'status_header' ) ) {
-	function status_header( $code ): void {
-		$GLOBALS['ec_rsvp_verify_cache_test']['status_header_calls'][] = $code;
-	}
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-verify-page.php';
-
-final class RsvpVerifyPageCacheTest extends PHPUnit\Framework\TestCase {
-
-	protected function setUp(): void {
-		parent::setUp();
-		$GLOBALS['ec_rsvp_verify_cache_test'] = array(
-			'nocache_headers_calls' => 0,
-			'status_header_calls'   => array(),
+	public function test_answering_uncached_defines_donotcachepage_and_responds_200(): void {
+		$codes = array();
+		add_filter(
+			'status_header',
+			static function ( $header, $code ) use ( &$codes ) {
+				$codes[] = $code;
+				return $header;
+			},
+			10,
+			2
 		);
-	}
 
-	public function test_answering_uncached_defines_donotcachepage_and_sends_nocache_headers(): void {
-		$before_calls = $GLOBALS['ec_rsvp_verify_cache_test']['nocache_headers_calls'];
+		$this->visit_verify_page();
 
-		$result = extrachill_events_rsvp_verify_answer_uncached();
-
-		$this->assertTrue( $result );
 		$this->assertTrue(
 			defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE,
-			'DONOTCACHEPAGE must be defined and truthy — this is the constant extrachill-cache\'s page-cache.php checks before storing a response.'
+			'DONOTCACHEPAGE must be defined and truthy: extrachill-cache checks it before storing a response.'
 		);
-		$this->assertSame(
-			$before_calls + 1,
-			$GLOBALS['ec_rsvp_verify_cache_test']['nocache_headers_calls'],
-			'nocache_headers() must be called exactly once.'
-		);
-		$this->assertContains(
-			200,
-			$GLOBALS['ec_rsvp_verify_cache_test']['status_header_calls'],
-			'The verify route must still respond 200, not the 404 it would otherwise preempt to.'
-		);
+		$this->assertSame( array( 200 ), $codes, 'The verify route must respond 200, not the 404 it would otherwise preempt to.' );
+		$this->assertFalse( is_404() );
 	}
 
 	public function test_calling_it_twice_does_not_redefine_the_constant(): void {
-		// define() fatals if called on an already-defined constant without
-		// the source's own `if ( ! defined( ... ) )` guard — a real request
-		// only calls this once, but a persistent test/CLI process (or any
-		// future second call site) must not trip that guard's absence.
+		// define() warns on an already-defined constant without the source's own
+		// guard. A real request only calls this once, but a persistent test or
+		// CLI process must not trip over it.
 		extrachill_events_rsvp_verify_answer_uncached();
 		$result = extrachill_events_rsvp_verify_answer_uncached();
 
@@ -92,18 +66,13 @@ final class RsvpVerifyPageCacheTest extends PHPUnit\Framework\TestCase {
 	 * filter rendered a blog post instead of the pass (#2400).
 	 */
 	public function test_verify_template_hooks_the_page_filter_the_router_applies(): void {
-		$registered = static function ( string $hook ): bool {
-			foreach ( $GLOBALS['ec_test_filters'][ $hook ] ?? array() as $callbacks ) {
-				foreach ( $callbacks as $callback ) {
-					if ( 'extrachill_events_rsvp_verify_template' === $callback[0] ) {
-						return true;
-					}
-				}
-			}
-			return false;
-		};
+		$this->visit_verify_page();
+		$this->assertTrue( is_page() );
+		foreach ( array( 'extrachill_template_page', 'extrachill_template_archive' ) as $hook ) {
+			$this->assertStringEndsWith( '/inc/templates/rsvp-verify.php', apply_filters( $hook, 'fallback.php' ) );
+		}
 
-		$this->assertTrue( $registered( 'extrachill_template_page' ) );
-		$this->assertTrue( $registered( 'extrachill_template_archive' ) );
+		$this->go_to( home_url( '/' ) );
+		$this->assertStringEndsNotWith( '/inc/templates/rsvp-verify.php', apply_filters( 'extrachill_template_page', 'fallback.php' ) );
 	}
 }

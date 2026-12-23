@@ -8,6 +8,7 @@ import { loadPiece, run, event } from './support/interactivity-double.mjs';
 const { actions: dropdown } = await loadPiece( 'dropdown' );
 const nav = await loadPiece( 'nav' );
 const backToTop = await loadPiece( 'back-to-top' );
+const header = await loadPiece( 'header' );
 assert.ok( globalThis.__ecStores[ 'extrachill/ui' ], 'Pieces register under extrachill/ui' );
 
 /**
@@ -206,6 +207,50 @@ globalThis.document = { activeElement: null };
 	globalThis.document = { getElementById: () => null };
 	await run( scope, actions.scrollToTop );
 	assert.equal( scrolled.length, 3, 'Scrolling works without a masthead' );
+}
+
+// Header: hide on scroll down, show on scroll up.
+{
+	const classList = () => {
+		const names = new Set();
+		return {
+			contains: ( name ) => names.has( name ),
+			add: ( name ) => names.add( name ),
+			remove: ( name ) => names.delete( name ),
+			toggle: ( name, on ) => ( on ? names.add( name ) : names.delete( name ) ),
+		};
+	};
+	let expanded = null;
+	const wrapper = { offsetHeight: 71, classList: classList(), querySelector: () => expanded };
+	const body = { classList: classList() };
+	globalThis.document = { body, documentElement: { scrollHeight: 5000 } };
+	globalThis.window = { scrollY: 0, innerHeight: 800 };
+	const hiddenAt = async ( scrollY ) => {
+		window.scrollY = scrollY;
+		await run( { context: {}, element: { parentElement: wrapper } }, header.callbacks.updateHeader );
+		return wrapper.classList.contains( 'is-scrolled-away' );
+	};
+
+	assert.equal( await hiddenAt( 0 ), false, 'Shown at the top' );
+	assert.equal( await hiddenAt( 60 ), false, 'Shown within its own height' );
+	assert.equal( await hiddenAt( 400 ), true, 'Scrolling down hides it' );
+	assert.equal( await hiddenAt( 396 ), true, 'Jitter does not reveal it' );
+	assert.equal( await hiddenAt( 391 ), false, 'Slow upward scrolling adds up and reveals it' );
+	assert.equal( await hiddenAt( 395 ), false );
+	assert.equal( await hiddenAt( 400 ), true, 'Slow downward scrolling adds up and hides it' );
+
+	assert.equal( await hiddenAt( 4200 ), true );
+	assert.equal( await hiddenAt( 4260 ), true );
+	assert.equal( await hiddenAt( 4200 ), true, 'Bottom overscroll bounce does not reveal it' );
+	assert.equal( await hiddenAt( -40 ), false, 'Top overscroll keeps it shown' );
+
+	expanded = {};
+	assert.equal( await hiddenAt( 600 ), false, 'An open menu keeps it shown' );
+	expanded = null;
+	body.classList.add( 'search-overlay-open' );
+	assert.equal( await hiddenAt( 900 ), false, 'The search overlay keeps it shown' );
+	body.classList.remove( 'search-overlay-open' );
+	assert.equal( await hiddenAt( 1000 ), true );
 }
 
 console.log( 'extrachill/ui chrome pieces: dropdown disclosure, header search overlay and back-to-top behave as before.' );

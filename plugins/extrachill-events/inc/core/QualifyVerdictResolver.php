@@ -422,8 +422,10 @@ class QualifyVerdictResolver {
 	 * may only show the generic scraper and its single raw packet with no
 	 * source events. Require that whole signature rather than treating every
 	 * zero (or missing) unique count as an HTML fallback.
+	 *
+	 * @param array $attempt Extractor attempt record.
 	 */
-	private static function structured_event_count( array $attempt ): int {
+	public static function structured_event_count( array $attempt ): int {
 		$payload_type = $attempt['payload_type'] ?? '';
 		$source_type  = $attempt['source_type'] ?? '';
 		if ( self::is_vision_attempt( $attempt ) || 'raw_html' === $payload_type || 'raw_html' === $source_type ) {

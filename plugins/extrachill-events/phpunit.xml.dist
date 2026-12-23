@@ -12,9 +12,8 @@
 			test framework. These cover the QualifyVerdict canonicalizer, the
 			verdict-resolution decision tree, and the platform detector.
 
-			The legacy default suite (EventSubmissionAbilitiesTest) extends
-			WP_UnitTestCase and is intentionally left out of this dist config
-			until the upstream DM-core bootstrap issue is resolved.
+			Tests that extend WP_UnitTestCase run on real WordPress in the
+			managed suite, phpunit-managed.xml.dist.
 
 			This is the local default for `composer test`. CI overwrites this
 			file with phpunit-managed.xml.dist before running Homeboy, so the
@@ -28,52 +27,60 @@
 			     phpunit-managed.xml.dist. -->
 			<exclude>tests/Unit/Core/LocationTermCreationTest.php</exclude>
 			<exclude>tests/Unit/Core/ArtistMappingLockTest.php</exclude>
+			<exclude>tests/Unit/Core/ArtistInstagramContractTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueSeoTest.php</exclude>
 			<exclude>tests/Unit/Core/SweatpantsRendererTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueLinkPagesProviderManagedTest.php</exclude>
-			<!-- Pure-PHP tests with file-level WP doubles that collide when
-			     loaded in one process; each runs in its own host suite
-			     declared in homeboy.json. -->
 			<exclude>tests/Unit/Core/ArchiveEventsFirstTest.php</exclude>
-			<exclude>tests/Unit/Core/DataMachineSettingsTest.php</exclude>
-			<!-- Pure-PHP Eventbrite import test with file-level doubles; runs in
-			     phpunit-eventbrite-import-unit.xml.dist. -->
-			<exclude>tests/Unit/Core/EventbriteAttendeeImportTest.php</exclude>
 			<exclude>tests/Unit/Core/EventPublicationEmailProviderTest.php</exclude>
-			<exclude>tests/Unit/Core/SubmitCtasTest.php</exclude>
-			<exclude>tests/Unit/Core/ArtistClaimCtaTest.php</exclude>
-			<exclude>tests/Unit/Core/ArtistWhereToPlayLinkTest.php</exclude>
-			<exclude>tests/Unit/Core/SubmitLandingTest.php</exclude>
-			<exclude>tests/Unit/Abilities/SubmissionTrustPolicyTest.php</exclude>
-			<exclude>tests/Unit/Abilities/PendingEventSubmissionsAbilityTest.php</exclude>
-			<exclude>tests/Unit/Core/EventPerkTest.php</exclude>
-			<!-- Pure-PHP host screen test with host-panel and door-row fixtures
-			     (extrachill#1702); runs in phpunit-rsvp-perks-unit.xml.dist. -->
-			<exclude>tests/Unit/Core/GuestCheckInTest.php</exclude>
-			<exclude>tests/Unit/Core/GuestListPassImageUploadTest.php</exclude>
-			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
-			<exclude>tests/Unit/Core/LocalSceneDigestSystemTaskTest.php</exclude>
-			<exclude>tests/Unit/Core/LocalSceneDigestTest.php</exclude>
-			<exclude>tests/Unit/Core/LocalSceneDigestGuestTest.php</exclude>
 			<exclude>tests/Unit/Core/DataMachineEventsAbilityCapabilitiesTest.php</exclude>
-			<exclude>tests/Unit/Core/NearMeCityRowsTest.php</exclude>
-			<exclude>tests/Unit/Core/SearchSuggestionsTest.php</exclude>
 			<exclude>tests/Unit/Core/PriorityPromoterTest.php</exclude>
 			<exclude>tests/Unit/Core/PromotedEventsResolverTest.php</exclude>
-			<exclude>tests/Unit/Core/QualifyFingerprinterScraperPermissionTest.php</exclude>
-			<exclude>tests/Unit/Core/RsvpPassEmailTest.php</exclude>
+			<exclude>tests/Unit/Core/SubmitCtasTest.php</exclude>
+			<exclude>tests/Unit/Core/SubmitLandingTest.php</exclude>
+			<exclude>tests/Unit/Core/ArtistClaimCtaTest.php</exclude>
+			<exclude>tests/Unit/Core/ArtistWhereToPlayLinkTest.php</exclude>
+			<exclude>tests/Unit/Core/EventDateOnlyTest.php</exclude>
+			<exclude>tests/Unit/Core/EventTypeTitlesTest.php</exclude>
+			<exclude>tests/Unit/Core/NearMeCityRowsTest.php</exclude>
+			<exclude>tests/Unit/Core/SearchSuggestionsTest.php</exclude>
+			<exclude>tests/Unit/Core/EventPerkTest.php</exclude>
+			<exclude>tests/Unit/Core/EventbriteAttendeeImportTest.php</exclude>
+			<exclude>tests/Unit/Core/GuestCheckInTest.php</exclude>
+			<exclude>tests/Unit/Core/GuestListModeTest.php</exclude>
+			<exclude>tests/Unit/Core/GuestListPassImageUploadTest.php</exclude>
+			<exclude>tests/Unit/Core/GuestListSortTest.php</exclude>
+			<exclude>tests/Unit/Core/OwnerGuestListTest.php</exclude>
+			<exclude>tests/Unit/Core/RsvpGuestListTest.php</exclude>
+			<exclude>tests/Unit/Core/RsvpGuestListPartiesTest.php</exclude>
+			<exclude>tests/Unit/Core/RsvpGuestListRequestsTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpGuestRsvpTest.php</exclude>
+			<exclude>tests/Unit/Core/RsvpPassCardTest.php</exclude>
+			<exclude>tests/Unit/Core/RsvpPassEmailTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpPassQrGrantTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpPassQrUrlsTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpPassesTableTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpPerkBackfillTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpVerifyPageCacheTest.php</exclude>
+			<exclude>tests/Unit/Core/VendorBarcodeDoorScanTest.php</exclude>
+			<exclude>tests/Unit/Core/DataMachineSettingsTest.php</exclude>
+			<exclude>tests/Unit/Core/LocalSceneDigestSystemTaskTest.php</exclude>
+			<exclude>tests/Unit/Core/LocalSceneDigestTest.php</exclude>
+			<exclude>tests/Unit/Core/RecurringSchedulesTest.php</exclude>
+			<exclude>tests/Unit/Core/VenueShowUpdatesSystemTaskTest.php</exclude>
+			<exclude>tests/Unit/Core/LocalSceneDigestGuestTest.php</exclude>
+			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
+			<exclude>tests/Unit/Core/QualifyFingerprinterScraperPermissionTest.php</exclude>
+			<!-- Pure-PHP tests with file-level WP doubles that collide when
+			     loaded in one process; each runs in its own host suite
+			     declared in homeboy.json. -->
 			<exclude>tests/Unit/Core/VenueCalendarFeedSyncTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueCalendarFeedTest.php</exclude>
 			<file>tests/Unit/Abilities/VenueQualificationTicketmasterPrecheckTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationDeadlineTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationHeadlessRetryTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationBoundedProbeTest.php</file>
+			<file>tests/Unit/Abilities/VenueQualificationDetailFollowTest.php</file>
 			<file>tests/Unit/Abilities/ArtistUrlImportNotificationTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionExecuteDirectAuthContextTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionWorkflowStepShapeTest.php</file>
@@ -88,7 +95,6 @@
 			<file>tests/Unit/Abilities/EventRoundupPartnerLogoPathTest.php</file>
 			<file>tests/Unit/Core/VenueTierVocabularyTest.php</file>
 			<file>tests/Unit/Templates/EventRoundupSlidePlanTest.php</file>
-			<file>tests/Unit/Core/EventDateOnlyTest.php</file>
 			<file>tests/Unit/Templates/EventRoundupCoBrandTest.php</file>
 			<file>tests/Unit/Templates/EventPosterTemplateTest.php</file>
 			<file>tests/Unit/Core/VenueExpansionPlanTest.php</file>
@@ -96,11 +102,9 @@
 			<file>tests/Unit/Core/VenueExpansionSystemTaskTest.php</file>
 			<file>tests/Unit/Core/GenreSyncTest.php</file>
 			<file>tests/EventActionDropdownWidthTest.php</file>
-			<file>tests/VenueLinkPagesCoordinatedRuntimeTest.php</file>
 			<file>tests/VenueLinkPagesRuntimeVersionContractTest.php</file>
 			<file>tests/VenueSettingsRenderLinkPagesDegradationTest.php</file>
 			<file>tests/TicketSetupSaveTest.php</file>
-			<file>tests/PromoterLinkPagesCoordinatedRuntimeTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

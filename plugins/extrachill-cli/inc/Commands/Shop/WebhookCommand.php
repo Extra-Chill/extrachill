@@ -41,7 +41,7 @@ class WebhookCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop webhook replay evt_1Abc --account=acct_1Xyz --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop webhook replay evt_1Abc --account=acct_1Xyz --url=shop.extrachill.com --user=admin
 	 *
 	 * @when after_wp_load
 	 */

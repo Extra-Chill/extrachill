@@ -109,21 +109,8 @@ function ec_grant_brand_socials( $user_id ) {
 
 	foreach ( ec_users_get_network_site_ids() as $blog_id ) {
 		$blog_id = (int) $blog_id;
-		try {
-			switch_to_blog( $blog_id );
-
-			$user = new WP_User( $user_id );
-			if ( ! $user->exists() ) {
-				continue;
-			}
-
-			// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Custom per-person cap (extrachill-users#133).
-			if ( ! $user->has_cap( EC_BRAND_SOCIALS_CAP ) ) {
-				$user->add_cap( EC_BRAND_SOCIALS_CAP );
-				$added[] = $blog_id;
-			}
-		} finally {
-			restore_current_blog();
+		if ( ec_site_update_user_cap_if_needed( $blog_id, $user_id, EC_BRAND_SOCIALS_CAP, true ) ) {
+			$added[] = $blog_id;
 		}
 	}
 
@@ -150,21 +137,8 @@ function ec_revoke_brand_socials( $user_id ) {
 
 	foreach ( ec_users_get_network_site_ids() as $blog_id ) {
 		$blog_id = (int) $blog_id;
-		try {
-			switch_to_blog( $blog_id );
-
-			$user = new WP_User( $user_id );
-			if ( ! $user->exists() ) {
-				continue;
-			}
-
-			// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Custom per-person cap (extrachill-users#133).
-			if ( $user->has_cap( EC_BRAND_SOCIALS_CAP ) ) {
-				$user->remove_cap( EC_BRAND_SOCIALS_CAP );
-				$removed[] = $blog_id;
-			}
-		} finally {
-			restore_current_blog();
+		if ( ec_site_update_user_cap_if_needed( $blog_id, $user_id, EC_BRAND_SOCIALS_CAP, false ) ) {
+			$removed[] = $blog_id;
 		}
 	}
 

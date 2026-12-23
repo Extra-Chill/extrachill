@@ -1,82 +1,88 @@
 <?php
-/** Tests for trusted public event submitters. */
+/**
+ * Tests for trusted public event submitters.
+ *
+ * @package ExtraChillEvents\Tests
+ */
 
 use ExtraChillEvents\Abilities\SubmissionTrustPolicy;
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-if ( ! defined( 'ABSPATH' ) ) {
-	define( 'ABSPATH', __DIR__ . '/' );
-}
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-if ( ! function_exists( 'get_user_meta' ) ) {
-	function get_user_meta( $user_id, $key, $single = false ) {
-		return $GLOBALS['submission_trust_user_meta'][ $user_id ][ $key ] ?? '';
-	}
-	function get_userdata( $user_id ) {
-		return $GLOBALS['submission_trust_users'][ $user_id ] ?? false;
-	}
-	function user_can( $user_id, $capability ) {
-		return in_array( $capability, $GLOBALS['submission_trust_caps'][ $user_id ] ?? array(), true );
-	}
-	function get_posts( $args ) {
-		return ! empty( $GLOBALS['submission_trust_prior_published'][ $args['meta_value'] ] );
-	}
-}
+/** Decides trust from real users, roles and published events. */
+final class SubmissionTrustPolicyTest extends WP_UnitTestCase {
+	use EventsSiteFixtures;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/SubmissionTrustPolicy.php';
-
-final class SubmissionTrustPolicyTest extends TestCase {
-	protected function setUp(): void {
-		$GLOBALS['submission_trust_user_meta'] = array();
-		$GLOBALS['submission_trust_users'] = array();
-		$GLOBALS['submission_trust_prior_published'] = array();
-		$GLOBALS['submission_trust_caps'] = array();
+	/** Record one event credited to the user. */
+	private function submit_event( int $user_id, string $status = 'publish' ): void {
+		$this->create_event(
+			array(
+				'post_status' => $status,
+				'meta_input'  => array( '_datamachine_submitted_by' => $user_id ),
+			)
+		);
 	}
 
 	public function test_prior_published_claimed_submitter_is_trusted(): void {
-		$GLOBALS['submission_trust_users'][11] = (object) array( 'roles' => array( 'subscriber' ) );
-		$GLOBALS['submission_trust_prior_published'][11] = true;
-		$this->assertTrue( SubmissionTrustPolicy::trusts( 11, true ) );
+		$user_id = $this->create_user();
+		$this->submit_event( $user_id );
+		$this->assertTrue( SubmissionTrustPolicy::trusts( $user_id, true ) );
 	}
 
 	public function test_events_staff_capability_is_trusted(): void {
-		$GLOBALS['submission_trust_caps'][12] = array( 'access_events_admin' );
-		$this->assertTrue( SubmissionTrustPolicy::trusts( 12, true ) );
-		$this->assertTrue( SubmissionTrustPolicy::isStaff( 12 ) );
+		$user_id = $this->create_user();
+		get_userdata( $user_id )->add_cap( 'access_events_admin' );
+		$this->assertTrue( SubmissionTrustPolicy::trusts( $user_id, true ) );
+		$this->assertTrue( SubmissionTrustPolicy::isStaff( $user_id ) );
 	}
 
 	public function test_administrator_capability_is_staff(): void {
-		$GLOBALS['submission_trust_caps'][16] = array( 'manage_options' );
-		$this->assertTrue( SubmissionTrustPolicy::isStaff( 16 ) );
-		$this->assertTrue( SubmissionTrustPolicy::trusts( 16, true ) );
+		$user_id = $this->create_user( 'administrator' );
+		$this->assertTrue( SubmissionTrustPolicy::isStaff( $user_id ) );
+		$this->assertTrue( SubmissionTrustPolicy::trusts( $user_id, true ) );
 	}
 
+	/** A team role stripped of its events capability must not count as staff. */
 	public function test_role_name_alone_grants_nothing(): void {
-		$GLOBALS['submission_trust_users'][17] = (object) array( 'roles' => array( 'extra_chill_team' ) );
-		$this->assertFalse( SubmissionTrustPolicy::isStaff( 17 ) );
-		$this->assertFalse( SubmissionTrustPolicy::trusts( 17, true ) );
+		$user_id = $this->create_user( 'extra_chill_team' );
+		$this->assertContains( 'extra_chill_team', get_userdata( $user_id )->roles );
+		add_filter(
+			'user_has_cap',
+			static function ( array $caps ): array {
+				unset( $caps['access_events_admin'] );
+				return $caps;
+			},
+			PHP_INT_MAX
+		);
+		$this->assertFalse( SubmissionTrustPolicy::isStaff( $user_id ) );
+		$this->assertFalse( SubmissionTrustPolicy::trusts( $user_id, true ) );
 	}
 
 	public function test_prior_publication_does_not_make_staff(): void {
-		$GLOBALS['submission_trust_prior_published'][11] = true;
-		$this->assertFalse( SubmissionTrustPolicy::isStaff( 11 ) );
+		$user_id = $this->create_user();
+		$this->submit_event( $user_id );
+		$this->assertFalse( SubmissionTrustPolicy::isStaff( $user_id ) );
 	}
 
+	/** Neither someone else's published event nor the user's own pending one earns trust. */
 	public function test_unknown_submitter_is_not_trusted(): void {
-		$GLOBALS['submission_trust_users'][13] = (object) array( 'roles' => array( 'subscriber' ) );
-		$this->assertFalse( SubmissionTrustPolicy::trusts( 13, true ) );
+		$user_id = $this->create_user();
+		$this->submit_event( $this->create_user() );
+		$this->submit_event( $user_id, 'pending' );
+		$this->assertFalse( SubmissionTrustPolicy::trusts( $user_id, true ) );
 	}
 
 	public function test_anonymous_email_match_does_not_supply_account_trust(): void {
-		$GLOBALS['submission_trust_users'][15] = (object) array( 'roles' => array( 'subscriber' ) );
-		$GLOBALS['submission_trust_prior_published'][15] = true;
-		$this->assertFalse( SubmissionTrustPolicy::trusts( 15, false ) );
+		$user_id = $this->create_user();
+		$this->submit_event( $user_id );
+		$this->assertFalse( SubmissionTrustPolicy::trusts( $user_id, false ) );
 	}
 
 	public function test_unclaimed_account_is_not_trusted_even_with_prior_publication(): void {
-		$GLOBALS['submission_trust_users'][14] = (object) array( 'roles' => array( 'subscriber' ) );
-		$GLOBALS['submission_trust_user_meta'][14]['ec_unclaimed'] = '1';
-		$GLOBALS['submission_trust_prior_published'][14] = true;
-		$this->assertFalse( SubmissionTrustPolicy::trusts( 14, true ) );
+		$user_id = $this->create_user();
+		update_user_meta( $user_id, 'ec_unclaimed', '1' );
+		$this->submit_event( $user_id );
+		$this->assertFalse( SubmissionTrustPolicy::trusts( $user_id, true ) );
 	}
 }

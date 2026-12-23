@@ -100,9 +100,11 @@ The example's `schema` is abbreviated; render the complete object returned by th
 
 | Field | Type | Meaning |
 |---|---|---|
-| `url` | URL string or null | Buy/action destination. Omit the button when null. |
-| `label` | string | Button text, such as `Get Tickets` or `RSVP`. |
+| `url` | URL string or null | Buy/action destination. When null, show `label` as plain text instead of a button. |
+| `label` | string | Button text: `Get Tickets`, `RSVP`, or `Event Details`. When `url` is null, a notice to show as plain text: `Sold Out` or `Cancelled`. |
 | `kind` | string | One of `checkout`, `external`, `rsvp`, `info`, or `none`. |
+
+**Show sold-out and cancelled shows.** Both return `url: null` and `kind: none`; only the label differs. `Cancelled` accompanies a `status` of `EventCancelled`. `Sold Out` means Extra Chill's own tickets have run out; it doesn't reflect stock at an outside seller. If you drop the label, visitors see no sign that a show is cancelled.
 
 **Use `ticket.url` as-is.** Non-null ticket URLs point to Extra Chill event pages. For `checkout` and `external`, fans use the event page to check out or reach the outside seller. Do not replace these URLs with a seller's direct URL or construct checkout URLs yourself.
 
@@ -112,6 +114,7 @@ Free events with an external registration link use `kind: rsvp` and `label: RSVP
 
 - **401:** missing, invalid, revoked, or otherwise unusable key. The JSON error code is `extrachill_partner_key_invalid` (for example, `{ "code": "extrachill_partner_key_invalid" }`). Check the server's secret and request rotation if needed; do not expose credentials in an error page.
 - **400:** bad request, such as an invalid `limit`. Correct the request rather than repeatedly retrying it. No additional error-code contract is specified here.
+- **429:** more than 60 requests in a minute from one IP address. The JSON error code is `public_read_rate_limited`, and `data.retry_after` gives the seconds to wait. Caching responses as described below keeps you well under the limit.
 
 Treat non-2xx responses as errors, not event data. A failed request is not the same as a successful empty `events` array.
 

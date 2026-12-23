@@ -56,5 +56,35 @@ class Test_Activation_Runtime_Hooks extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Post::class, $page, 'New site came up without a login page.' );
 		$this->assertStringContainsString( 'wp:extrachill/login-register', (string) $page->post_content );
+		$this->assertSame( 1, (int) get_blog_option( $blog_id, 'extrachill_users_login_page_created' ) );
+	}
+
+	/** Network provisioning preserves a site's existing login page. */
+	public function test_network_provisioning_preserves_existing_login_page(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network provisioning requires multisite.' );
+		}
+
+		$caller  = get_current_blog_id();
+		$blog_id = self::factory()->blog->create();
+		switch_to_blog( $blog_id );
+		try {
+			$page = get_page_by_path( 'login' );
+			$this->assertInstanceOf( WP_Post::class, $page );
+			wp_update_post( array( 'ID' => $page->ID, 'post_content' => 'Custom login' ) );
+		} finally {
+			restore_current_blog();
+		}
+
+		extrachill_users_create_login_pages_network();
+		$this->assertSame( $caller, get_current_blog_id() );
+		switch_to_blog( $blog_id );
+		try {
+			$page = get_page_by_path( 'login' );
+			$this->assertInstanceOf( WP_Post::class, $page );
+			$this->assertSame( 'Custom login', $page->post_content );
+		} finally {
+			restore_current_blog();
+		}
 	}
 }

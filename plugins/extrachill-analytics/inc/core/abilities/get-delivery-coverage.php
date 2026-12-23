@@ -153,7 +153,7 @@ function extrachill_analytics_delivery_policy_for_context( array $context ) {
 	}
 
 	$policy = extrachill_get_ad_policy( $context );
-	if ( ! is_array( $policy ) || ! array_key_exists( 'site_enabled', $policy ) || ! array_key_exists( 'serve_ads', $policy ) ) {
+	if ( ! array_key_exists( 'site_enabled', $policy ) || ! array_key_exists( 'serve_ads', $policy ) ) {
 		return array(
 			'status'                => 'unknown',
 			'site_enabled'          => null,

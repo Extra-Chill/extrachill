@@ -22,6 +22,15 @@ function extrachill_api_register_docs_info_routes() {
 			'permission_callback' => '__return_true',
 		)
 	);
+	register_rest_route(
+		'extrachill/v1',
+		'/docs-info/about',
+		array(
+			'methods'             => WP_REST_Server::READABLE,
+			'callback'            => 'extrachill_api_docs_info_collect_local_about',
+			'permission_callback' => '__return_true',
+		)
+	);
 }
 
 /**
@@ -69,25 +78,39 @@ function extrachill_api_docs_info_collect_about() {
 		return new WP_Error( 'about_not_found', 'Main site blog ID not available.', array( 'status' => 500 ) );
 	}
 
-	try {
-		switch_to_blog( $main_blog_id );
-
-		$about = get_page_by_path( 'about' );
-
-		if ( ! $about || 'publish' !== $about->post_status ) {
-			return new WP_Error( 'about_not_found', 'About page not found on main site.', array( 'status' => 500 ) );
+	if ( get_current_blog_id() !== (int) $main_blog_id ) {
+		$about = ec_cross_site_rest_request( 'main', 'GET', '/docs-info/about', array( 'target_runtime' => true ) );
+		if ( is_string( $about ) ) {
+			return new WP_Error( 'invalid_about_response', 'Invalid About page response from main site.', array( 'status' => 502 ) );
 		}
-
-		return array(
-			'id'      => (int) $about->ID,
-			'slug'    => 'about',
-			'title'   => get_the_title( $about ),
-			'url'     => get_permalink( $about ),
-			'content' => apply_filters( 'the_content', $about->post_content ),
-		);
-	} finally {
-		restore_current_blog();
+		return $about;
 	}
+
+	return extrachill_api_docs_info_collect_local_about();
+}
+
+/**
+ * Render the published About page on the main site's runtime only.
+ *
+ * @return array|WP_Error
+ */
+function extrachill_api_docs_info_collect_local_about() {
+	if ( (int) ec_get_blog_id( 'main' ) !== get_current_blog_id() ) {
+		return new WP_Error( 'about_not_found', 'About page not found on this site.', array( 'status' => 404 ) );
+	}
+
+	$about = get_page_by_path( 'about' );
+	if ( ! $about || 'publish' !== $about->post_status ) {
+		return new WP_Error( 'about_not_found', 'About page not found on main site.', array( 'status' => 500 ) );
+	}
+
+	return array(
+		'id'      => (int) $about->ID,
+		'slug'    => 'about',
+		'title'   => get_the_title( $about ),
+		'url'     => get_permalink( $about ),
+		'content' => apply_filters( 'the_content', $about->post_content ),
+	);
 }
 
 /**

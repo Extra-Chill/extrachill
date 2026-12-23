@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Blog
  * Plugin URI: https://extrachill.com
  * Description: Blog-specific functionality for extrachill.com (Blog ID 1). Provides secondary header navigation, homepage customizations, and blog-specific templates.
- * Version: 0.25.2
+ * Version: 0.26.0
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * License: GPL v2 or later
@@ -22,10 +22,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_BLOG_VERSION', '0.25.2' );
+define( 'EXTRACHILL_BLOG_VERSION', '0.26.0' );
 define( 'EXTRACHILL_BLOG_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_BLOG_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
+require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'contract.php';
+require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/studio-review-rest.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/nav.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/co-authors.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/admin-customizations.php';

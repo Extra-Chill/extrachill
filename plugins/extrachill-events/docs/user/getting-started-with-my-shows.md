@@ -1,44 +1,36 @@
 # Getting Started with My Shows
 
-My Shows is your personal concert archive on Extra Chill. It keeps the shows you have attended and the shows you plan to attend in one place, then turns that history into a calendar, map, and personal music stats.
+Keep every concert you've been to, and every one you plan to see, in one place. My Shows turns them into a calendar, a map, and your own music stats. All you need is a free Extra Chill account.
 
-## Start Your Archive
+## Add Your First Show
 
-1. Sign in to your Extra Chill account.
-2. Visit [My Shows](https://events.extrachill.com/my-shows/).
-3. Open the **Past** tab to search for a concert you attended, or browse the Events Calendar for an upcoming show.
-4. Mark the event. The button says **Going**, **Check In**, or **I Was There** based on when the show happens.
+1. Sign in and open [My Shows](https://events.extrachill.com/my-shows/).
+2. Open **Past** for a show you've been to, or **Upcoming** for one you plan to see.
+3. Search by artist, venue, or show name.
+4. Tap **+ Mark Attended** next to a past show, or **I'm going** next to an upcoming one.
 
-Your marked event appears in My Shows immediately.
+The button changes to **✓ Tracked** or **✓ Going**, and the show joins your list.
+
+You can also mark a show from its own page. The button there says **Going**, **Check In**, or **I Was There**, depending on when the show happens. See [Marking Shows](marking-shows.md).
 
 ## What You Can Explore
 
-- **Upcoming** keeps future plans together.
-- **Past** is your chronological concert history and includes search for older shows.
-- **Calendar** lays your tracked shows out month by month.
-- **Map** connects your concert history across cities and venues.
-- **Stats** shows your most-seen artists, venues, cities, and total shows.
-- **Import** brings in an existing setlist.fm or phish.net history when an import source is available.
+- **Upcoming** and **Past** list your shows.
+- **Calendar** lays them out month by month.
+- **Map** connects the venues you've been to.
+- **Stats** shows your top artists, venues, and cities.
+- **Import** brings in your history from setlist.fm or phish.net, when available.
 
-## Add Shows from Event Pages
+## Choose Who Can See Your Shows
 
-You do not have to begin in My Shows. Every event page includes an attendance control. Mark an upcoming event as Going or a past event as I Was There, and it joins your archive automatically.
+New accounts start private. **Had an account before the privacy settings existed?** Your past shows are public until you turn off **Show my concert history publicly**. Your Upcoming list is never shown to other people.
 
-## Share Only What You Want
-
-New accounts begin with private concert-history and attendee-identity settings. You can independently choose whether other people may see your past concert history and whether your identity appears in an event's attendee list.
-
-Upcoming plans remain owner-only when another person views a concert history.
-
-Read [Concert History Privacy](https://docs.extrachill.com/events-calendar/concert-history-privacy/) for the complete behavior.
+See [Concert History Privacy](concert-history-privacy.md) to change your settings.
 
 ## Next Steps
 
-- [Marking Shows](https://docs.extrachill.com/events-calendar/marking-shows/)
-- [Importing Your Concert History](https://docs.extrachill.com/events-calendar/importing-concert-history)
-- [Exploring Your Concert History](https://docs.extrachill.com/events-calendar/exploring-concert-history)
-- [Show Reminders and Milestones](https://docs.extrachill.com/events-calendar/show-reminders-and-milestones)
-
-## Support
-
-If a show is missing or something does not look right, read [Troubleshooting My Shows](https://docs.extrachill.com/events-calendar/troubleshooting-my-shows) or visit [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
+- [Importing Your Concert History](importing-concert-history.md)
+- [Exploring Your Concert History](exploring-concert-history.md)
+- [Rating Your Shows](rating-your-shows.md)
+- [Show Reminders and Milestones](show-reminders-and-milestones.md)
+- [Troubleshooting My Shows](troubleshooting-my-shows.md)

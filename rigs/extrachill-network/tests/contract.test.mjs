@@ -4,12 +4,16 @@
  * asserts the shape of the generated wp-codebox/workspace-recipe/v1 document.
  */
 import { strict as assert } from 'node:assert';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assembleDemoArgs, buildRecipe, demoEncodeArgs, demoClickLeadMs, demoLoadCuts, demoTrimmedTime, journeyMarkers, paceDemoSteps, domainIdsMuPluginSource, DOMAIN_IDS_MU_PLUGIN_FILENAME, SANDBOX_COMPAT_MU_PLUGIN_FILENAME, journeySeedSetting, journeySelection, latestPrefixedReleaseTag, pinMonorepoReleases, recipeRunArgs, recipeRunTimeout, setReleaseLookup, validateJourneyDocument } from '../run.mjs';
+import { assembleDemoArgs, buildRecipe, demoEncodeArgs, demoClickLeadMs, demoLoadCuts, demoTrimmedTime, journeyMarkers, paceDemoSteps, domainIdsMuPluginSource, DOMAIN_IDS_MU_PLUGIN_FILENAME, SANDBOX_COMPAT_MU_PLUGIN_FILENAME, journeySeedSetting, journeySelection, latestPrefixedReleaseTag, pinMonorepoReleases, recipeRunArgs, recipeRunTimeout, setReleaseLookup, validateJourneyDocument, wporgZipUrl } from '../run.mjs';
+import { watchBrowserSteps, writeJourneyEvidence } from '../journey-evidence.mjs';
+import { refreshPins } from '../refresh-pins.mjs';
 
 const packageRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const topology = JSON.parse(await readFile(path.join(packageRoot, 'network-topology.json'), 'utf8'));
@@ -271,10 +275,80 @@ try {
   }, packageRoot);
   assert.ok(withIntelligence.inputs.extra_plugins.some((plugin) => plugin.slug === 'intelligence' && plugin.source === '/abs/local/intelligence'));
 
-  // 6. wp.org sources hit the always-allowed default download host with no
-  // extra WP_CODEBOX_ALLOWED_DOWNLOAD_HOSTS configuration required.
-  const woocommerce = withoutTheme.inputs.extra_plugins.find((plugin) => plugin.slug === 'woocommerce');
-  assert.equal(woocommerce.source, 'https://downloads.wordpress.org/plugin/woocommerce.zip');
+  // 6. Every wp.org component is pinned, and the versioned URL and hash reach
+  // the recipe, so WP Codebox can serve the zip from its source cache (#2838).
+  const wporg = components.plugins.filter((component) => component.source === 'wporg');
+  assert.ok(wporg.length > 0);
+  for (const { slug, wporgSlug, version, sha256 } of wporg) {
+    assert.match(version ?? '', /^\d+(\.\d+)+$/, `${slug} is pinned to a release`);
+    assert.match(sha256 ?? '', /^[a-f0-9]{64}$/, `${slug} is pinned to a hash`);
+    const plugin = withoutTheme.inputs.extra_plugins.find((entry) => entry.slug === slug);
+    assert.equal(plugin.source, `https://downloads.wordpress.org/plugin/${wporgSlug}.${version}.zip`);
+    assert.equal(plugin.sha256, sha256, slug);
+  }
+  assert.ok(withoutTheme.inputs.extra_plugins.every((plugin) => Object.hasOwn(plugin, 'sha256') === wporg.some(({ slug }) => slug === plugin.slug)), 'only wp.org sources carry a hash');
+  assert.throws(() => wporgZipUrl({ slug: 'x', wporgSlug: 'x' }), /x has no pinned version/);
+  // An override replaces the zip, so the pinned hash must not apply to it.
+  const overriddenWporg = (await buildRecipe({ extrachill_component_source_overrides: { woocommerce: '/abs/local/woocommerce.zip' } }, packageRoot))
+    .inputs.extra_plugins.find((plugin) => plugin.slug === 'woocommerce');
+  assert.equal(overriddenWporg.source, '/abs/local/woocommerce.zip');
+  assert.ok(!Object.hasOwn(overriddenWporg, 'sha256'));
+
+  // 6b. refresh-pins.mjs pins the stable version and the versioned zip's hash.
+  {
+    const stale = () => ({ plugins: [
+      { slug: 'a', wporgSlug: 'a', source: 'wporg', version: '1.0', sha256: 'old' },
+      { slug: 'b', wporgSlug: 'b', source: 'wporg', version: '1.0', sha256: 'old' },
+      { slug: 'c', source: 'github' },
+    ] });
+    const wordpressOrg = async (url) => {
+      if (url.startsWith('https://api.wordpress.org/')) return Response.json({ version: '2.0' });
+      assert.match(url, /^https:\/\/downloads\.wordpress\.org\/plugin\/[ab]\.2\.0\.zip$/);
+      return new Response('zip');
+    };
+    const pin = { version: '2.0', sha256: createHash('sha256').update('zip').digest('hex') };
+    const all = stale();
+    assert.equal((await refreshPins(all, [], wordpressOrg)).length, 2);
+    assert.deepEqual(all.plugins, stale().plugins.map((plugin) => (plugin.source === 'wporg' ? { ...plugin, ...pin } : plugin)));
+    assert.deepEqual(await refreshPins(all, [], wordpressOrg), [], 'a current pin does not change');
+    const one = stale();
+    await refreshPins(one, ['b'], wordpressOrg);
+    assert.deepEqual(one.plugins.map(({ version }) => version), ['1.0', '2.0', undefined]);
+    await assert.rejects(refreshPins(stale(), ['c'], wordpressOrg), /Not a WordPress\.org component.*: c/);
+    await assert.rejects(refreshPins(stale(), [], async () => new Response('', { status: 502 })), /HTTP 502/);
+  }
+
+  // 6c. A failed run leaves WP Codebox's envelope for the job summary, and
+  // the PHP error log its journey exported.
+  {
+    const bin = path.join(temporary, 'failing-wp-codebox');
+    const resultFile = path.join(temporary, 'failed', 'result.json');
+    const artifactRoot = path.join(temporary, 'failed', 'artifacts');
+    await mkdir(artifactRoot, { recursive: true });
+    const envelope = {
+      success: false,
+      error: { message: 'Failed to download recipe source' },
+      executions: [{
+        stdout: `EXTRACHILL_PHP_ERROR_LOG:${Buffer.from(JSON.stringify({ exists: true, fatals: [], log: 'logged\n' })).toString('base64')}`,
+        recipeStepMetadata: { kind: 'php-error-log-export', php_log_journey: 'gardner-event-rsvp' },
+      }],
+    };
+    await writeFile(bin, `#!/usr/bin/env node\nif (process.argv[2] === 'recipe-run') { console.log(${JSON.stringify(JSON.stringify(envelope))}); process.exitCode = 1; }\n`, { mode: 0o755 });
+    const overrides = Object.fromEntries(components.plugins.filter(({ releaseTagPrefix }) => releaseTagPrefix).map(({ slug }) => [slug, `/override/${slug}`]));
+    const run = spawnSync(process.execPath, [path.join(packageRoot, 'run.mjs')], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        HOMEBOY_WP_CODEBOX_BIN: bin,
+        HOMEBOY_NETWORK_RESULT_FILE: resultFile,
+        HOMEBOY_ARTIFACT_ROOT: artifactRoot,
+        HOMEBOY_SETTINGS_JSON: JSON.stringify({ extrachill_component_source_overrides: overrides, extrachill_journeys: ['gardner-event-rsvp'] }),
+      },
+    });
+    assert.notEqual(run.status, 0, 'the boot still fails');
+    assert.deepEqual(JSON.parse(await readFile(resultFile, 'utf8')), envelope);
+    assert.equal(await readFile(path.join(artifactRoot, 'php-errors-gardner-event-rsvp.log'), 'utf8'), 'logged\n');
+  }
 
   // 7. Every browser-probe step targets a real declared site domain and
   // blocks all other network egress.
@@ -302,11 +376,34 @@ try {
   assert.ok(firstJourneyIndex > kinds.indexOf('extrachill-network-assertion'), 'journeys run after activation and the per-site assertion');
   assert.ok(!kinds.includes('extrachill-network-baseline-page-load'), 'journey runs skip the gate-only homepage probes');
   assert.ok(!kinds.some((kind) => kind.startsWith('extrachill-network-gate-') || kind === 'extrachill-network-deep-page-load'), 'journey runs skip the gate fixture, deep probes and fatal scan');
-  assert.ok(!withJourney.inputs.mounts.some((mount) => mount.metadata?.kind?.startsWith('extrachill-network-gate-')), 'journey runs do not mount the gate PHP error log');
+  assert.deepEqual(
+    withJourney.inputs.mounts.filter((mount) => mount.metadata?.kind?.startsWith('extrachill-network-gate-')),
+    withoutTheme.inputs.mounts.filter((mount) => mount.metadata?.kind === 'extrachill-network-gate-php-error-log'),
+    'journey runs mount the gate\'s PHP error log mu-plugin and nothing else of the gate',
+  );
   const gradeIndex = kinds.lastIndexOf('journey-grade');
   assert.ok(gradeIndex > firstJourneyIndex, 'grade runs after the journey steps');
   for (let i = firstJourneyIndex + 1; i < gradeIndex; ++i) {
     assert.equal(withJourney.workflow.steps[i].metadata.journey, 'gardner-event-rsvp', `step ${i} belongs to the journey`);
+  }
+  // The PHP error log is emptied before the seed and exported after the grade.
+  // Its steps never stop the run, and carry no `journey`, so the workflow's
+  // crash rule ignores them.
+  assert.equal(kinds.indexOf('php-error-log-reset'), firstJourneyIndex - (kinds.includes('journey-seed-cache-purge') ? 2 : 1), 'the log starts empty for the journey');
+  assert.equal(kinds.indexOf('php-error-log-export'), gradeIndex + 1, 'the log is exported after the grade');
+  for (const mode of ['reset', 'export']) {
+    const step = withJourney.workflow.steps[kinds.indexOf(`php-error-log-${mode}`)];
+    assert.equal(step.allowFailure, true);
+    assert.deepEqual(step.metadata, { kind: `php-error-log-${mode}`, php_log_journey: 'gardner-event-rsvp' });
+    assert.ok(step.args.includes('bootstrap=none'), 'the log is readable when WordPress does not load');
+  }
+  assert.ok(!withoutTheme.workflow.steps.some((step) => step.metadata?.kind?.startsWith('php-error-log-')), 'the gate keeps its own reset and scan');
+  const captures = withJourney.workflow.steps.filter((step) => step.metadata?.journey && step.command.startsWith('wordpress.browser-'))
+    .map((step) => step.args.filter((arg) => arg.startsWith('capture=')));
+  for (const capture of captures) {
+    assert.equal(capture.length, 1);
+    const captured = capture[0].slice('capture='.length).split(',');
+    assert.ok(captured.includes('network') && captured.includes('console'), 'every browser step records its network and console logs');
   }
   // Journey isolation: every journey step may fail without stopping the
   // recipe; baseline steps (activation, assertion, page probes) stay fatal.
@@ -506,6 +603,15 @@ try {
       assert.ok(webIds.includes(`${phase}-${surface}`), `ticket-web includes ${phase}-${surface}`);
     }
   }
+  const cancelActions = JSON.parse(webSteps.find((step) => step.metadata.step === 'seller-cancels').args.find((arg) => arg.startsWith('steps-json=')).slice('steps-json='.length));
+  const cancelClick = cancelActions.findIndex((action) => action.kind === 'click' && action.selector.includes('Show cancelled? Refund everyone'));
+  const cancelEvidence = cancelActions.findIndex((action) => action.kind === 'evaluate' && action.expression.includes('label:"cancel"'));
+  assert.ok(cancelClick > 0 && cancelEvidence > cancelClick);
+  assert.ok(cancelActions.slice(0, cancelClick).some((action) => action.kind === 'waitFor' && action.selector?.includes('data-sales-totals') && action.selector.includes('Payouts are ready')), 'the initial Shop read settles before the cancel click');
+  assert.ok(cancelActions.slice(0, cancelClick).some((action) => action.kind === 'evaluate' && action.expression.includes("url.includes('/shop/tickets/finances')")), 'the cancel step tracks the one Shop read the Tickets tab makes');
+  assert.ok(cancelActions.slice(cancelClick + 1, cancelEvidence).some((action) => action.kind === 'waitFor' && action.selector?.includes('[role="status"]') && action.selector.includes('[role="alert"]')), 'the cancel result is rendered before evidence is written');
+  assert.ok(cancelActions.every((action) => action.waitFor !== 'duration'), 'no fixed cancellation sleeps');
+  assert.ok(webIds.indexOf('seller-cancels') < webIds.indexOf('cancelled-event') && webIds.indexOf('cancelled-machine') < webIds.indexOf('stripe-after-cancel'));
   assert.equal(ticketWeb.inputs.mounts.filter((mount) => mount.source === path.join(packageRoot, 'journeys/ticket-night/stripe.php')).length, 1, 'shared Stripe fake is mounted exactly once');
 
   const fan = await buildRecipe({ extrachill_journeys: ['ticket-night', 'fan-buys-tickets'] }, packageRoot);
@@ -683,6 +789,107 @@ try {
     assert.doesNotMatch(judged.stdout, /Unjudged/);
     const finding = await summarize([{ id: 'a', outcome: 'finding' }]);
     assert.equal(finding.status, 0, 'a finding without a regressions list is judged and does not fail the summary');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+// A failed journey keeps its PHP error log and each failed browser step's own
+// network and console log (extrachill#2916).
+{
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'extrachill-journey-evidence-'));
+  const exportLog = async (log) => {
+    const file = path.join(dir, 'debug.log');
+    await writeFile(file, log);
+    const run = spawnSync('php', ['-r', '$ec_log_path = $argv[1]; require $argv[2];', '--', file, path.join(packageRoot, 'gate/php-error-export.php')], { encoding: 'utf8' });
+    assert.equal(run.status, 0, `${run.error ?? ''}${run.stderr}`);
+    const encoded = run.stdout.match(/^EXTRACHILL_PHP_ERROR_LOG:([A-Za-z0-9+/=]+)$/m)[1];
+    return { stdout: run.stdout, ...JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')) };
+  };
+  try {
+    // The export groups repeated fatals and removes credentials, but keeps
+    // what a diagnosis needs.
+    const fatal = 'PHP Fatal error:  Uncaught Error: Call to undefined method WP_Session_Tokens::verify() in /wordpress/a.php:3';
+    const secrets = {
+      bearer: 'Authorization: Bearer secret-value-1',
+      cookie: 'Cookie: wordpress_logged_in_abc=secret-value-2; other=secret-value-3',
+      assignment: 'login failed password=secret-value-4 for user 7',
+      json: 'response {"access_token":"secret-value-5","ok":true}',
+      escaped: 'response {\\"refresh_token\\":\\"secret-value-6\\"}',
+      dump: '    [api_key] => secret-value-7',
+      url: 'GET https://user:secret-value-8@example.com/?key=secret-value-9&page=2',
+      stripe: 'key sk_test_secretvalue10',
+      frame: "#0 /wordpress/a.php(3): login('admin', 'secret-value-11')",
+      query: "WordPress database error database is locked for query UPDATE wp_users SET user_pass = 'secret-value-12' WHERE ID = 1",
+    };
+    const exported = await exportLog(`${[`[01-Jan-2026 00:00:01 UTC] ${fatal}`, `[01-Jan-2026 00:00:02 UTC] ${fatal}`, ...Object.values(secrets)].join('\n')}\n`);
+    assert.deepEqual(exported.fatals, [{ message: fatal, count: 2 }]);
+    assert.doesNotMatch(exported.log, /secret-?value/);
+    for (const kept of ['for user 7', '"ok":true', 'page=2', '/wordpress/a.php(3): login(', 'database is locked for query UPDATE wp_users']) {
+      assert.ok(exported.log.includes(kept), `the export keeps: ${kept}\n${exported.log}`);
+    }
+    // A long log keeps its start, its end and every distinct fatal.
+    const filler = `${'x'.repeat(99)}\n`.repeat(6000);
+    const long = await exportLog(`first line\n${filler}${fatal}\n${filler}last line\n`);
+    assert.ok(long.log.length < 260 * 1024, `the export is bounded, got ${long.log.length} bytes`);
+    assert.match(long.log, /^first line\n[\s\S]*\[\.\.\. \d+ lines dropped \.\.\.\][\s\S]*\nlast line\n$/);
+    assert.equal(long.fatals.length, 1);
+
+    // Three browser steps write to one directory; the two that failed keep
+    // their own logs. The fake recipe run waits for each copy, as a real step
+    // takes seconds to reach its own first write.
+    const artifacts = path.join(dir, 'artifacts');
+    const staging = path.join(dir, 'staging');
+    const browser = path.join(artifacts, 'runtime-a/files/browser');
+    await mkdir(browser, { recursive: true });
+    const stop = watchBrowserSteps(artifacts, staging, 5);
+    const start = Date.parse('2026-01-01T00:00:00Z');
+    const at = (seconds) => new Date(start + seconds * 1000).toISOString();
+    for (const index of [0, 1, 2]) {
+      await writeFile(path.join(browser, 'network.jsonl'), `${JSON.stringify({ status: 500 + index, method: 'POST', url: `http://events.extrachill.com/${index}` })}\n`);
+      await writeFile(path.join(browser, 'console.jsonl'), `console ${index}\n`);
+      await writeFile(path.join(browser, 'action-summary.json'), JSON.stringify({ startedAt: at(index * 10 + 1) }));
+      for (let wait = 0; wait < 400; ++wait) {
+        if ((await readdir(path.join(staging, String(start + (index * 10 + 1) * 1000))).catch(() => [])).length === 2) break;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    }
+    await stop();
+    const failure = (index, step) => ({ command: 'wordpress.browser-actions', index: 40 + index, metadata: { journey: 'fixture', step }, startedAt: at(index * 10), finishedAt: at(index * 10 + 9) });
+    const envelope = {
+      executions: [{ stdout: exported.stdout, recipeStepMetadata: { kind: 'php-error-log-export', php_log_journey: 'fixture' } }],
+      // The last failure never opened a browser, so it has no logs to keep.
+      stepFailures: [failure(0, 'connect payouts'), failure(2, 'login'), failure(5, 'no-browser')],
+    };
+    await writeJourneyEvidence(envelope, artifacts, staging);
+    assert.equal(await readFile(path.join(artifacts, 'php-errors-fixture.log'), 'utf8'), exported.log);
+    assert.deepEqual((await readdir(path.join(artifacts, 'failed-browser-steps'))).sort(), ['40-fixture-connect-payouts', '42-fixture-login']);
+    for (const [index, step] of [[0, '40-fixture-connect-payouts'], [2, '42-fixture-login']]) {
+      assert.match(await readFile(path.join(artifacts, 'failed-browser-steps', step, 'network.jsonl'), 'utf8'), new RegExp(`"status":50${index}`));
+      assert.equal(await readFile(path.join(artifacts, 'failed-browser-steps', step, 'console.jsonl'), 'utf8'), `console ${index}\n`);
+    }
+
+    // The job summary shows that evidence for a failed journey only, and the
+    // log never decides the outcome.
+    const workflow = await readFile(path.join(packageRoot, '../../.github/workflows/journeys.yml'), 'utf8');
+    const script = workflow.match(/<<'NODE'.*\n([\s\S]*?)\n {10}NODE\n/)[1].replace(/^ {10}/gm, '');
+    const summarize = async (result) => {
+      const file = path.join(dir, 'result.json');
+      const grade = { stdout: `EXTRACHILL_JOURNEY_RESULT:${Buffer.from(JSON.stringify(result)).toString('base64')}` };
+      await writeFile(file, JSON.stringify({ ...envelope, executions: [grade, ...envelope.executions] }));
+      return spawnSync(process.execPath, ['-', file], { input: script, encoding: 'utf8' });
+    };
+    const failed = await summarize({ results: [{ id: 'a', outcome: 'finding' }], regressions: ['a'] });
+    assert.equal(failed.status, 1, failed.stderr);
+    assert.ok(failed.stdout.includes(`- 2× \`${fatal.replace('  ', ' ')}\``), failed.stdout);
+    assert.match(failed.stdout, /`42-fixture-login`\n {2}- 502 `POST http:\/\/events\.extrachill\.com\/2`/);
+    const passed = await summarize({ results: [{ id: 'a', outcome: 'pass' }] });
+    assert.equal(passed.status, 0, `a logged fatal does not fail a passing journey: ${passed.stderr}${passed.stdout}`);
+    assert.doesNotMatch(passed.stdout, /PHP fatals|Failed browser steps/);
+    const upload = workflow.slice(workflow.indexOf('- name: Upload journey evidence'));
+    for (const file of ['failed-browser-steps/', 'php-errors-*.log']) {
+      assert.ok(upload.includes(`\${{ runner.temp }}/journeys/artifacts/${file}\n`), `the artifact includes ${file}`);
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

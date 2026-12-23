@@ -37,7 +37,7 @@ class SellerCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop seller status artist:12 --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop seller status artist:12 --url=shop.extrachill.com --user=admin
 	 *
 	 * @when after_wp_load
 	 */

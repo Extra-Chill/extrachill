@@ -7,7 +7,7 @@
  * POST /extrachill/v1/artist-claims, which forwards it to the artist site's
  * extrachill/submit-artist-claim ability (extrachill#2334). The REST nonce is
  * fetched at submit time so the cached page carries none. After a submitted
- * claim it reveals the hidden "find rooms" next-step link; for an approved
+ * claim it shows the claim number and reveals the hidden "find rooms" next-step link; for an approved
  * claim, or a viewer who already manages the profile, it reveals the hidden
  * "Manage your profile" link to the artist manager instead.
  *
@@ -100,7 +100,15 @@
 					revealManage( root, status );
 					return;
 				}
-				setStatus( status, messages.submitted || '', 'success' );
+				// The claim number lets the reviewer match an Instagram DM to the claim.
+				setStatus(
+					status,
+					( messages.submitted || '' ).replace(
+						'%d',
+						String( ( body && body.id ) || '' )
+					),
+					'success'
+				);
 				// Next step: the server-rendered where-to-play link (extrachill#2332).
 				const next = root.querySelector( '[data-artist-claim-next]' );
 				if ( next ) {

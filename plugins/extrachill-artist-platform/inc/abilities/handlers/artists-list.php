@@ -64,10 +64,7 @@ function extrachill_artist_platform_ability_artists_list( array $input ) {
 			$query->the_post();
 			$artist_id = (int) get_the_ID();
 
-			$profile_image_id  = get_post_thumbnail_id( $artist_id );
-			$profile_image_url = $profile_image_id
-				? wp_get_attachment_image_url( (int) $profile_image_id, 'medium' )
-				: null;
+			$profile_image_url = ec_artist_image_url( get_post_thumbnail_id( $artist_id ), 'medium' );
 			$local_city        = get_post_meta( $artist_id, '_local_city', true );
 
 			$artists[] = array(

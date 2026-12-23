@@ -1,6 +1,6 @@
 <?php
 /**
- * Minimal WordPress object doubles for tests/artist-identity-smoke.php.
+ * Minimal WordPress object doubles for tests/site-contracts-smoke.php.
  *
  * Classes only, so the smoke itself holds only functions.
  *

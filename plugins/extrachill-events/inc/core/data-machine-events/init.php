@@ -16,6 +16,8 @@ require_once __DIR__ . '/taxonomy-registration.php';
 require_once __DIR__ . '/configuration.php';
 require_once __DIR__ . '/ability-capabilities.php';
 require_once __DIR__ . '/event-type-vocabulary.php';
+require_once __DIR__ . '/music-ingestion.php';
+require_once __DIR__ . '/music-prose.php';
 require_once __DIR__ . '/venue-tier-vocabulary.php';
 require_once __DIR__ . '/import-lockout.php';
 require_once __DIR__ . '/badge-styling.php';
@@ -33,6 +35,8 @@ require_once __DIR__ . '/venue-promos.php';
 function extrachill_events_init_data_machine_integration() {
 	extrachill_events_init_taxonomy_registration();
 	extrachill_events_init_event_type_vocabulary();
+	extrachill_events_init_music_ingestion();
+	ExtraChill_Events_Music_Prose::register();
 	extrachill_events_init_venue_tier_vocabulary();
 	extrachill_events_init_import_lockout();
 	extrachill_events_init_badge_styling();

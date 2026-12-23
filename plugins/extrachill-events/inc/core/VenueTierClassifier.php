@@ -621,7 +621,7 @@ class VenueTierClassifier {
 		// scraper: aggregator feeds (Ticketmaster Discovery etc.) list
 		// small clubs too, so an import-only venue's Ticketmaster share
 		// says nothing about room size.
-		$big_platform    = $big_room_pf * $own_scraper;
+		$big_platform = $big_room_pf * $own_scraper;
 
 		$hall_named     = $hall_tokens >= 1;
 		$hall_supported = $hall_platform >= 0.2 || $capacity >= 800;

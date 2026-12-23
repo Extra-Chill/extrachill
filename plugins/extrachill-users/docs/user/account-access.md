@@ -1,23 +1,28 @@
 # Create an account or sign in
 
-An Extra Chill account gives you one sign-in for every Extra Chill site. You do not need a separate account for each site.
+One free account works on every Extra Chill site.
 
 ## Create your account
 
-1. Choose **Register** on an Extra Chill site. You can create an account with an email address and password, or choose **Sign up with Google**.
-2. If you are signing up with email, enter an email address you can access and create a password of at least 8 characters. Enter the password again to confirm it. Skip this step if you choose Google.
-3. Submit the form. Your account is ready to use. You can choose a username and profile choices later.
+1. Open the [sign-in page](https://community.extrachill.com/login/) and choose **Register**.
+2. Choose **Sign up with Google**, or enter your email address and a password of at least 8 characters, then confirm the password.
+3. Submit the form. Your account is ready to use.
 
-**Sign up with Google** is always available on the sign-up form. Choose it to create an account with Google. If you already have an Extra Chill account with the same email address, Google sign-in connects to it. Otherwise, it creates a new account. On the sign-in form, **Continue with Google** is always available. Choose it and use the Google account connected to your Extra Chill account.
+If you already have an account with the same email address, Google connects to it instead of making a new one.
+
+We make a username for you. If you joined to make a Link Page or an artist or industry profile, you choose your own on the next page. See [Set up your account](getting-started.md).
 
 ## Sign in
 
-Choose **Log In**, enter your username or email address and password, then submit the form. If you are on another Extra Chill site, sign in with the same account you already use. **Continue with Google** is always available on the sign-in form. Choose it to sign in with Google.
+1. Choose **Log In** on any Extra Chill site.
+2. Enter your username or email address and your password, or choose **Continue with Google**.
+
+Google sign-in may take you to another page. Finish there and you return to where you started.
 
 ## If you cannot get in
 
-- **Forgot your password?** Choose the password reset option on the sign-in page and follow the instructions sent to your email. Check your spam folder if the message does not arrive.
-- **Sign-in is blocked or keeps failing?** Check that you are using your username or email address and the right sign-in method. If you use Google to access the account, choose **Continue with Google**. If the page says there have been too many failed attempts, wait 15 minutes before trying again. If you still cannot sign in, contact Extra Chill for help.
-- **Google sign-in takes you to a different page?** Continue there and return to the site you started from after signing in.
+- **Forgot your password?** Choose **Forgot your password?** on the sign-in page and follow the email we send. Check your spam folder if it does not arrive. If the link has expired, request a new one.
+- **Too many failed attempts?** Wait 15 minutes, then try again.
+- **Sign-in keeps failing?** Check your username or email address. If you signed up with Google, choose **Continue with Google**.
 
-Signing in is all you need to use your account across Extra Chill sites; you do not need to register again on each one.
+Still stuck? [Contact the Extra Chill team](https://extrachill.com/contact-us/).

@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.37.1] - 2026-12-23
+
+### Changed
+- use the Agents API approval store and resolver
+
+## [0.37.0] - 2026-12-22
+
+### Added
+- send editorial submissions to the team channel from the main site
+
+## [0.36.0] - 2026-12-22
+
+### Added
+- verify artists by Instagram DM and show reviewers only what matched
+
+## [0.35.0] - 2026-12-22
+
+### Added
+- check whether the claimant's email is on the evidence page
+
+## [0.34.4] - 2026-12-21
+
+### Fixed
+- align sitemap health assignments
+
+## [0.34.3] - 2026-12-21
+
+### Fixed
+- model cross-site REST string responses in PHPStan
+
 ## [0.34.2] - 2026-12-17
 
 ### Fixed

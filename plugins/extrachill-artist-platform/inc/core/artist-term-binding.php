@@ -40,41 +40,15 @@ function ec_artist_binding_database_backend() {
  * @return string|null '1' when acquired, '0' when busy, null on a database error.
  */
 function ec_artist_binding_acquire_portable_lock( $lock_name ) {
-	global $wpdb;
 	$option  = 'ec_artist_binding_lock_' . md5( $lock_name );
 	$payload = array(
 		'owner'   => wp_generate_uuid4(),
 		'expires' => time() + 30,
 	);
 
-	switch_to_blog( get_main_site_id() );
-	try {
-		if ( ! add_option( $option, $payload, '', false ) ) {
-			$existing = get_option( $option, false );
-			if ( false === $existing ) {
-				return null;
-			}
-			if ( is_array( $existing ) && (int) ( $existing['expires'] ?? 0 ) > time() ) {
-				return '0';
-			}
-			$updated = $wpdb->query(
-				$wpdb->prepare(
-					"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
-					maybe_serialize( $payload ),
-					$option,
-					maybe_serialize( $existing )
-				)
-			); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Conditional update atomically replaces only the observed stale lock.
-			if ( false === $updated ) {
-				return null;
-			}
-			if ( 1 !== (int) $updated ) {
-				return '0';
-			}
-			wp_cache_delete( $option, 'options' );
-		}
-	} finally {
-		restore_current_blog();
+	$acquired = ec_network_acquire_option_lease( $option, $payload, get_main_site_id() );
+	if ( '1' !== $acquired ) {
+		return $acquired;
 	}
 
 	$GLOBALS['ec_artist_binding_portable_locks'][ $lock_name ] = array(
@@ -93,27 +67,12 @@ function ec_artist_binding_acquire_portable_lock( $lock_name ) {
  * @return bool Whether this request no longer holds the lock.
  */
 function ec_artist_binding_release_portable_lock( $lock_name ) {
-	global $wpdb;
 	$lock = $GLOBALS['ec_artist_binding_portable_locks'][ $lock_name ] ?? null;
 	if ( ! is_array( $lock ) ) {
 		return true;
 	}
 
-	switch_to_blog( get_main_site_id() );
-	try {
-		$deleted = $wpdb->query(
-			$wpdb->prepare(
-				"DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s",
-				$lock['option'],
-				maybe_serialize( $lock['payload'] )
-			)
-		); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Deletes only the exact owner payload acquired by this request.
-		if ( 1 === (int) $deleted ) {
-			wp_cache_delete( $lock['option'], 'options' );
-		}
-	} finally {
-		restore_current_blog();
-	}
+	$deleted = ec_network_release_option_lease( $lock, get_main_site_id() );
 
 	if ( false === $deleted ) {
 		return false;
@@ -344,18 +303,8 @@ function ec_artist_binding_invalidate_slug_caches() {
 	if ( empty( $GLOBALS['ec_artist_binding_lock'] ) || empty( $blog_ids ) ) {
 		return;
 	}
-	switch_to_blog( $blog_ids['main'] );
-	try {
-		clean_taxonomy_cache( 'artist' );
-	} finally {
-		restore_current_blog();
-	}
-	switch_to_blog( $blog_ids['artist'] );
-	try {
-		wp_cache_delete( 'last_changed', 'posts' );
-	} finally {
-		restore_current_blog();
-	}
+	ec_network_artist_invalidate_slug_cache( $blog_ids['main'] );
+	ec_artist_contract_invalidate_slug_cache( $blog_ids['artist'] );
 }
 
 /**
@@ -371,16 +320,6 @@ function ec_artist_binding_entity_exists( $entity ) {
 }
 
 /**
- * Read a term count while tolerating partial term objects.
- *
- * @param mixed $term Term object.
- * @return int
- */
-function ec_artist_binding_term_count( $term ) {
-	return is_object( $term ) && isset( $term->count ) ? (int) $term->count : 0;
-}
-
-/**
  * Delete profile-side binding metadata only when it still has the expected value.
  *
  * @param int $profile_id    Artist profile post ID.
@@ -389,12 +328,7 @@ function ec_artist_binding_term_count( $term ) {
  * @return void
  */
 function ec_artist_binding_delete_profile_meta( $profile_id, $term_id, $artist_blog_id ) {
-	switch_to_blog( $artist_blog_id );
-	try {
-		delete_post_meta( $profile_id, '_artist_term_id', $term_id );
-	} finally {
-		restore_current_blog();
-	}
+	ec_artist_contract_delete_term_binding( (int) $profile_id, (int) $term_id, $artist_blog_id );
 	ec_artist_binding_mark_identity_changed( (int) $profile_id, (int) $term_id );
 }
 
@@ -407,12 +341,7 @@ function ec_artist_binding_delete_profile_meta( $profile_id, $term_id, $artist_b
  * @return void
  */
 function ec_artist_binding_delete_term_meta( $term_id, $profile_id, $main_blog_id ) {
-	switch_to_blog( $main_blog_id );
-	try {
-		delete_term_meta( $term_id, '_artist_profile_id', $profile_id );
-	} finally {
-		restore_current_blog();
-	}
+	ec_network_artist_delete_profile_binding( (int) $term_id, (int) $profile_id, $main_blog_id );
 	ec_artist_binding_mark_identity_changed( (int) $profile_id, (int) $term_id );
 }
 
@@ -483,34 +412,19 @@ function ec_reconcile_artist_profile_term_pair_locked( $profile_id, $term_id, $m
 		ec_artist_binding_mark_identity_changed( (int) $profile_id, (int) $term_id );
 	}
 	if ( 0 === $profile['term_id'] ) {
-		switch_to_blog( $blog_ids['artist'] );
-		try {
-			update_post_meta( (int) $profile_id, '_artist_term_id', (int) $term_id );
-		} finally {
-			restore_current_blog();
-		}
+		ec_artist_contract_set_term_binding( (int) $profile_id, (int) $term_id, $blog_ids['artist'] );
 		$current_profile = ec_artist_binding_read_profile( (int) $profile_id, $blog_ids['artist'] );
 		$wrote_profile   = ! empty( $current_profile ) && (int) $current_profile['term_id'] === (int) $term_id;
 	}
 	if ( 0 === $term['profile_id'] ) {
-		switch_to_blog( $main_blog_id );
-		try {
-			update_term_meta( (int) $term_id, '_artist_profile_id', (int) $profile_id );
-		} finally {
-			restore_current_blog();
-		}
+		ec_network_artist_set_profile_binding( (int) $term_id, (int) $profile_id, $main_blog_id );
 		$current_term = ec_artist_binding_read_term( (int) $term_id, $main_blog_id );
 		$wrote_term   = ! empty( $current_term ) && (int) $current_term['profile_id'] === (int) $profile_id;
 	}
 	$profile = ec_artist_binding_read_profile( (int) $profile_id, $blog_ids['artist'] );
 	$term    = ec_artist_binding_read_term( (int) $term_id, $main_blog_id );
 	if ( ! empty( $profile ) && ! empty( $term ) && (int) $profile['term_id'] === (int) $term_id && (int) $term['profile_id'] === (int) $profile_id ) {
-		switch_to_blog( $main_blog_id );
-		try {
-			delete_term_meta( (int) $term_id, '_ec_artist_binding_recoverable' );
-		} finally {
-			restore_current_blog();
-		}
+		ec_network_artist_clear_recoverable_slug( (int) $term_id, $main_blog_id );
 		if ( $wrote_profile || $wrote_term ) {
 			ec_artist_mirror_genres_to_term( (int) $profile_id );
 		}
@@ -731,12 +645,7 @@ function ec_bind_artist_profile_to_term_locked( $profile_id, $term_id, $main_blo
 	if ( ! ec_artist_binding_entity_exists( $profile ) || ! ec_artist_binding_entity_exists( $term ) ) {
 		if ( $old_reciprocal_term_id > 0 ) {
 			for ( $attempt = 0; $attempt < 3; ++$attempt ) {
-				switch_to_blog( $main_blog_id );
-				try {
-					update_term_meta( $old_reciprocal_term_id, '_artist_profile_id', $profile_id );
-				} finally {
-					restore_current_blog();
-				}
+				ec_network_artist_set_profile_binding( $old_reciprocal_term_id, $profile_id, $main_blog_id );
 				$old_term = ec_artist_binding_read_term( $old_reciprocal_term_id, $main_blog_id );
 				if ( ! empty( $old_term ) && $old_term['profile_id'] === $profile_id ) {
 					break;
@@ -763,29 +672,14 @@ function ec_bind_artist_profile_to_term_locked( $profile_id, $term_id, $main_blo
 	$previous_term_id    = (int) $profile['term_id'];
 	$previous_profile_id = (int) $term['profile_id'];
 
-	switch_to_blog( $artist_blog_id );
-	try {
-		update_post_meta( $profile_id, '_artist_term_id', $term_id );
-	} finally {
-		restore_current_blog();
-	}
+	ec_artist_contract_set_term_binding( $profile_id, $term_id, $artist_blog_id );
 
-	switch_to_blog( $main_blog_id );
-	try {
-		update_term_meta( $term_id, '_artist_profile_id', $profile_id );
-	} finally {
-		restore_current_blog();
-	}
+	ec_network_artist_set_profile_binding( $term_id, $profile_id, $main_blog_id );
 
 	$bound_profile = ec_artist_binding_read_profile( $profile_id, $artist_blog_id );
 	$bound_term    = ec_artist_binding_read_term( $term_id, $main_blog_id );
 	if ( ec_artist_binding_entity_exists( $bound_profile ) && ec_artist_binding_entity_exists( $bound_term ) && $bound_profile['term_id'] === $term_id && $bound_term['profile_id'] === $profile_id ) {
-		switch_to_blog( $main_blog_id );
-		try {
-			delete_term_meta( $term_id, '_ec_artist_binding_recoverable' );
-		} finally {
-			restore_current_blog();
-		}
+		ec_network_artist_clear_recoverable_slug( $term_id, $main_blog_id );
 		if ( $previous_term_id > 0 && $previous_term_id !== $term_id ) {
 			ec_artist_genres_clear_term_mirror( $previous_term_id );
 		}
@@ -796,24 +690,14 @@ function ec_bind_artist_profile_to_term_locked( $profile_id, $term_id, $main_blo
 
 	// Compensation preserves the mutation order: old term, profile, new term.
 	if ( $old_reciprocal_term_id > 0 ) {
-		switch_to_blog( $main_blog_id );
-		try {
-			update_term_meta( $old_reciprocal_term_id, '_artist_profile_id', $profile_id );
-		} finally {
-			restore_current_blog();
-		}
+		ec_network_artist_set_profile_binding( $old_reciprocal_term_id, $profile_id, $main_blog_id );
 	}
 	if ( ec_artist_binding_entity_exists( $bound_profile ) && $bound_profile['term_id'] === $term_id ) {
 		for ( $attempt = 0; $attempt < 3; ++$attempt ) {
-			switch_to_blog( $artist_blog_id );
-			try {
-				if ( $previous_term_id > 0 ) {
-					update_post_meta( $profile_id, '_artist_term_id', $previous_term_id );
-				} else {
-					delete_post_meta( $profile_id, '_artist_term_id', $term_id );
-				}
-			} finally {
-				restore_current_blog();
+			if ( $previous_term_id > 0 ) {
+				ec_artist_contract_set_term_binding( $profile_id, $previous_term_id, $artist_blog_id );
+			} else {
+				ec_artist_contract_delete_term_binding( $profile_id, $term_id, $artist_blog_id );
 			}
 			$rolled_profile = ec_artist_binding_read_profile( $profile_id, $artist_blog_id );
 			if ( ec_artist_binding_entity_exists( $rolled_profile ) && $rolled_profile['term_id'] === $previous_term_id ) {
@@ -823,15 +707,10 @@ function ec_bind_artist_profile_to_term_locked( $profile_id, $term_id, $main_blo
 	}
 	if ( ec_artist_binding_entity_exists( $bound_term ) && $bound_term['profile_id'] === $profile_id ) {
 		for ( $attempt = 0; $attempt < 3; ++$attempt ) {
-			switch_to_blog( $main_blog_id );
-			try {
-				if ( $previous_profile_id > 0 ) {
-					update_term_meta( $term_id, '_artist_profile_id', $previous_profile_id );
-				} else {
-					delete_term_meta( $term_id, '_artist_profile_id', $profile_id );
-				}
-			} finally {
-				restore_current_blog();
+			if ( $previous_profile_id > 0 ) {
+				ec_network_artist_set_profile_binding( $term_id, $previous_profile_id, $main_blog_id );
+			} else {
+				ec_network_artist_delete_profile_binding( $term_id, $profile_id, $main_blog_id );
 			}
 			$rolled_term = ec_artist_binding_read_term( $term_id, $main_blog_id );
 			if ( ec_artist_binding_entity_exists( $rolled_term ) && $rolled_term['profile_id'] === $previous_profile_id ) {
@@ -919,17 +798,8 @@ function ec_get_artist_term_id_locked( $profile_id ) {
 		return 0;
 	}
 
-	$term_id = 0;
 	ec_artist_binding_invalidate_slug_caches();
-	switch_to_blog( $blog_ids['main'] );
-	try {
-		$term = get_term_by( 'slug', $profile['slug'], 'artist' );
-		if ( $term ) {
-			$term_id = (int) $term->term_id;
-		}
-	} finally {
-		restore_current_blog();
-	}
+	$term_id = ec_network_artist_term_id_for_slug( (string) $profile['slug'], $blog_ids['main'] );
 
 	if ( $term_id > 0 && ec_reconcile_artist_profile_term_pair_locked( $profile_id, $term_id, $blog_ids['main'] ) ) {
 		return $term_id;
@@ -993,26 +863,8 @@ function ec_get_artist_profile_id_locked( $term_id ) {
 		return 0;
 	}
 
-	$profile_id = 0;
 	ec_artist_binding_invalidate_slug_caches();
-	switch_to_blog( $blog_ids['artist'] );
-	try {
-		$found = get_posts(
-			array(
-				'post_type'        => 'artist_profile',
-				'name'             => $term['slug'],
-				'post_status'      => 'publish',
-				'posts_per_page'   => 1,
-				'fields'           => 'ids',
-				'suppress_filters' => false,
-			)
-		);
-		if ( ! empty( $found ) ) {
-			$profile_id = (int) $found[0];
-		}
-	} finally {
-		restore_current_blog();
-	}
+	$profile_id = ec_artist_contract_find_profile_id( $term['slug'], $blog_ids['artist'] );
 
 	if ( $profile_id > 0 && ec_reconcile_artist_profile_term_pair_locked( $profile_id, $term_id, $blog_ids['main'] ) ) {
 		return $profile_id;
@@ -1075,25 +927,11 @@ function ec_sync_artist_profile_term_binding_locked( $profile_id ) {
 		return new WP_Error( 'invalid_artist_identity', __( 'The artist profile needs a title and slug before binding.', 'extrachill-artist-platform' ) );
 	}
 
-	$new_term_id  = 0;
-	$term_created = false;
 	ec_artist_binding_mark_identity_changed( $profile_id, 0 );
 	ec_artist_binding_invalidate_slug_caches();
-	switch_to_blog( $blog_ids['main'] );
-	try {
-		$existing = get_term_by( 'slug', $profile['slug'], 'artist' );
-		if ( $existing ) {
-			$new_term_id = (int) $existing->term_id;
-		} else {
-			$inserted = wp_insert_term( $profile['title'], 'artist', array( 'slug' => $profile['slug'] ) );
-			if ( ! is_wp_error( $inserted ) && ! empty( $inserted['term_id'] ) ) {
-				$new_term_id  = (int) $inserted['term_id'];
-				$term_created = true;
-			}
-		}
-	} finally {
-		restore_current_blog();
-	}
+	$created      = ec_network_artist_ensure_term( $profile['title'], $profile['slug'], $blog_ids['main'] );
+	$new_term_id  = $created['id'];
+	$term_created = $created['created'];
 
 	if ( $new_term_id <= 0 ) {
 		return new WP_Error( 'artist_term_creation_failed', __( 'The canonical artist term could not be created.', 'extrachill-artist-platform' ), array( 'retryable' => true ) );
@@ -1108,36 +946,10 @@ function ec_sync_artist_profile_term_binding_locked( $profile_id ) {
 	}
 
 	if ( $term_created ) {
-		$deleted               = false;
-		$recoverable           = false;
-		$delete_state_mismatch = false;
-		switch_to_blog( $blog_ids['main'] );
-		try {
-			ec_artist_binding_invalidate_term_cache( $new_term_id, $blog_ids['main'] );
-			$created_term     = get_term( $new_term_id, 'artist' );
-			$bound_profile_id = (int) get_term_meta( $new_term_id, '_artist_profile_id', true );
-			if ( $created_term && ! is_wp_error( $created_term ) && 0 === ec_artist_binding_term_count( $created_term ) && 0 === $bound_profile_id ) {
-				$delete_result   = wp_delete_term( $new_term_id, 'artist' );
-				$delete_reported = ! is_wp_error( $delete_result ) && (bool) $delete_result;
-				ec_artist_binding_invalidate_term_cache( $new_term_id, $blog_ids['main'] );
-				/** @var WP_Term|WP_Error|null $deleted_term The term may disappear after deletion. */
-				$deleted_term          = get_term( $new_term_id, 'artist' );
-				$deleted               = $delete_reported && ( ! $deleted_term || is_wp_error( $deleted_term ) );
-				$delete_state_mismatch = $delete_reported && ! $deleted;
-				if ( ! $deleted && ! $delete_state_mismatch ) {
-					ec_artist_binding_invalidate_term_cache( $new_term_id, $blog_ids['main'] );
-					/** @var WP_Term|WP_Error|null $created_term Re-read because deletion may have changed term state. */
-					$created_term     = get_term( $new_term_id, 'artist' );
-					$bound_profile_id = (int) get_term_meta( $new_term_id, '_artist_profile_id', true );
-					if ( $created_term && ! is_wp_error( $created_term ) && 0 === ec_artist_binding_term_count( $created_term ) && 0 === $bound_profile_id ) {
-						update_term_meta( $new_term_id, '_ec_artist_binding_recoverable', $profile['slug'] );
-						$recoverable = (string) get_term_meta( $new_term_id, '_ec_artist_binding_recoverable', true ) === $profile['slug'];
-					}
-				}
-			}
-		} finally {
-			restore_current_blog();
-		}
+		$rollback              = ec_network_artist_restore_created_term( $new_term_id, $profile['slug'], $blog_ids['main'] );
+		$deleted               = $rollback['deleted'];
+		$recoverable           = $rollback['recoverable'];
+		$delete_state_mismatch = $rollback['delete_state_mismatch'];
 		if ( $delete_state_mismatch ) {
 			return new WP_Error(
 				'artist_term_binding_rollback_failed',
@@ -1242,24 +1054,6 @@ function ec_artist_binding_release_delete_locks() {
 }
 
 /**
- * Compare metadata value collections without coercing scalar types or order.
- *
- * @param array $left  First metadata value collection.
- * @param array $right Second metadata value collection.
- * @return bool Whether both collections contain the same exact values.
- */
-function ec_artist_binding_meta_values_match( $left, $right ) {
-	$normalize = static function ( $value ) {
-		return gettype( $value ) . ':' . serialize( $value ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Exact scalar type comparison prevents unsafe compensation.
-	};
-	$left      = array_map( $normalize, (array) $left );
-	$right     = array_map( $normalize, (array) $right );
-	sort( $left, SORT_STRING );
-	sort( $right, SORT_STRING );
-	return $left === $right;
-}
-
-/**
  * Restore inverse values removed before a later deletion cleanup failure.
  *
  * @param array    $journal      Successful inverse removals in mutation order.
@@ -1268,44 +1062,9 @@ function ec_artist_binding_meta_values_match( $left, $right ) {
  * @return WP_Error Primary failure, or non-retryable compensation failure.
  */
 function ec_compensate_artist_binding_delete_cleanup( $journal, $main_blog_id, $primary ) {
-	$failed_term_ids = array();
-	$failure_stage   = '';
-	switch_to_blog( $main_blog_id );
-	try {
-		foreach ( array_reverse( $journal ) as $entry ) {
-			$target   = array_merge( $entry['expected_after'], $entry['values'] );
-			$restored = false;
-			for ( $attempt = 0; $attempt < 3; ++$attempt ) {
-				ec_artist_binding_invalidate_term_cache( $entry['term_id'], $main_blog_id );
-				$current = get_term_meta( $entry['term_id'], '_artist_profile_id', false );
-				if ( ec_artist_binding_meta_values_match( $current, $target ) ) {
-					$restored = true;
-					break;
-				}
-				if ( ! ec_artist_binding_meta_values_match( $current, $entry['expected_after'] ) ) {
-					$failure_stage = 'state_changed';
-					break;
-				}
-
-				$writes_succeeded = true;
-				foreach ( $entry['values'] as $value ) {
-					$writes_succeeded = add_term_meta( $entry['term_id'], '_artist_profile_id', $value, false ) && $writes_succeeded;
-				}
-				ec_artist_binding_invalidate_term_cache( $entry['term_id'], $main_blog_id );
-				$verified = get_term_meta( $entry['term_id'], '_artist_profile_id', false );
-				if ( ec_artist_binding_meta_values_match( $verified, $target ) ) {
-					$restored = true;
-					break;
-				}
-				$failure_stage = $writes_succeeded ? 'verification' : 'write';
-			}
-			if ( ! $restored ) {
-				$failed_term_ids[] = (int) $entry['term_id'];
-			}
-		}
-	} finally {
-		restore_current_blog();
-	}
+	$restored        = ec_network_artist_restore_inverse_references( $journal, $main_blog_id );
+	$failed_term_ids = $restored['failed_term_ids'];
+	$failure_stage   = $restored['failure_stage'];
 
 	if ( empty( $failed_term_ids ) ) {
 		return $primary;
@@ -1349,146 +1108,14 @@ function ec_delete_artist_profile_term_binding_locked( $profile_id ) {
 		);
 	}
 
-	$failure = null;
-	$journal = array();
 	ec_artist_binding_mark_identity_changed( (int) $profile_id, (int) $profile['term_id'] );
-	switch_to_blog( $blog_ids['main'] );
-	try {
-		$batch_size        = 100;
-		$offset            = 0;
-		$profile_id_string = (string) (int) $profile_id;
-		do {
-			$term_ids = get_terms(
-				array(
-					'taxonomy'               => 'artist',
-					'hide_empty'             => false,
-					'fields'                 => 'ids',
-					'number'                 => $batch_size,
-					'offset'                 => $offset,
-					'orderby'                => 'term_id',
-					'order'                  => 'ASC',
-					'cache_results'          => false,
-					'update_term_meta_cache' => false,
-					// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Deletion must find every stale inverse reference.
-					'meta_query'             => array(
-						array(
-							'key'     => '_artist_profile_id',
-							'value'   => (int) $profile_id,
-							'compare' => '=',
-							'type'    => 'NUMERIC',
-						),
-					),
-				)
-			);
-			if ( is_wp_error( $term_ids ) ) {
-				$failure = new WP_Error(
-					'artist_binding_delete_query_failed',
-					__( 'Canonical artist inverse references could not be read before deletion.', 'extrachill-artist-platform' ),
-					array(
-						'profile_id' => (int) $profile_id,
-						'retryable'  => true,
-					)
-				);
-				break;
-			}
-			if ( empty( $term_ids ) ) {
-				break;
-			}
-
-			$deleted = false;
-			foreach ( $term_ids as $term_id ) {
-				ec_artist_binding_invalidate_term_cache( (int) $term_id, $blog_ids['main'] );
-				$stored_values    = get_term_meta( (int) $term_id, '_artist_profile_id', false );
-				$processed_values = array();
-				foreach ( $stored_values as $stored_value ) {
-					if ( ! is_int( $stored_value ) && ! is_string( $stored_value ) ) {
-						continue;
-					}
-					$value_key = gettype( $stored_value ) . ':' . serialize( $stored_value ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Exact scalar type identity avoids duplicate compensation records.
-					if ( isset( $processed_values[ $value_key ] ) ) {
-						continue;
-					}
-					$processed_values[ $value_key ] = true;
-
-					$stored_value_string = (string) $stored_value;
-					if ( 1 !== preg_match( '/^\+?\d+$/D', $stored_value_string ) ) {
-						continue;
-					}
-					$normalized_value = ltrim( ltrim( $stored_value_string, '+' ), '0' );
-					$normalized_value = '' === $normalized_value ? '0' : $normalized_value;
-					if ( $normalized_value === $profile_id_string ) {
-						$before_count  = count(
-							array_filter(
-								$stored_values,
-								static function ( $value ) use ( $stored_value ) {
-									return $value === $stored_value;
-								}
-							)
-						);
-						$delete_result = delete_term_meta( (int) $term_id, '_artist_profile_id', $stored_value );
-						ec_artist_binding_invalidate_term_cache( (int) $term_id, $blog_ids['main'] );
-						$remaining     = get_term_meta( (int) $term_id, '_artist_profile_id', false );
-						$after_count   = count(
-							array_filter(
-								$remaining,
-								static function ( $value ) use ( $stored_value ) {
-									return $value === $stored_value;
-								}
-							)
-						);
-						$removed_count = max( 0, $before_count - $after_count );
-						if ( $removed_count > 0 ) {
-							$journal[] = array(
-								'term_id'        => (int) $term_id,
-								'values'         => array_fill( 0, $removed_count, $stored_value ),
-								'expected_after' => $remaining,
-							);
-						}
-						if ( ! $delete_result && in_array( $stored_value, $remaining, true ) ) {
-							$failure = new WP_Error(
-								'artist_binding_delete_inverse_failed',
-								__( 'A canonical artist inverse reference could not be removed.', 'extrachill-artist-platform' ),
-								array(
-									'profile_id' => (int) $profile_id,
-									'term_id'    => (int) $term_id,
-									'retryable'  => false,
-								)
-							);
-							break 2;
-						}
-						foreach ( $remaining as $remaining_value ) {
-							if ( ( is_int( $remaining_value ) || is_string( $remaining_value ) ) && (string) $remaining_value === $stored_value_string ) {
-								$failure = new WP_Error(
-									'artist_binding_delete_inverse_remaining',
-									__( 'A canonical artist inverse reference remained after deletion.', 'extrachill-artist-platform' ),
-									array(
-										'profile_id' => (int) $profile_id,
-										'term_id'    => (int) $term_id,
-										'retryable'  => false,
-									)
-								);
-								break 3;
-							}
-						}
-						$deleted = $removed_count > 0 || $deleted;
-					}
-				}
-			}
-			if ( $failure instanceof WP_Error ) {
-				break;
-			}
-
-			if ( ! $deleted ) {
-				$offset += count( $term_ids );
-			}
-		} while ( true );
-	} finally {
-		restore_current_blog();
+	$cleanup = ec_network_artist_remove_inverse_references( (int) $profile_id, $blog_ids['main'] );
+	$failure = $cleanup['failure'];
+	if ( null === $failure ) {
+		return true;
 	}
-	if ( $failure instanceof WP_Error && ! empty( $journal ) ) {
-		return ec_compensate_artist_binding_delete_cleanup( $journal, $blog_ids['main'], $failure );
-	}
-	return $failure instanceof WP_Error ? $failure : true;
+	$error = new WP_Error( $failure['code'], $failure['message'], $failure['data'] );
+	return empty( $cleanup['journal'] ) ? $error : ec_compensate_artist_binding_delete_cleanup( $cleanup['journal'], $blog_ids['main'], $error );
 }
 add_filter( 'pre_delete_post', 'ec_artist_binding_pre_delete_post', PHP_INT_MAX, 3 );
 add_action( 'after_delete_post', 'ec_artist_binding_after_delete_post', PHP_INT_MAX, 2 );
@@ -1525,20 +1152,7 @@ function ec_backfill_artist_term_bindings() {
 	update_option( $retry_key, time() + HOUR_IN_SECONDS, false );
 	$failures = (array) get_option( $failures_key, array() );
 
-	switch_to_blog( $blog_ids['artist'] );
-	try {
-		$profile_ids = get_posts(
-			array(
-				'post_type'        => 'artist_profile',
-				'post_status'      => 'any',
-				'posts_per_page'   => -1,
-				'fields'           => 'ids',
-				'suppress_filters' => false,
-			)
-		);
-	} finally {
-		restore_current_blog();
-	}
+	$profile_ids = ec_artist_contract_profile_ids_for_backfill( $blog_ids['artist'] );
 
 	$complete = true;
 	foreach ( (array) $profile_ids as $profile_id ) {

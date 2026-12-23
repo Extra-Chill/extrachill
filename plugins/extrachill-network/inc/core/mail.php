@@ -304,7 +304,7 @@ function ec_send_email( array $args ) {
 		);
 	}
 
-	$ability = wp_get_ability( 'datamachine/send-email' );
+	$ability = wp_has_ability( 'datamachine/send-email' ) ? wp_get_ability( 'datamachine/send-email' ) : null;
 	if ( ! $ability ) {
 		return array(
 			'success' => false,
@@ -342,7 +342,7 @@ function ec_send_email_queued( array $args ) {
 		);
 	}
 
-	$ability = wp_get_ability( 'datamachine/send-email-queued' );
+	$ability = wp_has_ability( 'datamachine/send-email-queued' ) ? wp_get_ability( 'datamachine/send-email-queued' ) : null;
 	if ( ! $ability ) {
 		return array(
 			'success' => false,
@@ -417,7 +417,7 @@ function extrachill_mail_normalize_result( $result ) {
  *
  * Documented context keys (all optional, partials must provide defaults):
  *   - `subject_html`    Pre-escaped subject for the `<title>` tag.
- *   - `body_html`       Main message HTML, already sanitized.
+ *   - `body_html`       Main message HTML, already sanitized, including any caller-supplied sign-off.
  *   - `recipient_name`  Greeting personalization.
  *   - `cta_url`         Optional call-to-action URL.
  *   - `cta_label`       Optional call-to-action label.

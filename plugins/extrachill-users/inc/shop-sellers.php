@@ -243,33 +243,10 @@ function ec_shop_seller_has_products( $seller ) {
 		return 'yes' === $cached;
 	}
 
-	$meta_query = array(
-		array(
-			'key'   => '_extrachill_shop_seller_type',
-			'value' => $ref['type'],
-		),
-		array(
-			'key'   => '_extrachill_shop_seller_id',
-			'value' => $ref['id'],
-		),
-	);
-
-	switch_to_blog( $shop_blog_id );
-	try {
-		$query = new WP_Query(
-			array(
-				'post_type'      => 'product',
-				'post_status'    => 'publish',
-				'posts_per_page' => 1,
-				'fields'         => 'ids',
-				'no_found_rows'  => true,
-				'meta_query'     => $meta_query, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Seller identity is product meta.
-			)
-		);
-		$has   = ! empty( $query->posts );
-	} finally {
-		restore_current_blog();
+	if ( ! function_exists( 'extrachill_shop_published_seller_product_count' ) ) {
+		return false;
 	}
+	$has = extrachill_shop_published_seller_product_count( $ref['type'], array( $ref['id'] ), true ) > 0;
 
 	set_site_transient( $key, $has ? 'yes' : 'no', 10 * MINUTE_IN_SECONDS );
 	return $has;

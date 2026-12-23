@@ -8,7 +8,7 @@ Get your shows on the Extra Chill Events Calendar so fans can find them, mark th
 2. Choose your artist.
 3. Open **Shows**.
 
-The tab gives you two ways to add shows: one at a time, or a whole calendar at once. If you have finance access for this artist, it also shows **Ticket sales**. Choose **See ticket sales** to see buyers, refunds, and totals, and open a show's door list to check people in. If you do not see this option, ask a manager with finance access for help.
+The tab gives you two ways to add shows: one at a time, or a whole calendar at once. If you have finance access for this artist, it also shows **Ticket sales**. If you do not see it, ask a manager with finance access for help. See [Managing Your Artist Team](managing-roster.md) for what that access includes.
 
 ## Add One Show
 

@@ -199,11 +199,9 @@ add_filter( 'extrachill_seo_open_graph_data', __NAMESPACE__ . '\\ec_seo_suppress
  */
 function ec_seo_get_canonical_url() {
 	// bbPress user subpages use main profile URL for OG.
-	if ( function_exists( 'ec_seo_get_bbp_user_subpage_canonical' ) ) {
-		$bbp_canonical = ec_seo_get_bbp_user_subpage_canonical();
-		if ( $bbp_canonical ) {
-			return $bbp_canonical;
-		}
+	$bbp_canonical = ec_seo_get_bbp_user_subpage_canonical();
+	if ( $bbp_canonical ) {
+		return $bbp_canonical;
 	}
 
 	if ( is_singular() ) {
@@ -307,12 +305,7 @@ function ec_seo_get_default_image() {
 		$main_blog_id = ec_get_blog_id( 'main' );
 
 		if ( $main_blog_id && (int) get_current_blog_id() !== $main_blog_id ) {
-			try {
-				switch_to_blog( $main_blog_id );
-				$url = wp_get_attachment_image_url( $attachment_id, 'large' );
-			} finally {
-				restore_current_blog();
-			}
+			$url = ec_network_attachment_image_url( $main_blog_id, $attachment_id, 'large' );
 		}
 	}
 

@@ -553,20 +553,15 @@ class BookingRepository {
 			if ( $artist_blog_id < 1 ) {
 				return new \WP_Error( 'artist_platform_unresolved', __( 'The Artist Platform could not be resolved.', 'extrachill-booking' ) );
 			}
-			switch_to_blog( $artist_blog_id );
-			try {
-				$profile         = get_post( $profile_id );
-				$profile_term_id = $profile ? $this->positive_id( get_post_meta( $profile_id, '_artist_term_id', true ), 'profile_artist_term_id', true ) : null;
-			} finally {
-				restore_current_blog();
-			}
-			if ( ! $profile || 'artist_profile' !== $profile->post_type || 'publish' !== $profile->post_status ) {
+			$profile = ec_artist_booking_profile( $profile_id );
+			if ( null === $profile ) {
 				return new \WP_Error( 'invalid_booking_artist_profile', __( 'The artist profile must exist and be published.', 'extrachill-booking' ) );
 			}
+			$profile_term_id = $this->positive_id( $profile['term_id'], 'profile_artist_term_id', true );
 			if ( is_wp_error( $profile_term_id ) ) {
 				return $profile_term_id;
 			}
-			$name = (string) $profile->post_title;
+			$name = $profile['title'];
 			if ( null === $term_id && $profile_term_id ) {
 				$term_id = $profile_term_id;
 			}
@@ -578,20 +573,15 @@ class BookingRepository {
 			if ( $main_blog_id < 1 ) {
 				return new \WP_Error( 'artist_site_unresolved', __( 'The canonical artist site could not be resolved.', 'extrachill-booking' ) );
 			}
-			switch_to_blog( $main_blog_id );
-			try {
-				$term             = get_term( $term_id, 'artist' );
-				$bound_profile_id = $term && ! is_wp_error( $term ) ? $this->positive_id( get_term_meta( $term_id, '_artist_profile_id', true ), 'term_artist_profile_id', true ) : null;
-			} finally {
-				restore_current_blog();
-			}
-			if ( ! $term || is_wp_error( $term ) || 'artist' !== $term->taxonomy ) {
+			$term = ec_artist_booking_term( $term_id );
+			if ( null === $term ) {
 				return new \WP_Error( 'invalid_booking_artist_term', __( 'The canonical artist term is invalid.', 'extrachill-booking' ) );
 			}
+			$bound_profile_id = $this->positive_id( $term['profile_id'], 'term_artist_profile_id', true );
 			if ( is_wp_error( $bound_profile_id ) ) {
 				return $bound_profile_id;
 			}
-			$name = (string) $term->name;
+			$name = $term['name'];
 		}
 
 		if ( $profile_id && $term_id && ( $profile_term_id !== $term_id || $bound_profile_id !== $profile_id ) ) {

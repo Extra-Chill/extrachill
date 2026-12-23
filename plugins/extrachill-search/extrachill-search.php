@@ -3,7 +3,7 @@
  * Plugin Name: ExtraChill Search
  * Plugin URI: https://extrachill.com
  * Description: Network-wide search across all nine sites using domain-based resolution
- * Version: 0.6.0
+ * Version: 0.6.4
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Network: true
@@ -99,7 +99,8 @@ class ExtraChill_Search_Plugin {
 			return;
 		}
 
-		$ability = wp_get_ability( 'extrachill/track-analytics-event' );
+		// Looking up an unregistered ability is a "doing it wrong" notice.
+		$ability = wp_has_ability( 'extrachill/track-analytics-event' ) ? wp_get_ability( 'extrachill/track-analytics-event' ) : null;
 		if ( ! $ability ) {
 			return;
 		}

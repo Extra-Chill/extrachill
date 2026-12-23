@@ -2,6 +2,19 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.2] - 2026-12-22
+
+### Changed
+- load Tickets tab payouts and totals in one request
+
+### Fixed
+- restore artist profile saves and explain rejected ones
+
+## [0.78.1] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
 ## [0.78.0] - 2026-12-20
 
 ### Added

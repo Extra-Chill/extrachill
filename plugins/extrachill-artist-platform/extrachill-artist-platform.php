@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Artist Platform
  * Plugin URI: https://extrachill.com
  * Description: Artist platform for musicians with profiles, link pages, analytics, and subscriber management.
- * Version: 1.45.1
+ * Version: 1.49.1
  * Requires PHP: 8.4
  * Author: Chris Huber
  * Author URI: https://chubes.net
@@ -14,7 +14,7 @@
  */
 
 defined( 'ABSPATH' ) || exit;
-define( 'EXTRACHILL_ARTIST_PLATFORM_VERSION', '1.45.1' );
+define( 'EXTRACHILL_ARTIST_PLATFORM_VERSION', '1.49.1' );
 define( 'EXTRACHILL_ARTIST_PLATFORM_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_ARTIST_PLATFORM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_ARTIST_PLATFORM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -193,12 +193,7 @@ class ExtraChillArtistPlatform {
 		// in its coexistence shim.
 		if ( function_exists( 'ec_get_blog_id' ) && ec_get_blog_id( 'artist' ) ) {
 			require_once EXTRACHILL_ARTIST_PLATFORM_PLUGIN_DIR . 'inc/platform-resolution/class-artist-platform-stats.php';
-			switch_to_blog( (int) ec_get_blog_id( 'artist' ) );
-			try {
-				wp_clear_scheduled_hook( \ExtraChillArtistPlatform\Platform_Resolution\Artist_Platform_Stats::REFRESH_HOOK );
-			} finally {
-				restore_current_blog();
-			}
+			ec_network_clear_site_cron_hook( \ExtraChillArtistPlatform\Platform_Resolution\Artist_Platform_Stats::REFRESH_HOOK, (int) ec_get_blog_id( 'artist' ) );
 		}
 	}
 }

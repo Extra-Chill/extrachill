@@ -48,7 +48,7 @@ class TeamOnboardingService {
 	 *
 	 * @param int   $actor_user_id Claimant.
 	 * @param int   $team_id       Team ID.
-	 * @param array $context       Optional notification context (`evidence_url`).
+	 * @param array $context       Optional notification context (`evidence_url`, `evidence_signals`); see TeamClaimNotifier::submitted().
 	 */
 	public function submit_claim( int $actor_user_id, int $team_id, array $context = array() ) {
 		$claim = $this->repository->submit_claim( $actor_user_id, $team_id );

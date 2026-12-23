@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.14] - 2026-12-22
+
+### Changed
+- Rebuilt with homeboy 0.562.2; no source changes
+
+## [0.11.13] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
 ## [0.11.12] - 2026-12-19
 
 ### Fixed

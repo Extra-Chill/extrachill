@@ -51,6 +51,13 @@ function ec_get_blog_id( $key ) {}
 function ec_with_blog( int $blog_id, callable $callback ) {}
 
 /**
+ * @param string $site_key Registered destination site.
+ * @param string $hook     Destination runtime hook.
+ * @param list<mixed> $args Positional arguments to the hook.
+ */
+function ec_schedule_site_cron_event( string $site_key, string $hook, array $args ): bool {}
+
+/**
  * Mirrors the Artist Platform contract.
  *
  * @param array{profile_id?: int|string, term_id?: int|string, slug?: string} $by Exactly one lookup key.

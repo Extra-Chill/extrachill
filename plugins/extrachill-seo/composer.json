@@ -17,5 +17,8 @@
         "lint:php": "homeboy extension exec wordpress -- \"$HOMEBOY_EXTENSION_PATH/vendor/bin/phpcs\" --standard=WordPress-Extra --extensions=php --ignore=vendor/*,build/* .",
         "lint:fix": "homeboy extension exec wordpress -- \"$HOMEBOY_EXTENSION_PATH/vendor/bin/phpcbf\" --standard=WordPress-Extra --extensions=php --ignore=vendor/*,build/* .",
         "test": "homeboy review test extrachill-seo"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6"
     }
 }

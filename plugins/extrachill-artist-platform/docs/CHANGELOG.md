@@ -5,6 +5,61 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.49.1] - 2026-12-23
+
+### Fixed
+- keep an artist's data readable after an image is deleted
+
+## [1.49.0] - 2026-12-23
+
+### Added
+- send claim and event submission review notices to the team channel
+
+## [1.48.1] - 2026-12-23
+
+### Fixed
+- end links at the time the artist picked
+- resolve Events artist terms through the events contract
+
+## [1.48.0] - 2026-12-22
+
+### Added
+- verify artists by Instagram DM and show reviewers only what matched
+
+## [1.47.0] - 2026-12-22
+
+### Added
+- link the artist tour page from signup emails and the artist homepage
+- check whether the claimant's email is on the evidence page
+
+### Fixed
+- restore artist profile saves and explain rejected ones
+
+## [1.46.0] - 2026-12-22
+
+### Added
+- turn the claim approval email into a guide to the platform tools
+
+## [1.45.5] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
+## [1.45.4] - 2026-12-21
+
+### Fixed
+- model cross-site REST string responses in PHPStan
+
+## [1.45.3] - 2026-12-21
+
+### Changed
+- route cross-site storage through owner contracts
+
+## [1.45.2] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
 ## [1.45.1] - 2026-12-20
 
 ### Changed

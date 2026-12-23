@@ -1,64 +1,10 @@
 {
   "schema": "homeboy/test-manifest/v1",
   "tests": {
-    "tests/og-card-background-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/qr-code-public-access-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/qr-code-logo-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/qr-code-art-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/rate-limit-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/feature-rate-limit-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/signed-token-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/taxonomy-count-pagination-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/taxonomy-count-errors-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/optional-ability-input-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/ability-site-affinity-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/post-ad-free-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/comment-policy-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/ad-policy-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/artist-identity-consumers-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/artist-claim-state-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/artist-identity-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/artist-profile-discussions-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/apple-oauth-config-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/artist-term-binding-deletion-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/blog-ids-smoke.php": {
@@ -70,70 +16,31 @@
     "tests/switch-to-blog-ratchet-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/test-fakes-ratchet-smoke.php": {
+      "environment": "standalone-php"
+    },
+    "tests/namespaced-function-exists-smoke.php": {
+      "environment": "standalone-php"
+    },
+    "tests/phpunit-suite-coverage-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/bootstrap-architecture-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/bridge-instrumentation-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/cross-site-http-errors-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/cross-site-links-invalidation-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/cross-site-rest-dispatch-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/events-bulk-cache-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/experiment-assignment-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/ExperimentAdminPermissionCliProbe.php": {
-      "environment": "standalone-php"
-    },
-    "tests/frontend-path-resolver-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/frontend-path-resolver-runtime-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/mail-system-send-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/genre-vocabulary-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/mediavine-cache-purge-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/multisite-guard-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/network-dropdown-experiment-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/network-dropdown-tracking-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/network-bridge-composer-fallback-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/network-term-classification-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/og-card-content-addressed-cache-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/og-card-regeneration-ability-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/service-assertion-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/taxonomy-registration-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/user-profile-links-smoke.php": {
@@ -145,19 +52,7 @@
     "tests/network-contract-support-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/internal-loopback-auth-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/commerce-credential-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/community-activity-feed-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/owner-projections-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/legacy-wire-redirect-smoke.php": {
       "environment": "standalone-php"
     }
   }

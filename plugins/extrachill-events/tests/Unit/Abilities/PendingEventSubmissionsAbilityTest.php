@@ -1,80 +1,140 @@
 <?php
+/**
+ * Tests for the pending event submissions queue and reviewer digest.
+ *
+ * @package ExtraChillEvents\Tests\Unit\Abilities
+ */
 
 use ExtraChillEvents\Abilities\PendingEventSubmissionsAbility;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-if ( ! function_exists( 'wp_register_ability' ) ) {
-	function wp_register_ability( $name, $args ) { $GLOBALS['pending_digest_registered'][ $name ] = $args; }
-}
-if ( ! function_exists( 'current_user_can' ) ) {
-	function current_user_can( $cap ) { return in_array( $cap, $GLOBALS['pending_digest_caps'] ?? array(), true ); }
-}
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-if ( ! function_exists( 'get_posts' ) ) {
-	function get_posts( $args ) { $GLOBALS['pending_digest_query'] = $args; return $GLOBALS['pending_digest_posts'] ?? array(); }
-	function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['pending_digest_meta'][ $id ][ $key ] ?? ''; }
-	function get_the_title( $post ) { return $post->post_title; }
-	function get_post_time( $format, $gmt, $post ) { return $post->post_date; }
-	function wp_timezone() { return new DateTimeZone( 'UTC' ); }
-	function get_edit_post_link( $id, $context ) { return 'https://example.test/wp-admin/post.php?post=' . $id; }
-	function get_option( $name ) { return $GLOBALS['pending_digest_admin_email'] ?? ''; }
-	function is_email( $email ) { return false !== filter_var( $email, FILTER_VALIDATE_EMAIL ); }
-	function get_bloginfo( $show ) { return 'Test'; }
-	function admin_url( $path ) { return 'https://example.test/wp-admin/' . $path; }
-	function esc_html( $value ) { return htmlspecialchars( $value, ENT_QUOTES ); }
-	function esc_url( $value ) { return $value; }
-	function esc_html__( $value ) { return $value; }
-	function ec_send_email( $args ) { ++$GLOBALS['pending_digest_email_count']; return array( 'success' => true ); }
-}
+/** @covers \ExtraChillEvents\Abilities\PendingEventSubmissionsAbility */
+final class PendingEventSubmissionsAbilityTest extends WP_UnitTestCase {
+	use EventsSiteFixtures;
 
-require_once __DIR__ . '/PendingEventSubmissionsEventDatesTableDouble.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/PendingEventSubmissionsAbility.php';
+	/** Create a pending public submission. */
+	private function submit( string $title, string $submitted, string $start = '', string $submitter = 'Fan' ): int {
+		$event_id = $this->create_event(
+			array(
+				'post_title'  => $title,
+				'post_status' => 'pending',
+				'post_date'   => current_datetime()->modify( $submitted )->format( 'Y-m-d' ) . ' 00:00:00',
+			),
+			$start
+		);
+		if ( '' !== $submitter ) {
+			update_post_meta( $event_id, '_datamachine_submitter_name', $submitter );
+			update_post_meta( $event_id, '_datamachine_submitter_email', strtolower( $submitter ) . '@example.test' );
+		}
+		return $event_id;
+	}
 
-final class PendingEventSubmissionsAbilityTest extends BookingTestCase {
+	/** Send the digest, deliver its notice, and return the emails WordPress was asked to deliver. */
+	private function send_digest(): array {
+		$emails  = array();
+		$capture = static function ( $sent, array $atts ) use ( &$emails ) {
+			$emails[] = $atts;
+			return true;
+		};
+		add_filter( 'pre_wp_mail', $capture, 10, 2 );
+		( new PendingEventSubmissionsAbility() )->sendDigest();
+		$this->deliver_team_notices();
+		remove_filter( 'pre_wp_mail', $capture, 10 );
+		return $emails;
+	}
+
 	public function test_queue_selection_date_math_sort_and_flags(): void {
-		$today = new DateTimeImmutable( gmdate( 'Y-m-d' ), new DateTimeZone( 'UTC' ) );
-		$GLOBALS['pending_digest_posts'] = array(
-			(object) array( 'ID' => 1, 'post_title' => 'Later', 'post_date' => $today->modify( '-3 days' )->format( 'Y-m-d' ) ),
-			(object) array( 'ID' => 2, 'post_title' => 'Past', 'post_date' => $today->modify( '-183 days' )->format( 'Y-m-d' ) ),
-			(object) array( 'ID' => 3, 'post_title' => 'Soon', 'post_date' => $today->modify( '-3 days' )->format( 'Y-m-d' ) ),
-			(object) array( 'ID' => 4, 'post_title' => 'No submitter', 'post_date' => $today->format( 'Y-m-d' ) ),
-		);
-		$GLOBALS['pending_digest_event_dates'] = array(
-			1 => (object) array( 'start_datetime' => $today->modify( '+10 days' )->format( 'Y-m-d' ) . ' 20:00:00' ),
-			2 => (object) array( 'start_datetime' => $today->modify( '-1 day' )->format( 'Y-m-d' ) . ' 20:00:00' ),
-			3 => (object) array( 'start_datetime' => $today->modify( '+2 days' )->format( 'Y-m-d' ) . ' 20:00:00' ),
-		);
-		$GLOBALS['pending_digest_meta'] = array( 1 => array( '_datamachine_submitter_email' => 'one@example.test', '_datamachine_submitter_name' => 'One' ), 2 => array( '_datamachine_submitter_email' => 'two@example.test', '_datamachine_submitter_name' => 'Two' ), 3 => array( '_datamachine_submitter_email' => 'three@example.test', '_datamachine_submitter_name' => 'Three' ) );
+		$this->submit( 'Later', '-3 days', '+10 days', 'One' );
+		$this->submit( 'Past', '-183 days', '-1 day', 'Two' );
+		$this->submit( 'Soon', '-3 days', '+2 days', 'Three' );
+		$this->submit( 'No submitter', 'today', '+1 day', '' );
+		$published = $this->submit( 'Already published', '-3 days', '+1 day', 'Four' );
+		wp_publish_post( $published );
+
 		$rows = ( new PendingEventSubmissionsAbility() )->getPendingSubmissions();
-		$this->assertSame( 'Past', $rows[0]['title'] );
-		$this->assertSame( 'Soon', $rows[1]['title'] );
-		$this->assertSame( 'Later', $rows[2]['title'] );
-		$this->assertSame( 183, $rows[0]['days_waiting'] );
-		$this->assertSame( -1, $rows[0]['days_until_event'] );
-		$this->assertTrue( $rows[0]['flagged'] );
-		$this->assertSame( 2, $rows[1]['days_until_event'] );
-		$this->assertTrue( $rows[1]['flagged'] );
-		$this->assertFalse( $rows[2]['flagged'] );
-		$this->assertSame( 'EXISTS', $GLOBALS['pending_digest_query']['meta_query'][0]['compare'] );
+
+		$this->assertSame( array( 'Past', 'Soon', 'Later' ), array_column( $rows, 'title' ) );
+		$this->assertSame( array( 183, 3, 3 ), array_column( $rows, 'days_waiting' ) );
+		$this->assertSame( array( -1, 2, 10 ), array_column( $rows, 'days_until_event' ) );
+		$this->assertSame( array( true, true, false ), array_column( $rows, 'flagged' ) );
+		$this->assertSame( 'two@example.test', $rows[0]['submitter_email'] );
 	}
 
 	public function test_empty_queue_does_not_send(): void {
-		$GLOBALS['pending_digest_posts'] = array();
-		$GLOBALS['pending_digest_email_count'] = 0;
-		$GLOBALS['pending_digest_admin_email'] = 'reviewer@example.test';
-		$GLOBALS['pending_digest_meta'] = array();
-		$ability = new PendingEventSubmissionsAbility();
-		$ability->sendDigest();
-		$this->assertSame( 0, $GLOBALS['pending_digest_email_count'] );
+		$this->assertSame( array(), $this->send_digest() );
+	}
+
+	public function test_digest_emails_the_reviewer_once(): void {
+		update_option( 'admin_email', 'reviewer@example.test' );
+		$event_id = $this->submit( 'Soon', '-3 days', '+2 days', 'Three' );
+
+		$emails = $this->send_digest();
+
+		$this->assertCount( 1, $emails );
+		$this->assertSame( array( 'reviewer@example.test' ), (array) $emails[0]['to'] );
+		$this->assertStringContainsString( '[URGENT] Soon — Three; waiting 3 days; event 2 days', $emails[0]['message'] );
+		$this->assertStringContainsString( esc_url( admin_url( 'post.php?post=' . $event_id . '&action=edit' ) ), $emails[0]['message'], 'The digest runs without a user and must still link to the editor.' );
+	}
+
+	public function test_digest_is_one_notify_only_team_notice(): void {
+		update_option( 'admin_email', 'reviewer@example.test' );
+		$event_id = $this->submit( 'Soon @everyone [free](https://bad.example)', '-3 days', '+2 days', 'Three' );
+		update_post_meta( $event_id, '_datamachine_submitter_name', 'Three three@example.test' );
+
+		$result = ( new PendingEventSubmissionsAbility() )->sendDigest();
+
+		$this->assertSame(
+			array(
+				'sent'          => true,
+				'count'         => 1,
+				'bot_decisions' => 0,
+				'recipient'     => 'reviewer@example.test',
+			),
+			$result
+		);
+		$notices = array_values( $this->team_notices() );
+		$this->assertCount( 1, $notices );
+		$this->assertSame( 'event-submissions-digest', $notices[0]['kind'] );
+		$this->assert_notify_only_and_private( $notices[0] );
+		$text = $notices[0]['notice_message'];
+		$this->assertStringContainsString( '[URGENT] Soon', $text );
+		$this->assertStringContainsString( 'waiting 3 days; event 2 days', $text );
+		$this->assertStringContainsString( 'Edit: ' . admin_url( 'post.php?post=' . $event_id . '&action=edit' ), $text );
+		$this->assertStringNotContainsString( '@everyone', $text );
+		$this->assertStringNotContainsString( '](', $text );
+	}
+
+	public function test_empty_queue_queues_no_notice(): void {
+		$this->assertSame(
+			array(
+				'sent'  => false,
+				'count' => 0,
+			),
+			( new PendingEventSubmissionsAbility() )->sendDigest()
+		);
+		$this->assertSame( array(), $this->team_notices() );
+	}
+
+	public function test_digest_is_emailed_when_the_notice_cannot_be_queued(): void {
+		$this->submit( 'Soon', '-3 days', '+2 days', 'Three' );
+		add_filter( 'pre_schedule_event', '__return_false' );
+
+		$emails = $this->send_digest();
+
+		$this->assertSame( array(), $this->team_notices() );
+		$this->assertCount( 1, $emails );
+		$this->assertStringContainsString( '[URGENT] Soon', $emails[0]['message'] );
 	}
 
 	public function test_ability_requires_reviewer_capability(): void {
-		( new PendingEventSubmissionsAbility() )->register();
-		$permission = $GLOBALS['pending_digest_registered']['extrachill/pending-event-submissions']['permission_callback'];
+		$ability = wp_get_ability( 'extrachill/pending-event-submissions' );
 
-		$GLOBALS['pending_digest_caps'] = array();
-		$this->assertFalse( $permission() );
+		wp_set_current_user( $this->create_user( 'contributor' ) );
+		$this->assertFalse( $ability->check_permissions() );
 
-		$GLOBALS['pending_digest_caps'] = array( 'edit_others_posts' );
-		$this->assertTrue( $permission() );
+		wp_set_current_user( $this->create_user( 'editor' ) );
+		$this->assertTrue( $ability->check_permissions() );
 	}
 }

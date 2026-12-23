@@ -51,12 +51,16 @@ if ( 30 !== has_action( 'bbp_new_topic', 'extrachill_community_notify_artist_top
 	WP_CLI::error( 'Artist topic notification capture is not registered.' );
 }
 
+if ( 30 !== has_action( 'set_object_terms', 'extrachill_community_notify_tagged_topic_subscribers' ) ) {
+	WP_CLI::error( 'Notification capture for topics tagged after posting is not registered.' );
+}
+
 if ( has_action( 'bbp_new_reply', 'extrachill_community_notify_festival_topic_subscribers' ) || has_action( 'bbp_edit_topic', 'extrachill_community_notify_festival_topic_subscribers' ) ) {
-	WP_CLI::error( 'Festival topic notification capture must only observe new topics.' );
+	WP_CLI::error( 'Festival topic notification capture must not observe replies or untagged edits.' );
 }
 
 if ( has_action( 'bbp_new_reply', 'extrachill_community_notify_artist_topic_subscribers' ) || has_action( 'bbp_edit_topic', 'extrachill_community_notify_artist_topic_subscribers' ) ) {
-	WP_CLI::error( 'Artist topic notification capture must only observe new topics.' );
+	WP_CLI::error( 'Artist topic notification capture must not observe replies or untagged edits.' );
 }
 
 WP_CLI::success( 'Festival and artist topic notification smoke checks passed.' );

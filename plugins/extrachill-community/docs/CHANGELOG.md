@@ -1,5 +1,45 @@
 # Changelog
 
+## [1.38.4] - 2026-12-23
+
+### Fixed
+- say what can stay public before account deletion
+
+## [1.38.3] - 2026-12-23
+
+### Fixed
+- alert subscribers when topics are tagged after posting
+
+## [1.38.2] - 2026-12-22
+
+### Fixed
+- honor the reply form's subscription checkbox
+
+## [1.38.1] - 2026-12-22
+
+### Changed
+- Rebuilt with homeboy 0.562.2; no source changes
+
+## [1.38.0] - 2026-12-22
+
+### Added
+- center the logo on phones and replace the notification bell with an avatar dot
+
+## [1.37.7] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
+## [1.37.6] - 2026-12-21
+
+### Fixed
+- align sitemap health assignments
+
+## [1.37.5] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
 ## [1.37.4] - 2026-12-20
 
 ### Changed

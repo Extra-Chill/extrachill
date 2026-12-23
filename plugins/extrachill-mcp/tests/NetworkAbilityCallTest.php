@@ -3,12 +3,10 @@
  * Tests for `extrachill/ability-call`'s local-vs-remote routing.
  *
  * The local hop reuses the Agents API substrate's own `agents/ability-call`
- * (via `NetworkDispatch::run_local_ability()`), which is not registered in
- * this plugin's isolated test environment. That is not a limitation of
- * these tests — it is the real, honest behavior a network hop guard should
- * degrade into, and it is exactly what proves the local branch was actually
- * attempted rather than silently short-circuited. The remote branch is
- * fully exercised through `NetworkStub`'s cross-site transport.
+ * (via `NetworkDispatch::run_local_ability()`). It refuses these signed-out
+ * calls with its own permission error, which proves the local branch was
+ * attempted. The remote branch is fully exercised through `NetworkStub`'s
+ * cross-site transport.
  *
  * @package ExtraChillMcp\Tests
  */
@@ -77,12 +75,10 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 
 		$result = $this->call->execute( array( 'name' => 'extrachill/get-venue' ) );
 
-		// No agents/ability-call is registered in this isolated test
-		// environment, so the local hop genuinely degrades to
-		// ability_not_found — proving the local branch, not the remote one,
-		// was attempted.
+		// agents/ability-call refuses the signed-out caller, proving the local
+		// branch, not the remote one, was attempted.
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'ability_not_found', $result->get_error_code() );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
 	}
 
 	public function test_execute_routes_to_the_remote_hop_when_the_owner_resolves(): void {
@@ -388,10 +384,10 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 		);
 
 		// 'main' is the local site in this stub topology, so the local hop is
-		// attempted (and degrades honestly — no substrate in this isolated
-		// environment) rather than a remote dispatch.
+		// attempted (and agents/ability-call refuses the signed-out caller)
+		// rather than a remote dispatch.
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'ability_not_found', $result->get_error_code() );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
 		$this->assertFalse( $reached_transport );
 	}
 
@@ -549,10 +545,10 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 			)
 		);
 
-		// Past the gate, the local hop reaches agents/ability-call, which is
-		// not registered in this isolated environment.
+		// Past the gate, the local hop reaches agents/ability-call, which
+		// refuses the signed-out caller.
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'ability_not_found', $result->get_error_code() );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
 	}
 
 	public function test_local_schema_allowing_additional_properties_passes_unknown_keys(): void {
@@ -569,7 +565,7 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 		);
 
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'ability_not_found', $result->get_error_code() );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
 	}
 
 	public function test_local_schema_without_properties_passes_unknown_keys(): void {
@@ -583,7 +579,7 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 		);
 
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'ability_not_found', $result->get_error_code() );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
 	}
 
 	/**

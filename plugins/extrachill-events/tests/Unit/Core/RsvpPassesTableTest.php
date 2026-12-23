@@ -1,169 +1,23 @@
 <?php
 /**
- * RSVP pass storage: issuance idempotency, revocation, and atomic redemption.
- *
- * Pure-PHP unit test (no WordPress test framework, no real database) —
- * matches the qualify-v2-unit convention (see tests/PromoterAuthorityTest.php):
- * a bespoke, regex-matched fake $wpdb tailored to this class's own known
- * query shapes, seeded and asserted against directly.
- *
- * True concurrent-race safety for redeem() is a MySQL row-locking guarantee
- * on `UPDATE ... WHERE status = 'active'` (a real database primitive this
- * fake cannot reproduce under genuine concurrency) — what IS verified here
- * is the decision logic on both sides of that race: a losing/second call
- * against an already-redeemed row returns the existing redemption record
- * rather than erroring or double-redeeming.
+ * RSVP pass storage: issuance idempotency, revocation, and redemption against the real table.
  *
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable Generic.Files.OneObjectStructurePerFile,Universal.Files.SeparateFunctionsFromOO -- File intentionally pairs the fake $wpdb double with its test case class.
-
 use ExtraChillEvents\Core\RsvpPassesTable;
+use ExtraChillEvents\Tests\Support\GuestListFixtures;
 
-if ( ! defined( 'ARRAY_A' ) ) {
-	define( 'ARRAY_A', 'ARRAY_A' );
-}
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
+require_once dirname( __DIR__, 2 ) . '/Support/GuestListFixtures.php';
 
-require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
+final class RsvpPassesTableTest extends WP_UnitTestCase {
+	use GuestListFixtures;
 
-/** Bespoke $wpdb fake matching RsvpPassesTable's exact query shapes. */
-final class RsvpPassesTableFakeWpdb {
-
-	public $prefix = 'wp_';
-
-	public $insert_id = 0;
-
-	/** @var array<string, array<int, array<string, mixed>>> */
-	public $rows = array();
-
-	private $next_id = 1;
-
-	public function get_charset_collate() {
-		return '';
-	}
-
-	public function prepare( $query, ...$args ) {
-		if ( 1 === count( $args ) && is_array( $args[0] ) ) {
-			$args = $args[0];
-		}
-		$i = 0;
-		return preg_replace_callback(
-			'/%[ds]/',
-			static function ( $matched ) use ( &$args, &$i ) {
-				$value = $args[ $i++ ];
-				return '%d' === $matched[0] ? (string) (int) $value : "'" . addslashes( (string) $value ) . "'";
-			},
-			$query
-		);
-	}
-
-	public function insert( $table, $data ) {
-		$data['id']             = $this->next_id++;
-		$this->rows[ $table ][] = $data;
-		$this->insert_id        = $data['id'];
-		return 1;
-	}
-
-	public function update( $table, $data, $where ) {
-		$count = 0;
-		foreach ( $this->rows[ $table ] ?? array() as $index => $row ) {
-			$matches = true;
-			foreach ( $where as $key => $value ) {
-				if ( ( $row[ $key ] ?? null ) != $value ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- Test double; loose comparison tolerates int/string id mismatches.
-					$matches = false;
-					break;
-				}
-			}
-			if ( $matches ) {
-				foreach ( $data as $key => $value ) {
-					$row[ $key ] = $value;
-				}
-				$this->rows[ $table ][ $index ] = $row;
-				++$count;
-			}
-		}
-		return $count;
-	}
-
-	public function get_row( $query, $output = null ) {
-		unset( $output );
-		if ( preg_match( '/FROM (\S+) WHERE event_id = (\d+) AND user_id = (\d+)/', $query, $match ) ) {
-			foreach ( $this->rows[ $match[1] ] ?? array() as $row ) {
-				if ( (int) $row['event_id'] === (int) $match[2] && (int) $row['user_id'] === (int) $match[3] ) {
-					return $row;
-				}
-			}
-			return null;
-		}
-		if ( preg_match( "/FROM (\S+) WHERE code = '([^']+)'/", $query, $match ) ) {
-			foreach ( $this->rows[ $match[1] ] ?? array() as $row ) {
-				if ( stripslashes( $match[2] ) === $row['code'] ) {
-					return $row;
-				}
-			}
-			return null;
-		}
-		return null;
-	}
-
-	public function get_results( $query, $output = null ) {
-		unset( $output );
-		if ( preg_match( '/FROM (\S+) WHERE event_id = (\d+) ORDER BY/', $query, $match ) ) {
-			return array_values(
-				array_filter(
-					$this->rows[ $match[1] ] ?? array(),
-					static function ( $row ) use ( $match ) {
-						return (int) $row['event_id'] === (int) $match[2];
-					}
-				)
-			);
-		}
-		return array();
-	}
-
-	public function query( $query ) {
-		if ( 'START TRANSACTION' === $query || 'COMMIT' === $query || 'ROLLBACK' === $query ) {
-			return 1;
-		}
-		if ( preg_match(
-			"/UPDATE (\S+) SET status = '([^']+)', redeemed_at = '([^']+)', redeemed_by_user_id = (\d+), updated_at = '([^']+)' WHERE id = (\d+) AND status = '([^']+)'/",
-			$query,
-			$match
-		) ) {
-			$table = $match[1];
-			foreach ( $this->rows[ $table ] ?? array() as $index => $row ) {
-				if ( (int) $row['id'] === (int) $match[6] && $row['status'] === $match[7] ) {
-					$row['status']                  = $match[2];
-					$row['redeemed_at']             = $match[3];
-					$row['redeemed_by_user_id']     = (int) $match[4];
-					$row['updated_at']              = $match[5];
-					$this->rows[ $table ][ $index ] = $row;
-					return 1;
-				}
-			}
-			return 0;
-		}
-		return false;
-	}
-}
-
-final class RsvpPassesTableTest extends PHPUnit\Framework\TestCase {
-
-	/** @var mixed The runtime $wpdb, restored after each test. */
-	private $original_wpdb;
-
-	protected function setUp(): void {
-		parent::setUp();
-		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
-		$GLOBALS['wpdb']     = new RsvpPassesTableFakeWpdb(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Isolated test double.
-	}
-
-	protected function tearDown(): void {
-		// Restore rather than unset: in the managed WordPress runtime every
-		// later test (and shutdown hooks) needs the real $wpdb.
-		$GLOBALS['wpdb'] = $this->original_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring the runtime database.
-		parent::tearDown();
+	/** Count every stored pass row. */
+	private function stored_passes(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', RsvpPassesTable::table_name() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads stored state.
 	}
 
 	public function test_issue_creates_a_new_active_pass_with_an_unguessable_code(): void {
@@ -185,7 +39,7 @@ final class RsvpPassesTableTest extends PHPUnit\Framework\TestCase {
 		$second = RsvpPassesTable::issue_or_reactivate( 100, 7 );
 
 		$this->assertSame( $first['code'], $second['code'] );
-		$this->assertCount( 1, $GLOBALS['wpdb']->rows[ RsvpPassesTable::table_name() ] );
+		$this->assertSame( 1, $this->stored_passes() );
 	}
 
 	public function test_revoke_deactivates_an_active_pass(): void {
@@ -215,7 +69,7 @@ final class RsvpPassesTableTest extends PHPUnit\Framework\TestCase {
 		$this->assertNotSame( $original['code'], $reactivated['code'] );
 		$this->assertNull( $reactivated['revoked_at'] );
 		// Still the same logical row — reactivation, not a duplicate.
-		$this->assertCount( 1, $GLOBALS['wpdb']->rows[ RsvpPassesTable::table_name() ] );
+		$this->assertSame( 1, $this->stored_passes() );
 	}
 
 	public function test_revoke_never_erases_an_existing_redemption(): void {
@@ -261,14 +115,14 @@ final class RsvpPassesTableTest extends PHPUnit\Framework\TestCase {
 
 		$result = RsvpPassesTable::redeem( 100, 7, 3 );
 
-		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertWPError( $result );
 		$this->assertSame( 'rsvp_pass_revoked', $result->get_error_code() );
 	}
 
 	public function test_redeem_rejects_a_nonexistent_pass(): void {
 		$result = RsvpPassesTable::redeem( 100, 7, 3 );
 
-		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertWPError( $result );
 		$this->assertSame( 'rsvp_pass_not_found', $result->get_error_code() );
 	}
 

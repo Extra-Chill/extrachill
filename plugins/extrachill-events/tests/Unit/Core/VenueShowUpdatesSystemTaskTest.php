@@ -3,15 +3,21 @@
 
 namespace ExtraChillEvents\Tests\Unit\Core;
 
-use PHPUnit\Framework\TestCase;
+use DateTimeImmutable;
+use DateTimeZone;
+use ExtraChillEvents\Steps\VenueShowUpdates\VenueShowUpdatesSystemTask;
+use ExtraChillEvents\Tests\Support\DigestFixtures;
+use WP_UnitTestCase;
 
-require_once __DIR__ . '/Stubs/digest-stubs.php';
-require_once __DIR__ . '/Stubs/system-task-base-stub.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Steps/VenueShowUpdates/VenueShowUpdatesSystemTask.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
+require_once dirname( __DIR__, 2 ) . '/Support/DigestFixtures.php';
 
-class VenueShowUpdatesSystemTaskTest extends TestCase {
+/** Runs the venue updates task against stored Data Machine jobs. */
+class VenueShowUpdatesSystemTaskTest extends WP_UnitTestCase {
+	use DigestFixtures;
+
 	public function test_task_is_feature_gated_and_manually_runnable(): void {
-		$task = new \ExtraChillEvents\Steps\VenueShowUpdates\VenueShowUpdatesSystemTask();
+		$task = new VenueShowUpdatesSystemTask();
 		$meta = $task::getTaskMeta();
 		$this->assertSame( 'extrachill_venue_show_updates', $task->getTaskType() );
 		$this->assertSame( 'extrachill_venue_show_updates_enabled', $meta['setting_key'] );
@@ -23,44 +29,29 @@ class VenueShowUpdatesSystemTaskTest extends TestCase {
 	}
 
 	public function test_disabled_live_run_is_skipped_but_dry_run_previews(): void {
-		$GLOBALS['ec_test_systemtask_calls']      = array();
-		$GLOBALS['ec_test_plugin_settings_reads'] = array();
-		$GLOBALS['ec_test_plugin_settings']       = array( 'extrachill_venue_show_updates_enabled' => false );
-		$GLOBALS['ec_test_digest_params']         = array();
-		$task = new class() extends \ExtraChillEvents\Steps\VenueShowUpdates\VenueShowUpdatesSystemTask {
-			protected function runDigest( array $params ): array {
-				$GLOBALS['ec_test_digest_params'][] = $params;
-				return array(
-					'dry_run'           => ! empty( $params['dry_run'] ),
-					'counts'            => array( 'venues_scanned' => 1 ),
-					'retryable_failure' => false,
-				);
-			}
-		};
+		$this->set_feature( 'extrachill_venue_show_updates_enabled', false );
+		$terms = array( 'venue' => $this->create_venue( 'Lofi Brewing' ) );
+		$this->create_show( 'Lofi Night', $terms, new DateTimeImmutable( 'tomorrow 20:00', new DateTimeZone( 'America/Chicago' ) ) );
+		$this->subscribe( $this->create_user(), 'lofi-brewing', 'venue' );
 
-		$task->executeTask( 51, array( 'dry_run' => false ) );
-		$this->assertEmpty( $GLOBALS['ec_test_digest_params'] );
-		$this->assertSame( array(
-		'skipped' => true,
-		'reason' => 'Weekly venue show updates disabled.'
-		), $GLOBALS['ec_test_systemtask_calls'][0]['data'] );
+		$live = $this->run_task( new VenueShowUpdatesSystemTask(), array( 'dry_run' => false ) );
+		$this->assertSame( 'completed', $live['status'] );
+		$this->assertTrue( $live['engine_data']['skipped'] );
+		$this->assertSame( 'Weekly venue show updates disabled.', $live['engine_data']['reason'] );
+		$this->assertArrayNotHasKey( 'counts', $live['engine_data'], 'The digest never runs.' );
 
-		$task->executeTask( 52, array( 'dry_run' => true ) );
-		$this->assertCount( 1, $GLOBALS['ec_test_digest_params'] );
-		$this->assertSame( 'completeJob', $GLOBALS['ec_test_systemtask_calls'][1]['method'] );
-		$this->assertSame( 1, $GLOBALS['ec_test_systemtask_calls'][1]['data']['counts']['venues_scanned'] );
+		$preview = $this->run_task( new VenueShowUpdatesSystemTask(), array( 'dry_run' => true ) );
+		$this->assertSame( 'completed', $preview['status'] );
+		$this->assertSame( 1, $preview['engine_data']['counts']['venues_scanned'] );
+		$this->assertSame( array(), $this->deliver_queued_mail() );
 	}
 
 	public function test_retryable_evidence_fails_the_job(): void {
-		$GLOBALS['ec_test_systemtask_calls'] = array();
-		$GLOBALS['ec_test_plugin_settings']  = array( 'extrachill_venue_show_updates_enabled' => true );
-		$task = new class() extends \ExtraChillEvents\Steps\VenueShowUpdates\VenueShowUpdatesSystemTask {
-			protected function runDigest( array $params ): array {
-				return array( 'retryable_failure' => true );
-			}
-		};
-		$task->executeTask( 53, array() );
+		$this->set_feature( 'extrachill_venue_show_updates_enabled', true );
+		remove_filter( 'extrachill_users_entity_subscription_producer_authorized', 'extrachill_events_authorize_local_scene_digest_producer' );
 
-		$this->assertSame( 'failJob', $GLOBALS['ec_test_systemtask_calls'][0]['method'] );
+		$job = $this->run_task( new VenueShowUpdatesSystemTask(), array() );
+
+		$this->assertStringStartsWith( 'failed', $job['status'] );
 	}
 }

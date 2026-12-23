@@ -9,10 +9,17 @@
  * Content handling: the network has no anonymous/"deleted user" account to
  * reassign authorship to (the network bot user is reserved for honest
  * automation attribution), so the account is removed with core's
- * wpmu_delete_user() and no reassignment. Core removes the user's posts on
- * every site they belong to and deletes all of their usermeta rows, so no
- * orphaned usermeta is left behind (see inc/core/orphan-meta-cleanup.php for
- * the sweeper that covers legacy deletion paths).
+ * wpmu_delete_user() and no reassignment. Core deletes all of their usermeta
+ * rows, so no orphaned usermeta is left behind (see
+ * inc/core/orphan-meta-cleanup.php for the sweeper that covers legacy deletion
+ * paths).
+ *
+ * Core removes the user's posts only on active sites where they have a
+ * membership: posts and pages go to the trash, other post types are deleted
+ * outright. bbPress removes every reply in a topic along with it. Posts on
+ * other sites stay public, such as artist profiles or events they added
+ * there, and so do their comments. The Settings screen tells members this
+ * before they confirm.
  *
  * @package ExtraChill\Users
  */

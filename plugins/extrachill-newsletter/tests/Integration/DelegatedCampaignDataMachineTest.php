@@ -10,70 +10,31 @@ use DataMachine\Core\DelegatedOperations\DelegatedOperationService;
 use DataMachine\Core\RunResultEnvelope;
 use ExtraChillNewsletter\Tasks\DelegatedCampaignTask;
 
-if ( ! defined( 'UPLOADBLOGSDIR' ) ) {
-	define( 'UPLOADBLOGSDIR', 'wp-content/blogs.dir' );
-}
-if ( ! function_exists( 'ec_get_blog_id' ) ) {
-	function ec_get_blog_id( $key ) {
-		return (int) ( $GLOBALS['newsletter_integration_blogs'][ $key ] ?? 0 );
-	}
-}
-if ( ! function_exists( 'ec_get_site_url' ) ) {
-	function ec_get_site_url( $key ) {
-		$blog_id = ec_get_blog_id( $key );
-		return $blog_id ? get_site_url( $blog_id ) : '';
-	}
-}
-if ( ! function_exists( 'switch_to_blog' ) ) {
-	function switch_to_blog( $blog_id ) {
-		unset( $blog_id );
-		return true;
-	}
-}
-if ( ! function_exists( 'restore_current_blog' ) ) {
-	function restore_current_blog() {
-		return true;
-	}
-}
-if ( ! function_exists( 'get_main_site_id' ) ) {
-	function get_main_site_id() {
-		return get_current_blog_id();
-	}
-}
-if ( ! class_exists( DelegatedOperationService::class ) ) {
-	$data_machine = WP_PLUGIN_DIR . '/data-machine/data-machine.php';
-	if ( is_file( $data_machine ) ) {
-		require_once $data_machine;
-	}
-}
+require_once dirname( __DIR__ ) . '/support/NewsletterSiteFixtures.php';
 
 final class DelegatedCampaignDataMachineTest extends WP_UnitTestCase {
+	use NewsletterSiteFixtures {
+		set_up as private set_up_newsletter_sites;
+		tear_down as private tear_down_newsletter_sites;
+	}
+
 	private int $first_actor;
 	private int $second_actor;
 	private int $owner_user;
 	private int $events_blog;
-	private int $newsletter_blog;
 	private int $source_post;
 	private bool $authorized = true;
-	private int $provider_calls = 0;
-	private bool $registered_fake_ability = false;
 
 	public function set_up(): void {
-		parent::set_up();
-		if ( function_exists( 'datamachine_activate_full_runtime' ) ) {
-			datamachine_activate_full_runtime( 'newsletter-integration-test' );
-		}
+		$this->set_up_newsletter_sites();
+		$this->sendy_responses['/api/campaigns/create.php'] = '501';
+		datamachine_activate_full_runtime( 'newsletter-integration-test' );
 		extrachill_newsletter_register_delegated_campaign_task();
 		$this->first_actor     = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		$this->second_actor    = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		$this->owner_user      = $this->registered_agent_owner() ?: self::factory()->user->create( array( 'role' => 'administrator' ) );
-		$this->events_blog     = get_current_blog_id();
-		$this->newsletter_blog = get_current_blog_id();
-		$GLOBALS['newsletter_integration_blogs'] = array(
-			'events'     => $this->events_blog,
-			'newsletter' => $this->newsletter_blog,
-			'main'       => get_main_site_id(),
-		);
+		grant_super_admin( $this->owner_user );
+		$this->events_blog     = (int) ec_get_blog_id( 'events' );
 		switch_to_blog( $this->events_blog );
 		$this->source_post = self::factory()->post->create(
 			array(
@@ -90,11 +51,7 @@ final class DelegatedCampaignDataMachineTest extends WP_UnitTestCase {
 	public function tear_down(): void {
 		remove_filter( 'extrachill_newsletter_authorize_delegated_campaign', array( $this, 'authorize' ), 10 );
 		remove_filter( 'extrachill_newsletter_delegated_campaign_owner_user_id', array( $this, 'owner_user_id' ) );
-		if ( $this->registered_fake_ability ) {
-			WP_Abilities_Registry::get_instance()->unregister( 'datamachine/sendy-push-campaign' );
-		}
-		wp_set_current_user( 0 );
-		parent::tear_down();
+		$this->tear_down_newsletter_sites();
 	}
 
 	/**
@@ -129,9 +86,6 @@ final class DelegatedCampaignDataMachineTest extends WP_UnitTestCase {
 	}
 
 	public function test_real_submit_replay_drift_and_reconcile_contract(): void {
-		if ( ! class_exists( DelegatedOperationService::class ) ) {
-			$this->markTestSkipped( 'Data Machine is not installed in this WordPress test runtime.' );
-		}
 		$service   = new DelegatedOperationService();
 		$timestamp = time() + HOUR_IN_SECONDS;
 		wp_set_current_user( $this->first_actor );
@@ -155,9 +109,6 @@ final class DelegatedCampaignDataMachineTest extends WP_UnitTestCase {
 	}
 
 	public function test_terminal_parent_and_child_envelopes_drive_exact_no_op_projection(): void {
-		if ( ! class_exists( DelegatedOperationService::class ) ) {
-			$this->markTestSkipped( 'Data Machine is not installed in this WordPress test runtime.' );
-		}
 		$service = new DelegatedOperationService();
 		wp_set_current_user( $this->first_actor );
 		$submitted = $service->submit( $this->submission( 'terminal-no-op', time() + HOUR_IN_SECONDS ) );
@@ -194,10 +145,6 @@ final class DelegatedCampaignDataMachineTest extends WP_UnitTestCase {
 	}
 
 	public function test_real_task_executes_frozen_owner_workflow_and_reconciles(): void {
-		if ( ! class_exists( DelegatedOperationService::class ) ) {
-			$this->markTestSkipped( 'Data Machine is not installed in this WordPress test runtime.' );
-		}
-		$this->register_fake_sendy_ability();
 		$tasks = apply_filters( 'datamachine_tasks', array() );
 		$this->assertSame( DelegatedCampaignTask::class, $tasks[ EXTRACHILL_NEWSLETTER_DELEGATED_CAMPAIGN_TASK ] ?? null );
 		wp_set_current_user( $this->first_actor );
@@ -217,17 +164,21 @@ final class DelegatedCampaignDataMachineTest extends WP_UnitTestCase {
 		$this->assertIsArray( $prepared );
 		$this->assertSame( $this->owner_user, $prepared['owner_user_id'] );
 		$params = $prepared['workflow']['steps'][0]['flow_step_settings']['params'];
+		// Data Machine runs system tasks as the workflow owner.
+		wp_set_current_user( $this->owner_user );
 		( new DelegatedCampaignTask() )->executeTask( (int) $this->job( 'real-owner-task' )['job_id'], $params );
+		wp_set_current_user( $this->first_actor );
 
 		$reconciled = $service->reconcile( array( 'action' => EXTRACHILL_NEWSLETTER_DELEGATED_CAMPAIGN_ACTION, 'operation_ref' => $submitted['operation_ref'] ) );
 		$this->assertSame( 'executed', $reconciled['status'] );
 		$this->assertSame( 1, $reconciled['projection']['effect_count'] );
-		$this->assertSame( 1, $this->provider_calls );
+		$this->assertCount( 1, $this->sendy_requests );
 		$this->assertArrayNotHasKey( 'newsletter_campaign', $reconciled );
 	}
 
 	public function test_provider_success_without_persisted_reference_fails_closed(): void {
-		$this->register_fake_sendy_ability();
+		wp_set_current_user( $this->owner_user );
+		$this->enter_newsletter_site();
 		$block_receipt = static function ( $check, $object_id, $meta_key ) {
 			unset( $object_id );
 			return '_sendy_campaign_id' === $meta_key ? false : $check;
@@ -237,10 +188,10 @@ final class DelegatedCampaignDataMachineTest extends WP_UnitTestCase {
 		remove_filter( 'update_post_metadata', $block_receipt, 10 );
 
 		$this->assertSame( 'newsletter_campaign_reference_missing', $result['error_code'] );
-		$this->assertSame( 1, $this->provider_calls );
+		$this->assertCount( 1, $this->sendy_requests );
 		$replayed = extrachill_newsletter_execute_delegated_campaign( $this->submission( 'provider-receipt', 0 )['input'] );
 		$this->assertSame( 'newsletter_campaign_reconciliation_required', $replayed['error_code'] );
-		$this->assertSame( 1, $this->provider_calls );
+		$this->assertCount( 1, $this->sendy_requests );
 	}
 
 	private function submission( string $operation_id, int $timestamp ): array {
@@ -260,27 +211,5 @@ final class DelegatedCampaignDataMachineTest extends WP_UnitTestCase {
 		$job = ( new Jobs() )->get_job_by_idempotency_key( $key );
 		$this->assertIsArray( $job );
 		return $job;
-	}
-
-	private function register_fake_sendy_ability(): void {
-		if ( function_exists( 'wp_has_ability' ) && wp_has_ability( 'datamachine/sendy-push-campaign' ) ) {
-			$this->markTestSkipped( 'The integration environment already provides the Sendy transport ability.' );
-		}
-		WP_Abilities_Registry::get_instance()->register(
-			'datamachine/sendy-push-campaign',
-			array(
-				'label'               => 'Fake Sendy campaign transport',
-				'description'         => 'Integration-only provider success.',
-				'category'            => 'extrachill-newsletter',
-				'input_schema'        => array( 'type' => 'object' ),
-				'output_schema'       => array( 'type' => 'object' ),
-				'permission_callback' => '__return_true',
-				'execute_callback'    => function () {
-					++$this->provider_calls;
-					return array( 'success' => true, 'created' => true, 'campaign_id' => 'provider-campaign-1' );
-				},
-			)
-		);
-		$this->registered_fake_ability = true;
 	}
 }

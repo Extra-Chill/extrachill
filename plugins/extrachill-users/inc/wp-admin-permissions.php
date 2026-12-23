@@ -21,13 +21,7 @@ function ec_user_has_wp_admin_grant( $user_id ) {
 	if ( (int) $user_id <= 0 ) {
 		return false;
 	}
-	switch_to_blog( (int) ec_get_blog_id( 'main' ) );
-	try {
-		$user = new WP_User( (int) $user_id );
-		return ! empty( $user->caps[ EC_WP_ADMIN_CAP ] );
-	} finally {
-		restore_current_blog();
-	}
+	return ec_site_has_explicit_user_cap( (int) ec_get_blog_id( 'main' ), (int) $user_id, EC_WP_ADMIN_CAP );
 }
 
 /**
@@ -43,22 +37,8 @@ function ec_users_write_wp_admin_grant( $user_id, $grant ) {
 	}
 	$changed = array();
 	foreach ( ec_users_get_network_site_ids() as $blog_id ) {
-		switch_to_blog( (int) $blog_id );
-		try {
-			$user = new WP_User( (int) $user_id );
-			if ( ! $user->exists() ) {
-				continue;
-			}
-			$present = ! empty( $user->caps[ EC_WP_ADMIN_CAP ] );
-			if ( $grant && ! $present ) {
-				$user->add_cap( EC_WP_ADMIN_CAP );
-				$changed[] = (int) $blog_id;
-			} elseif ( ! $grant && array_key_exists( EC_WP_ADMIN_CAP, $user->caps ) ) {
-				$user->remove_cap( EC_WP_ADMIN_CAP );
-				$changed[] = (int) $blog_id;
-			}
-		} finally {
-			restore_current_blog();
+		if ( ec_site_set_explicit_user_cap( (int) $blog_id, (int) $user_id, EC_WP_ADMIN_CAP, (bool) $grant, true ) ) {
+			$changed[] = (int) $blog_id;
 		}
 	}
 	return $changed;

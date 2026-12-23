@@ -65,6 +65,43 @@ class Test_Events_Site_Contract_Call_Sites extends WP_UnitTestCase {
 		$this->assertSame( $main, get_current_blog_id(), 'The caller blog must be restored.' );
 	}
 
+	public function test_core_post_reads_are_scoped_to_the_requested_site(): void {
+		$user_id = self::factory()->user->create();
+		$main    = get_current_blog_id();
+		switch_to_blog( $this->events_blog_id );
+		try {
+			self::factory()->post->create(
+				array(
+					'post_author'   => $user_id,
+					'post_status'   => 'publish',
+					'post_date_gmt' => '2025-07-01 19:00:00',
+					'post_date'     => '2025-07-01 19:00:00',
+				)
+			);
+			self::factory()->post->create( array( 'post_author' => $user_id, 'post_status' => 'draft' ) );
+		} finally {
+			restore_current_blog();
+		}
+
+		$this->assertSame( 1, ec_site_public_post_count( $this->events_blog_id, $user_id ) );
+		$this->assertSame( array( '2025-07-01 19:00:00' ), ec_site_public_post_dates( $this->events_blog_id, $user_id ) );
+		$this->assertSame( array(), ec_site_public_post_dates( $main, $user_id ) );
+		$this->assertSame( $main, get_current_blog_id() );
+	}
+
+	public function test_reminder_and_rating_parse_dates_in_the_events_timezone(): void {
+		update_blog_option( $this->events_blog_id, 'timezone_string', 'America/Los_Angeles' );
+		$event = $this->event( '2026-07-01 19:00:00', '2026-07-01 22:00:00' );
+		$main  = get_current_blog_id();
+
+		$this->assertSame( strtotime( '2026-07-02 02:00:00 UTC' ), ec_users_reminder_event_start_timestamp( $event, $this->events_blog_id ) );
+		$rating_end = ec_users_show_rating_event_end( $event, $this->events_blog_id );
+		$this->assertNotNull( $rating_end );
+		$this->assertSame( strtotime( '2026-07-02 05:00:00 UTC' ), $rating_end['end'] );
+		$this->assertSame( 'America/Los_Angeles', $rating_end['timezone']->getName() );
+		$this->assertSame( $main, get_current_blog_id() );
+	}
+
 	public function test_guest_digest_city_resolves_the_event_city_from_the_main_blog(): void {
 		$event = $this->event( gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ), null );
 		$main  = get_current_blog_id();

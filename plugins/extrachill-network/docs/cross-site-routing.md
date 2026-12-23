@@ -105,7 +105,9 @@ Loopback is selected:
 
 - **Automatically**, when the in-process attempt returns `rest_no_route` (the target route genuinely doesn't exist in this process — a missing route is loud, so the automatic fallback is safe).
 - **Automatically**, for the `/wp-abilities/v1/abilities/{name}/run` shape specifically, when `wp_has_ability()` is false locally — this avoids the abilities registry logging a "not found" notice before falling through to the correct 404, and skips straight to the site that actually has it.
-- **Explicitly**, via `ec_cross_site_use_http_loopback`, when an in-process request could succeed with the wrong result. For example, MCP's remote ability search needs labels and schemas from the target's own REST collection, not just names from the ownership registry.
+- **Explicitly**, via the `target_runtime` request argument or the `ec_cross_site_use_http_loopback` filter, when in-process dispatch could succeed with the wrong result. Studio uses `target_runtime` for core post and attachment writes so the main site's editorial and media hooks run. When already on the destination, `target_runtime` alone does not force loopback.
+
+Studio's media relay sends validated upload bytes through `raw_body` with `Content-Type` and `Content-Disposition` headers. `rest_response` opts into a success envelope containing `data`, `status`, and `headers` instead of just the response body. Over HTTP only REST pagination and resource location headers are kept. Errors still return `WP_Error`.
 
 Loopback costs an extra FPM worker per call (see issue #11) — the deciding question for a consumer choosing whether to force it is always "does this handler's *correctness*, not just its existence, depend on the target's own bootstrap."
 

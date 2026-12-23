@@ -109,14 +109,7 @@ function ec_users_main_posts_points_source( $sources, $user_id ) {
 		return $sources;
 	}
 
-	switch_to_blog( $main_blog_id );
-	try {
-		$count = count_user_posts( $user_id, 'post', true );
-	} finally {
-		// Always restore blog context, even if count_user_posts() throws,
-		// to avoid leaking the switched context into the rest of the request.
-		restore_current_blog();
-	}
+	$count = ec_site_public_post_count( (int) $main_blog_id, (int) $user_id );
 
 	$sources['main_posts'] = (float) $count * 10;
 	return $sources;

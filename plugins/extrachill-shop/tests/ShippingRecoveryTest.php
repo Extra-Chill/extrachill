@@ -9,11 +9,10 @@ namespace {
 	use PHPUnit\Framework\TestCase;
 
 	require_once __DIR__ . '/fixtures/class-stripe-application-fee.php';
-	require_once __DIR__ . '/MerchCheckoutTest.php';
+	require_once __DIR__ . '/fixtures/merch-checkout-order.php';
 	require_once __DIR__ . '/SellerOrderNotificationsTest.php';
 	require_once __DIR__ . '/SellerListingTest.php';
-	require_once __DIR__ . '/ShippingAddressTest.php';
-	require_once __DIR__ . '/ShopManagerTest.php';
+	require_once __DIR__ . '/fixtures/shippo-labels.php';
 
 	if ( ! function_exists( 'current_time' ) ) {
 		function current_time( $type ) { return '2026-11-20 12:00:00'; }

@@ -34,7 +34,13 @@ When the label is ready:
 - We email you the label, the tracking number, and the ship-to address.
 - You can select **Reprint Label** any time if you lose it.
 
-**Package size:** before buying, enter your package's weight and box size. They're filled in from your products' weights and sizes, or a small package (1 pound, 10 × 8 × 4 inches) if your products don't have them. Select **Check Label Price** to see the label price next to the shipping the buyer paid. If the label costs more than the buyer's shipping, you can't buy it yourself through Extra Chill. A shop manager can confirm the extra cost and buy the label; Extra Chill pays the difference. Otherwise, ship it yourself (option 2) and the shipping is paid out to you.
+### Package Size
+
+The weight and box size are filled in for you. If your products don't have their own, you'll see a small package: 1 pound, 10 × 8 × 4 inches. Change them to match your real package before you check the price.
+
+### If the Label Costs Too Much
+
+**Check Label Price** shows the label price next to the shipping the buyer paid. If the label costs more, you can't buy it yourself. Ship it yourself (option 2) and the buyer's shipping charge is paid out to you. Extra Chill staff can also approve the extra cost and buy the label. Extra Chill pays the difference.
 
 ## Option 2: Ship It Yourself
 
@@ -51,9 +57,9 @@ If an order only has **Ships free** items, there's no label button. You'll see *
 
 ## Orders for In-Person Handoff
 
-If a buyer paid through your in-person payment link or scannable code, the order is already marked **Completed**. Nothing needs shipping and there is no label to buy. Hand the item to the buyer at the show. In **Orders**, in-person sales show as completed. Open one to see **Sold In Person**.
+If a buyer paid through your in-person payment link or scannable code, the order is already marked **Completed**. Nothing needs shipping and there is no label to buy. Hand the item to the buyer at the show.
 
-To sell a product this way, turn on **Sell in person** in the product editor. Each product gets its own pay-me link and QR code, and the **Merch table** link in the **Products** tab shows all your products with Sell in person turned on, on one page with one QR code. Presale products can't be sold in person.
+To sell a product this way, see [In-Person Sales at Shows](adding-products.md#in-person-sales-at-shows).
 
 ## Shipping Times and Returns
 

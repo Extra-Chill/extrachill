@@ -3,9 +3,8 @@
  * Ticket sales totals REST endpoint.
  *
  * Thin adapter over the extrachill-shop `extrachill/get-seller-ticket-sales-totals`
- * ability. The venue, promoter and artist Tickets tabs load it separately from
- * the sales list, so a slow Shop never holds up the list. The ability owns the
- * seller finance check and the amounts.
+ * ability, which owns the seller finance check and the amounts. The Tickets
+ * tabs read these totals through ticket-finances.php instead.
  *
  * Routes:
  * - GET /shop/tickets/sales-totals  extrachill/get-seller-ticket-sales-totals

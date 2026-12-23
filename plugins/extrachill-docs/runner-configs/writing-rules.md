@@ -10,6 +10,10 @@ Help articles are for end users — fans, artists, store customers, forum member
 
 If a non-technical reader has to know what something is to read the article, the article failed.
 
+### Partner Websites
+
+The guides in `docs/partner` are the one exception. Their readers are web developers putting Extra Chill events on their own websites. Those guides may use the technical terms, code samples and product names the reader needs. They still never describe internal services, and every other rule here still applies: accuracy, access, brevity, and replacing before adding.
+
 ## Voice
 
 - **Pure laymen abstractions.** Articles describe what a person is trying to do and what they get. They infer from how the product works without ever mentioning anything technical directly.
@@ -58,6 +62,18 @@ Notice what these have in common:
 - They never name a piece of software.
 - They use concrete, everyday language.
 - They are useful even to a reader who has never logged in before.
+
+## Say who can use it
+
+When only some people can use a feature, say who, before the steps. Check it against the code that grants or refuses access, not against the screen's labels or an older article. For example: "Only venue owners can invite people." If the live facts list says access is limited today, say that instead.
+
+Never promise a tool to a reader who will not see it.
+
+## Replace before you add
+
+When something changed, change the sentence that is already there. Add new text only when no existing text covers the point, and put it where the reader would look for it. If the new text makes an old sentence repeat or contradict it, tighten or remove the old one in the same edit.
+
+This is not a reason to drop facts. Keep every accurate step, number, limit and example.
 
 ## Article structure
 

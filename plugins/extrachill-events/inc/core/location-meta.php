@@ -46,32 +46,7 @@ function extrachill_events_register_location_meta() {
 }
 add_action( 'init', 'extrachill_events_register_location_meta' );
 
-/**
- * Get parsed coordinates for a location term.
- *
- * @param int $term_id Location term ID.
- * @return array|null Array with 'lat' and 'lon' floats, or null if not set.
- */
-function extrachill_events_get_location_coordinates( int $term_id ): ?array {
-	$coordinates = get_term_meta( $term_id, '_location_coordinates', true );
-
-	if ( empty( $coordinates ) || strpos( $coordinates, ',' ) === false ) {
-		return null;
-	}
-
-	$parts = explode( ',', $coordinates );
-	$lat   = floatval( trim( $parts[0] ) );
-	$lon   = floatval( trim( $parts[1] ) );
-
-	if ( 0.0 === $lat && 0.0 === $lon ) {
-		return null;
-	}
-
-	return array(
-		'lat' => $lat,
-		'lon' => $lon,
-	);
-}
+require_once __DIR__ . '/contract-public-entities.php';
 
 /**
  * Build the set of matchable city names for a location term.

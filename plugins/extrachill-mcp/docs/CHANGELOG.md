@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.5.4] - 2026-12-22
+
+### Fixed
+- resolve namespaced functions by full name
+
 ## [0.5.3] - 2026-12-20
 
 ### Changed

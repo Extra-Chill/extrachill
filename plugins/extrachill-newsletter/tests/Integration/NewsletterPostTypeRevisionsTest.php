@@ -5,13 +5,17 @@
  * @package ExtraChillNewsletter\Tests\Integration
  */
 
+require_once dirname( __DIR__ ) . '/support/NewsletterSiteFixtures.php';
+
 final class NewsletterPostTypeRevisionsTest extends WP_UnitTestCase {
 
+	use NewsletterSiteFixtures {
+		set_up as private set_up_newsletter_sites;
+	}
+
 	public function set_up(): void {
-		parent::set_up();
-		if ( ! post_type_exists( 'newsletter' ) ) {
-			create_newsletter_post_type();
-		}
+		$this->set_up_newsletter_sites();
+		$this->enter_newsletter_site();
 	}
 
 	public function test_newsletter_post_type_supports_revisions(): void {

@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
+## [0.6.4] - 2026-12-23
+
+### Fixed
+- link topic cards straight to the topic
+
+## [0.6.3] - 2026-12-22
+
+### Changed
+- Rebuilt with homeboy 0.562.2; no source changes
+
+## [0.6.2] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
+## [0.6.1] - 2026-12-21
+
+### Fixed
+- align sitemap health assignments
+
 ## [0.6.0] - 2026-12-20
 
 ### Added

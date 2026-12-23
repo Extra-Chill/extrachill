@@ -152,15 +152,8 @@ function extrachill_get_avatar_url_cached( $attachment_id, $wp_size, $user_id = 
 		return false;
 	}
 
-	switch_to_blog( $community_blog_id );
-
-	try {
-		$url                     = wp_get_attachment_image_url( $attachment_id, $wp_size );
-		$url_cache[ $cache_key ] = $url ? $url : false;
-	} finally {
-		restore_current_blog();
-	}
-
+	$url                     = ec_site_attachment_image_url( (int) $community_blog_id, (int) $attachment_id, $wp_size );
+	$url_cache[ $cache_key ] = '' === $url ? false : $url;
 	return $url_cache[ $cache_key ];
 }
 

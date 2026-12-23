@@ -36,10 +36,11 @@ if ( ! function_exists( 'ec_network_stats_forget' ) ) {
 	 * per-metric cache without flushing the rest. The next read recomputes via
 	 * the provider.
 	 *
-	 * @param string $key Metric machine key (e.g. "online_users").
+	 * @param string $key     Metric machine key (e.g. "online_users").
+	 * @param int    $blog_id Site owning the transient, or zero for the current site.
 	 * @return bool True if a cached value was deleted, false otherwise.
 	 */
-	function ec_network_stats_forget( string $key ): bool {
-		return \ExtraChillNetwork\NetworkStats\NetworkStats::forget( $key );
+	function ec_network_stats_forget( string $key, int $blog_id = 0 ): bool {
+		return ec_with_blog( $blog_id, static fn (): bool => \ExtraChillNetwork\NetworkStats\NetworkStats::forget( $key ) );
 	}
 }

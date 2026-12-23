@@ -50,7 +50,8 @@ class ArtistCoverageAbilities {
 				'category'            => 'extrachill-events',
 				'input_schema'        => array(
 					'type'       => 'object',
-					'properties' => (object) array(),
+					'default'    => array(),
+					'properties' => array(),
 				),
 				'output_schema'       => $object,
 				'execute_callback'    => array( $this, 'get_coverage' ),

@@ -1,10 +1,15 @@
 <?php
+/**
+ * Roundup photo credits, Instagram tags and slide planning.
+ *
+ * @package ExtraChillEvents\Tests
+ */
+
 use ExtraChillEvents\Templates\EventRoundupTemplate;
 use ExtraChillEvents\Templates\RoundupPhotos;
-require_once dirname( __DIR__, 2 ) . '/fixtures/data-machine-template-interface.php';
-require_once dirname( __DIR__, 3 ) . '/inc/templates/EventRoundupTemplate.php';
 
-final class RoundupSharingTest extends BookingTestCase {
+/** Runs the roundup template with the Blog contract mounted beside it. */
+final class RoundupSharingTest extends WP_UnitTestCase {
 	public function test_credit_from_recap_not_uploader(): void {
 		$this->assertSame( array( 'photographer_name' => 'Steve Aycock', 'photographer_instagram' => 'steveaycockphoto' ), RoundupPhotos::credit( '<p>Photos by Steve Aycock (@steveaycockphoto)</p>', array(), 'Admin' ) );
 		$this->assertSame( 'Tucker McManus', RoundupPhotos::credit( '<p>Photo by Tucker McManus</p>', array(), 'Admin' )['photographer_name'] );

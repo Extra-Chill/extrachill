@@ -5,6 +5,15 @@
  * @package ExtraChill\Analytics
  */
 
+if ( ! function_exists( 'ec_network_post_summary' ) ) {
+	$ec_network_path = getenv( 'EXTRACHILL_NETWORK_PATH' ) ?: dirname( __DIR__, 2 ) . '/extrachill-network';
+	if ( ! is_file( $ec_network_path . '/inc/core/site-data.php' ) ) {
+		$ec_network_path = WP_PLUGIN_DIR . '/extrachill-network';
+	}
+	require_once rtrim( $ec_network_path, '/' ) . '/inc/core/site-data.php';
+	unset( $ec_network_path );
+}
+
 if ( ! function_exists( 'ec_with_blog' ) ) {
 	/**
 	 * Network blog-context contract fixture for the isolated analytics harness.

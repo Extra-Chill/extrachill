@@ -33,7 +33,7 @@ The Socials tab provides capability-aware access to shared brand accounts.
 - Reads, filters, and replies to supported platform comments.
 - Supports a review path for team members who cannot publish directly.
 
-The remaining Socials roadmap centers on migrating approvals to Data Machine PendingActionStore, adding reviewer actions, platform-aware previews, and finishing the unified inbox.
+The remaining Socials roadmap centers on migrating approvals to the Agents API pending-action store, adding reviewer actions, platform-aware previews, and finishing the unified inbox.
 
 ### Transcribe
 
@@ -114,7 +114,7 @@ writer notification
 
 The draft is born on the main site and remains there throughout the lifecycle. Studio records provenance instead of moving posts between subsites.
 
-When a writer submits for review, Studio schedules an async job that opens an editorial review agent session through the `agents/dispatch-message` ability (`inc/compose/review-dispatch.php`). The agent preps the post against the editorial checklist and reports back; the team decides whether to publish. Configure it with main-site options, each overridable by a filter of the same name: `extrachill_studio_review_dispatch_channel`, `extrachill_studio_review_notify_channel` (notify-only fallback), `extrachill_studio_review_recipient`, and `extrachill_studio_review_mention`. Without a recipient and at least one channel, nothing is dispatched. A post re-submitted while still pending is not dispatched again. A post sent back to draft and then re-submitted is.
+When a writer submits for review, `extrachill-users` notifies the team from the main site, however the post was submitted. See [editorial submissions](../extrachill-users/docs/team-dispatch.md#editorial-submissions).
 
 ## Development
 
@@ -153,7 +153,7 @@ inc/team-experience/     Team adoption instrumentation
 
 The current roadmap is tracked in GitHub issues. Primary areas are:
 
-1. Migrate Socials approval to Data Machine PendingActionStore.
+1. Migrate Socials approval to the Agents API pending-action store.
 2. Add signed reviewer actions and a pending Socials queue.
 3. Add platform-aware previews and finish Socials inbox state.
 4. Build a contributor and intern operating flow around existing WordPress content primitives.

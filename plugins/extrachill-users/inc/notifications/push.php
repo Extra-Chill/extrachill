@@ -2,7 +2,7 @@
 /**
  * Push delivery channel for the network notification substrate.
  *
- * A DELIVERY CHANNEL beside the in-app bell (bell.php) and the email digest
+ * A DELIVERY CHANNEL beside the in-app avatar menu count (unread-count.php) and the email digest
  * (email.php). When ec_users_notify_with_receipts() INSERTS a new row (never on
  * an idempotent replay), the substrate fires `ec_users_notification_inserted`
  * once per freshly inserted recipient. This file listens there — one hook
@@ -242,7 +242,7 @@ function ec_users_notification_push_on_insert( $notification_id, $user_id, $noti
 
 	// Optional dependency: without wp-native-auth this channel does nothing.
 	$push_primitive = EC_NOTIFICATIONS_PUSH_PRIMITIVE;
-	if ( ! is_callable( $push_primitive ) ) {
+	if ( ! function_exists( $push_primitive ) ) {
 		return null;
 	}
 

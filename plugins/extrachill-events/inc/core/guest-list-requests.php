@@ -21,7 +21,7 @@
  *   `pending` party with no working link. Accepting turns it into a normal
  *   party and mails a fresh invite link; denying emails the requester.
  *
- * Hosts are told by email (and the network notification bell when
+ * Hosts are told by email (and a network notification when
  * extrachill-users is active) and decide from the "Pending requests"
  * section of the host panel, the abilities, or the CLI. Every decision
  * re-checks extrachill_events_user_can_manage_event() here too, so no
@@ -646,7 +646,7 @@ function extrachill_events_event_manager_user_ids( int $event_id ): array {
 
 /**
  * Tell the event's managers something is waiting for them: email, plus the
- * network notification bell when extrachill-users is active. Never blocks
+ * network notification when extrachill-users is active. Never blocks
  * the request.
  *
  * @param int    $event_id Event post ID.

@@ -952,7 +952,8 @@ class MarketReportAbilities {
 			'archive' => array(),
 			'events'  => array(),
 		);
-		$ability          = wp_get_ability( $search ? 'datamachine/google-search-console' : 'datamachine/google-analytics' );
+		$name             = $search ? 'datamachine/google-search-console' : 'datamachine/google-analytics';
+		$ability          = wp_has_ability( $name ) ? wp_get_ability( $name ) : null;
 		$rows['coverage'] = array_fill_keys(
 			array( 'archive', 'events' ),
 			array(

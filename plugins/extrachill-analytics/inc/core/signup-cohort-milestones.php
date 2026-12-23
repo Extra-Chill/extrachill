@@ -55,37 +55,8 @@ function extrachill_analytics_signup_community_reached( array $signup ): int|boo
 	if ( $signup['last_return'] >= $signup['time'] + DAY_IN_SECONDS ) {
 		return $signup['last_return'];
 	}
-	$community = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'community' ) : 0;
-	if ( ! $community || ! $signup['user_id'] ) {
-		return false;
-	}
-	$switched = get_current_blog_id() !== $community;
-	if ( $switched ) {
-		switch_to_blog( $community );
-	}
-	try {
-		return (bool) get_posts(
-			array(
-				'post_type'   => array( 'topic', 'reply' ),
-				'post_status' => 'publish',
-				'author'      => $signup['user_id'],
-				'fields'      => 'ids',
-				'numberposts' => 1,
-				'date_query'  => array(
-					'column' => 'post_date_gmt',
-					array(
-						'after'     => gmdate( 'Y-m-d H:i:s', $signup['time'] ),
-						'inclusive' => true,
-					),
-					array( 'before' => gmdate( 'Y-m-d H:i:s', $signup['as_of'] ) ),
-				),
-			)
-		);
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	return function_exists( 'ec_community_has_published_contribution' )
+		&& ec_community_has_published_contribution( $signup['user_id'], $signup['time'], $signup['as_of'] );
 }
 
 /**

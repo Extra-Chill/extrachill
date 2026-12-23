@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__, 2 ) . '/contract.php';
+
 /** Build the immutable source/policy identity option name. */
 function extrachill_newsletter_delegated_campaign_source_option( array $source, $policy ) {
 	return 'extrachill_newsletter_delegated_source_' . extrachill_newsletter_delegated_campaign_source_hash( $source, $policy );
@@ -37,15 +39,6 @@ function extrachill_newsletter_bind_delegated_campaign_source( $post_id, array $
 	add_site_option( $option, $receipt );
 
 	return get_site_option( $option, null ) === $receipt;
-}
-
-/** Read the immutable source receipt attached to one Newsletter record. */
-function extrachill_newsletter_get_delegated_campaign_post_source( $post_id ) {
-	if ( ! is_int( $post_id ) || $post_id <= 0 ) {
-		return null;
-	}
-	$receipt = get_site_option( 'extrachill_newsletter_delegated_post_' . get_current_blog_id() . '_' . $post_id, null );
-	return is_array( $receipt ) ? $receipt : null;
 }
 
 /** Claim one Newsletter record's external effect for an operation. */
@@ -91,15 +84,6 @@ function extrachill_newsletter_record_delegated_campaign_effect_state( $post_id,
 	return get_site_option( $option, null ) === $receipt;
 }
 
-/** Read one exact durable effect receipt. */
-function extrachill_newsletter_get_delegated_campaign_effect( $post_id ) {
-	if ( ! is_int( $post_id ) || $post_id <= 0 ) {
-		return null;
-	}
-	$receipt = get_site_option( 'extrachill_newsletter_delegated_effect_' . get_current_blog_id() . '_' . $post_id, null );
-	return is_array( $receipt ) && ( $receipt['newsletter_post_id'] ?? null ) === $post_id ? $receipt : null;
-}
-
 /** Read the immutable operation that owns one Newsletter record's effect. */
 function extrachill_newsletter_get_delegated_campaign_effect_owner( $post_id ) {
 	$receipt = extrachill_newsletter_get_delegated_campaign_effect( $post_id );
@@ -141,60 +125,4 @@ function extrachill_newsletter_bind_delegated_campaign_record( $operation_ref, $
 	add_site_option( $option, $receipt );
 
 	return get_site_option( $option, null ) === $receipt;
-}
-
-/** Read one operation-bound record after verifying its durable source identity. */
-function extrachill_newsletter_get_operation_campaign_record( $operation_ref, array $input ) {
-	if ( ! is_string( $operation_ref ) || ! preg_match( '/^dop_[a-f0-9]{64}$/', $operation_ref ) ) {
-		return null;
-	}
-
-	$receipt = get_site_option( 'extrachill_newsletter_delegated_record_' . substr( $operation_ref, 4 ), null );
-	if ( ! is_array( $receipt ) || ( $receipt['operation_ref'] ?? null ) !== $operation_ref || ( $receipt['source'] ?? null ) !== ( $input['source'] ?? null ) || ( $receipt['policy'] ?? null ) !== ( $input['policy'] ?? null ) ) {
-		return null;
-	}
-
-	$post_id            = $receipt['newsletter_post_id'] ?? 0;
-	$newsletter_blog_id = absint( ec_get_blog_id( 'newsletter' ) );
-	if ( ! is_int( $post_id ) || $post_id <= 0 || ! $newsletter_blog_id ) {
-		return null;
-	}
-
-	switch_to_blog( $newsletter_blog_id );
-	try {
-		$post = get_post( $post_id );
-		if ( ! $post || 'newsletter' !== $post->post_type ) {
-			return null;
-		}
-		$post_source = extrachill_newsletter_get_delegated_campaign_post_source( $post_id );
-		if ( ! is_array( $post_source ) || ( $post_source['newsletter_post_id'] ?? null ) !== $post_id || ( $post_source['source'] ?? null ) !== $input['source'] || ( $post_source['policy'] ?? null ) !== $input['policy'] ) {
-			return null;
-		}
-
-		$campaign_id          = get_post_meta( $post_id, '_sendy_campaign_id', true );
-		$effect               = extrachill_newsletter_get_delegated_campaign_effect( $post_id );
-		$effect_operation_ref = is_array( $effect ) ? (string) ( $effect['operation_ref'] ?? '' ) : '';
-		if ( $operation_ref !== $effect_operation_ref ) {
-			$campaign_id = null;
-		}
-		$validated = extrachill_newsletter_sanitize_delegated_campaign_result(
-			array(
-				'schema'     => 'extrachill-newsletter.delegated-campaign-result.v1',
-				'status'     => 'executed',
-				'record'     => array(
-					'newsletter_post_id' => $post_id,
-					'campaign_id'        => $campaign_id,
-				),
-				'error_code' => null,
-			)
-		);
-		return array(
-			'newsletter_post_id' => $post_id,
-			'campaign_id'        => $validated['record']['campaign_id'] ?? null,
-			'state'              => is_array( $effect ) ? (string) ( $effect['state'] ?? '' ) : (string) get_post_meta( $post_id, '_extrachill_newsletter_delegated_campaign_state', true ),
-			'owns_effect'        => $operation_ref === $effect_operation_ref,
-		);
-	} finally {
-		restore_current_blog();
-	}
 }

@@ -142,11 +142,13 @@ class OgCardRetentionTask extends SystemTask {
 		// Before deleting, also check for legacy or unusual references on a
 		// different post. Normal live cards avoid this more expensive lookup.
 		if ( $files ) {
+			// Patterns are open-ended because a stored URL may carry a query or
+			// fragment; bucket_filename_for_url() below makes the exact match.
 			$patterns = array();
 			foreach ( $files as $name => $path ) {
-				$patterns[] = '%' . $wpdb->esc_like( '/' . OgCardGenerationTask::CACHE_BUCKET . '/' . $name );
+				$patterns[] = '%' . $wpdb->esc_like( '/' . OgCardGenerationTask::CACHE_BUCKET . '/' . $name ) . '%';
 			}
-			$conditions = implode( ' OR ', array_fill( 0, count( $patterns ), "SUBSTRING_INDEX(SUBSTRING_INDEX(m.meta_value, '#', 1), '?', 1) LIKE %s" ) );
+			$conditions = implode( ' OR ', array_fill( 0, count( $patterns ), 'm.meta_value LIKE %s' ) );
 			$urls       = $wpdb->get_col( $wpdb->prepare(
 				"SELECT m.meta_value FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = %s AND ($conditions)",
 				array_merge( array( OgCardGenerationTask::META_URL ), $patterns )

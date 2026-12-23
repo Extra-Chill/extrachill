@@ -1,5 +1,87 @@
 # Changelog
 
+## [2.62.4] - 2026-12-23
+
+### Fixed
+- stop unknown input crashing two abilities with empty schemas
+
+## [2.62.3] - 2026-12-23
+
+### Fixed
+- resolve Events artist terms through the events contract
+
+## [2.62.2] - 2026-12-23
+
+### Fixed
+- alert subscribers when topics are tagged after posting
+
+## [2.62.1] - 2026-12-22
+
+### Fixed
+- test Network, Users and Booking against current Data Machine and repair the notification sweeps
+
+## [2.62.0] - 2026-12-22
+
+### Added
+- send editorial submissions to the team channel from the main site
+
+## [2.61.0] - 2026-12-22
+
+### Added
+- verify artists by Instagram DM and show reviewers only what matched
+
+## [2.60.1] - 2026-12-22
+
+### Fixed
+- restore artist profile saves and explain rejected ones
+- resolve namespaced functions by full name
+- answer payout status from the synced seller record
+
+## [2.60.0] - 2026-12-22
+
+### Added
+- turn the claim approval email into a guide to the platform tools
+
+## [2.59.12] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
+## [2.59.11] - 2026-12-21
+
+### Fixed
+- align sitemap health assignments
+
+## [2.59.10] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
+## [2.59.9] - 2026-12-21
+
+### Fixed
+- leave email sign-offs to the message body
+
+## [2.59.8] - 2026-12-21
+
+### Fixed
+- model cross-site REST string responses in PHPStan
+
+## [2.59.7] - 2026-12-21
+
+### Changed
+- route cross-site storage through owner contracts
+
+## [2.59.6] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
+## [2.59.5] - 2026-12-21
+
+### Changed
+- route remaining cross-site reads through site contracts
+
 ## [2.59.4] - 2026-12-20
 
 ### Fixed

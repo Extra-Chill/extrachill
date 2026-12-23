@@ -77,6 +77,7 @@ function add_query_arg( $args, string $url = '', ?string $base_url = null ): str
 }
 function extrachill_get_cross_site_term_links(): array { return $GLOBALS['ec_test_links']; }
 
+require_once dirname( __DIR__, 2 ) . '/extrachill-community/contract.php';
 require_once dirname( __DIR__ ) . '/inc/cross-site-links/network-bridge.php';
 require_once dirname( __DIR__ ) . '/inc/cross-site-links/renderers.php';
 

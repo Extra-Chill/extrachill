@@ -51,6 +51,8 @@ import ReviewPane from './index';
 
 const CLAIMS_ROUTE = '/extrachill/v1/team-claims/run';
 
+const UNVERIFIED = "Not verified by link. Check for an Instagram DM from the band's real account, or confirm with someone who knows them.";
+
 const artistClaim = {
 	id: 7,
 	status: 'pending',
@@ -61,7 +63,7 @@ const artistClaim = {
 	claimant_name: 'Casey',
 	claimant_email: 'casey@thefakes.example',
 	evidence_url: 'https://thefakes.example/press',
-	evidence_signals: { email_domain_matches_url: true, slug_in_url: false },
+	evidence_signals: { email_domain_matches_url: true, slug_in_url: false, email_on_evidence_page: true },
 	created_at: '2026-11-15 12:00:00',
 };
 
@@ -165,10 +167,29 @@ describe( 'Studio Review pane claims queue', () => {
 		expect( row.textContent ).toContain( 'Casey' );
 		expect( row.textContent ).toContain( 'casey@thefakes.example' );
 		expect( row.querySelector( 'a[href="https://thefakes.example/press"]' ) ).not.toBeNull();
-		expect( row.textContent ).toContain( 'Email domain matches URL: yes' );
-		expect( row.textContent ).toContain( 'Name appears in URL: no' );
+		expect( row.textContent ).toContain( 'Claim #7' );
+		expect( row.textContent ).toContain( 'Signals: Email domain matches URL · Claimant email appears on evidence page' );
+		expect( row.textContent ).not.toContain( 'Name appears in URL' );
+		expect( row.textContent ).not.toContain( UNVERIFIED );
+		expect( row.textContent ).not.toContain( 'Instagram' );
 		expect( row.textContent ).toContain( '2026-11-15 12:00:00' );
 		expect( claimRow( 9 ).textContent ).toContain( 'None provided' );
+		expect( claimRow( 9 ).textContent ).not.toContain( 'Signals' );
+		expect( claimRow( 9 ).textContent ).not.toContain( 'Instagram' );
+	} );
+
+	it( 'says how to verify an artist when no signal matched or no link was given', async () => {
+		const none = { ...artistClaim, evidence_signals: { slug_in_url: false, email_on_evidence_page: false } };
+		const noLink = { ...none, id: 8, evidence_url: '', known_instagram_url: 'https://www.instagram.com/thefakes/' };
+		pendingClaims = { artist: [ none, noLink ], venue: [] };
+		await render( { canReviewClaims: true } );
+
+		expect( claimRow( 7 ).textContent ).toContain( UNVERIFIED );
+		expect( claimRow( 7 ).textContent ).not.toContain( 'Signals' );
+		expect( claimRow( 7 ).textContent ).not.toContain( 'Instagram we have on file' );
+		expect( claimRow( 8 ).textContent ).toContain( UNVERIFIED );
+		expect( claimRow( 8 ).textContent ).toContain( 'Instagram we have on file: https://www.instagram.com/thefakes/' );
+		expect( claimRow( 8 ).querySelector( 'a[href="https://www.instagram.com/thefakes/"]' ) ).not.toBeNull();
 	} );
 
 	it( 'opens the claims queue on a deep-linked claim and marks it', async () => {

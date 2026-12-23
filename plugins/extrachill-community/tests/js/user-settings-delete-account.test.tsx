@@ -146,7 +146,10 @@ describe( 'delete account section', () => {
 		expect( text ).toContain( 'every Extra Chill site' );
 		expect( text ).toContain( 'Your profile' );
 		expect( text ).toContain( 'Your sign-in on every Extra Chill site' );
-		expect( text ).toContain( 'Your posts, forum topics and replies' );
+		expect( text ).toContain(
+			"Your forum topics and replies. Topics you started go along with everyone's replies in them."
+		);
+		expect( text ).toContain( 'Any articles you wrote' );
 		expect( text ).toContain( 'Your concert history and ratings' );
 
 		const button = deleteButton( container );
@@ -162,6 +165,49 @@ describe( 'delete account section', () => {
 		typeInto( input, 'DELETE' );
 		expect( deleteButton( container )?.disabled ).toBe( false );
 		expect( mockExecute ).not.toHaveBeenCalled();
+
+		act( () => root.unmount() );
+	} );
+
+	it( 'says what can stay public and links to the team before the DELETE box', async () => {
+		const { container, root } = await renderSection( 'allowed' );
+		const [ deletedList, publicList ] = Array.from(
+			container.querySelectorAll( 'ul' )
+		);
+
+		expect( deletedList.previousElementSibling?.textContent ).toBe(
+			'This deletes:'
+		);
+		expect( deletedList.textContent ).not.toContain( 'comments' );
+		expect( publicList.previousElementSibling?.textContent ).toBe(
+			'These can stay public:'
+		);
+		expect(
+			Array.from( publicList.children ).map(
+				( item ) => item.textContent
+			)
+		).toEqual( [
+			'Your comments on articles and events',
+			'Some artist profiles or events you added. Others are deleted with your account.',
+		] );
+
+		const link = container.querySelector< HTMLAnchorElement >(
+			'a[href="https://extrachill.com/contact-us/"]'
+		) as HTMLAnchorElement;
+		expect( link.parentElement?.textContent ).toBe(
+			'Want those removed, or need to hand over an artist profile, venue or shop? Contact the Extra Chill team before you delete your account.'
+		);
+
+		const input = container.querySelector(
+			'#ec-delete-account-confirm'
+		) as HTMLInputElement;
+		[ deletedList, publicList, link ].forEach( ( element ) => {
+			expect(
+				// eslint-disable-next-line no-bitwise
+				element.compareDocumentPosition( input ) &
+					Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+		} );
 
 		act( () => root.unmount() );
 	} );

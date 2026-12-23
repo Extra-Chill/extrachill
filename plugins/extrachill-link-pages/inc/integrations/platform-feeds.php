@@ -149,13 +149,11 @@ function ec_link_page_owner_author_id( $reference ) {
 	$owner  = ec_parse_link_page_owner_reference( $reference );
 	$author = 0;
 	if ( is_array( $owner ) && 'post' === $owner['kind'] ) {
-		$switch = get_current_blog_id() !== $owner['blog_id'];
-		if ( $switch ) {
-			switch_to_blog( $owner['blog_id'] );
-		}
-		$author = (int) get_post_field( 'post_author', $owner['object_id'] );
-		if ( $switch ) {
-			restore_current_blog();
+		if ( get_current_blog_id() === $owner['blog_id'] ) {
+			$author = (int) get_post_field( 'post_author', $owner['object_id'] );
+		} else {
+			$post   = get_blog_post( $owner['blog_id'], $owner['object_id'] );
+			$author = $post ? (int) $post->post_author : 0;
 		}
 	}
 	/**

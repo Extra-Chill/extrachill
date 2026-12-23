@@ -134,7 +134,7 @@ add_filter(
 				if ( function_exists( 'datamachine_get_event_dates' ) ) {
 					$dates = datamachine_get_event_dates( $event_id );
 					if ( $dates && ! empty( $dates->start_datetime ) ) {
-						$title_extra[] = '(' . wp_date( 'M j, Y', strtotime( $dates->start_datetime ) ) . ')';
+						$title_extra[] = '(' . mysql2date( 'M j, Y', $dates->start_datetime ) . ')';
 					}
 				}
 

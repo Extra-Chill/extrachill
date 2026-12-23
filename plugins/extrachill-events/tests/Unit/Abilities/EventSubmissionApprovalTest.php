@@ -1,519 +1,532 @@
 <?php
-namespace DataMachine\Engine\AI\Actions {
-	class PendingActionHelper {
-		public static function stage( array $args ): array {
-			$GLOBALS['review_stages'][] = $args;
-			return array(
-				'staged'    => true,
-				'action_id' => 'act_test',
-			);
-		}
-	}
-	class SignPendingActionResolutionAbility {
-		public static function execute( array $args ): array {
-			$GLOBALS['review_signs'][] = $args;
-			return $GLOBALS['review_sign_result'];
-		}
-	}
-	class PendingActionAuthorizationReceipt {
-		public static function consume( ...$args ) {
-			return $GLOBALS['review_receipt_valid'] ? true : new \WP_Error( 'invalid_receipt', 'Invalid receipt' );
-		}
-	}
-}
+/**
+ * Tests for reviewing persisted public submissions through pending actions.
+ *
+ * @package ExtraChillEvents\Tests\Unit\Abilities
+ */
 
-namespace DataMachine\Abilities {
-	class PermissionHelper {
-		public static function run_as_authenticated( callable $callback, int $user_id = 0 ) {
-			return $callback();
-		}
-		public static function run_as_agent_context( int $agent_id, int $owner_id, callable $callback ) {
-			return $callback();
-		}
-	}
-}
+use AgentsAPI\AI\Approvals\WP_Agent_Approval_Decision as Decision;
+use AgentsAPI\AI\Approvals\WP_Agent_Default_Pending_Action_Resolver as Resolver;
+use AgentsAPI\AI\Approvals\WP_Agent_Pending_Action as Action;
+use AgentsAPI\AI\Approvals\WP_Agent_Pending_Action_Receipt as Receipt;
+use AgentsAPI\AI\Approvals\WP_Agent_Resolution_Actor as Actor;
+use AgentsAPI\AI\Approvals\WP_Agent_Table_Pending_Action_Store as Store;
+use AgentsAPI\AI\WP_Agent_Execution_Principal as Principal;
+use ExtraChillEvents\Abilities\EventSubmissionApproval as Review;
+use ExtraChillEvents\Abilities\EventSubmissionAutoReview as Bot;
+use ExtraChillEvents\Abilities\EventSubmissionReviewReportAbility as Report;
+use ExtraChillEvents\Abilities\EventSubmissionReviewTelemetry as Telemetry;
+use ExtraChillEvents\Tests\Support\EventSubmissionReviewFixtures;
 
-namespace ExtraChillEvents\Abilities {
-	class EventSubmissionAbilities {
-		public static function dispatchEmail( array $args, string $audience ): void {
-			$GLOBALS['review_emails'][] = $args;
-		}
-	}
-}
+require_once dirname( __DIR__, 2 ) . '/Support/EventSubmissionReviewFixtures.php';
 
-namespace {
-	define( 'ABSPATH', __DIR__ );
-	class WP_Error {
-		public function __construct( public $code, public $message ) {}
-		public function get_error_message() {
-			return $this->message;
-		}
+/** @covers \ExtraChillEvents\Abilities\EventSubmissionApproval */
+final class EventSubmissionApprovalTest extends WP_UnitTestCase {
+	use EventSubmissionReviewFixtures {
+		set_up as private enter_review;
 	}
-	function is_wp_error( $v ) {
-		return $v instanceof WP_Error;
-	}
-	function add_action( ...$args ) {
-		$GLOBALS['review_hooks'][ $args[0] ] = $args[1];
-	}
-	function add_filter( ...$args ) {
-		add_action( ...$args );
-	}
-	function do_action( $name, ...$args ) {
-		if ( isset( $GLOBALS['review_hooks'][ $name ] ) ) {
-			call_user_func_array( $GLOBALS['review_hooks'][ $name ], $args );
-		}
-	}
-	function apply_filters( $name, $value ) {
-		if ( 'extrachill_pending_event_submissions_recipient' === $name ) {
-			return $GLOBALS['review_recipient'] ?? $value;
-		}
-		return array_key_exists( $name, $GLOBALS['review_filters'] ?? array() ) ? $GLOBALS['review_filters'][ $name ] : $value;
-	}
-	function wp_get_ability( $name ) {
-		if ( 'extrachill/track-analytics-event' === $name ) {
-			return new class() {
-				public function execute( array $input ): int {
-					$GLOBALS['review_analytics'][] = $input;
-					return 1;
-				}
-			};
-		}
-		if ( empty( $GLOBALS['review_dm'] ) || 'datamachine/execute-workflow' !== $name ) {
-			return null;
-		}
-		return new class() {
-			public function execute( array $input ) {
-				$GLOBALS['review_scheduled'][] = $input;
-				return array(
-					'success' => true,
-					'job_id'  => 42,
-				);
-			}
-		};
-	}
-	function get_post( $id ) {
-		return $GLOBALS['review_posts'][ $id ] ?? null;
-	}
-	function get_post_meta( $id, $key, $single ) {
-		return $GLOBALS['review_meta'][ $id ][ $key ] ?? '';
-	}
-	function wp_slash( $value ) {
-		return $value;
-	}
-	function update_post_meta( $id, $key, $value ) {
-		$GLOBALS['review_meta'][ $id ][ $key ] = $value;
-	}
-	function add_post_meta( $id, $key, $value, $unique ) {
-		if ( isset( $GLOBALS['review_meta'][ $id ][ $key ] ) ) {
-			return false;
-		}
-		update_post_meta( $id, $key, $value );
-		return true;
-	}
-	function delete_post_meta( $id, $key ) {
-		unset( $GLOBALS['review_meta'][ $id ][ $key ] );
-	}
-	function get_the_title( $id ) {
-		return get_post( $id )->post_title;
-	}
-	function get_site_option( $name, $default = false ) {
-		return $default;
-	}
-	function wp_salt( $scheme ) {
-		return 'unit-test-salt';
-	}
-	function add_option( $name, $value, $deprecated, $autoload ) {
-		$GLOBALS['review_options'][ $name ] ??= $value;
-	}
-	function get_option( $name, $default = false ) {
-		return 'admin_email' === $name ? 'admin@example.test' : ( $GLOBALS['review_options'][ $name ] ?? $default );
-	}
-	function get_bloginfo( $name ) {
-		return 'Test';
-	}
-	function is_email( $email ) {
-		return filter_var( $email, FILTER_VALIDATE_EMAIL );
-	}
-	function wp_get_post_terms( $id, $taxonomy, $args = array() ) {
-		return 'artist' === $taxonomy ? $GLOBALS['review_artists'] : array( 'Test Venue' );
-	}
-	function get_post_time( $format, $gmt, $id ) {
-		return time() - 60;
-	}
-	function data_machine_events_parse_event_data( $post ) {
-		return $GLOBALS['review_event_data'];
-	}
-	function admin_url( $path ) {
-		return 'https://example.test/wp-admin/' . $path;
-	}
-	function get_permalink( $id ) {
-		return 'https://example.test/event/' . $id;
-	}
-	function esc_html( $value ) {
-		return htmlspecialchars( $value, ENT_QUOTES );
-	}
-	function esc_url( $value ) {
-		return htmlspecialchars( $value, ENT_QUOTES );
-	}
-	function user_can( $id, $cap, ...$args ) {
-		return in_array( $cap, $GLOBALS['review_caps'], true );
-	}
-	function get_post_type_object( $type ) {
-		return (object) array( 'cap' => (object) array( 'publish_posts' => 'publish_events' ) );
-	}
-	function wp_update_post( $args, $error ) {
-		$post              = get_post( $args['ID'] );
-		$old               = $post->post_status;
-		$post->post_status = $args['post_status'];
-		do_action( 'transition_post_status', $post->post_status, $old, $post );
-		return $post->ID;
-	}
-	function wp_trash_post( $id ) {
-		return wp_update_post(
+
+	private int $event_id;
+	private string $date;
+	/** @var int[] */
+	private array $artists;
+
+	public function set_up(): void {
+		$this->enter_review();
+		$venue_id = $this->create_term( 'venue', 'Test Venue' );
+		update_term_meta( $venue_id, '_venue_timezone', 'America/New_York' );
+		$this->date     = gmdate( 'Y-m-d', strtotime( '+20 days' ) );
+		$this->artists  = array( $this->create_term( 'artist', 'First Act' ), $this->create_term( 'artist', 'Second Act' ) );
+		$this->event_id = $this->create_submission(
+			'A & B',
+			$this->attrs(),
 			array(
-				'ID'          => $id,
-				'post_status' => 'trash',
-			),
-			true
+				'venue'  => $venue_id,
+				'artist' => $this->artists,
+			)
 		);
 	}
-	require_once dirname( __DIR__, 3 ) . '/inc/Abilities/EventSubmissionApproval.php';
-	require_once dirname( __DIR__, 3 ) . '/inc/Abilities/EventSubmissionReviewReportAbility.php';
 
-	use ExtraChillEvents\Abilities\EventSubmissionApproval as Review;
-	use ExtraChillEvents\Abilities\EventSubmissionReviewReportAbility as Report;
-	use ExtraChillEvents\Abilities\EventSubmissionReviewTelemetry as Telemetry;
+	/** Event Details attributes, optionally with another performer. */
+	private function attrs( string $performer = 'Original Lineup' ): array {
+		return array(
+			'startDate' => $this->date,
+			'startTime' => '19:00:00',
+			'performer' => $performer,
+		);
+	}
 
-	final class EventSubmissionApprovalTest extends \PHPUnit\Framework\TestCase {
-		protected function setUp(): void {
-			$GLOBALS['review_posts']         = array(
-				1 => (object) array(
-					'ID'          => 1,
-					'post_type'   => 'data_machine_events',
-					'post_status' => 'pending',
-					'post_title'  => 'A & B',
-				),
-			);
-			$GLOBALS['review_meta']          = array(
-				1 => array(
-					'_datamachine_submitter_email' => 'fan@example.test',
-					'_datamachine_submitter_name'  => 'Fan',
-				),
-			);
-			$GLOBALS['review_analytics']     = array();
-			$GLOBALS['review_artists']       = array( 3, 2 );
-			$GLOBALS['review_event_data']    = array( 'performer' => 'Original Lineup', 'startTime' => '19:00:00' );
-			$GLOBALS['review_emails']        = array();
-			$GLOBALS['review_stages']        = array();
-			$GLOBALS['review_signs']         = array();
-			$GLOBALS['review_caps']          = array();
-			$GLOBALS['review_receipt_valid'] = true;
-			$GLOBALS['review_sign_result']   = array(
-				'success'     => true,
-				'approve_url' => 'https://example.test/approve',
-				'reject_url'  => 'https://example.test/reject',
-				'expires_at'  => '2030-01-08T00:00:00Z',
-			);
-			$GLOBALS['review_filters']       = array();
-			$GLOBALS['review_options']       = array();
-			$GLOBALS['review_dm']            = false;
-			$GLOBALS['review_scheduled']     = array();
-			unset( $GLOBALS['review_recipient'], $GLOBALS['review_hooks']['transition_post_status'] );
-			\ExtraChillEvents\Abilities\EventSubmissionAutoReview::resetAgent();
-			Review::register();
-		}
-
-		private function upsert(): void {
-			do_action( 'datamachine_events_after_event_upsert_persistence', array(), 1, array( 'success' => true ) );
-		}
-
-		public function test_stages_after_persistence_and_sends_one_actionable_email(): void {
-			$GLOBALS['review_recipient'] = 'founder@example.test';
-			$this->upsert();
-			$this->upsert();
-			$this->assertCount( 1, $GLOBALS['review_stages'] );
-			$stage = $GLOBALS['review_stages'][0];
-			$this->assertSame( Review::KIND, $stage['kind'] );
-			$this->assertSame( array( 'post_id' => 1 ), $stage['apply_input'] );
-			$this->assertSame( 604800, $stage['ttl'] );
-			$this->assertSame( array(), $stage['resolver_grants'] );
-			$this->assertSame( 0, $stage['agent_id'] );
-			$this->assertSame( 604800, $GLOBALS['review_signs'][0]['lifetime'] );
-			$this->assertCount( 1, $GLOBALS['review_emails'] );
-			$this->assertCount( 1, $GLOBALS['review_analytics'] );
-			$this->assertSame( 'events_bot_not_queued', $GLOBALS['review_analytics'][0]['event_data']['refusal_code'] );
-			$mail = $GLOBALS['review_emails'][0];
-			$this->assertSame( 'founder@example.test', $mail['to'] );
-			foreach ( array( 'A &amp; B', 'Date:', 'Test Venue', 'fan@example.test', 'View event', 'Edit event', '>Approve<', '>Reject<', '2030-01-08' ) as $text ) {
-				$this->assertStringContainsString( $text, $mail['context']['body_html'] );
-			}
-			$this->assertSame( 'https://example.test/wp-admin/edit.php?post_status=pending&post_type=data_machine_events', $mail['context']['cta_url'] );
-		}
-
-		public function test_only_successful_pending_public_submissions_are_staged(): void {
-			get_post( 1 )->post_status = 'publish';
-			$this->upsert();
-			get_post( 1 )->post_status = 'pending';
-			unset( $GLOBALS['review_meta'][1]['_datamachine_submitter_email'] );
-			$this->upsert();
-			$GLOBALS['review_meta'][1]['_datamachine_submitter_email'] = 'fan@example.test';
-			Review::afterUpsert( array(), 1, new WP_Error( 'failed', 'Failed' ) );
-			$this->assertCount( 0, $GLOBALS['review_stages'] );
-		}
-
-		public function test_approval_publishes_through_normal_transition_and_is_noop_afterwards(): void {
-			$transitions = array();
-			add_action(
-				'transition_post_status',
-				function ( $new, $old ) use ( &$transitions ) {
-					$transitions[] = array( $old, $new );
+	/** Log in a reviewer and record every status change of the submitted event. */
+	private function review_as( string $role ): ArrayObject {
+		$changes = new ArrayObject();
+		wp_set_current_user( $this->create_user( $role ) );
+		add_action(
+			'transition_post_status',
+			function ( $new_status, $old_status, $post ) use ( $changes ): void {
+				if ( $this->event_id === $post->ID ) {
+					$changes->append( array( $old_status, $new_status, count( $this->telemetry( 'resolved' ) ) ) );
 				}
-			);
-			$handler = Review::handlers( array() )[ Review::KIND ];
-			$result  = call_user_func( $handler['apply'], array( 'post_id' => 1 ), array(), array() );
-			$this->assertTrue( $result['success'] );
-			$this->assertSame( array( array( 'pending', 'publish' ) ), $transitions );
-			$this->assertTrue( Review::approve( array( 'post_id' => 1 ), array(), array() )['noop'] );
-			$this->assertCount( 1, $transitions );
+			},
+			10,
+			3
+		);
+		return $changes;
+	}
+
+	public function test_stages_after_persistence_and_sends_one_actionable_email(): void {
+		add_filter( 'extrachill_pending_event_submissions_recipient', static fn() => 'founder@example.test' );
+		$this->finish_upsert( $this->event_id );
+		$this->finish_upsert( $this->event_id );
+		$this->assertCount( 1, $this->team_notices() );
+		$this->assertSame( array(), $this->emails, 'The email is only the fallback.' );
+		$this->deliver_team_notices();
+
+		$actions = $this->staged_actions();
+		$this->assertCount( 1, $actions );
+		$this->assertSame( get_post_meta( $this->event_id, Review::ACTION_META, true ), $actions[0]->get_action_id() );
+		$this->assertSame( array( 'post_id' => $this->event_id ), $actions[0]->get_apply_input() );
+		$this->assertSame( WEEK_IN_SECONDS, strtotime( $actions[0]->get_expires_at() ) - strtotime( $actions[0]->get_created_at() ) );
+		$this->assertSame( array(), $actions[0]->get_metadata()['datamachine']['resolver_grants'] );
+		$this->assertNull( $actions[0]->get_agent() );
+
+		$this->assertCount( 1, $this->analytics );
+		$this->assertSame( 'events_bot_not_queued', $this->analytics[0]['event_data']['refusal_code'] );
+		$this->assertCount( 1, $this->emails );
+		$this->assertSame( array( 'founder@example.test' ), (array) $this->emails[0]['to'] );
+		$body = $this->emails[0]['message'];
+		foreach ( array( 'A &amp; B', 'Date: ' . $this->date . ' 19:00:00', 'Test Venue', 'fan@example.test', 'View event', 'Edit event', '>Approve<', '>Reject<', 'Links expire ' . gmdate( 'Y-m-d', strtotime( $actions[0]->get_expires_at() ) ) ) as $text ) {
+			$this->assertStringContainsString( $text, $body );
+		}
+		$this->assertStringContainsString( esc_url( admin_url( 'edit.php?post_status=pending&post_type=data_machine_events' ) ), $body );
+	}
+
+	public function test_only_successful_pending_public_submissions_are_staged(): void {
+		$published = $this->create_submission( 'Published', $this->attrs() );
+		wp_publish_post( $published );
+		$this->finish_upsert( $published );
+
+		$imported = $this->create_submission( 'Imported', $this->attrs() );
+		delete_post_meta( $imported, '_datamachine_submitter_email' );
+		$this->finish_upsert( $imported );
+
+		$this->finish_upsert( $this->event_id, array(), new WP_Error( 'failed', 'Failed' ) );
+		$this->assertCount( 0, $this->staged_actions() );
+	}
+
+	public function test_approval_publishes_through_normal_transition(): void {
+		$changes = $this->review_as( 'administrator' );
+		$this->finish_upsert( $this->event_id );
+
+		$result = $this->resolve_as_person( $this->event_id, 'accepted' );
+
+		$this->assertNotWPError( $result );
+		$this->assertSame( 'publish', get_post_status( $this->event_id ) );
+		$this->assertSame( array( array( 'pending', 'publish', 0 ) ), $changes->getArrayCopy() );
+	}
+
+	public function test_approval_is_a_noop_once_the_event_was_published_by_hand(): void {
+		$changes = $this->review_as( 'administrator' );
+		$this->finish_upsert( $this->event_id );
+		wp_publish_post( $this->event_id );
+
+		$this->assertNotWPError( $this->resolve_as_person( $this->event_id, 'accepted' ) );
+
+		$this->assertTrue( $this->staged_actions()[0]->get_resolution_result()['noop'] );
+		$this->assertCount( 1, $changes );
+		$this->assertSame( array(), $this->telemetry( 'resolved' ) );
+	}
+
+	public function test_committed_approval_records_only_corrected_field_names(): void {
+		$changes = $this->review_as( 'administrator' );
+		$this->finish_upsert( $this->event_id, array( 'title' => 'Original form title' ) );
+		wp_update_post(
+			array(
+				'ID'           => $this->event_id,
+				'post_title'   => 'Corrected title',
+				'post_content' => wp_slash( $this->event_details( $this->attrs( 'Corrected Lineup' ) ) ),
+			)
+		);
+		wp_set_object_terms( $this->event_id, array_reverse( $this->artists ), 'artist' );
+		$this->finish_upsert( $this->event_id, array( 'title' => 'Repeat upsert' ) );
+		update_post_meta( $this->event_id, Bot::REVIEW_META, array( 'would_decide' => 'reject' ) );
+
+		$this->assertNotWPError( $this->resolve_as_person( $this->event_id, 'accepted' ) );
+
+		$this->assertSame( array( 'pending', 'publish', 0 ), $changes[ count( $changes ) - 1 ], 'Telemetry must wait until the approval is committed.' );
+		$resolved = $this->telemetry( 'resolved' );
+		$this->assertCount( 1, $resolved );
+		$this->assertSame( 'event_submission_review', $this->analytics[ count( $this->analytics ) - 1 ]['event_type'] );
+		$this->assertSame( 'accepted', $resolved[0]['decision'] );
+		$this->assertSame( 'human', $resolved[0]['resolver_type'] );
+		$this->assertSame( get_current_user_id(), $resolved[0]['resolver_user_id'] );
+		$this->assertFalse( $resolved[0]['matched_would_decide'] );
+		$this->assertSame( array( 'performer', 'title' ), $resolved[0]['corrected_fields'] );
+		$this->assertGreaterThanOrEqual( 0, $resolved[0]['seconds_to_resolution'] );
+	}
+
+	public function test_corrected_field_diff_ignores_unknown_and_non_reportable_fields(): void {
+		$baseline = array(
+			'venue_name'    => 'Old venue',
+			'venue_address' => '',
+			'venue_city'    => 'Original City',
+			'venue_state'   => 'SC',
+			'artist_terms'  => array( 1 ),
+			'date'          => '2030-01-01',
+			'time'          => '19:00:00',
+			'ticket_url'    => 'https://example.test/old',
+			'other'         => 'Not reportable',
+		);
+		$resolved = array(
+			'venue_name'    => 'New venue',
+			'venue_address' => 'New address',
+			'venue_city'    => 'New City',
+			'venue_state'   => 'NC',
+			'artist_terms'  => array( 1, 2 ),
+			'date'          => '2030-01-02',
+			'time'          => '20:00:00',
+			'ticket_url'    => '',
+			'performer'     => 'Not captured',
+			'other'         => 'Not reported',
+		);
+		$this->assertSame( array( 'venue_name', 'venue_address', 'venue_city', 'venue_state', 'artist_terms', 'date', 'time', 'ticket_url' ), Telemetry::correctedFields( $baseline, $resolved ) );
+		$this->assertSame( array(), Telemetry::correctedFields( array(), $resolved ) );
+	}
+
+	public function test_report_aggregates_verdicts_and_resolutions_by_stage(): void {
+		$refusal = array(
+			'stage'              => 'bot_verdict',
+			'decision'           => 'escalate',
+			'refusal_code'       => 'events_bot_checks_incomplete',
+			'non_passing_checks' => array( array( 'check' => 'source_city', 'status' => 'unknown' ) ),
+		);
+		$report = Report::aggregate(
+			array(
+				$refusal,
+				$refusal,
+				array( 'stage' => 'bot_verdict', 'decision' => 'reject', 'non_passing_checks' => array( array( 'check' => 'source_city', 'status' => 'fail' ) ) ),
+				array( 'stage' => 'resolved', 'decision' => 'rejected', 'resolver_type' => 'bot', 'matched_would_decide' => true, 'seconds_to_resolution' => 4 ),
+				array( 'stage' => 'resolved', 'decision' => 'accepted', 'resolver_type' => 'human', 'matched_would_decide' => true, 'seconds_to_resolution' => 21, 'corrected_fields' => array( 'venue_city', 'artist_terms' ) ),
+				array( 'stage' => 'resolved', 'decision' => 'rejected', 'resolver_type' => 'human', 'matched_would_decide' => false, 'seconds_to_resolution' => 10, 'corrected_fields' => array( 'title' ) ),
+				array( 'stage' => 'resolved', 'decision' => 'accepted', 'resolver_type' => 'human', 'matched_would_decide' => null, 'seconds_to_resolution' => 41, 'corrected_fields' => array( 'venue_city' ) ),
+			)
+		);
+		$this->assertSame( array( 'approve' => 0, 'reject' => 1, 'escalate' => 2 ), $report['bot_decisions'] );
+		$this->assertSame( 4, $report['resolutions'] );
+		$this->assertSame( 0.25, $report['autonomous_resolution_rate'] );
+		$this->assertSame( 0.5, $report['human_agreement_rate'] );
+		$this->assertSame( array( 'source_city:unknown' => 2, 'source_city:fail' => 1 ), $report['top_non_passing_checks'] );
+		$this->assertSame( array( 'events_bot_checks_incomplete' => 2 ), $report['top_refusal_codes'] );
+		$this->assertSame( array( 'venue_city' => 2, 'artist_terms' => 1 ), $report['top_corrected_fields'] );
+		$this->assertSame( 15.5, $report['median_seconds_to_resolution'] );
+		$empty = Report::aggregate( array() );
+		$this->assertNull( $empty['human_agreement_rate'] );
+		$this->assertNull( $empty['autonomous_resolution_rate'] );
+		$this->assertNull( $empty['median_seconds_to_resolution'] );
+	}
+
+	/** Decide an action raised by a visitor, in the Agents API store and with its resolver. */
+	private function decide( string $decision, Actor $actor ) {
+		$store = new Store();
+		if ( null === $store->get( 'submission', true ) ) {
+			$this->assertTrue( $store->store( $this->action() ) );
+		}
+		return ( new Resolver( $store ) )->resolve_pending_action( 'submission', Decision::from_string( $decision ), $actor );
+	}
+
+	/** A pending review of the submitted event. */
+	private function action(): Action {
+		return Action::from_array(
+			array(
+				'action_id'   => 'submission',
+				'kind'        => Review::KIND,
+				'summary'     => 'Review an event.',
+				'preview'     => array(),
+				'apply_input' => array( 'post_id' => $this->event_id ),
+				'creator'     => 'user:0',
+				'status'      => 'pending',
+				'created_at'  => gmdate( 'c' ),
+				'expires_at'  => gmdate( 'c', time() + HOUR_IN_SECONDS ),
+			)
+		);
+	}
+
+	/** A signed-in person. */
+	private function person( int $user_id ): Actor {
+		wp_set_current_user( $user_id );
+		return Actor::from_principal( Principal::user_session( $user_id, Actor::WORDPRESS_USER_AGENT_ID ) );
+	}
+
+	public function test_accepting_publishes_once(): void {
+		$reviewer = $this->person( $this->create_user( 'administrator' ) );
+
+		$this->assertSame( 'publish', $this->decide( 'accepted', $reviewer )['status'] );
+		$this->assertSame( 'publish', get_post_status( $this->event_id ) );
+		$this->assertCount( 1, $this->telemetry( 'resolved' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $this->event_id,
+				'post_status' => 'pending',
+			)
+		);
+		$this->assertSame( 'agents_pending_action_already_resolved', $this->decide( 'accepted', $reviewer )->get_error_code() );
+		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
+	}
+
+	public function test_rejecting_trashes_without_publishing(): void {
+		$changes = $this->review_as( 'administrator' );
+		$this->assertNotWPError( $this->decide( 'rejected', $this->person( get_current_user_id() ) ) );
+		$this->assertSame( 'trash', get_post_status( $this->event_id ) );
+		$this->assertSame( array( array( 'pending', 'trash', 0 ) ), $changes->getArrayCopy() );
+	}
+
+	public function test_approval_that_fails_to_apply_is_not_treated_as_accepted(): void {
+		$reviewer = $this->person( $this->create_user( 'administrator' ) );
+		add_filter( 'wp_insert_post_empty_content', '__return_true' );
+		$this->assertWPError( $this->decide( 'accepted', $reviewer ) );
+		$this->assertSame( 'failed', ( new Store() )->get( 'submission', true )->get_status() );
+		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
+		$this->assertSame( array(), $this->telemetry( 'resolved' ) );
+	}
+
+	public function test_receipt_publishes_only_the_approved_event_once(): void {
+		$input = array( 'post_id' => $this->event_id );
+		foreach (
+			array(
+				'no receipt'    => null,
+				'other kind'    => new Receipt( 'submission', 'other_kind', $input, 'user:1' ),
+				'changed input' => new Receipt( 'submission', Review::KIND, array( 'post_id' => $this->event_id + 1 ), 'user:1' ),
+			) as $case => $receipt
+		) {
+			$this->assertWPError( Review::approve( $input, $receipt ), $case );
+			$this->assertSame( 'pending', get_post_status( $this->event_id ), $case );
 		}
 
-		public function test_committed_approval_records_only_corrected_field_names(): void {
-			$bot = \ExtraChillEvents\Abilities\EventSubmissionAutoReview::class;
-			$bot::captureFacts( 1, array( 'event' => array( 'title' => 'Original form title' ) ) );
-			get_post( 1 )->post_title                 = 'Corrected title';
-			$GLOBALS['review_artists']                 = array( '2', '3' );
-			$GLOBALS['review_event_data']['performer'] = 'Corrected Lineup';
-			$bot::captureFacts( 1, array( 'event' => array( 'title' => 'Repeat upsert' ) ) );
-			$GLOBALS['review_meta'][1][ $bot::REVIEW_META ] = array( 'would_decide' => 'reject' );
-			$result = Review::approve( array( 'post_id' => 1 ), array(), array() );
-			$this->assertSame( array(), $GLOBALS['review_analytics'] );
-			$action = new class( $result ) {
-				public function __construct( private array $result ) {}
-				public function get_kind() {
-					return Review::KIND;
-				}
-				public function get_apply_input() {
-					return array( 'post_id' => 1 );
-				}
-				public function get_resolution_result() {
-					return $this->result;
-				}
-			};
-			$decision = new class() {
-				public function is_rejected() {
-					return false;
-				}
-				public function is_accepted() {
-					return true;
-				}
-			};
-			do_action( 'datamachine_pending_action_resolved', $action, $decision, 'user:5' );
-			$this->assertCount( 1, $GLOBALS['review_analytics'] );
-			$event = $GLOBALS['review_analytics'][0];
-			$this->assertSame( 'event_submission_review', $event['event_type'] );
-			$data = $event['event_data'];
-			$this->assertSame( 'resolved', $data['stage'] );
-			$this->assertSame( 'accepted', $data['decision'] );
-			$this->assertSame( 'human', $data['resolver_type'] );
-			$this->assertSame( 5, $data['resolver_user_id'] );
-			$this->assertFalse( $data['matched_would_decide'] );
-			$this->assertSame( array( 'performer', 'title' ), $data['corrected_fields'] );
-			$this->assertGreaterThanOrEqual( 0, $data['seconds_to_resolution'] );
+		$receipt = new Receipt( 'submission', Review::KIND, $input, 'user:1' );
+		$this->assertNotWPError( Review::approve( $input, $receipt ) );
+		$this->assertSame( 'publish', get_post_status( $this->event_id ) );
+		$this->assertSame( 'event_review_not_approved', Review::approve( $input, $receipt )->get_error_code() );
+	}
+
+	/** @dataProvider bot_rejections */
+	public function test_bot_rejection_trashes_only_a_pending_event( bool $published_first, string $status, int $recorded ): void {
+		$bot_id = $this->create_events_bot();
+		$this->finish_upsert( $this->event_id );
+		if ( $published_first ) {
+			wp_publish_post( $this->event_id );
 		}
 
-		public function test_corrected_field_diff_ignores_unknown_and_non_reportable_fields(): void {
-			$baseline = array(
-				'venue_name'    => 'Old venue',
-				'venue_address' => '',
-				'venue_city'    => 'Original City',
-				'venue_state'   => 'SC',
-				'artist_terms'  => array( 1 ),
-				'date'          => '2030-01-01',
-				'time'          => '19:00:00',
-				'ticket_url'    => 'https://example.test/old',
-				'other'         => 'Not reportable',
-			);
-			$resolved = array(
-				'venue_name'    => 'New venue',
-				'venue_address' => 'New address',
-				'venue_city'    => 'New City',
-				'venue_state'   => 'NC',
-				'artist_terms'  => array( 1, 2 ),
-				'date'          => '2030-01-02',
-				'time'          => '20:00:00',
-				'ticket_url'    => '',
-				'performer'     => 'Not captured',
-				'other'         => 'Not reported',
-			);
-			$this->assertSame( array( 'venue_name', 'venue_address', 'venue_city', 'venue_state', 'artist_terms', 'date', 'time', 'ticket_url' ), Telemetry::correctedFields( $baseline, $resolved ) );
-			$this->assertSame( array(), Telemetry::correctedFields( array(), $resolved ) );
-		}
-
-		public function test_report_aggregates_verdicts_and_resolutions_by_stage(): void {
-			$refusal = array(
-				'stage'              => 'bot_verdict',
-				'decision'           => 'escalate',
-				'refusal_code'       => 'events_bot_checks_incomplete',
-				'non_passing_checks' => array( array( 'check' => 'source_city', 'status' => 'unknown' ) ),
-			);
-			$report = Report::aggregate(
+		$result = $this->as_agent(
+			$bot_id,
+			fn() => $this->resolve_submission(
+				$this->event_id,
+				'rejected',
 				array(
-					$refusal,
-					$refusal,
-					array( 'stage' => 'bot_verdict', 'decision' => 'reject', 'non_passing_checks' => array( array( 'check' => 'source_city', 'status' => 'fail' ) ) ),
-					array( 'stage' => 'resolved', 'decision' => 'rejected', 'resolver_type' => 'bot', 'matched_would_decide' => true, 'seconds_to_resolution' => 4 ),
-					array( 'stage' => 'resolved', 'decision' => 'accepted', 'resolver_type' => 'human', 'matched_would_decide' => true, 'seconds_to_resolution' => 21, 'corrected_fields' => array( 'venue_city', 'artist_terms' ) ),
-					array( 'stage' => 'resolved', 'decision' => 'rejected', 'resolver_type' => 'human', 'matched_would_decide' => false, 'seconds_to_resolution' => 10, 'corrected_fields' => array( 'title' ) ),
-					array( 'stage' => 'resolved', 'decision' => 'accepted', 'resolver_type' => 'human', 'matched_would_decide' => null, 'seconds_to_resolution' => 41, 'corrected_fields' => array( 'venue_city' ) ),
+					'rationale' => 'Spam.',
+					'checks'    => $this->checks( 'fail' ),
+					'decision'  => 'reject',
 				)
-			);
-			$this->assertSame( array( 'approve' => 0, 'reject' => 1, 'escalate' => 2 ), $report['bot_decisions'] );
-			$this->assertSame( 4, $report['resolutions'] );
-			$this->assertSame( 0.25, $report['autonomous_resolution_rate'] );
-			$this->assertSame( 0.5, $report['human_agreement_rate'] );
-			$this->assertSame( array( 'source_city:unknown' => 2, 'source_city:fail' => 1 ), $report['top_non_passing_checks'] );
-			$this->assertSame( array( 'events_bot_checks_incomplete' => 2 ), $report['top_refusal_codes'] );
-			$this->assertSame( array( 'venue_city' => 2, 'artist_terms' => 1 ), $report['top_corrected_fields'] );
-			$this->assertSame( 15.5, $report['median_seconds_to_resolution'] );
-			$empty = Report::aggregate( array() );
-			$this->assertNull( $empty['human_agreement_rate'] );
-			$this->assertNull( $empty['autonomous_resolution_rate'] );
-			$this->assertNull( $empty['median_seconds_to_resolution'] );
-		}
+			)
+		);
 
-		public function test_invalid_receipt_cannot_publish(): void {
-			$GLOBALS['review_receipt_valid'] = false;
-			$this->assertInstanceOf( WP_Error::class, Review::approve( array( 'post_id' => 1 ), array(), array() ) );
-			$this->assertSame( 'pending', get_post( 1 )->post_status );
-		}
-
-		public function test_rejection_trashes_but_does_not_touch_an_already_resolved_event(): void {
-			$action   = new class() {
-				public function get_kind() {
-					return Review::KIND;
-				}
-				public function get_apply_input() {
-					return array( 'post_id' => 1 );
-				}
-			};
-			$decision = new class() {
-				public function is_rejected() {
-					return true;
-				}
-			};
-			$GLOBALS['review_meta'][1]['_datamachine_event_source'] = 'event_submission';
-			$this->configureBot();
-			do_action( 'datamachine_pending_action_resolved', $action, $decision, 'system_task:6' );
-			$this->assertSame( 'trash', get_post( 1 )->post_status );
-			$key = '_extrachill_events_rejected_' . hash_hmac( 'sha256', 'fan@example.test', 'unit-test-salt' );
-			$this->assertSame( 1, get_option( $key ) );
-			get_post( 1 )->post_status = 'publish';
-			do_action( 'datamachine_pending_action_resolved', $action, $decision, 'system_task:6' );
-			$this->assertSame( 'publish', get_post( 1 )->post_status );
-			$this->assertCount( 1, $GLOBALS['review_analytics'] );
-			$data = $GLOBALS['review_analytics'][0]['event_data'];
+		$this->assertNotWPError( $result );
+		$this->assertSame( $status, get_post_status( $this->event_id ) );
+		$this->assertSame( '1', get_option( '_extrachill_events_rejected_' . hash_hmac( 'sha256', 'fan@example.test', wp_salt( 'auth' ) ) ) );
+		$resolved = $this->telemetry( 'resolved' );
+		$this->assertCount( $recorded, $resolved );
+		foreach ( $resolved as $data ) {
 			$this->assertSame( 'rejected', $data['decision'] );
 			$this->assertSame( 'bot', $data['resolver_type'] );
 			$this->assertNull( $data['resolver_user_id'] );
 			$this->assertNull( $data['matched_would_decide'] );
 		}
+	}
 
-		public function test_permissions_and_expiry_leave_manual_review_available(): void {
-			$this->assertTrue( Review::canResolve( array(), 'accepted', 0, array( 'resolution_transport' => 'signed_url' ) ) );
-			$this->assertInstanceOf( WP_Error::class, Review::canResolve( array(), 'accepted', 0 ) );
-			$payload                = array( 'apply_input' => array( 'post_id' => 1 ) );
-			$GLOBALS['review_caps'] = array( 'edit_post', 'publish_events' );
-			$this->assertTrue( Review::canResolve( $payload, 'accepted', 5 ) );
-			$GLOBALS['review_caps'] = array( 'edit_post' );
-			$this->assertInstanceOf( WP_Error::class, Review::canResolve( $payload, 'accepted', 5 ) );
-			do_action( 'datamachine_pending_action_expired', array() );
-			$this->assertSame( 'pending', get_post( 1 )->post_status );
-		}
+	public static function bot_rejections(): array {
+		return array(
+			'still pending'     => array( false, 'trash', 1 ),
+			'already published' => array( true, 'publish', 0 ),
+		);
+	}
 
-		public function test_failed_signing_keeps_manual_review_links_and_reuses_action(): void {
-			$GLOBALS['review_sign_result'] = array( 'success' => false );
-			$this->upsert();
-			$this->assertCount( 1, $GLOBALS['review_emails'] );
-			$body = $GLOBALS['review_emails'][0]['context']['body_html'];
-			$this->assertStringContainsString( 'Signed review links are unavailable', $body );
-			$this->assertStringContainsString( 'Edit event', $body );
-			Review::approvalLinks( 1 );
-			$this->assertCount( 1, $GLOBALS['review_stages'] );
-		}
+	/** Whether an actor that earlier callbacks allowed or refused may accept the submission. */
+	private function may_accept( bool $allowed, Actor $actor ): bool {
+		return Review::canResolve( $allowed, $this->action(), Decision::accepted(), $actor );
+	}
 
-		private function configureBot(): void {
-			$GLOBALS['review_filters']['extrachill_events_bot_agent'] = array(
-				'agent_id' => 6,
-				'owner_id' => 1,
-			);
-		}
+	public function test_only_people_who_can_edit_and_publish_the_event_may_decide(): void {
+		$editor = $this->create_user( 'editor' );
+		$this->assertTrue( $this->may_accept( true, $this->person( $editor ) ) );
+		$this->assertFalse( $this->may_accept( false, $this->person( $editor ) ), 'A refusal is never turned into approval.' );
 
-		public function test_stages_events_bot_grant_requiring_evidence(): void {
-			$this->configureBot();
-			$this->upsert();
-			$grants = $GLOBALS['review_stages'][0]['resolver_grants'];
-			$this->assertCount( 1, $grants );
-			$this->assertSame( array( 'system_task:6', 'agent:6' ), $grants[0]['resolvers'] );
-			$this->assertSame( array( Review::KIND ), $grants[0]['kinds'] );
-			$this->assertSame( array( 'accepted', 'rejected' ), $grants[0]['decisions'] );
-			$this->assertSame( array( 'rationale', 'checks', 'decision' ), $grants[0]['required_payload_fields'] );
-		}
+		$cannot_publish = $this->create_user( 'contributor' );
+		wp_update_post(
+			array(
+				'ID'          => $this->event_id,
+				'post_author' => $cannot_publish,
+			)
+		);
+		$this->assertTrue( user_can( $cannot_publish, 'edit_post', $this->event_id ) );
+		$this->assertFalse( $this->may_accept( true, $this->person( $cannot_publish ) ) );
+		$this->assertSame( 'agents_pending_action_not_found', $this->decide( 'accepted', $this->person( $cannot_publish ) )->get_error_code() );
+		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
+	}
 
-		public function test_bot_resolver_can_resolve_but_other_machines_cannot(): void {
-			$this->configureBot();
-			$payload = array( 'apply_input' => array( 'post_id' => 1 ) );
-			$this->assertTrue( Review::canResolve( $payload, 'accepted', 1, array( 'resolver' => 'system_task:6' ) ) );
-			$this->assertInstanceOf( WP_Error::class, Review::canResolve( $payload, 'accepted', 0, array( 'resolver' => 'system_task:7' ) ) );
-		}
+	public function test_signed_review_link_works_signed_out_once(): void {
+		$this->finish_upsert( $this->event_id );
+		$this->approvals();
+		wp_set_current_user( 0 );
+		parse_str( (string) wp_parse_url( Review::approvalLinks( $this->event_id )['approve_url'], PHP_URL_QUERY ), $query );
 
-		public function test_queued_review_defers_email_until_bot_escalates(): void {
-			$this->configureBot();
-			$GLOBALS['review_dm'] = true;
-			$context              = array(
-				'event' => array(
-					'title'     => 'Ernest Aines - Live in Baltimore',
-					'venueCity' => 'Baltimore',
-					'ticketUrl' => 'https://tickets.example.test/ea',
-				),
-			);
-			do_action( 'datamachine_events_after_event_upsert_persistence', $context, 1, array( 'success' => true ) );
-			do_action( 'datamachine_events_after_event_upsert_persistence', $context, 1, array( 'success' => true ) );
-			// One Data Machine job, owned by the events-bot agent; no WP-Cron.
-			$this->assertCount( 1, $GLOBALS['review_scheduled'] );
-			$this->assertSame( 6, $GLOBALS['review_scheduled'][0]['initial_data']['agent_id'] );
-			$this->assertSame( 'events_bot_review', $GLOBALS['review_scheduled'][0]['initial_data']['job_source'] );
-			$this->assertSame( 42, $GLOBALS['review_meta'][1]['_extrachill_events_bot_review_job'] );
-			$this->assertCount( 1, $GLOBALS['review_stages'] );
-			$this->assertCount( 0, $GLOBALS['review_emails'] );
-			$this->assertSame( 'Baltimore', $GLOBALS['review_meta'][1]['_extrachill_submission_review_facts']['city'] );
+		$this->assertTrue( \DataMachine\Engine\AI\Actions\SignPendingActionResolutionAbility::resolve_token( $query['t'] )['success'] );
+		$this->assertSame( 'publish', get_post_status( $this->event_id ) );
+		$this->assertCount( 1, $this->telemetry( 'resolved' ) );
+	}
 
-			Review::notifyReviewer(
-				1,
-				array(
-					'rationale' => 'Needs a human: venue_city did not pass.',
-					'checks'    => array(
-						'venue_city'  => array(
-							'status' => 'fail',
-							'detail' => 'Submitted city "Baltimore" but venue is in Athens, GA.',
-						),
-						'future_date' => array(
-							'status' => 'pass',
-							'detail' => 'ok',
-						),
+	public function test_expiry_leaves_manual_review_available(): void {
+		$this->finish_upsert( $this->event_id );
+		$this->assertSame( 1, $this->approvals()->expire( gmdate( 'Y-m-d H:i:s', time() + 2 * WEEK_IN_SECONDS ) ) );
+		$this->assertSame( 'expired', $this->staged_actions()[0]->get_status() );
+		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
+	}
+
+	public function test_failed_signing_keeps_manual_review_links_and_reuses_action(): void {
+		$action_id = Review::stageAction( $this->event_id );
+		$this->approvals()->expire( gmdate( 'Y-m-d H:i:s', time() + 2 * WEEK_IN_SECONDS ) );
+
+		$this->finish_upsert( $this->event_id );
+		$this->deliver_team_notices();
+
+		$this->assertCount( 1, $this->emails );
+		$this->assertStringContainsString( 'Signed review links are unavailable', $this->emails[0]['message'] );
+		$this->assertStringContainsString( 'Edit event', $this->emails[0]['message'] );
+		$this->assertSame( array(), Review::approvalLinks( $this->event_id ) );
+		$this->assertSame( array( $action_id ), array_map( static fn( Action $action ): string => $action->get_action_id(), $this->staged_actions() ) );
+	}
+
+	public function test_stages_events_bot_grant_requiring_evidence(): void {
+		$bot_id = $this->create_events_bot();
+		$this->finish_upsert( $this->event_id );
+
+		$grants = $this->staged_actions()[0]->get_metadata()['datamachine']['resolver_grants'];
+		$this->assertCount( 1, $grants );
+		$this->assertSame( array( 'system_task:' . $bot_id, 'agent:' . $bot_id ), $grants[0]['resolvers'] );
+		$this->assertSame( array( Review::KIND ), $grants[0]['kinds'] );
+		$this->assertSame( array( 'accepted', 'rejected' ), $grants[0]['decisions'] );
+		$this->assertSame( array( 'rationale', 'checks', 'decision' ), $grants[0]['required_payload_fields'] );
+
+		// Data Machine enforces the evidence the grant asks for.
+		$this->assertWPError( $this->as_agent( $bot_id, fn() => $this->resolve_submission( $this->event_id, 'accepted', array( 'rationale' => 'Trust me.' ) ) ) );
+		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
+	}
+
+	public function test_bot_needs_its_grant_and_the_kill_switch_on(): void {
+		$bot_id = $this->create_events_bot();
+		$bot    = $this->as_agent( $bot_id, fn() => Actor::from_principal( \DataMachine\Abilities\PermissionHelper::get_execution_principal() ) );
+		$this->assertTrue( $this->may_accept( true, $bot ) );
+		$this->assertFalse( $this->may_accept( false, $bot ) );
+		update_option( Bot::ENABLED_OPTION, '0' );
+		$this->assertFalse( $this->may_accept( true, $bot ) );
+	}
+
+	public function test_queued_review_defers_email_until_bot_escalates(): void {
+		$bot_id = $this->create_events_bot();
+		$event  = array(
+			'title'     => 'Ernest Aines - Live in Baltimore',
+			'venueCity' => 'Baltimore',
+			'ticketUrl' => 'https://tickets.example.test/ea',
+		);
+		$this->finish_upsert( $this->event_id, $event );
+		$this->finish_upsert( $this->event_id, $event );
+
+		// One Data Machine job, owned by the events-bot agent; no WP-Cron.
+		$jobs = ( new \DataMachine\Core\Database\Jobs\Jobs() )->get_jobs_for_list_table( array( 'source' => Bot::JOB_SOURCE ) );
+		$this->assertCount( 1, $jobs );
+		$this->assertSame( $bot_id, (int) $jobs[0]['agent_id'] );
+		$this->assertSame( (int) $jobs[0]['job_id'], (int) get_post_meta( $this->event_id, Bot::JOB_META, true ) );
+		$this->assertCount( 1, $this->staged_actions() );
+		$this->assertSame( array(), $this->emails );
+		$this->assertSame( 'Baltimore', get_post_meta( $this->event_id, Bot::FACTS_META, true )['city'] );
+
+		Review::notifyReviewer(
+			$this->event_id,
+			array(
+				'rationale' => 'Needs a human: venue_city did not pass.',
+				'checks'    => array(
+					'venue_city'  => array(
+						'status' => 'fail',
+						'detail' => 'Submitted city "Baltimore" but venue is in Athens, GA.',
 					),
-				)
-			);
-			$body = $GLOBALS['review_emails'][0]['context']['body_html'];
-			$this->assertStringStartsWith( '<p><strong>Events Bot escalated', $body );
-			$this->assertStringContainsString( 'Athens, GA', $body );
-			$this->assertStringNotContainsString( 'future_date', $body );
-			$this->assertStringContainsString( '>Approve<', $body );
+					'future_date' => array(
+						'status' => 'pass',
+						'detail' => 'ok',
+					),
+				),
+			)
+		);
+		$notice = array_values( $this->team_notices() )[0];
+		$this->assert_notify_only_and_private( $notice );
+		foreach ( array( 'Events Bot escalated this submission. Needs a human: venue_city did not pass.', 'venue_city (fail): Submitted city', 'Athens, GA' ) as $text ) {
+			$this->assertStringContainsString( $text, $notice['notice_message'] );
 		}
+		$this->assertStringNotContainsString( 'future_date', $notice['notice_message'] );
 
-		public function test_queueing_no_longer_sends_processing_email_and_legacy_cta_is_events(): void {
-			$source = file_get_contents( dirname( __DIR__, 3 ) . '/inc/Abilities/EventSubmissionAbilities.php' );
-			$this->assertStringNotContainsString( '$this->notifyAdmin( $submission, $job_id )', $source );
-			$this->assertStringNotContainsString( 'post_status=pending&post_type=post', $source );
+		$this->deliver_team_notices();
+		$body = $this->emails[0]['message'];
+		$this->assertStringContainsString( '<p><strong>Events Bot escalated', $body );
+		$this->assertLessThan( strpos( $body, 'A public event submission is ready for review.' ), strpos( $body, 'Events Bot escalated' ) );
+		$this->assertStringContainsString( 'Athens, GA', $body );
+		$this->assertStringNotContainsString( 'future_date', $body );
+		$this->assertStringContainsString( '>Approve<', $body );
+	}
+
+	public function test_team_notice_has_the_event_and_leaves_out_private_details(): void {
+		update_site_option( 'extrachill_team_review_recipient', 'review-room' );
+		update_post_meta( $this->event_id, '_datamachine_submitter_name', 'Fan @everyone fan@example.test' );
+		$this->finish_upsert( $this->event_id );
+
+		$notice = array_values( $this->team_notices() )[0];
+		$this->assertSame( 'event-submission', $notice['kind'] );
+		$this->assertSame( 'review-room', $notice['recipient'] );
+		$this->assert_notify_only_and_private( $notice );
+		$text = $notice['notice_message'];
+		foreach ( array( 'Event: A & B', 'Date: ' . $this->date . ' 19:00:00', 'Venue: Test Venue', 'Submitter: Fan', 'View event: ' . get_permalink( $this->event_id ), 'Edit event: ' . admin_url( 'post.php?post=' . $this->event_id . '&action=edit' ) ) as $expected ) {
+			$this->assertStringContainsString( $expected, $text );
 		}
+		$this->assertStringNotContainsString( '@everyone', $text );
+
+		// The signed links are only in the fallback email.
+		$this->assertSame( 2, preg_match_all( '/href="([^"]+)"[^>]*>(?:Approve|Reject)</', $notice['email']['message'], $signed ) );
+		foreach ( $signed[1] as $link ) {
+			$this->assertStringNotContainsString( html_entity_decode( $link ), $text );
+		}
+		$this->assertStringNotContainsString( (string) get_post_meta( $this->event_id, Review::ACTION_META, true ), $text );
+		$this->assertStringNotContainsString( 'Approve', $text );
+	}
+
+	public function test_submission_is_emailed_when_the_notice_cannot_be_queued(): void {
+		add_filter( 'pre_schedule_event', '__return_false' );
+		Review::notifyReviewer( $this->event_id );
+		Review::notifyReviewer( $this->event_id );
+
+		$this->assertSame( array(), $this->team_notices() );
+		$this->assertCount( 1, $this->emails );
+		$this->assertStringContainsString( '>Approve<', $this->emails[0]['message'] );
+		$this->assertStringContainsString( 'fan@example.test', $this->emails[0]['message'] );
+	}
+
+	public function test_submission_is_not_marked_notified_until_something_is_sent(): void {
+		add_filter( 'pre_schedule_event', '__return_false' );
+		$fail = static fn() => false;
+		add_filter( 'pre_wp_mail', $fail, 99 );
+		Review::notifyReviewer( $this->event_id );
+		$this->assertSame( '', get_post_meta( $this->event_id, '_extrachill_submission_review_notified', true ) );
+		$this->assertSame( '', get_post_meta( $this->event_id, '_extrachill_submission_review_lock', true ) );
+
+		remove_filter( 'pre_wp_mail', $fail, 99 );
+		remove_filter( 'pre_schedule_event', '__return_false' );
+		Review::notifyReviewer( $this->event_id );
+		$this->assertCount( 1, $this->team_notices() );
+		$this->assertNotSame( '', get_post_meta( $this->event_id, '_extrachill_submission_review_notified', true ) );
 	}
 }

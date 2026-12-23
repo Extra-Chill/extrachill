@@ -56,11 +56,14 @@ class UploadUrlHostTest extends WP_UnitTestCase {
 			$this->markTestSkipped( 'Test environment cannot create a separate blog.' );
 		}
 		update_blog_option( $blog_id, 'siteurl', 'https://other.example.org' );
+		// Use the default uploads path; the test network gives new sites a legacy blogs.dir one.
+		update_blog_option( $blog_id, 'upload_path', '' );
 
 		$before = wp_upload_dir()['baseurl'];
 
 		switch_to_blog( $blog_id );
-		$switched = wp_upload_dir()['baseurl'];
+		// Refresh: core caches this per blog ID, and earlier tests may have used the same ID.
+		$switched = wp_upload_dir( null, false, true )['baseurl'];
 		restore_current_blog();
 
 		$this->assertStringStartsWith( 'https://other.example.org/wp-content/uploads', $switched );

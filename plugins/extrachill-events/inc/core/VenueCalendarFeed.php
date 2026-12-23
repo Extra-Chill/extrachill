@@ -65,9 +65,10 @@ class VenueCalendarFeed {
 	 * ICS STATUS values that are not a confirmed public show.
 	 *
 	 * TENTATIVE is a hold, not a booking. CANCELLED is not happening. Neither
-	 * should be published as a live event.
+	 * should be published as a live event. Data Machine Events reports a
+	 * cancelled entry as the Schema.org status EventCancelled.
 	 */
-	public const NON_PUBLIC_STATUSES = array( 'TENTATIVE', 'CANCELLED' );
+	public const NON_PUBLIC_STATUSES = array( 'TENTATIVE', 'CANCELLED', 'EVENTCANCELLED' );
 
 	/** Maximum bytes read from a feed response. */
 	public const MAX_FEED_BYTES = 5242880;

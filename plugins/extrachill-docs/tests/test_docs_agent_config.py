@@ -26,15 +26,29 @@ class DocsAgentConfigTest(unittest.TestCase):
         self.assertEqual(set(inputs["component"]["options"]), expected)
         for component in expected:
             settings = config.resolve(component, MAP)
-            self.assertEqual(settings["audience"], "user")
+            # Partner guides are the one section written for web developers.
+            partner = component == "extrachill-api"
+            self.assertEqual(settings["audience"], "technical" if partner else "user")
+            # One PR per run, but each component may only write its own docs.
+            docs = f"plugins/{component}/docs/{'partner' if partner else 'user'}"
+            self.assertEqual(settings["writable_paths"], f"{docs}/**")
+            self.assertTrue(settings["drift_checks"][0]["command"].endswith(f"check-user-docs-voice.php {docs}"))
             self.assertIn(f"plugins/{component}/", settings["prompt"])
             self.assertIn(f"Read source only under plugins/{component}/", settings["prompt"])
             for item in settings["source_delta"]:
                 for ref in item["source_refs"]:
-                    # Every watched plugin is one the brief lets the agent read.
+                    # Every watched plugin or theme is one the brief lets the agent read.
                     plugin_dir = "/".join(ref.split("/")[:2]) + "/"
-                    self.assertIn(plugin_dir, settings["prompt"].split("(plus")[0], ref)
+                    self.assertIn(plugin_dir, settings["prompt"].split("Read source only under")[1].split("(plus")[0], ref)
+                    # A moved file must not silently stop triggering runs.
+                    self.assertTrue((ROOT / ref.removesuffix("/**")).exists(), ref)
+                    # A whole plugin would trigger runs on unrelated changes.
+                    self.assertGreater(len(ref.removesuffix("/**").split("/")), 2, ref)
             self.assertIn("writing-rules.md", settings["prompt"])
+            self.assertIn("plugins/extrachill-docs/runner-configs/live-facts.md", settings["prompt"])
+            self.assertIn("overrides source", settings["prompt"])
+            self.assertIn("replace or tighten the text", settings["prompt"])
+            self.assertIn("say who, checked against the permission code", settings["prompt"])
             self.assertEqual(len(settings["drift_checks"]), 1)
             self.assertIsInstance(settings["max_turns"], int)
             # Every configured component has bootstrapped docs and runs
@@ -47,7 +61,22 @@ class DocsAgentConfigTest(unittest.TestCase):
             self.assertIn("existing", settings["prompt"])
             self.assertIn("keep", settings["prompt"].lower())
 
-    def test_rejects_source_refs_outside_the_component(self):
+    def test_every_published_section_has_a_runner(self):
+        platforms = yaml.safe_load(MAP.read_text())["plugins"]
+        self.assertEqual([key for key, value in platforms.items() if "runner" not in value], [])
+        published = {path.parents[2].name for path in ROOT.glob("plugins/*/docs/user/*.md")}
+        self.assertLessEqual(published, set(config.configured_components(MAP)))
+
+    def test_live_facts_are_dated(self):
+        facts = (MAP.parent / "live-facts.md").read_text()
+        items = [line for line in facts.splitlines() if line.startswith("- ")]
+        self.assertTrue(items)
+        for item in items:
+            self.assertRegex(item, r"^- \*\*\d{4}-\d{2}-\d{2}:\*\* \S")
+        for topic in ("Google sign-in", "Two-step sign-in", "reply subscriptions", "Door tab", "Promoter workspaces"):
+            self.assertIn(topic, facts)
+
+    def test_rejects_unscoped_source_refs(self):
         import tempfile
 
         platforms = yaml.safe_load(MAP.read_text())
@@ -57,6 +86,56 @@ class DocsAgentConfigTest(unittest.TestCase):
             handle.flush()
             with self.assertRaises(ValueError):
                 config.resolve("extrachill-shop", handle.name)
+
+    def test_live_runs_share_one_pr_on_a_frozen_base_then_retarget_it(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/docs-agent.yml").read_text())["jobs"]
+        freeze = next(step for step in jobs["config"]["steps"] if step.get("id") == "batch")
+        self.assertIn("!inputs.dry_run", freeze["if"])
+        self.assertIn('sha="$GITHUB_SHA"', freeze["run"])
+
+        component = jobs["docs-agent"]
+        branch = "docs-agent/user-docs-${{ github.run_id }}-${{ github.run_attempt }}"
+        self.assertEqual(component["with"]["docs_branch"], branch)
+        self.assertEqual(freeze["env"]["BASE"], f"{branch}-base")
+        self.assertTrue(component["with"]["base_ref"].startswith("${{ needs.config.outputs.batch_base ||"))
+        # Auto-merge requires the homeboy-ci app as the PR author.
+        self.assertIn("PUBLISH_APP_ID", component["secrets"])
+        self.assertIn("PUBLISH_APP_PRIVATE_KEY", component["secrets"])
+
+        publish = jobs["publish"]
+        self.assertEqual(publish["needs"], ["config", "docs-agent"])
+        # A failed component must not stop the others from publishing.
+        self.assertIn("!cancelled()", publish["if"])
+        self.assertIn("needs.config.outputs.batch_base != ''", publish["if"])
+
+    def run_publish(self, pr):
+        """Run the publish step's shell with a fake gh. Returns the calls it made."""
+        import os
+        import subprocess
+        import tempfile
+
+        jobs = yaml.safe_load((ROOT / ".github/workflows/docs-agent.yml").read_text())["jobs"]
+        with tempfile.TemporaryDirectory() as directory:
+            fake = Path(directory) / "gh"
+            fake.write_text('#!/bin/sh\necho "$*" >> "$LOG"\ncase "$*" in *state=open\\&base=*) echo "$PR" ;; esac\n')
+            fake.chmod(0o755)
+            log = Path(directory) / "log"
+            subprocess.run(["bash", "-e", "-c", jobs["publish"]["steps"][-1]["run"]], check=True, env={
+                "PATH": f"{directory}:{os.environ['PATH']}", "LOG": str(log), "PR": pr,
+                "REPO": "repos/o/r", "BASE": "frozen", "RUN_URL": "url",
+            })
+            return log.read_text().splitlines()
+
+    def test_publish_retargets_before_reopening_and_deleting_the_base(self):
+        find, retarget, close, reopen, delete = self.run_publish("9")
+        self.assertIn("repos/o/r/pulls?state=open&base=frozen", find)
+        self.assertIn("PATCH repos/o/r/pulls/9 --silent -f base=main -f title=docs: nightly user docs maintenance", retarget)
+        self.assertTrue(close.endswith("pulls/9 --silent -f state=closed"))
+        self.assertTrue(reopen.endswith("pulls/9 --silent -f state=open"))
+        self.assertEqual(delete, "api -X DELETE repos/o/r/git/refs/heads/frozen")
+
+    def test_publish_without_a_pr_only_deletes_the_base(self):
+        self.assertEqual(self.run_publish("")[1:], ["api -X DELETE repos/o/r/git/refs/heads/frozen"])
 
     def test_max_turns_defaults_and_bounds(self):
         import tempfile
@@ -76,7 +155,7 @@ class DocsAgentConfigTest(unittest.TestCase):
 
     def test_pr_title_scope_and_pin(self):
         workflow = (ROOT / ".github/workflows/docs-agent.yml").read_text()
-        # Docs PRs are titled docs(<component>): user docs <run_kind>.
+        # Each component's commit is titled docs(<component>): user docs <run_kind>.
         self.assertIn("docs_scope: ${{ matrix.component }}", workflow)
         pins = [line for line in workflow.splitlines() if "maintain-docs.yml@" in line]
         self.assertEqual(len(pins), 1)
@@ -94,7 +173,7 @@ class DocsAgentConfigTest(unittest.TestCase):
         job = workflow["jobs"]["docs-agent"]
         self.assertEqual(job["if"], "needs.config.outputs.has_components == 'true'")
         self.assertIs(job["strategy"]["fail-fast"], False)
-        self.assertEqual(job["strategy"]["max-parallel"], 2)
+        self.assertEqual(job["strategy"]["max-parallel"], 1)
         self.assertEqual(job["strategy"]["matrix"], "${{ fromJSON(needs.config.outputs.matrix) }}")
         self.assertEqual(job["concurrency"]["group"], "docs-agent-${{ matrix.component }}")
         self.assertIs(job["concurrency"]["cancel-in-progress"], False)
@@ -111,7 +190,7 @@ class DocsAgentConfigTest(unittest.TestCase):
             config.build_matrix("push", MAP, "extrachill-shop")
 
     def test_schedule_matrix_derives_from_runner_blocks(self):
-        everything = [f"plugins/{name}/inc/file.php" for name in config.configured_components(MAP)]
+        everything = [config.source_refs(name, MAP)[0].replace("**", "file.php") for name in config.configured_components(MAP)]
         matrix = config.build_matrix("schedule", MAP, changed_paths=everything)
         platforms = yaml.safe_load(MAP.read_text())["plugins"]
         expected = [key.split("/")[1] for key, value in platforms.items() if "runner" in value]
@@ -123,7 +202,9 @@ class DocsAgentConfigTest(unittest.TestCase):
         changed = [
             "plugins/extrachill-shop/inc/checkout.php",
             "plugins/extrachill-events/docs/user/browsing-events.md",
-            "plugins/extrachill-news-wire/inc/feed.php",
+            "plugins/extrachill-news-wire/extrachill-news-wire.php",
+            "plugins/extrachill-api/inc/routes/shop/orders.php",
+            "plugins/extrachill-docs/inc/core/sidebar.php",
             "plugins/extrachill-users-extra/inc/file.php",
             "themes/extrachill/style.css",
         ]
@@ -131,19 +212,29 @@ class DocsAgentConfigTest(unittest.TestCase):
         self.assertEqual([item["component"] for item in matrix["include"]], ["extrachill-shop"])
 
     def test_source_changed_filter(self):
-        self.assertTrue(config.source_changed("extrachill-blog", ["plugins/extrachill-blog/extrachill-blog.php"]))
-        self.assertTrue(config.source_changed("extrachill-blog", ["plugins/extrachill-blog/docs-notes.txt"]))
-        self.assertFalse(config.source_changed("extrachill-blog", ["plugins/extrachill-blog/docs/user/faqs.md"]))
-        self.assertFalse(config.source_changed("extrachill-blog", ["plugins/extrachill-blogger/inc/a.php"]))
-        self.assertFalse(config.source_changed("extrachill-blog", []))
+        refs = ["plugins/extrachill-blog/inc/**", "themes/extrachill/inc/single/comments.php"]
+        self.assertTrue(config.source_changed(["plugins/extrachill-blog/inc/single/a.php"], refs))
+        self.assertTrue(config.source_changed(["themes/extrachill/inc/single/comments.php"], refs))
+        self.assertFalse(config.source_changed(["themes/extrachill/inc/single/related-posts.php"], refs))
+        self.assertFalse(config.source_changed(["plugins/extrachill-blog/docs/user/faqs.md"], refs))
+        self.assertFalse(config.source_changed(["plugins/extrachill-blogger/inc/a.php"], refs))
+        self.assertFalse(config.source_changed([], refs))
 
-    def test_powering_plugin_changes_trigger_the_documenting_component(self):
-        for changed, component in (
-            ("plugins/extrachill-link-pages/src/editor/TabsPanel.js", "extrachill-artist-platform"),
-            ("plugins/extrachill-booking/inc/inquiry.php", "extrachill-events"),
+    def test_related_source_changes_trigger_the_documenting_components(self):
+        for changed, expected in (
+            ("plugins/extrachill-link-pages/src/editor/TabsPanel.js", ["extrachill-artist-platform"]),
+            ("plugins/extrachill-booking/inc/inquiry.php", ["extrachill-events"]),
+            # Shop help went stale when this screen changed (#2900).
+            ("plugins/extrachill-events/templates/ticket-setup.php", ["extrachill-events", "extrachill-shop"]),
+            ("plugins/extrachill-events/inc/core/calendar-stats.php", ["extrachill-events"]),
+            ("plugins/extrachill-network/inc/core/oauth-helpers.php", ["extrachill-users"]),
+            ("plugins/extrachill-community/src/blocks/user-settings/view.tsx",
+             ["extrachill-docs", "extrachill-community", "extrachill-events", "extrachill-users"]),
+            ("plugins/extrachill-api/inc/routes/partner/events.php", ["extrachill-api"]),
+            ("themes/extrachill/inc/core/templates/searchform.php", ["extrachill-search"]),
         ):
             matrix = config.build_matrix("schedule", MAP, changed_paths=[changed])
-            self.assertEqual([item["component"] for item in matrix["include"]], [component])
+            self.assertEqual([item["component"] for item in matrix["include"]], expected, changed)
 
     def test_schedule_with_no_changes_yields_empty_matrix(self):
         import contextlib
@@ -165,7 +256,7 @@ class DocsAgentConfigTest(unittest.TestCase):
         self.assertEqual(config.CHANGE_WINDOW_HOURS, 24)
 
     def test_rejects_unknown_or_unconfigured_component(self):
-        for component in ("unknown", "extrachill-news-wire", "../extrachill-community"):
+        for component in ("unknown", "extrachill-mcp", "../extrachill-community"):
             with self.assertRaises(ValueError):
                 config.resolve(component, MAP)
 

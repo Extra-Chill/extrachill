@@ -2,13 +2,20 @@ name: Docs Agent auto-merge
 
 # Squash-merges Docs Agent PRs (homeboy-ci app, docs-agent/ branches) that pass
 # the deterministic gates in plugins/extrachill-docs/scripts/docs-agent-automerge.py:
-# author, paths under plugins/<component>/docs/user/, a deletion limit, and the
-# required checks. Anything else stays open with one comment naming the gate.
+# author, paths under plugins/<component>/docs/user/, a deletion limit per
+# component, the required checks, and a claim check. Anything else stays open with
+# one comment naming the component and gate. Nothing merges while a Docs Agent run
+# is active.
 # Policy: plugins/extrachill-docs/docs/docs-agent-runner.md ("Review and auto-merge").
 #
 # Runs from main only (workflow_run, schedule, dispatch), so PR code never runs
 # with the app token. It re-evaluates every open docs-agent/ PR each time, so a
 # force-pushed branch is judged on its current head.
+#
+# select: finds PRs that pass the other gates and have no claim result yet.
+# claims: a read-only agent checks their claims. It gets the PR as a JSON file and
+#         holds the model key, but no GitHub token.
+# automerge: stores the results as check runs, then merges or holds.
 
 on:
   workflow_run:
@@ -22,27 +29,143 @@ on:
         description: Report decisions without merging or commenting
         type: boolean
         default: true
+      pr:
+        description: PR number to claim-check now. In a dry run, prints its verdicts; otherwise replaces its stored result
+        type: number
 
 permissions:
   contents: read
 
 concurrency:
-  group: docs-agent-automerge
+  # Dry runs write nothing, so they do not queue with live runs.
+  group: docs-agent-automerge${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '-dry-run' || '' }}
   cancel-in-progress: false
 
+env:
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+
 jobs:
-  automerge:
+  select:
     # Skip workflow_run events from non-docs branches; the scan is cheap but noisy.
     if: >-
       github.event_name != 'workflow_run' ||
       startsWith(github.event.workflow_run.head_branch, 'docs-agent/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # Sees whether a Docs Agent run is still active.
+      checks: read
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.select.outputs.prs || '[]' }}
+      main: ${{ steps.main.outputs.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: main
-      # Merging as the homeboy-ci app (not github.token) makes the push to
-      # main trigger release.yml like any other merge.
+          persist-credentials: false
+      # Later jobs use this same commit, so cited lines still match.
+      - id: main
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install platform map parser
+        run: python -m pip install PyYAML==6.0.3
+      - name: Select PRs that need a claim check
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: >-
+          python plugins/extrachill-docs/scripts/docs-agent-automerge.py
+          --select "$RUNNER_TEMP/snapshots" ${PR:+--pr "$PR"} ${DRY_RUN:+--dry-run}
+      - uses: actions/upload-artifact@v7
+        if: steps.select.outputs.prs && steps.select.outputs.prs != '[]'
+        with:
+          name: claim-snapshots
+          path: ${{ runner.temp }}/snapshots
+          if-no-files-found: error
+
+  claims:
+    name: Check claims (PR ${{ matrix.pr }})
+    needs: select
+    if: needs.select.outputs.prs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50 # Above TIME_LIMIT in docs-agent-claims.py.
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.select.outputs.prs) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.select.outputs.main }}
+          persist-credentials: false # The agent can read this checkout.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      # Outside the checkout, so PR text cannot be cited as source.
+      - uses: actions/download-artifact@v8
+        with:
+          name: claim-snapshots
+          path: ${{ runner.temp }}/snapshots
+      - name: Check claims
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PR: ${{ matrix.pr }}
+        run: >-
+          python plugins/extrachill-docs/scripts/docs-agent-claims.py
+          "$RUNNER_TEMP/snapshots/$PR.json" "$RUNNER_TEMP/results/$PR.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: claim-result-${{ matrix.pr }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: error
+
+  automerge:
+    needs: [select, claims]
+    # Also runs when a claim check failed or timed out, to record the hold.
+    if: ${{ !cancelled() && needs.select.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      checks: write # Stores the claim result on the PR's head commit.
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.select.outputs.main }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install platform map parser
+        run: python -m pip install PyYAML==6.0.3
+      - uses: actions/download-artifact@v8
+        if: needs.select.outputs.prs != '[]'
+        with:
+          name: claim-snapshots
+          path: ${{ runner.temp }}/snapshots
+      # A pattern does not fail when every check crashed and left no result.
+      - uses: actions/download-artifact@v8
+        if: needs.select.outputs.prs != '[]'
+        with:
+          pattern: claim-result-*
+          path: ${{ runner.temp }}/results
+          merge-multiple: true
+      - name: Verify and record claim results
+        if: needs.select.outputs.prs != '[]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python plugins/extrachill-docs/scripts/docs-agent-automerge.py
+          --record "$RUNNER_TEMP/snapshots" "$RUNNER_TEMP/results" ${DRY_RUN:+--dry-run}
+      # Merge as the homeboy-ci app: pushes made with github.token start no
+      # workflows on main. Docs commits do not cut a release; they go live with
+      # the component's next release.
       - name: Mint homeboy-ci app token
         id: app-token
         uses: actions/create-github-app-token@v2
@@ -52,10 +175,5 @@ jobs:
       - name: Evaluate and merge
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-        run: |
-          if [ "$DRY_RUN" = "true" ]; then
-            python3 plugins/extrachill-docs/scripts/docs-agent-automerge.py --dry-run
-          else
-            python3 plugins/extrachill-docs/scripts/docs-agent-automerge.py
-          fi
+          ACTIONS_TOKEN: ${{ github.token }}
+        run: python plugins/extrachill-docs/scripts/docs-agent-automerge.py ${DRY_RUN:+--dry-run}

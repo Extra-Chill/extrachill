@@ -103,8 +103,15 @@ add_action( 'wp_loaded', static function () {
 	if ( 'observe' === $action && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
 		$data = json_decode( file_get_contents( 'php://input' ), true );
 		$log = get_site_option( 'ticket_web_browser', array() );
-		$log[ sanitize_key( $data['label'] ?? '' ) ] = $data['value'] ?? null;
-		update_site_option( 'ticket_web_browser', $log );
+		$label = sanitize_key( $data['label'] ?? '' );
+		$value = $data['value'] ?? null;
+		if ( ! array_key_exists( $label, $log ) || $log[ $label ] !== $value ) {
+			$log[ $label ] = $value;
+			// Do not acknowledge evidence the grader won't be able to read.
+			if ( ! update_site_option( 'ticket_web_browser', $log ) ) {
+				wp_send_json( false, 503 );
+			}
+		}
 		wp_send_json( true );
 	}
 	if ( get_current_blog_id() === $f['shop'] && (int) get_current_user_id() === $f['seller'] && 'POST' === $_SERVER['REQUEST_METHOD'] && in_array( $action, array( 'complete', 'sales' ), true ) ) {

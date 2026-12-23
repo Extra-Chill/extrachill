@@ -28,6 +28,8 @@ php scripts/check-user-docs-voice.php ../extrachill-events/docs/user
 
 - `inc/abilities/publish-plugin-docs.php` discovers installed help and publishes pages.
 - `inc/core/mdi-layout.php` maps installed sources, visibility, hierarchy and internal links for MDI.
+- `inc/core/heading-ids.php` adds GitHub-style ids to article headings at render time, so `[Setup](#setup)` and `other-article.md#section` links work.
+- `inc/core/heading-slug.php` holds the slug and duplicate rules, free of WordPress so the section link check can use them.
 - `inc/abilities/adopt-mdi-pages.php` adopts existing pages using metadata only (dry-run by default; `apply: true` to write).
 - `inc/core/platform-map.php` reads parent-page identities from the platform map.
 - `inc/core/sync-cleanup.php` performs one-shot cleanup of old scheduled jobs and page metadata; it does not publish documentation.
@@ -39,7 +41,7 @@ The theme supplies shared styling and navigation. Team-only pages use WordPress 
 
 ## Docs Agent
 
-User help can be drafted by Docs Agent in CI. [docs/docs-agent-runner.md](docs/docs-agent-runner.md) covers dispatch, the nightly schedule and its skip rule, runner settings, how to read a failed run, and the human review every docs PR needs. Per-component settings live in [runner-configs/platform-map.yml](runner-configs/platform-map.yml).
+User help can be drafted by Docs Agent in CI. [docs/docs-agent-runner.md](docs/docs-agent-runner.md) covers dispatch, the nightly schedule and its skip rule, runner settings, how to read a failed run, the one nightly PR, auto-merge, and how to review a held PR. Per-component settings live in [runner-configs/platform-map.yml](runner-configs/platform-map.yml).
 
 ## Tests
 

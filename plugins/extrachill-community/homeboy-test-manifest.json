@@ -4,113 +4,23 @@
     "tests/artist-platform-cta-dependency-absent-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/blog-comments-feed-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/blocked-profile-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/blocked-profile-dependency-absent-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/artist-platform-cta-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/concert-history-dependency-absent-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/concert-history-privacy-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/content-reports-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/content-filters-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/discussion-composer-continuation-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/discussion-composer-contract-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/edit-autosave-rest-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/homepage-header-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/homepage-topic-form-permissions-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/legacy-topic-redirects-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/local-scene-digest-settings-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/member-blocks-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/member-block-notifications-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/notification-receipts-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/optional-ability-input-defaults-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/public-profile-artist-memberships-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/profile-seo-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/public-voices-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/recent-public-activity-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/reply-edit-breadcrumb-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/activity-feed-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/subscription-inventory-smoke.php": {
-      "environment": "standalone-php"
-    },
-	"tests/subscription-inventory-wp-ability-schema-smoke.php": {
-	  "environment": "wordpress"
-	},
     "tests/topic-reply-author-authorization-smoke.php": {
       "environment": "standalone-php"
-    },
-    "tests/user-settings-delete-account-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/user-settings-two-step-sign-in-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/topic-actions-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/upvote-control-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/topic-term-correction-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/create-ability-rest-routes-smoke.php": {
-      "environment": "wordpress"
-    },
-    "tests/public-voice-wp-ability-schema-smoke.php": {
-      "environment": "wordpress"
-    },
-    "tests/forum-read-abilities-rest-smoke.php": {
-      "environment": "wordpress"
     }
   }
 }

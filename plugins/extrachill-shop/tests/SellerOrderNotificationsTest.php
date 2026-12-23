@@ -5,8 +5,7 @@ namespace {
 	function get_userdata( $id ) { return (object) array( 'ID' => $id, 'user_email' => "user$id@example.com" ); }
 	if ( ! function_exists( 'esc_html' ) ) { function esc_html( $text ) { return htmlspecialchars( (string) $text ); } }
 	function ec_send_email( $data ) { $GLOBALS['notification_mail'][] = $data; }
-	// Products registered in `$GLOBALS['test_wc_products']` (Buy now tests) win.
-	function wc_get_product( $id ) { if ( isset( $GLOBALS['test_wc_products'][ $id ] ) ) { return $GLOBALS['test_wc_products'][ $id ]; } return new class( $id ) {
+	function wc_get_product( $id ) { return new class( $id ) {
 		private $id;
 		public function __construct( $id ) { $this->id = $id; }
 		public function get_name() { return 'Product ' . $this->id; }
@@ -16,17 +15,9 @@ namespace {
 		public function get_width() { return $GLOBALS['test_product_dims'][ $this->id ]['width'] ?? ''; }
 		public function get_height() { return $GLOBALS['test_product_dims'][ $this->id ]['height'] ?? ''; }
 	}; }
-	function ec_with_blog( int $blog_id, callable $callback ) {
-		switch_to_blog( $blog_id );
-		try {
-			return $callback();
-		} finally {
-			restore_current_blog();
-		}
-	}
 	require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform/contract.php';
 	// Reuse existing suite WordPress doubles when this file runs alone.
-	require_once __DIR__ . '/SellerCommerceTest.php';
+	require_once __DIR__ . '/fixtures/seller-commerce.php';
 	require_once __DIR__ . '/TicketTest.php';
 	require_once dirname( __DIR__ ) . '/inc/core/marketplace-settings.php';
 	require_once dirname( __DIR__ ) . '/inc/core/artist-product-meta.php';

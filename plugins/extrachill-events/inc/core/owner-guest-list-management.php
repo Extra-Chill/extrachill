@@ -103,7 +103,7 @@ function extrachill_events_add_owner_list_name_from_panel(): void {
 			'owner_type' => $target['owner_type'],
 			'owner_id'   => $target['owner_id'],
 			'name'       => isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '',
-			'email'      => isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '',
+			'email'      => isset( $_POST['email'] ) ? sanitize_text_field( wp_unslash( $_POST['email'] ) ) : '',
 		)
 	);
 

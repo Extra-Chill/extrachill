@@ -20,9 +20,8 @@ function standalone_core_fail( $message ) {
 }
 
 // 1. No standalone smoke boots an installed site or bypasses the shared bootstrap.
-$offenders  = array();
-$core_users = 0;
-$smokes     = glob( $tests_dir . '/{,*/,*/*/}*-smoke.php', GLOB_BRACE );
+$offenders = array();
+$smokes    = glob( $tests_dir . '/{,*/,*/*/}*-smoke.php', GLOB_BRACE );
 foreach ( $smokes ? $smokes : array() as $smoke ) {
 	if ( __FILE__ === $smoke ) {
 		continue;
@@ -32,15 +31,9 @@ foreach ( $smokes ? $smokes : array() as $smoke ) {
 	if ( false !== strpos( $source, 'wp-load.php' ) ) {
 		$offenders[] = "{$rel} requires wp-load.php";
 	}
-	if ( false !== strpos( $source, 'support/wordpress-core-bootstrap.php' ) ) {
-		++$core_users;
-	}
 }
 if ( $offenders ) {
 	standalone_core_fail( "standalone smokes must load core through tests/support/wordpress-core-bootstrap.php:\n  " . implode( "\n  ", $offenders ) );
-}
-if ( 0 === $core_users ) {
-	standalone_core_fail( 'expected at least one smoke to use the shared core bootstrap.' );
 }
 
 // 2. Without a core root the bootstrap fails loudly and names the variable.

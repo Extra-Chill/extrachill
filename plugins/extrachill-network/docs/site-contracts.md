@@ -63,6 +63,49 @@ php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
 
 Commit the updated baseline with the removal. `--update` will not accept higher counts.
 
+## Test fakes ratchet
+
+Tests run on real WordPress via the Homeboy extension; don't define WordPress functions in tests. Hand-written fakes drift from core and sibling plugins, so a suite can pass on behavior production doesn't have ([#2761](https://github.com/Extra-Chill/extrachill/issues/2761)). The ratchet lets that surface only shrink. Under `plugins/*/` and `themes/*/`, excluding `vendor/` and `node_modules/`, it counts:
+
+- **Global test functions**: function declarations in PHP files under `tests/`, including those inside `if ( ! function_exists() )` guards. Closures and methods are not counted. Namespaced functions are, because they shadow core functions for code in that namespace. Test helpers count too, so put new ones in the test class.
+- **Host-mode configs**: `phpunit*.xml*` files whose root element has a `bootstrap` attribute, which lets the suite run without real WordPress.
+- **Bootstraps**: the distinct files in the component that those attributes point to.
+
+CI counts each change and the commit it builds on, and fails when any total goes up. Fakes may move between files. No baseline is stored, so removing fakes needs no extra step. To compare a branch locally, run from the monorepo root:
+
+```sh
+base="$(mktemp -d)"
+git archive "$(git merge-base HEAD origin/main)" plugins themes | tar -x -C "$base"
+php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
+```
+
+## Namespaced `function_exists()` check
+
+`function_exists()` ignores the current namespace and imports, so a namespaced function needs its full name: `function_exists( 'ExtraChill\SEO\Core\ec_seo_get_canonical_url' )`. With the short name the check is always false and the guarded code never runs. The check fails when a literal short name matches a function that `plugins/*/` and `themes/*/` declare only inside a namespace, with the same directory exclusions as the ratchet above. There is no baseline or allowlist. It can't see functions from outside this repo, such as Data Machine or the Agents API, so cover those guards with a test on real WordPress.
+
+```sh
+php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
+```
+
+## PHPUnit suite coverage check
+
+A PHPUnit file that no suite lists never runs, and nothing reports it. The check finds every concrete test case under `plugins/*/` and `themes/*/`, and fails when no suite that Homeboy runs covers the file. It reads the suites registered in each `homeboy.json`, or Homeboy's default config when there are none. An unregistered `phpunit-*.xml.dist` doesn't count. To fix a failure, add the file to a registered config, or register its config under `wp_codebox_phpunit_suites`. If no suite can run the file yet, add it to `EXCEPTIONS` in the script with a reason; the check fails once the exception is no longer needed. It doesn't detect tests that a group filter leaves out or that skip themselves.
+
+```sh
+php plugins/extrachill-network/tests/phpunit-suite-coverage-smoke.php
+```
+
+## Canonical artist terms and Link Page storage
+
+The `network` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.
+
+The `link_pages` contract is published by **extrachill-link-pages**. Its background sampler reads attachments and caches image samples in Link Pages storage without booting the editor runtime.
+## The Blog contract: `extrachill-blog/contract.php`
+
+Registered as `main`. Studio uses it to read article status, review-queue rows, resolve published article and legacy attachment URLs, and find an existing transcription draft. Its write helpers are limited to private metadata: submission provenance and transcription stamps. None of these writes needs a post-save or status-transition hook.
+
+Creating or editing an article, creating attachments, and rendering the review article body use REST on the main-site runtime instead. The review endpoint checks both review permission and pending-team queue eligibility on main, including when called directly.
+
 ## The Events contract: `extrachill-events/contract.php`
 
 Owner: `extrachill-events`, registered as `events`.
@@ -74,9 +117,15 @@ Owner: `extrachill-events`, registered as `events`.
 | `extrachill_events_event_scene_city( int $event_id, int $blog_id = 0 )` | The event's city-depth `location` term as `array{term_id, slug, name}`, or `null` |
 | `extrachill_events_get_event_timing( int $event_id, int $blog_id = 0, string $unknown = 'past' )` | `'upcoming'`, `'ongoing'` or `'past'` |
 | `extrachill_events_artist_home_city_for_term( int $artist_term_id, int $blog_id = 0 )` | An Events artist term's home city, such as `"Charleston, SC"`, or `''` |
+| `extrachill_events_artist_instagram_url( int $term_id, int $exclude_user_id = 0 )` | The Instagram profile URL on an Events artist term, or `''`. Leaves out an account the given user submitted as an event source |
 | `extrachill_events_submit_url( string $venue = '', string $city = '', string $lineup = '' )` | The Events site's `/submit` URL with namespaced prefill args |
 | `extrachill_events_concert_stats( int $user_id )` | The network-active Users stats payload for the current viewer, or `null` if unavailable or denied |
 | `extrachill_events_public_venue( int $venue_id )` | Public venue identity as `array{id, name, link, avatar_url}`, or `null` if missing |
+| `extrachill_events_can_manage_seller_finances( string $type, int $id, int $user_id )` | Whether the user may manage a venue's or promoter's finances, by the same policy as `extrachill/get-commerce-seller`; `false` for unknown sellers |
+| `extrachill_events_contract_artist_term( int $id )`, `extrachill_events_contract_artist_slug_matches( string $slug )` | One Events artist term as a plain array or `null`; at most two exact-slug matches. `WP_Error` on a failed read |
+| `extrachill_events_contract_site_artist_term( int $id, int $blog_id )`, `extrachill_events_contract_site_artist_slug_matches( string $slug, int $blog_id )` | The same reads on an explicit site, for canonical main-site artists. `$blog_id` has no Events default |
+| `extrachill_events_contract_acquire_artist_mapping_lock( int $events_term_id )`, `extrachill_events_contract_release_artist_mapping_lock( string $lock_name )` | Take and release the network-wide lock on one Events artist mapping. `WP_Error` on failure |
+| `extrachill_events_upcoming_published_count()` | Number of distinct published events starting today or later in the Events timezone, or `null` if the site or table is missing |
 
 `$blog_id = 0` means the canonical Events blog (`ec_get_blog_id( 'events' )`). Callers that already carry an explicit Events blog ID (multisite tests, the users plugin's `extrachill_users_events_blog_id` filter) pass it through.
 
@@ -124,8 +173,28 @@ The loader registers this contract as `artist`. Callers do not need Artist Platf
 | `ec_artist_binding_read_profile()` / `ec_artist_binding_read_term()` | Live binding-side records, without acquiring a lock. |
 | `ec_artist_claim_term_state()` | An Events artist term's canonical main term and reciprocally bound Artist Platform profile. |
 | `ec_artist_profile_hometown()` | The profile's Events scene slug and legacy city label. |
+| `extrachill_artist_remove_deleted_term_binding()` | Removes a reciprocal or uniquely identifiable Artist-side pointer when a hub term is deleted. |
 
 Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_blog()`. Network wires up identity-cache invalidation separately because profile and term writes can originate on any blog. The contract itself adds no hooks. Hub-binding mutations and their lock stay in Artist Platform.
+
+## The Shop contract: `extrachill-shop/contract.php`
+
+`extrachill_shop_published_seller_product_count()` reads published products by typed seller ID without loading WooCommerce. It returns a count for a list of sellers of one type, or 0/1 for a single seller when only existence matters. The contract owns the seller metadata query; consumers still decide which seller IDs to query and whether to cache the result.
+## Community and News Wire contracts
+
+| Site | Helper | Returns |
+|---|---|---|
+| `community` | `extrachill_community_artist_discussions()` | Artist archive URL, artist name and up to four topic cards, or `null` when the destination is unavailable |
+| `community` | `extrachill_community_has_composer_term()` | Whether the exact destination entity term exists |
+| `wire` | `extrachill_wire_legacy_post_target()` | Published slug and post type for a legacy redirect, or `null` when it cannot resolve |
+## The Community contract: `extrachill-community/contract.php`
+
+The loader registers this contract as `community`. `ec_community_has_published_contribution()` checks for a published bbPress topic or reply by a given user in a UTC observation window (inclusive start, exclusive end). It returns a boolean and keeps the Community query and its blog context out of the Analytics signup-cohort report.
+## Community and Newsletter contracts
+
+- `extrachill_community_published_forum_source()` reads standard published post fields on Community, including bbPress content, for callers that have already authorized the source. A closed topic is not `publish`. `extrachill_community_member_title()` reads Community's custom member title from network-wide usermeta without switching.
+- `extrachill_newsletter_get_recent_snapshot()` serves the network snapshot and rebuilds it on the owner site on a cache miss. `extrachill_newsletter_get_operation_campaign_record()` validates the operation's identity and returns only the record and effect state needed for replay and reconciliation. Creating drafts and invoking Sendy require Newsletter's real runtime; the authorized worker dispatches that step to the owner via a short-lived, signed REST handoff instead of registering the post type on the worker.
+- Shop validates event IDs with `extrachill_events_event_exists()` on Events. Drafts and other non-public event statuses are accepted for fee setup.
 
 ## Adding a contract
 
@@ -137,4 +206,4 @@ Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_bl
 
 ## Boot cost
 
-Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php`. The smoke times the loader, both contracts with cached bytecode, and the ability publisher's hook registration and normal-request guard. The combined CPU budget is under 1 ms. Without CLI OPcache, behavior is still tested and the warm-budget assertion is reported as skipped.
+Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php`. The smoke reports CPU time for the loader, the contracts, and the ability publisher's hook registration and normal-request guard. The combined target is under 1 ms with cached bytecode; timing is informational. Without CLI OPcache, behavior is still tested and timing is reported as cold.

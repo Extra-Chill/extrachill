@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit
+	colors="true"
+	beStrictAboutOutputDuringTests="true"
+	beStrictAboutTestsThatDoNotTestAnything="true"
+	failOnRisky="true"
+	failOnWarning="true">
+	<testsuites>
+		<!-- Real WordPress (WP_UnitTestCase); Homeboy's managed bootstrap loads the plugins. -->
+		<testsuite name="managed-wordpress">
+			<directory suffix="Test.php">tests/Managed</directory>
+		</testsuite>
+	</testsuites>
+</phpunit>

@@ -29,13 +29,7 @@ class ArtistOnboardingAdapter implements TeamOnboardingAdapter {
 			$valid = (int) $id === $team_id && '' === (string) $wpdb->last_error;
 		}
 		if ( $valid ) {
-			switch_to_blog( $blog_id );
-			try {
-				$post  = get_post( $team_id );
-				$valid = $post && 'artist_profile' === $post->post_type && 'publish' === $post->post_status;
-			} finally {
-				restore_current_blog();
-			}
+			$valid = ec_artist_contract_is_published_profile( $team_id );
 		}
 		return $valid ? true : new \WP_Error( 'invalid_artist_membership_artist', __( 'A published artist profile is required.', 'extrachill-artist-platform' ), array( 'status' => 400 ) );
 	}
@@ -61,13 +55,7 @@ class ArtistOnboardingAdapter implements TeamOnboardingAdapter {
 	}
 
 	public function accepted_url( int $team_id, bool $accepted ): string {
-		switch_to_blog( ec_get_blog_id( 'artist' ) );
-		try {
-			$target = get_permalink( $team_id );
-			return add_query_arg( 'artist_invitation', $accepted ? 'accepted' : 'failed', $target ? $target : home_url( '/' ) );
-		} finally {
-			restore_current_blog();
-		}
+		return ec_artist_contract_invitation_redirect( $team_id, $accepted, (int) ec_get_blog_id( 'artist' ) );
 	}
 
 	public function invitation_email( array $invitation, string $token ) {
@@ -76,30 +64,7 @@ class ArtistOnboardingAdapter implements TeamOnboardingAdapter {
 		if ( is_wp_error( $valid ) ) {
 			return $valid;
 		}
-		switch_to_blog( ec_get_blog_id( 'artist' ) );
-		try {
-			$name    = get_the_title( $id );
-			$inviter = get_userdata( (int) ( $invitation['invited_by_user_id'] ?? 0 ) );
-			return array(
-				/* translators: 1: Artist name, 2: Site name. */
-				'subject'      => sprintf( __( 'You\'re invited to join %1$s on %2$s!', 'extrachill-artist-platform' ), $name, get_bloginfo( 'name' ) ),
-				/* translators: 1: Inviter name, 2: Artist name, 3: Site name. */
-				'intro'        => sprintf( __( '%1$s has invited you to join the artist “%2$s” on %3$s.', 'extrachill-artist-platform' ), $inviter ? $inviter->display_name : __( 'An artist member', 'extrachill-artist-platform' ), $name, get_bloginfo( 'name' ) ),
-				'accept_label' => __( 'Accept invitation', 'extrachill-artist-platform' ),
-				'from_name'    => 'Extra Chill Community',
-				'accept_url'   => add_query_arg( array(
-					'action'        => 'ec_accept_team_invitation',
-					'team_type'     => 'artist',
-					'team_id'       => $id,
-					'invitation_id' => $invitation['public_id'],
-					'token'         => $token,
-					'is_owner'      => empty( $invitation['is_owner'] ) ? 0 : 1,
-					'version'       => (int) $invitation['version'],
-				), admin_url( 'admin-post.php' ) ),
-			);
-		} finally {
-			restore_current_blog();
-		}
+		return ec_artist_contract_invitation_email( $id, $invitation, $token, (int) ec_get_blog_id( 'artist' ) );
 	}
 }
 add_filter( 'extrachill_users_team_onboarding_adapters', array( ArtistOnboardingAdapter::class, 'register' ) );

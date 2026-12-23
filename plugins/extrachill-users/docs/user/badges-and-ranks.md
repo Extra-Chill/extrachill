@@ -1,15 +1,22 @@
 # Badges and ranks
 
-Badges and ranks help other people recognize your role and activity in the Extra Chill community.
-
-## Profile badges
-
-Your profile may show badges such as **Artist**, **Music Industry Professional**, **Extra Chill Team Member**, or **Alumni**. These identify your role or past team service; they are not choices you add yourself from the profile editor. If a badge does not match your role, check the choices you made during account setup or contact Extra Chill support.
-
-A gold heart is the **Extra Chill Supporter** badge. It appears for everyone who has a [lifetime membership](lifetime-membership.md), as a thank-you for helping keep Extra Chill independent.
+A badge shows who someone is, like an artist or a supporter. A rank shows how much someone has taken part.
 
 ## Community rank
 
-Your rank reflects points earned through activity across Extra Chill. As your point total grows, your rank can move up to a new tier. You do not need to apply for each tier.
+You earn points by taking part, and more points move you up to the next rank automatically. You earn points when you:
 
-Ranks and badges are different: a badge identifies a role, while a rank reflects accumulated community activity. The rank name and progress shown on your account are the clearest guide to your current standing.
+- Start a forum topic or reply to one.
+- Get upvotes on your forum posts.
+- Comment on an article or event.
+- Add shows you went to in [My Shows](https://events.extrachill.com/my-shows).
+
+Your profile shows your rank and your progress to the next one. For the points each thing earns and the full list of ranks, see [Community ranks and points](https://docs.extrachill.com/community/understanding-ranks).
+
+## Profile badges
+
+- **Artist** and **Music Industry Professional** show your role in music.
+- **Extra Chill Team Member** and **Alumni** show current or past work with the team.
+- **Extra Chill Supporter** is a gold heart for everyone who has a [lifetime membership](lifetime-membership.md).
+
+You can't add role badges yourself from **Edit Profile**. If one looks wrong, [contact the Extra Chill team](https://extrachill.com/contact-us/).

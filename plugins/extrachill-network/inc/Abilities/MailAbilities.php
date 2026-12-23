@@ -47,7 +47,7 @@ class MailAbilities {
 				'input_schema'        => array(
 					'type'       => 'object',
 					'default'    => array(),
-					'properties' => new \stdClass(),
+					'properties' => array(),
 				),
 				'output_schema'       => array(
 					'type'       => 'object',

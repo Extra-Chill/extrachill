@@ -9,7 +9,7 @@
 
 use PHPUnit\Framework\TestCase;
 
-require_once __DIR__ . '/SellerCommerceTest.php';
+require_once __DIR__ . '/fixtures/seller-commerce.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/product-write-helpers.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-create-product.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-update-product.php';
@@ -71,6 +71,11 @@ final class SellerPermissionTest extends TestCase {
 				'id'   => $id,
 			)
 		);
+	}
+
+	public function test_unstructured_owner_response_is_refused(): void {
+		$GLOBALS['test_owner_callback'] = static fn() => '<html>Bad gateway</html>';
+		$this->assertSame( 'owner_runtime_invalid_response', $this->can( self::MEMBER, 'venue', 1524 )->get_error_code() );
 	}
 
 	public function test_artist_member_allowed_and_outsider_denied(): void {
@@ -257,9 +262,12 @@ final class SellerPermissionTest extends TestCase {
 		}
 		$this->assertCount( 12, $GLOBALS['test_abilities'] );
 		foreach ( $GLOBALS['test_abilities'] as $name => $ability ) {
+			// Only the read-only status report may use the in-process read check.
 			$this->assertContains(
 				$ability['permission_callback'],
-				array( 'extrachill_shop_authorize_seller_input', 'extrachill_shop_authorize_product_input' ),
+				'extrachill/shop-stripe-status' === $name
+					? array( 'extrachill_shop_authorize_seller_read_input' )
+					: array( 'extrachill_shop_authorize_seller_input', 'extrachill_shop_authorize_product_input' ),
 				$name
 			);
 			$this->assertArrayNotHasKey( 'artist_id', $ability['input_schema']['properties'] ?? array(), $name );

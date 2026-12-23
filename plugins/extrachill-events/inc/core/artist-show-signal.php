@@ -86,19 +86,7 @@ function extrachill_events_emit_artist_show_signal( $post_id ): ?array {
 	 */
 	do_action( 'extrachill_events_artist_show_published', $signal );
 
-	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-	if ( $artist_blog_id <= 0 || ! function_exists( 'as_enqueue_async_action' ) ) {
-		return null;
-	}
-
-	switch_to_blog( $artist_blog_id );
-	try {
-		as_enqueue_async_action( EXTRACHILL_EVENTS_ARTIST_SHOW_PUBLISHED_HOOK, array( $signal ), EXTRACHILL_EVENTS_ARTIST_SHOW_PUBLISHED_GROUP, true );
-	} finally {
-		restore_current_blog();
-	}
-
-	return $signal;
+	return ec_schedule_site_cron_event( 'artist', EXTRACHILL_EVENTS_ARTIST_SHOW_PUBLISHED_HOOK, array( $signal ) ) ? $signal : null;
 }
 
 /**
@@ -201,21 +189,16 @@ function extrachill_events_canonical_artist_term_ids( array $local_term_ids ): a
 
 	$canonical = array();
 	$unmapped  = array();
-	switch_to_blog( $main_blog_id );
-	try {
-		foreach ( array_unique( array_filter( $local_term_ids ) ) as $local_id ) {
-			$claims = extrachill_events_read_artist_mapping_claims( (int) $local_id );
-			if ( is_wp_error( $claims ) || count( $claims ) > 1 ) {
-				continue;
-			}
-			if ( 1 === count( $claims ) ) {
-				$canonical[] = (int) $claims[0];
-			} else {
-				$unmapped[] = (int) $local_id;
-			}
+	foreach ( array_unique( array_filter( $local_term_ids ) ) as $local_id ) {
+		$claims = ec_artist_events_mapping_claims( (int) $local_id );
+		if ( is_wp_error( $claims ) || count( $claims ) > 1 ) {
+			continue;
 		}
-	} finally {
-		restore_current_blog();
+		if ( 1 === count( $claims ) ) {
+			$canonical[] = (int) $claims[0];
+		} else {
+			$unmapped[] = (int) $local_id;
+		}
 	}
 
 	foreach ( $unmapped as $local_id ) {
@@ -223,16 +206,11 @@ function extrachill_events_canonical_artist_term_ids( array $local_term_ids ): a
 		if ( ! $local instanceof WP_Term ) {
 			continue;
 		}
-		switch_to_blog( $main_blog_id );
-		try {
-			$matches = extrachill_events_read_artist_slug_matches( (string) $local->slug );
-		} finally {
-			restore_current_blog();
-		}
+		$matches = ec_artist_canonical_slug_matches( (string) $local->slug );
 		if ( is_wp_error( $matches ) || 1 !== count( $matches ) ) {
 			continue;
 		}
-		$candidate = (int) $matches[0]->term_id;
+		$candidate = (int) $matches[0]['term_id'];
 		$resolved  = extrachill_events_resolve_artist_term( $candidate );
 		if ( is_array( $resolved ) && $local_id === (int) $resolved['term_id'] ) {
 			$canonical[] = $candidate;

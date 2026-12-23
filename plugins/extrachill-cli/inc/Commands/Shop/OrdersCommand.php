@@ -63,8 +63,8 @@ class OrdersCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop orders list --url=shop.extrachill.com --user=1
-	 *     wp extrachill shop orders list --seller=artist:12 --status=processing --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop orders list --url=shop.extrachill.com --user=admin
+	 *     wp extrachill shop orders list --seller=artist:12 --status=processing --url=shop.extrachill.com --user=admin
 	 *
 	 * @subcommand list
 	 * @when after_wp_load

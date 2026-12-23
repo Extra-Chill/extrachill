@@ -96,28 +96,6 @@ function extrachill_users_get_avatar_snapshot( $user_id ) {
 }
 
 /**
- * Resolve avatar URLs for an attachment. Caller must be on the community blog.
- *
- * @param int $attachment_id Attachment ID on the community blog.
- * @return array<string,string> Size name => URL; empty when not a usable image.
- */
-function extrachill_users_resolve_avatar_urls( $attachment_id ) {
-	$urls = array();
-	if ( ! wp_attachment_is_image( $attachment_id ) ) {
-		return $urls;
-	}
-
-	foreach ( extrachill_users_avatar_snapshot_sizes() as $size ) {
-		$url = wp_get_attachment_image_url( $attachment_id, $size );
-		if ( is_string( $url ) && '' !== $url ) {
-			$urls[ $size ] = $url;
-		}
-	}
-
-	return $urls;
-}
-
-/**
  * Build and store a user's avatar URL snapshot from `custom_avatar_id`.
  *
  * Call after assigning or unassigning an avatar. Switches to the community
@@ -145,18 +123,8 @@ function extrachill_users_refresh_avatar_snapshot( $user_id ) {
 		return null;
 	}
 
-	$switched = function_exists( 'switch_to_blog' ) && (int) get_current_blog_id() !== $community_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $community_blog_id );
-	}
-
-	try {
-		$urls = extrachill_users_resolve_avatar_urls( $attachment_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	$images = ec_site_attachment_image_urls( $community_blog_id, array( $attachment_id ), extrachill_users_avatar_snapshot_sizes() );
+	$urls   = $images[ $attachment_id ] ?? array();
 
 	$snapshot = array(
 		'attachment_id' => $attachment_id,
@@ -302,33 +270,38 @@ function extrachill_users_backfill_avatar_snapshots( $args = array() ) {
 		++$report['batches'];
 		$offset += count( $user_ids );
 
-		$switched = ! $dry_run && $community_blog_id > 0 && function_exists( 'switch_to_blog' ) && (int) get_current_blog_id() !== $community_blog_id;
-		if ( $switched ) {
-			switch_to_blog( $community_blog_id );
+		$pending = array();
+		foreach ( $user_ids as $user_id ) {
+			++$report['scanned'];
+
+			if ( null !== extrachill_users_get_avatar_snapshot( $user_id ) ) {
+				++$report['fresh'];
+				continue;
+			}
+			if ( $dry_run ) {
+				++$report['would_write'];
+				continue;
+			}
+
+			$attachment_id = extrachill_users_get_assigned_avatar_id( $user_id );
+			if ( $attachment_id <= 0 ) {
+				delete_user_meta( $user_id, EXTRACHILL_USERS_AVATAR_SNAPSHOT_KEY );
+			} elseif ( $community_blog_id > 0 ) {
+				$pending[ $user_id ] = $attachment_id;
+			}
 		}
 
-		try {
-			foreach ( $user_ids as $user_id ) {
-				++$report['scanned'];
-
-				if ( null !== extrachill_users_get_avatar_snapshot( $user_id ) ) {
-					++$report['fresh'];
-					continue;
-				}
-
-				if ( $dry_run ) {
-					++$report['would_write'];
-					continue;
-				}
-
-				if ( null !== extrachill_users_refresh_avatar_snapshot( $user_id ) ) {
-					++$report['written'];
-				}
-			}
-		} finally {
-			if ( $switched ) {
-				restore_current_blog();
-			}
+		$images = ec_site_attachment_image_urls( $community_blog_id, array_values( $pending ), extrachill_users_avatar_snapshot_sizes() );
+		foreach ( $pending as $user_id => $attachment_id ) {
+			update_user_meta(
+				$user_id,
+				EXTRACHILL_USERS_AVATAR_SNAPSHOT_KEY,
+				array(
+					'attachment_id' => $attachment_id,
+					'urls'          => $images[ $attachment_id ] ?? array(),
+				)
+			);
+			++$report['written'];
 		}
 
 		if ( count( $user_ids ) < $number ) {

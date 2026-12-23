@@ -15,6 +15,7 @@ const EXTRACHILL_NEWSLETTER_DELEGATED_CAMPAIGN_TASK   = 'extrachill_newsletter_d
 const EXTRACHILL_NEWSLETTER_DELEGATED_CAMPAIGN_AGENT  = 'newsletter-campaign-owner';
 
 require_once __DIR__ . '/delegated-campaign-agent.php';
+require_once __DIR__ . '/delegated-campaign-dispatch.php';
 require_once __DIR__ . '/delegated-campaign-receipts.php';
 
 add_filter( 'datamachine_delegated_operation_actions', 'extrachill_newsletter_register_delegated_campaign_action' );
@@ -506,125 +507,112 @@ function extrachill_newsletter_execute_delegated_campaign( $input, $operation_re
 		return extrachill_newsletter_delegated_campaign_result( 'failed', null, null, 'newsletter_campaign_owner_unavailable' );
 	}
 
-	switch_to_blog( $newsletter_blog_id );
-	$runtime_registered_here = ! post_type_exists( 'newsletter' );
-	try {
-		$runtime = extrachill_newsletter_ensure_delegated_campaign_owner_runtime();
-		if ( is_wp_error( $runtime ) ) {
-			return extrachill_newsletter_delegated_campaign_result( 'failed', null, null, (string) $runtime->get_error_code() );
-		}
-		$lock_name = extrachill_newsletter_delegated_campaign_lock_name( $source, $input['policy'] );
-		if ( ! extrachill_newsletter_acquire_delegated_campaign_lock( $lock_name ) ) {
-			return extrachill_newsletter_delegated_campaign_result( 'failed', null, null, 'newsletter_campaign_busy' );
-		}
+	if ( (int) get_current_blog_id() !== $newsletter_blog_id ) {
+		return extrachill_newsletter_dispatch_delegated_campaign( $input, $operation_ref );
+	}
 
-		try {
-			$newsletter_post_id = extrachill_newsletter_get_or_create_delegated_draft( $source, $input );
-			if ( is_wp_error( $newsletter_post_id ) ) {
-				return extrachill_newsletter_delegated_campaign_result( 'failed', null, null, (string) $newsletter_post_id->get_error_code() );
-			}
-			if ( '' !== $operation_ref && ! extrachill_newsletter_bind_delegated_campaign_record( $operation_ref, $newsletter_post_id, $input ) ) {
-				return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_operation_binding_failed' );
-			}
-			$effect               = extrachill_newsletter_get_delegated_campaign_effect( $newsletter_post_id );
-			$effect_operation_ref = is_array( $effect ) ? (string) ( $effect['operation_ref'] ?? '' ) : '';
-			$state                = is_array( $effect ) ? (string) ( $effect['state'] ?? '' ) : (string) get_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', true );
-			if ( '' !== $operation_ref && '' !== $effect_operation_ref && $operation_ref !== $effect_operation_ref ) {
-				return extrachill_newsletter_delegated_campaign_result( 'no-op', null, null, 'newsletter_campaign_already_exists' );
-			}
-			if ( in_array( $state, array( 'creating', 'indeterminate', 'completed' ), true ) ) {
-				$campaign_id = get_post_meta( $newsletter_post_id, '_sendy_campaign_id', true );
-				if ( 'completed' === $state && $campaign_id ) {
-					return '' === $operation_ref || $operation_ref === $effect_operation_ref
-						? extrachill_newsletter_delegated_campaign_result( 'executed', $newsletter_post_id, $campaign_id, null )
-						: extrachill_newsletter_delegated_campaign_result( 'no-op', null, null, 'newsletter_campaign_already_exists' );
-				}
-				return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_reconciliation_required' );
-			}
+	if ( ! post_type_exists( 'newsletter' ) ) {
+		return extrachill_newsletter_delegated_campaign_result( 'failed', null, null, 'newsletter_campaign_owner_runtime_unavailable' );
+	}
+
+	$lock_name = extrachill_newsletter_delegated_campaign_lock_name( $source, $input['policy'] );
+	if ( ! extrachill_newsletter_acquire_delegated_campaign_lock( $lock_name ) ) {
+		return extrachill_newsletter_delegated_campaign_result( 'failed', null, null, 'newsletter_campaign_busy' );
+	}
+
+	try {
+		$newsletter_post_id = extrachill_newsletter_get_or_create_delegated_draft( $source, $input );
+		if ( is_wp_error( $newsletter_post_id ) ) {
+			return extrachill_newsletter_delegated_campaign_result( 'failed', null, null, (string) $newsletter_post_id->get_error_code() );
+		}
+		if ( '' !== $operation_ref && ! extrachill_newsletter_bind_delegated_campaign_record( $operation_ref, $newsletter_post_id, $input ) ) {
+			return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_operation_binding_failed' );
+		}
+		$effect               = extrachill_newsletter_get_delegated_campaign_effect( $newsletter_post_id );
+		$effect_operation_ref = is_array( $effect ) ? (string) ( $effect['operation_ref'] ?? '' ) : '';
+		$state                = is_array( $effect ) ? (string) ( $effect['state'] ?? '' ) : (string) get_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', true );
+		if ( '' !== $operation_ref && '' !== $effect_operation_ref && $operation_ref !== $effect_operation_ref ) {
+			return extrachill_newsletter_delegated_campaign_result( 'no-op', null, null, 'newsletter_campaign_already_exists' );
+		}
+		if ( in_array( $state, array( 'creating', 'indeterminate', 'completed' ), true ) ) {
 			$campaign_id = get_post_meta( $newsletter_post_id, '_sendy_campaign_id', true );
-			if ( $campaign_id ) {
+			if ( 'completed' === $state && $campaign_id ) {
 				return '' === $operation_ref || $operation_ref === $effect_operation_ref
 					? extrachill_newsletter_delegated_campaign_result( 'executed', $newsletter_post_id, $campaign_id, null )
 					: extrachill_newsletter_delegated_campaign_result( 'no-op', null, null, 'newsletter_campaign_already_exists' );
 			}
-			if ( '' !== $operation_ref && '' === $effect_operation_ref ) {
-				if ( ! extrachill_newsletter_claim_delegated_campaign_effect( $newsletter_post_id, $operation_ref ) ) {
-					return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_receipt_failed' );
-				}
-				$effect_operation_ref = extrachill_newsletter_get_delegated_campaign_effect_owner( $newsletter_post_id );
-			}
-			if ( '' !== $operation_ref && $operation_ref !== $effect_operation_ref ) {
-				return extrachill_newsletter_delegated_campaign_result( 'no-op', null, null, 'newsletter_campaign_already_exists' );
-			}
-			if ( ! extrachill_newsletter_get_sendy_ability( 'datamachine/sendy-push-campaign' ) ) {
-				return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_transport_unavailable' );
-			}
-			if ( '' !== $operation_ref && ! extrachill_newsletter_record_delegated_campaign_effect_state( $newsletter_post_id, $operation_ref, 'creating' ) ) {
+			return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_reconciliation_required' );
+		}
+		$campaign_id = get_post_meta( $newsletter_post_id, '_sendy_campaign_id', true );
+		if ( $campaign_id ) {
+			return '' === $operation_ref || $operation_ref === $effect_operation_ref
+				? extrachill_newsletter_delegated_campaign_result( 'executed', $newsletter_post_id, $campaign_id, null )
+				: extrachill_newsletter_delegated_campaign_result( 'no-op', null, null, 'newsletter_campaign_already_exists' );
+		}
+		if ( '' !== $operation_ref && '' === $effect_operation_ref ) {
+			if ( ! extrachill_newsletter_claim_delegated_campaign_effect( $newsletter_post_id, $operation_ref ) ) {
 				return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_receipt_failed' );
 			}
-			if ( false === update_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', 'creating' ) ) {
-				return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_receipt_failed' );
-			}
+			$effect_operation_ref = extrachill_newsletter_get_delegated_campaign_effect_owner( $newsletter_post_id );
+		}
+		if ( '' !== $operation_ref && $operation_ref !== $effect_operation_ref ) {
+			return extrachill_newsletter_delegated_campaign_result( 'no-op', null, null, 'newsletter_campaign_already_exists' );
+		}
+		if ( ! extrachill_newsletter_get_sendy_ability( 'datamachine/sendy-push-campaign' ) ) {
+			return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_transport_unavailable' );
+		}
+		if ( '' !== $operation_ref && ! extrachill_newsletter_record_delegated_campaign_effect_state( $newsletter_post_id, $operation_ref, 'creating' ) ) {
+			return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_receipt_failed' );
+		}
+		if ( false === update_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', 'creating' ) ) {
+			return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, null, 'newsletter_campaign_receipt_failed' );
+		}
 
-			$campaign = extrachill_newsletter_ability_push_campaign( array( 'post_id' => $newsletter_post_id ) );
-			if ( is_wp_error( $campaign ) || empty( $campaign['success'] ) ) {
-				if ( '' !== $operation_ref ) {
-					extrachill_newsletter_record_delegated_campaign_effect_state( $newsletter_post_id, $operation_ref, 'indeterminate' );
-				}
-				update_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', 'indeterminate' );
-				return extrachill_newsletter_delegated_campaign_result(
-					'failed',
-					$newsletter_post_id,
-					null,
-					'newsletter_campaign_push_failed'
-				);
+		$campaign = extrachill_newsletter_ability_push_campaign( array( 'post_id' => $newsletter_post_id ) );
+		if ( is_wp_error( $campaign ) || empty( $campaign['success'] ) ) {
+			if ( '' !== $operation_ref ) {
+				extrachill_newsletter_record_delegated_campaign_effect_state( $newsletter_post_id, $operation_ref, 'indeterminate' );
 			}
-			$returned_campaign_ref  = $campaign['campaign_id'] ?? null;
-			$persisted_campaign_ref = get_post_meta( $newsletter_post_id, '_sendy_campaign_id', true );
-			$returned_campaign_id   = is_scalar( $returned_campaign_ref ) ? (string) $returned_campaign_ref : '';
-			$persisted_campaign_id  = is_scalar( $persisted_campaign_ref ) ? (string) $persisted_campaign_ref : '';
-			if ( '' === $returned_campaign_id || '' === $persisted_campaign_id || ! hash_equals( $returned_campaign_id, $persisted_campaign_id ) ) {
-				if ( '' !== $operation_ref ) {
-					extrachill_newsletter_record_delegated_campaign_effect_state( $newsletter_post_id, $operation_ref, 'indeterminate' );
-				}
-				update_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', 'indeterminate' );
-				return extrachill_newsletter_delegated_campaign_result(
-					'failed',
-					$newsletter_post_id,
-					null,
-					'newsletter_campaign_reference_missing'
-				);
-			}
-			if ( '' !== $operation_ref && ! extrachill_newsletter_record_delegated_campaign_effect_state( $newsletter_post_id, $operation_ref, 'completed' ) ) {
-				return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, $persisted_campaign_id, 'newsletter_campaign_receipt_failed' );
-			}
-			if ( false === update_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', 'completed' ) ) {
-				return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, $persisted_campaign_id, 'newsletter_campaign_receipt_failed' );
-			}
-
+			update_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', 'indeterminate' );
 			return extrachill_newsletter_delegated_campaign_result(
-				'executed',
+				'failed',
 				$newsletter_post_id,
-				$persisted_campaign_id,
-				null
+				null,
+				'newsletter_campaign_push_failed'
 			);
-		} finally {
-			extrachill_newsletter_release_delegated_campaign_lock( $lock_name );
 		}
-	} finally {
-		if ( $runtime_registered_here ) {
-			unregister_post_type( 'newsletter' );
+		$returned_campaign_ref  = $campaign['campaign_id'] ?? null;
+		$persisted_campaign_ref = get_post_meta( $newsletter_post_id, '_sendy_campaign_id', true );
+		$returned_campaign_id   = is_scalar( $returned_campaign_ref ) ? (string) $returned_campaign_ref : '';
+		$persisted_campaign_id  = is_scalar( $persisted_campaign_ref ) ? (string) $persisted_campaign_ref : '';
+		if ( '' === $returned_campaign_id || '' === $persisted_campaign_id || ! hash_equals( $returned_campaign_id, $persisted_campaign_id ) ) {
+			if ( '' !== $operation_ref ) {
+				extrachill_newsletter_record_delegated_campaign_effect_state( $newsletter_post_id, $operation_ref, 'indeterminate' );
+			}
+			update_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', 'indeterminate' );
+			return extrachill_newsletter_delegated_campaign_result(
+				'failed',
+				$newsletter_post_id,
+				null,
+				'newsletter_campaign_reference_missing'
+			);
 		}
-		restore_current_blog();
-	}
-}
+		if ( '' !== $operation_ref && ! extrachill_newsletter_record_delegated_campaign_effect_state( $newsletter_post_id, $operation_ref, 'completed' ) ) {
+			return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, $persisted_campaign_id, 'newsletter_campaign_receipt_failed' );
+		}
+		if ( false === update_post_meta( $newsletter_post_id, '_extrachill_newsletter_delegated_campaign_state', 'completed' ) ) {
+			return extrachill_newsletter_delegated_campaign_result( 'failed', $newsletter_post_id, $persisted_campaign_id, 'newsletter_campaign_receipt_failed' );
+		}
 
-/** Register only the Newsletter-owned post type in the switched blog. */
-function extrachill_newsletter_ensure_delegated_campaign_owner_runtime() {
-	create_newsletter_post_type();
-	return post_type_exists( 'newsletter' )
-		? true
-		: new WP_Error( 'newsletter_campaign_owner_runtime_unavailable', 'The Newsletter owner runtime is unavailable.' );
+		return extrachill_newsletter_delegated_campaign_result(
+			'executed',
+			$newsletter_post_id,
+			$persisted_campaign_id,
+			null
+		);
+	} finally {
+		extrachill_newsletter_release_delegated_campaign_lock( $lock_name );
+	}
 }
 
 /** Build the multisite-scoped owner lock name. */
@@ -653,23 +641,15 @@ function extrachill_newsletter_release_delegated_campaign_lock( $lock_name ) {
  * @return array|WP_Error Source snapshot.
  */
 function extrachill_newsletter_get_delegated_campaign_source( array $reference ) {
-	switch_to_blog( $reference['site_id'] );
-	try {
-		$post = get_post( $reference['post_id'] );
-		if ( ! $post || 'publish' !== $post->post_status ) {
-			return new WP_Error( 'newsletter_campaign_source_unavailable', 'The canonical source is unavailable.' );
-		}
+	$site_id      = (int) ( $reference['site_id'] ?? 0 );
+	$post_id      = (int) ( $reference['post_id'] ?? 0 );
+	$is_community = $site_id > 0 && (int) ec_get_blog_id( 'community' ) === $site_id;
+	$source       = $is_community && function_exists( 'extrachill_community_published_forum_source' )
+		? extrachill_community_published_forum_source( $post_id )
+		: ec_site_published_post_source( $site_id, $post_id );
 
-		return array(
-			'site_id' => $reference['site_id'],
-			'post_id' => $reference['post_id'],
-			'title'   => (string) $post->post_title,
-			'content' => (string) $post->post_content,
-			'excerpt' => (string) $post->post_excerpt,
-		);
-	} finally {
-		restore_current_blog();
-	}
+	return $source
+		?? new WP_Error( 'newsletter_campaign_source_unavailable', 'The canonical source is unavailable.' );
 }
 
 /**
@@ -862,38 +842,5 @@ function extrachill_newsletter_delegated_campaign_result( $status, $newsletter_p
 		'status'     => 'failed',
 		'record'     => null,
 		'error_code' => 'newsletter_campaign_failed',
-	);
-}
-
-/** Keep persisted and projected owner results to bounded identifiers and codes. */
-function extrachill_newsletter_sanitize_delegated_campaign_result( array $result ) {
-	$status = isset( $result['status'] ) && is_string( $result['status'] ) ? $result['status'] : '';
-	if ( 'extrachill-newsletter.delegated-campaign-result.v1' !== ( $result['schema'] ?? null ) || ! in_array( $status, array( 'executed', 'no-op', 'failed' ), true ) ) {
-		return null;
-	}
-
-	$record = null;
-	if ( is_array( $result['record'] ?? null ) ) {
-		$post_id     = $result['record']['newsletter_post_id'] ?? 0;
-		$campaign_id = $result['record']['campaign_id'] ?? null;
-		if ( ! is_int( $post_id ) || $post_id <= 0 || ( null !== $campaign_id && ( ! is_scalar( $campaign_id ) || ! preg_match( '/^[A-Za-z0-9._:-]{1,191}$/', (string) $campaign_id ) ) ) ) {
-			return null;
-		}
-		$record = array(
-			'newsletter_post_id' => $post_id,
-			'campaign_id'        => null === $campaign_id || '' === $campaign_id ? null : (string) $campaign_id,
-		);
-	}
-
-	$error_code = $result['error_code'] ?? null;
-	if ( null !== $error_code && ( ! is_string( $error_code ) || ! preg_match( '/^newsletter_campaign_[a-z0-9_]{1,96}$/', $error_code ) ) ) {
-		$error_code = 'newsletter_campaign_failed';
-	}
-
-	return array(
-		'schema'     => 'extrachill-newsletter.delegated-campaign-result.v1',
-		'status'     => $status,
-		'record'     => $record,
-		'error_code' => $error_code,
 	);
 }

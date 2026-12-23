@@ -6,7 +6,7 @@
 
 A thin adapter over the `extrachill-shop` ability. Name the seller with `seller_type` (`artist` | `venue` | `promoter`) and `seller_id`. The ability requires finance authority on the seller (`extrachill_shop_can_manage_seller()`), the same rule as [Stripe Connect](stripe-connect.md).
 
-The Tickets tab in Venue Settings (and the promoter and artist equivalents) calls this route after it loads the sales list, so a slow Shop never holds the list up. `/extrachill/v1/shop/` routes run on Shop through route affinity.
+The Tickets tab in Venue Settings (and the promoter and artist equivalents) gets these totals together with payout status from [Ticket finances](ticket-finances.md). `/extrachill/v1/shop/` routes run on Shop through route affinity.
 
 ```bash
 curl "https://shop.extrachill.com/wp-json/extrachill/v1/shop/tickets/sales-totals?seller_type=venue&seller_id=12" \

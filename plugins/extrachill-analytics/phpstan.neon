@@ -4,3 +4,5 @@ parameters:
         - stubs/phpstan/datamachine-plugin-settings.php
         - ../extrachill-network/inc/core/rate-limit.php
         - ../extrachill-network/inc/core/blog-ids.php
+        - ../extrachill-network/inc/core/site-data.php
+        - ../extrachill-community/contract.php

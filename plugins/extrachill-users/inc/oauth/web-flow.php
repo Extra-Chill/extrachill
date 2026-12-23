@@ -23,17 +23,24 @@ const EC_OAUTH_CHALLENGE_COOKIE = '__Host-ec_oauth_challenge';
  * @param string $samesite Lax for top-level GET callbacks, None for cross-site form_post callbacks.
  */
 function ec_oauth_web_set_cookie( string $name, string $value, int $ttl, string $samesite = 'Lax' ): bool {
-	return setcookie(
-		$name,
-		$value,
-		array(
-			'expires'  => time() + $ttl,
-			'path'     => '/',
-			'secure'   => true,
-			'httponly' => true,
-			'samesite' => 'None' === $samesite ? 'None' : 'Lax',
-		)
+	$attributes = array(
+		'expires'  => time() + $ttl,
+		'path'     => '/',
+		'secure'   => true,
+		'httponly' => true,
+		'samesite' => 'None' === $samesite ? 'None' : 'Lax',
 	);
+
+	/**
+	 * Short-circuits a browser-binding cookie, as `send_auth_cookies` does for core's cookies.
+	 *
+	 * @param bool|null $sent       Null to send the header, or the result to report instead.
+	 * @param string    $name       Cookie name.
+	 * @param string    $value      Cookie value; empty clears the cookie.
+	 * @param array     $attributes setcookie() options.
+	 */
+	$sent = apply_filters( 'ec_oauth_web_pre_set_cookie', null, $name, $value, $attributes );
+	return null === $sent ? setcookie( $name, $value, $attributes ) : (bool) $sent;
 }
 
 /**

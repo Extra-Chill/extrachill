@@ -204,12 +204,12 @@ final class BookingInquiryAdmissionTest extends BookingTestCase {
 		$authorization = new BookingTestAuthorization();
 		$service       = $this->service( $authorization );
 		$anonymous     = $service->admit( $this->input( array( $this->upload( 'press.txt', 'press', 'press_release' ) ) ), null );
-		$this->assertSame( array( 'public_id', 'venue_term_id', 'submitted_at' ), array_keys( $anonymous ) );
+		$this->assertSame( array( 'public_id', 'venue_term_id', 'submitted_at', 'capability' ), array_keys( $anonymous ) );
 		$this->assertSame( $anonymous, $service->admit( $this->input( array( $this->temporary_upload( 0, 'press.txt', 'press_release' ) ) ), null ) );
 		$this->assertSame( 1, $this->provider->stage_count );
 
 		$authenticated = $service->admit( $this->input( array( $this->upload( 'rider.txt', 'rider', 'technical_rider' ) ), 'authenticated-admission' ), 42 );
-		$this->assertIsArray( $authenticated );
+		$this->assertSame( array( 'public_id', 'venue_term_id', 'submitted_at' ), array_keys( $authenticated ) );
 		$rows = array_values( $GLOBALS['wpdb']->rows[ BookingSchema::attachments_table() ] );
 		$this->assertSame( 'anonymous', $rows[0]['uploader_type'] );
 		$this->assertNull( $rows[0]['uploader_user_id'] );

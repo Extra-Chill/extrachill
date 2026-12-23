@@ -21,20 +21,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * List, approve, and reject artist and venue claims.
+ * List, approve, reject, and recheck artist and venue claims.
  */
 class TeamClaimsCommand {
 
 	/**
 	 * Owner site and abilities for each claim type.
 	 *
-	 * @var array<string, array{site: string, list: string, review: string}>
+	 * @var array<string, array{site: string, list: string, review: string, recheck?: string}>
 	 */
 	const TYPES = array(
 		'artist' => array(
-			'site'   => 'artist',
-			'list'   => 'extrachill/list-artist-claims',
-			'review' => 'extrachill/review-artist-claim',
+			'site'    => 'artist',
+			'list'    => 'extrachill/list-artist-claims',
+			'review'  => 'extrachill/review-artist-claim',
+			'recheck' => 'extrachill/recheck-artist-claim-evidence',
 		),
 		'venue'  => array(
 			'site'   => 'events',
@@ -44,7 +45,26 @@ class TeamClaimsCommand {
 	);
 
 	/**
+	 * Reviewer-facing label for each artist claim signal.
+	 *
+	 * @var array<string, string>
+	 */
+	const SIGNAL_LABELS = array(
+		'email_domain_matches_url' => 'Email domain matches URL',
+		'url_matches_known_link'   => 'URL matches a known link',
+		'slug_in_url'              => 'Name appears in URL',
+		'email_on_evidence_page'   => 'Claimant email appears on evidence page',
+	);
+
+	/** Shown for an artist claim when no signal matched or no link was given. */
+	const UNVERIFIED_TEXT = "Not verified by link. Check for an Instagram DM from the band's real account, or confirm with someone who knows them.";
+
+	/**
 	 * List artist and venue claims.
+	 *
+	 * For artist claims, `signals` lists only the signals that matched and
+	 * `known_instagram` is the Instagram profile we already hold from a source
+	 * other than the claimant. Both are empty for venue claims.
 	 *
 	 * ## OPTIONS
 	 *
@@ -95,16 +115,18 @@ class TeamClaimsCommand {
 		$rows = array();
 		foreach ( $this->claims( $type, $status ) as $claim ) {
 			$rows[] = array(
-				'id'             => (int) $claim['id'],
-				'type'           => (string) ( $claim['claim_type'] ?? $claim['type'] ),
-				'name'           => (string) ( $claim['team_name'] ?? '' ),
-				'claimant'       => (string) ( $claim['claimant_name'] ?? '' ),
-				'claimant_email' => (string) ( $claim['claimant_email'] ?? '' ),
-				'evidence_url'   => (string) ( $claim['evidence_url'] ?? '' ),
-				'status'         => (string) ( $claim['status'] ?? '' ),
-				'version'        => (int) ( $claim['version'] ?? 0 ),
-				'created_at'     => (string) ( $claim['created_at'] ?? '' ),
-				'review_reason'  => (string) ( $claim['review_reason'] ?? '' ),
+				'id'              => (int) $claim['id'],
+				'type'            => (string) ( $claim['claim_type'] ?? $claim['type'] ),
+				'name'            => (string) ( $claim['team_name'] ?? '' ),
+				'claimant'        => (string) ( $claim['claimant_name'] ?? '' ),
+				'claimant_email'  => (string) ( $claim['claimant_email'] ?? '' ),
+				'evidence_url'    => (string) ( $claim['evidence_url'] ?? '' ),
+				'signals'         => 'artist' === $claim['type'] ? $this->signal_text( (array) ( $claim['evidence_signals'] ?? array() ) ) : '',
+				'known_instagram' => 'artist' === $claim['type'] ? (string) ( $claim['known_instagram_url'] ?? '' ) : '',
+				'status'          => (string) ( $claim['status'] ?? '' ),
+				'version'         => (int) ( $claim['version'] ?? 0 ),
+				'created_at'      => (string) ( $claim['created_at'] ?? '' ),
+				'review_reason'   => (string) ( $claim['review_reason'] ?? '' ),
 			);
 		}
 
@@ -113,7 +135,7 @@ class TeamClaimsCommand {
 			WP_CLI::log( 'No claims found.' );
 			return;
 		}
-		WP_CLI\Utils\format_items( $format, $rows, array( 'id', 'type', 'name', 'claimant', 'claimant_email', 'evidence_url', 'status', 'version', 'created_at', 'review_reason' ) );
+		WP_CLI\Utils\format_items( $format, $rows, array( 'id', 'type', 'name', 'claimant', 'claimant_email', 'evidence_url', 'signals', 'known_instagram', 'status', 'version', 'created_at', 'review_reason' ) );
 	}
 
 	/**
@@ -155,6 +177,53 @@ class TeamClaimsCommand {
 	 */
 	public function reject( $args, $assoc_args ) {
 		$this->decide( (int) ( $args[0] ?? 0 ), 'rejected', (string) ( $assoc_args['reason'] ?? '' ) );
+	}
+
+	/**
+	 * Fetch a pending artist claim's evidence page again.
+	 *
+	 * Stores whether the claimant's email appears on the page. Advisory only:
+	 * the claim stays pending. Venue claims carry no evidence link.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : Artist claim ID.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp extrachill users claims recheck 42 --user=chubes
+	 *
+	 * @when after_wp_load
+	 * @subcommand recheck
+	 */
+	public function recheck( $args, $assoc_args ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- WP-CLI passes both arguments.
+		$claim_id = (int) ( $args[0] ?? 0 );
+		if ( $claim_id <= 0 ) {
+			WP_CLI::error( 'A positive claim ID is required.' );
+		}
+		$result = $this->run( 'artist', 'recheck', array( 'claim_id' => $claim_id ) );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		$error = (string) ( $result['evidence_check_error'] ?? '' );
+		if ( '' !== $error ) {
+			WP_CLI::error( sprintf( 'Claim %1$d: %2$s could not be checked (%3$s).', $claim_id, (string) ( $result['evidence_url'] ?? '' ), $error ) );
+		}
+		WP_CLI::success( sprintf( 'Claim %1$d: claimant email on %2$s: %3$s.', $claim_id, (string) ( $result['evidence_url'] ?? '' ), ! empty( $result['evidence_signals']['email_on_evidence_page'] ) ? 'yes' : 'no' ) );
+	}
+
+	/**
+	 * The signals that matched, or how to verify the artist when none did.
+	 *
+	 * @param array<string, bool> $signals Signal key => whether it matched.
+	 */
+	private function signal_text( array $signals ): string {
+		$matched = array();
+		foreach ( array_keys( array_filter( $signals ) ) as $key ) {
+			$matched[] = self::SIGNAL_LABELS[ $key ] ?? (string) $key;
+		}
+		return empty( $matched ) ? self::UNVERIFIED_TEXT : implode( ' · ', $matched );
 	}
 
 	/**
@@ -226,7 +295,7 @@ class TeamClaimsCommand {
 	 * Run one claim ability on its owner site.
 	 *
 	 * @param string $type   Claim type.
-	 * @param string $action list or review.
+	 * @param string $action list, review or recheck.
 	 * @param array<string, mixed> $input Ability input.
 	 * @return mixed|\WP_Error
 	 */
@@ -238,9 +307,15 @@ class TeamClaimsCommand {
 			WP_CLI::error( 'Claim review runs as a user holding review_team_claims. Pass --user=<reviewer>.' );
 		}
 		$target = self::TYPES[ $type ];
-		$args   = empty( $input ) ? array() : array( 'query' => array( 'input' => $input ) );
+		// Readonly list abilities run over GET, the destructive review over DELETE,
+		// and the evidence recheck, which only writes, over POST.
+		$method = array(
+			'list'    => 'GET',
+			'review'  => 'DELETE',
+			'recheck' => 'POST',
+		)[ $action ];
+		$args   = empty( $input ) ? array() : array( 'POST' === $method ? 'body' : 'query' => array( 'input' => $input ) );
 
-		// Readonly list abilities run over GET; the destructive review over DELETE.
-		return ec_cross_site_rest_request( $target['site'], 'list' === $action ? 'GET' : 'DELETE', '/wp-abilities/v1/abilities/' . $target[ $action ] . '/run', $args );
+		return ec_cross_site_rest_request( $target['site'], $method, '/wp-abilities/v1/abilities/' . $target[ $action ] . '/run', $args );
 	}
 }

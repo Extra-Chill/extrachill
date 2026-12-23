@@ -61,138 +61,33 @@ function extrachill_display_taxonomy_badges( $post_id = null, $args = array() ) 
 
 	$args = wp_parse_args( $args, $defaults );
 
+	$badges = isset( $GLOBALS['post']->_origin_site_id )
+		? ( $GLOBALS['post']->taxonomy_badges ?? array() )
+		: extrachill_collect_taxonomy_badges( (int) $post_id );
+
 	$badges_html = '';
+	foreach ( $badges as $badge ) {
+		$taxonomy    = $badge['taxonomy'];
+		$term_slug   = sanitize_html_class( $badge['slug'] );
+		$badge_class = $taxonomy . '-badge';
 
-	// Check if this is a cross-site search result
-	$origin_site_id  = isset( $GLOBALS['post']->_origin_site_id ) ? $GLOBALS['post']->_origin_site_id : null;
-	$current_site_id = get_current_blog_id();
-	$is_cross_site   = $origin_site_id && $origin_site_id !== $current_site_id;
-
-	// For cross-site results, switch to origin site FIRST to get correct taxonomies
-	if ( $origin_site_id ) {
-		switch_to_blog( $origin_site_id );
-	}
-
-	try {
-		// Get ALL taxonomies for this post type (from origin site if cross-site)
-		$post_type  = get_post_type( $post_id );
-		$taxonomies = $post_type ? get_object_taxonomies( $post_type ) : array();
-
-		// Define display order for taxonomy badges
-		$taxonomy_order = array(
-			'category' => 1,
-			'location' => 2,
-			'festival' => 3,
-			'venue'    => 4,
-			'artist'   => 5,
-			'post_tag' => 99,
-		);
-
-		// Sort taxonomies by defined order (unlisted = 50, before post_tag)
-		usort(
-			$taxonomies,
-			function ( $a, $b ) use ( $taxonomy_order ) {
-				$order_a = isset( $taxonomy_order[ $a ] ) ? $taxonomy_order[ $a ] : 50;
-				$order_b = isset( $taxonomy_order[ $b ] ) ? $taxonomy_order[ $b ] : 50;
-				return $order_a - $order_b;
-			}
-		);
-
-		// Exclude internal/system taxonomies from badge system
-		$excluded_taxonomies = array(
-			'author',
-			'product_type',           // WooCommerce: simple, variable, grouped, external
-			'product_visibility',     // WooCommerce: featured, rated-1, rated-2, etc.
-			'product_shipping_class', // WooCommerce: shipping classes
-		);
-
-		// Process each taxonomy dynamically
-		$cross_site_links = array();
-		foreach ( $taxonomies as $taxonomy ) {
-			if ( in_array( $taxonomy, $excluded_taxonomies, true ) ) {
-				continue;
-			}
-
-				// Use stored taxonomies if available (for search results), otherwise fetch normally
-			if ( isset( $GLOBALS['post']->taxonomies ) && isset( $GLOBALS['post']->taxonomies[ $taxonomy ] ) ) {
-				$term_ids = $GLOBALS['post']->taxonomies[ $taxonomy ];
-				$terms    = array();
-
-				foreach ( $term_ids as $term_name => $term_id ) {
-					$term = get_term( $term_id );
-					if ( $term && ! is_wp_error( $term ) ) {
-						// For cross-site, manually construct the archive URL
-						if ( $is_cross_site ) {
-							$origin_site_url = get_site_url( $origin_site_id );
-							$term_slug       = $term->slug;
-
-							// Get taxonomy object to determine archive path
-							$tax_obj      = get_taxonomy( $taxonomy );
-							$rewrite_slug = $tax_obj && isset( $tax_obj->rewrite['slug'] ) ? $tax_obj->rewrite['slug'] : $taxonomy;
-
-							// Manually construct archive URL: https://site.com/taxonomy-slug/term-slug/
-							$cross_site_links[ $term->term_id ] = trailingslashit( $origin_site_url ) . trailingslashit( $rewrite_slug ) . $term_slug . '/';
-						}
-
-						$terms[] = $term;
-					}
-				}
-			} else {
-				$terms = get_the_terms( $post_id, $taxonomy );
-			}
-
-				// Skip if no terms assigned
-			if ( ! $terms || is_wp_error( $terms ) ) {
-				continue;
-			}
-
-			// Limit to maximum 3 terms per taxonomy. Sort-enabled taxonomies
-			// lead with their stored per-object order (core term_order).
-			if ( count( $terms ) > 3 ) {
-				$tax_object  = get_taxonomy( $taxonomy );
-				$term_orders = ( $tax_object && ! empty( $tax_object->sort ) ) ? extrachill_get_object_term_orders( $post_id, $taxonomy ) : array();
-				$terms       = extrachill_select_badge_terms( $terms, $term_orders, 3 );
-			}
-
-			foreach ( $terms as $term ) {
-				$skip_term = apply_filters( 'extrachill_taxonomy_badges_skip_term', false, $term, $taxonomy, $post_id );
-				if ( $skip_term ) {
-					continue;
-				}
-
-				$term_slug   = sanitize_html_class( $term->slug );
-				$badge_class = $taxonomy . '-badge';
-
-				// Add taxonomy-specific class modifier for categories (maintains CSS compatibility)
-				if ( 'category' === $taxonomy ) {
-					$badge_class .= ' category-' . $term_slug . '-badge';
-				} else {
-					$badge_class .= ' ' . $taxonomy . '-' . $term_slug;
-				}
-
-				$badge_class .= ' ' . extrachill_taxonomy_badge_palette_class( $taxonomy, $term->slug );
-
-				// Use manually constructed cross-site link if available, otherwise use get_term_link()
-				$term_link = isset( $cross_site_links[ $term->term_id ] ) ? $cross_site_links[ $term->term_id ] : get_term_link( $term );
-				if ( ! is_string( $term_link ) ) {
-					continue;
-				}
-
-				$badge_label = $term->name;
-
-				$badges_html .= sprintf(
-					'<a href="%s" class="taxonomy-badge %s">%s</a>',
-					esc_url( $term_link ),
-					esc_attr( $badge_class ),
-					esc_html( $badge_label )
-				);
-			}
+		// Add taxonomy-specific class modifier for categories (maintains CSS compatibility)
+		if ( 'category' === $taxonomy ) {
+			$badge_class .= ' category-' . $term_slug . '-badge';
+		} else {
+			$badge_class .= ' ' . $taxonomy . '-' . $term_slug;
 		}
-	} finally {
-		// Restore current blog if we switched
-		if ( $origin_site_id ) {
-			restore_current_blog();
-		}
+
+		$badge_class .= ' ' . extrachill_taxonomy_badge_palette_class( $taxonomy, $badge['slug'] );
+
+		$badge_label = $badge['name'];
+
+		$badges_html .= sprintf(
+			'<a href="%s" class="taxonomy-badge %s">%s</a>',
+			esc_url( $badge['url'] ),
+			esc_attr( $badge_class ),
+			esc_html( $badge_label )
+		);
 	}
 
 	// Output badges
@@ -209,6 +104,120 @@ function extrachill_display_taxonomy_badges( $post_id = null, $args = array() ) 
 			echo wp_kses_post( $badges_html );
 		}
 	}
+}
+
+/**
+ * Project badges while the actual post's site is already selected.
+ *
+ * @param int                              $post_id        Post ID on the current blog.
+ * @param array<string, array<string,int>> $stored_terms   Search term IDs keyed by name.
+ * @param int                              $origin_site_id Cross-site search origin, or zero for local links.
+ * @return list<array{taxonomy:string,slug:string,name:string,url:string}>
+ */
+function extrachill_collect_taxonomy_badges( int $post_id, array $stored_terms = array(), int $origin_site_id = 0 ): array {
+	$badges = array();
+	// Use the same registered taxonomy order for local and search cards.
+	$post_type  = get_post_type( $post_id );
+	$taxonomies = $post_type ? get_object_taxonomies( $post_type ) : array();
+
+	// Define display order for taxonomy badges
+	$taxonomy_order = array(
+		'category' => 1,
+		'location' => 2,
+		'festival' => 3,
+		'venue'    => 4,
+		'artist'   => 5,
+		'post_tag' => 99,
+	);
+
+	// Sort taxonomies by defined order (unlisted = 50, before post_tag)
+	usort(
+		$taxonomies,
+		function ( $a, $b ) use ( $taxonomy_order ) {
+			$order_a = isset( $taxonomy_order[ $a ] ) ? $taxonomy_order[ $a ] : 50;
+			$order_b = isset( $taxonomy_order[ $b ] ) ? $taxonomy_order[ $b ] : 50;
+			return $order_a - $order_b;
+		}
+	);
+
+	// Exclude internal/system taxonomies from badge system
+	$excluded_taxonomies = array(
+		'author',
+		'product_type',           // WooCommerce: simple, variable, grouped, external
+		'product_visibility',     // WooCommerce: featured, rated-1, rated-2, etc.
+		'product_shipping_class', // WooCommerce: shipping classes
+	);
+
+	// Process each taxonomy dynamically
+	$cross_site_links = array();
+	foreach ( $taxonomies as $taxonomy ) {
+		if ( in_array( $taxonomy, $excluded_taxonomies, true ) ) {
+			continue;
+		}
+
+		// Use stored taxonomies if available (for search results), otherwise fetch normally.
+		if ( isset( $stored_terms[ $taxonomy ] ) ) {
+			$term_ids = $stored_terms[ $taxonomy ];
+			$terms    = array();
+
+			foreach ( $term_ids as $term_id ) {
+				$term = get_term( $term_id );
+				if ( $term && ! is_wp_error( $term ) ) {
+					// For cross-site, manually construct the archive URL
+					if ( $origin_site_id ) {
+						$origin_site_url = get_site_url( $origin_site_id );
+						$term_slug       = $term->slug;
+
+						// Get taxonomy object to determine archive path
+						$tax_obj      = get_taxonomy( $taxonomy );
+						$rewrite_slug = $tax_obj && isset( $tax_obj->rewrite['slug'] ) ? $tax_obj->rewrite['slug'] : $taxonomy;
+
+						// Manually construct archive URL: https://site.com/taxonomy-slug/term-slug/
+						$cross_site_links[ $term->term_id ] = trailingslashit( $origin_site_url ) . trailingslashit( $rewrite_slug ) . $term_slug . '/';
+					}
+
+					$terms[] = $term;
+				}
+			}
+		} else {
+			$terms = get_the_terms( $post_id, $taxonomy );
+		}
+
+		// Skip if no terms assigned.
+		if ( ! $terms || is_wp_error( $terms ) ) {
+			continue;
+		}
+
+		// Limit to maximum 3 terms per taxonomy. Sort-enabled taxonomies
+		// lead with their stored per-object order (core term_order).
+		if ( count( $terms ) > 3 ) {
+			$tax_object  = get_taxonomy( $taxonomy );
+			$term_orders = ( $tax_object && ! empty( $tax_object->sort ) ) ? extrachill_get_object_term_orders( $post_id, $taxonomy ) : array();
+			$terms       = extrachill_select_badge_terms( $terms, $term_orders, 3 );
+		}
+
+		foreach ( $terms as $term ) {
+			$skip_term = apply_filters( 'extrachill_taxonomy_badges_skip_term', false, $term, $taxonomy, $post_id );
+			if ( $skip_term ) {
+				continue;
+			}
+
+			// Use manually constructed cross-site link if available, otherwise use get_term_link()
+			$term_link = isset( $cross_site_links[ $term->term_id ] ) ? $cross_site_links[ $term->term_id ] : get_term_link( $term );
+			if ( ! is_string( $term_link ) ) {
+				continue;
+			}
+
+			$badges[] = array(
+				'taxonomy' => $taxonomy,
+				'slug'     => $term->slug,
+				'name'     => $term->name,
+				'url'      => $term_link,
+			);
+		}
+	}
+
+	return $badges;
 }
 
 /**

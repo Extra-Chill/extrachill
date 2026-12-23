@@ -11,6 +11,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Update an existing artist profile. Supports partial updates.
  *
+ * Callable from any site; attachment IDs belong to the artist site.
+ *
  * @param array $input { artist_id: int, name?: string, bio?: string, local_city?: string, genres?: string[], performer_kind?: string, profile_image_id?: int, header_image_id?: int }.
  * @return array|WP_Error
  */
@@ -21,6 +23,15 @@ function extrachill_artist_platform_ability_update_artist( $input ) {
 	}
 	if ( ! extrachill_artist_platform_ability_artist_permission( $input ) ) {
 		return new WP_Error( 'artist_access_denied', 'You are not allowed to manage this artist.' );
+	}
+	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
+	if ( $artist_blog_id && get_current_blog_id() !== $artist_blog_id ) {
+		return extrachill_artist_contract_run(
+			static function () use ( $input ) {
+				return extrachill_artist_platform_ability_update_artist( $input );
+			},
+			$artist_blog_id
+		);
 	}
 	$projection_fields  = array( 'name', 'bio', 'genres', 'performer_kind', 'profile_image_id' );
 	$affects_projection = (bool) array_intersect( $projection_fields, array_keys( $input ) );
@@ -102,11 +113,13 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 	}
 
 	// Genres resolve to closed-vocabulary terms. An empty array clears them.
+	$unrecognized_genres = null;
 	if ( array_key_exists( 'genres', $input ) ) {
 		$genre_result = ec_artist_set_genres( $artist_id, wp_unslash( $input['genres'] ) );
 		if ( is_wp_error( $genre_result ) ) {
 			return $genre_result;
 		}
+		$unrecognized_genres = ec_artist_unrecognized_genres( wp_unslash( $input['genres'] ) );
 	}
 
 	if ( null !== $performer_kind ) {
@@ -146,12 +159,16 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 		if ( is_wp_error( $sync_result ) ) {
 			return $sync_result;
 		}
-		do_action( 'ec_link_page_save', $link_page_id );
+		\ExtraChillArtistPlatform\Artist_Link_Pages::announce_save( $link_page_id );
 	}
 
 	$get_ability = wp_get_ability( 'extrachill/get-artist-data' );
 	if ( $get_ability ) {
-		return $get_ability->execute( array( 'artist_id' => $artist_id ) );
+		$artist = $get_ability->execute( array( 'artist_id' => $artist_id ) );
+		if ( is_array( $artist ) && null !== $unrecognized_genres ) {
+			$artist['unrecognized_genres'] = $unrecognized_genres;
+		}
+		return $artist;
 	}
 	return array( 'id' => (int) $artist_id );
 }

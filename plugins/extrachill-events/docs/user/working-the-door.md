@@ -1,150 +1,105 @@
 # Working the Door
 
-Check guests in fast from your phone. Scan a pass, or find the name on the check-in list and tap once.
+Check guests in fast from your phone. Scan a pass, or find the name on the list and tap once.
+
+Anyone on the venue's team can work the door, and so can whoever made the show. An artist selling the show's tickets can too, if they have finance access. Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
 
 ## Before Doors
 
-1. Log in on your phone with an account on the venue's team. Door staff can use the **Door** tab without access to other venue settings.
-2. Open [Venue settings](https://events.extrachill.com/venue-settings). The **Door** tab opens first.
+1. Log in on your phone with the account that's on the venue's team.
+2. Open [Venue settings](https://events.extrachill.com/venue-settings). The **Door** tab opens first and lists shows from today through the next two weeks. Door staff see only this tab.
 3. Tap **Check in** on tonight's show.
 
-The **Door** tab lists your venue's shows from today through the next two weeks. Tonight's show is on top with a **Tonight** label. Each show has its date and time, a count like "3 of 40 checked in", and one big **Check in** button. Shows with the guest list off are there too. Hosts turn the guest list on in **Setup**.
+Not on the venue's team? Open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap **Guest / Attendee Check-In** instead. Only people who can check guests in see that button.
 
-Bookmark the Door tab on your phone's home screen to get there in one tap. Open the Door tab once, then use your browser's **Add to Home Screen** option on that page.
+To get to the Door tab in one tap next time, use your browser's **Add to Home Screen** option.
 
-On a promoter's team? Open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest / Attendee Check-In** button. Venue teams can use that button too.
-
-**Check in** and **Guest / Attendee Check-In** both open the show's guest list page (the show's page address with "guest-list" on the end). Only your team sees the Door tab and the button, and only your team gets the check-in screen there. Guests and the public never do.
-
-## The Check-In Screen
-
-The check-in screen is for checking people in and nothing else. Everything you set up before the show is on its own **Setup** screen.
-
-At the top:
-
-- **Back to event**, a small link back to the show's page.
-- A header that stays put as you scroll. It shows the show's name and time, how many people are in, like "12 of 60 in", and whether the guest list is on or off. Every ticket and every plus-one counts as one person, so a buyer with four tickets counts as four.
-- **Setup**, for people who set the show up, like the venue or promoter team owner or whoever made the show. See [Setup](#setup). Door staff don't see it.
-- **Find a name**. See [Find a Name](#find-a-name).
-
-Then the check-in lists. Each list is its own section, sorted A to Z, with its own count, like "3 of 20 in". Tap a title to fold a list away or open it again. The lists come in this order:
-
-- **Guest list**: people on the guest list, including comps and password claims, guests a band added, and people who marked themselves Going with their Extra Chill account and got a pass.
-- **Your own lists**, such as "WholyTickets" or "Paper list", one section each. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once).
-- **Extra Chill tickets**: ticket buyers, marked "Ticket ·" before their name.
-- **Ticket seller lists**, such as Eventbrite or Wholly Ticket: buyers you brought over from those sellers, each in their seller's own section. See [Bring In Ticket Buyers](hosting-a-guest-list.md#bring-in-ticket-buyers).
-- **Venue list** and **Promoter list**: people on the venue's or promoter's standing list. See [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md).
-
-A list with nobody on it doesn't show.
-
-Under each name is one small line saying where it came from:
-
-- the ticket app, like "Eventbrite", for imported buyers
-- the band's name, for guests a band added
-- "Photo import", for names read from a photo of a list
-- "Added by" and a name, for names someone on the team typed in
-
-Each name has a green **Check in** button. Tap it and the name gets a ✓ and a green **Checked in**, and the counts go up. People who are checked in fade back and move to the end of their list the next time the page loads. **Find a name** still finds them.
-
-To take a guest list pass off before check-in, tap **More** next to their name, then **Remove**. Paid tickets can't be removed this way; a seller can refund the order from the **Tickets** tab in Venue settings. A paid order can't be refunded after anyone on it checks in.
-
-## One Name, Several Tickets
-
-When one name holds more than one pass, like "Mike" with "Mike +1" through "Mike +9", or several tickets bought in one order, the list shows that name once with a count, like "2 of 10 in".
-
-- Tap **Check in one more** for each person who walks in with that name. The count goes up by one each tap. When everyone is in, you'll see **All checked in**.
-- If someone from the group will come in later on their own, tap **Name the rest**. Type their name next to one of the passes still out, then tap **Save names**. Leave a line blank to keep it under the group. Each named person gets their own row on the list and checks in on their own. Their spot doesn't change.
-
-## Setup
-
-Tap **Setup** at the top of the check-in screen. It's the show's page address with "guest-list/setup" on the end. Each part is folded up. Tap one to open it:
-
-- **Import list**: add names. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once).
-- **Team**: who can work the door. See [Manage Your Door Team](#manage-your-door-team).
-- **Bands**: band spots, invites, and requests. See [Inviting Bands to the Guest List](inviting-bands-to-the-guest-list.md).
-- **Guest list settings**: turn the guest list on or off, and pick who gets on, the spots, and the password. Going without a pass is listed here too. Turning the guest list off only closes it to new names. Everyone already on it stays on the check-in screen and can still be checked in, and the screen says "Guest list closed to new names".
-- **Share link & QR**: the guest list link, its QR code, and a **Buy tickets** QR when the show sells tickets. See [Sell Tickets at the Door](#sell-tickets-at-the-door).
-- **Owner's list**: your venue or promoter list.
-- **Sales report and door list download**. See [Download the Door List](#download-the-door-list).
-
-Ticket prices, ticket types, and codes aren't on either screen. Open **Guest list settings** and tap **Ticket setup**, or use the **Tickets** tab in Venue settings.
-
-Tap **Back to the door** to go back to the check-in screen.
-
-## Manage Your Door Team
-
-In **Setup**, open **Team** to see everyone on the show's venue or promoter team, A to Z. Each person has an **Access: On / Off** switch. Switch someone off to take away their access for now, and switch them back on any time without a new invite. Owners and you yourself have no switch.
-
-To add someone, type their email under **Add team member** and tap **Add team member**. They can check people in once they log in with that email. They get the check-in screen, not Setup.
-
-## Find a Name
-
-Type part of a name into **Find a name**. It searches every list at once. Only matching names stay on screen, lists with no match are hidden, and a folded list with a match opens, and a plus-one stays with the person they came with. Capital letters, accents, apostrophes and hyphens don't matter, so "jose" finds "José" and "obrien" or "o’brien" (the iPhone apostrophe) finds "O'Brien". If nothing matches, you'll see "No names match." If a name on the list is spelled one or two letters differently, you'll see "Not on the list. Close name: Sam Rivera (different spelling)". That name is not a match: check who they are before you search it and check them in. With no exact match, owners and managers also get a button to add them as a walk-up; door staff see only **Not on the list** (see [When Someone Isn't on the List](#when-someone-isnt-on-the-list)).
+The top of the check-in screen shows how many people are in, like "12 of 60 in." Every ticket and every plus-one counts as one person.
 
 ## Scan a Pass
 
-1. Point your phone's camera at the QR code on the guest's pass.
-2. Open the link it shows. You'll see the guest's name, the show, and the count.
-3. Tap **Check in**.
+1. Tap **Scan**, next to **Find a name**. It appears once the list has at least one name.
+2. Hold the QR code in front of your camera. The screen tells you when the person is checked in.
+3. If your camera doesn't work, type the code under **Ticket code** and tap **Check in ticket**.
 
-If the pass was already used, you'll see "Already checked in" and the time. Each guest list pass checks in one person, once. Venue and promoter list passes check in once per show.
+Each guest list pass or ticket checks in one person, once. Venue and promoter list passes check in once per show.
 
-If you see "This pass could not be verified," you're either logged out or logged in with an account that isn't on the show's team. Tap **Log In** and try again. The pass page is now available when you open a QR link; if you're on the show's team, it shows the name and a **Check in** button. Otherwise, the page keeps the attendee's details private and shows the general verification message.
+You can also scan with your phone's own camera. Open the link it shows, then tap **Check in**.
 
-## Check In by Name
+See "This pass could not be verified"? Log in with the account that's on the venue's team.
 
-Tap the green **Check in** next to a guest's name on the check-in list. The name gets a ✓ and the button turns into **Checked in**.
+## Find a Name
 
-## Sell Tickets at the Door
+1. Type part of a name into **Find a name**. It searches every list at once.
+2. Tap the green **Check in** button next to the name. It changes to **Checked in**.
 
-When the show sells tickets, **Share link & QR** in Setup shows a **Buy tickets** QR code. Walk-ups scan it with their phone camera and buy on the show's page, and their pass shows up on your check-in list. Check them in like any ticket buyer.
+If you see **ALREADY IN**, that person was checked in earlier. The time is next to it.
 
-The code shows only while tickets are on sale. Online sales stay open through the show, so it disappears when the show sells out or ends. Tap **Download Buy tickets QR** to print it for the door.
+Tapped the wrong person? Tap **Undo**. You can always undo your own check-ins. Anyone at the door can undo one within two minutes, and people who can open **Setup** can undo any of them.
 
-## Sales Report
+### What's on the List
 
-In Setup, open **Sales report and door list download** to see, in plain words:
+Names are grouped into sections, sorted A to Z:
 
-- **Sold**: how many tickets sold, and how many were refunded.
-- **Checked in**: how many ticket holders are in so far.
-- **Money**: what buyers paid, refunds, fees, and what you keep. Money and codes show for people who can manage the seller's payouts.
+- **Guest list:** guests added by name, by a band, or with the password, and people who got a pass by tapping Going.
+- **Your own lists**, such as "Paper list."
+- **Extra Chill tickets:** people who bought tickets on the show's page.
+- **Other ticket sellers**, such as Eventbrite or Wholly Ticket.
+- **Venue list** and **Promoter list:** people who get into every show. See [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md).
 
-People who manage the seller's payouts can also open **Tickets** in Venue settings to see buyers, sales totals, order status, and refund options across the seller's shows. Artist sellers can see their buyers, sales, and door list there too, but only artist members with finance access can view sales or manage ticket sales for the artist. A manager with finance access can grant it in **Profile Managers**. From the sales list, open a show's door list to check people in. Each order can be refunded only until someone on it checks in.
+A small line under a name can show who added it, such as a band.
 
-The ticket buyer's checkout shows **Ticket subtotal**, **Service fee**, and **Total** before payment. Ticket prices must be above zero; for free entry, use the guest list instead. If checkout times out, the tickets being held are released. The page says whether you can try again based on availability.
+## One Name, Several Tickets
 
-Turning ticket sales off while paid tickets exist stops new sales but keeps those tickets valid and does not refund anyone. To cancel the show and refund buyers, use **Show cancelled? Refund everyone** in **Tickets**. Orders with someone checked in are not refunded, and this action cannot be undone; ticket sales cannot reopen for a cancelled show.
+When one name holds several passes, you'll see it once with a count, like "2 of 10 in."
 
-## Download the Door List
-
-Save the door list before doors in case the signal drops. In Setup, open **Sales report and door list download**:
-
-- **Download printable door list** saves a page that opens on your phone with no signal, or prints on paper. Each list is A to Z with a box to tick as people come in.
-- **Download spreadsheet** saves everyone on the door list as a spreadsheet. Each name has:
-  - **Name** and **Email**
-  - **Source**: Ticket, Guest list, Eventbrite, the band that added them, or your venue or promoter list
-  - **Ticket type**, **Code**, and **Order reference** for ticket buyers
-  - **Checked in**: when they checked in, blank if they haven't yet
-
-Only your team can download them. Emails and codes for ticket buyers fill in for people who can manage the seller's payouts.
+- Tap **Check in one more** for each person who walks in.
+- If someone is coming later on their own, tap **Name the rest**, type their name, and tap **Save names**. They get their own line on the list.
 
 ## When Someone Isn't on the List
 
-A scanned pass might show one of these:
+If a search says **Not on the list**, try their first name, their last name, and other spellings. You may see a close name with a different spelling. Check who they are before you search for that name and check them in.
 
-- **"Not on the list. This guest was taken off the guest list."** The host removed them.
-- **"Not on the list. The venue has not approved this name yet."** A band sent the name, but no one has approved it.
-- **"Not on the list. The venue did not approve this name."** The name was turned down.
-- **"Not on the list. This pass only works at (venue) shows."** A venue or promoter list pass for a different venue or promoter.
-- **"Not on the list. This person was taken off the list."** They were removed from the venue or promoter list.
+Still not there? Get the venue owner or whoever made the show. Only people who can open **Setup** can add a walk-up:
 
-If someone has no pass, search for their first name, their last name, and other spellings. Check the band names under guests too.
+1. Search for the person's name in **Find a name**.
+2. Tap the green **Add "Their Name" and check in** button.
 
-Still not there? That's the owner's call. Door staff see only the red **Not on the list** with no add button: get the owner or a manager. Only owners and managers (the people who can open **Setup**) can add a walk-up, so nobody can talk their way in just by giving a name at the door. An owner or manager adds them right from the door screen:
+They're added and checked in with one tap, even if the guest list is full or turned off. The list shows who added them.
 
-1. Type their name into **Find a name**. When you see **Not on the list**, a green **Add "Their Name" and check in** button appears under it.
-2. Tap it once. They're added and checked in, the count goes up, you'll see "Checked in: Their Name (walk-up)", and the search clears for the next person.
+### When a Pass Says "Not on the List"
 
-Walk-ups land in the guest list section as **Walk-up, added by (your name)**, so everyone can see later who let each one in. The same line shows under **ALREADY IN** if someone searches them again. Door staff can't add walk-ups, even outside the door screen. Walk-ups work even when the guest list is full or turned off, since the owner already said yes.
+- **"This guest was taken off the guest list."** The host removed them.
+- **"The venue has not approved this name yet."** A band sent the name, and it's still waiting for approval.
+- **"The venue did not approve this name."** The name was turned down.
+- **"This pass only works at" another venue's or promoter's shows.** They have the wrong pass for tonight.
+- **"This person was taken off the list."** They're no longer on the venue or promoter list.
 
-A host can also add names ahead of time in **Setup** under **Import list**. See [Hosting a Guest List](hosting-a-guest-list.md).
+### Take Someone Off the List
+
+Tap **More** next to their name, then **Remove**. This works for guest list passes that haven't been checked in. It doesn't work for paid tickets.
+
+## If You Lose Signal
+
+If you see "Didn't save, no connection. Tap to try again," the check-in didn't go through. Tap again when you have a signal.
+
+To be safe, save the list before doors. You need to be able to open **Setup**.
+
+1. On the check-in screen, tap **Setup**.
+2. Open **Sales report and door list download**.
+3. Tap **Download printable door list**. It opens on your phone with no signal, or you can print it. Or tap **Download spreadsheet**.
+
+## Manage Your Door Team
+
+Venue owners can add door staff:
+
+1. On the check-in screen, tap **Setup**, then open **Team**.
+2. Type the person's email and tap **Add team member**. They can check people in once they log in with that email.
+
+To stop someone's access for now, switch them to **Access: Off**. Switch them back on any time without a new invite.
+
+## Sell Tickets at the Door
+
+While tickets are on sale, **Share link & QR** in **Setup** has a **Buy tickets** QR code that walk-ups can scan. Tap **Download Buy tickets QR** to print it. Buyers then show up on your check-in list.
+
+For prices, sales, and refunds, see [Selling Event Tickets](https://docs.extrachill.com/shop/selling-event-tickets/).

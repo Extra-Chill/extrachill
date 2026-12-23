@@ -296,9 +296,9 @@ function ec_get_artist_profile_data( $artist_id, $overrides = array() ) {
 		'bandcamp_url'      => $meta['_bandcamp_url'][0] ?? '',
 		'social_links'      => $social_links,
 		'header_image_id'   => $header_image_id,
-		'header_image_url'  => $header_image_id ? wp_get_attachment_url( $header_image_id ) : '',
+		'header_image_url'  => $header_image_id ? (string) wp_get_attachment_url( $header_image_id ) : '',
 		'profile_image_id'  => $profile_image_id,
-		'profile_image_url' => $profile_image_id ? get_the_post_thumbnail_url( $artist_id, 'large' ) : '',
+		'profile_image_url' => $profile_image_id ? (string) get_the_post_thumbnail_url( $artist_id, 'large' ) : '',
 		'link_page_id'      => function_exists( 'ec_get_link_page_id' ) ? (int) ec_get_link_page_id( $artist_id ) : 0,
 	);
 
@@ -310,11 +310,11 @@ function ec_get_artist_profile_data( $artist_id, $overrides = array() ) {
 	}
 	if ( isset( $overrides['header_image_id'] ) ) {
 		$data['header_image_id']  = $overrides['header_image_id'];
-		$data['header_image_url'] = $overrides['header_image_id'] ? wp_get_attachment_url( $overrides['header_image_id'] ) : '';
+		$data['header_image_url'] = $overrides['header_image_id'] ? (string) wp_get_attachment_url( $overrides['header_image_id'] ) : '';
 	}
 	if ( isset( $overrides['profile_image_id'] ) ) {
 		$data['profile_image_id']  = $overrides['profile_image_id'];
-		$data['profile_image_url'] = $overrides['profile_image_id'] ? wp_get_attachment_url( $overrides['profile_image_id'] ) : '';
+		$data['profile_image_url'] = $overrides['profile_image_id'] ? (string) wp_get_attachment_url( $overrides['profile_image_id'] ) : '';
 	}
 	if ( isset( $overrides['social_links'] ) && is_array( $overrides['social_links'] ) ) {
 		$data['social_links'] = $overrides['social_links'];
@@ -350,6 +350,20 @@ function ec_render_social_icon( $social_data, $social_manager = null ) {
 		'social_manager' => $social_manager,
 	);
 	return ec_render_template( 'social-icon', $template_args );
+}
+
+/**
+ * URL of an artist image, or null when there is none.
+ *
+ * WordPress answers false for an image that has been deleted, which ability
+ * output schemas refuse, failing the whole response.
+ *
+ * @param mixed  $attachment_id Attachment ID, or an empty value.
+ * @param string $size          Image size.
+ */
+function ec_artist_image_url( $attachment_id, string $size ): ?string {
+	$url = absint( $attachment_id ) ? wp_get_attachment_image_url( absint( $attachment_id ), $size ) : false;
+	return $url ? $url : null;
 }
 
 function ec_render_social_icons_container( $social_links, $position = 'above', $social_manager = null ) {

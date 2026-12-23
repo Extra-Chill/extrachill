@@ -4,6 +4,9 @@
     "tests/artist-links-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/bootstrap-optional-plugins-absent-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/ticket-checkout.php": {
       "environment": "standalone-php"
     },

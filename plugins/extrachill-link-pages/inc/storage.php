@@ -239,6 +239,53 @@ function ec_sanitize_link_page_links_locked( $links, $link_page_id, $existing_id
 	return ec_normalize_link_page_links( $links, $link_page_id, $existing_ids, $existing_sections );
 }
 
+/**
+ * Resolve a link's expires_at value to the instant it names.
+ *
+ * A value without an offset is read in the site's time zone. Only a complete,
+ * valid calendar date counts: relative or partial input ("now", "20:00") would
+ * otherwise resolve against the current time and expire the link.
+ *
+ * @param mixed $value Stored or submitted expires_at value.
+ * @return DateTimeImmutable|null Instant, or null when there is no usable date.
+ */
+function ec_link_page_expiration_datetime( $value ) {
+	if ( ! is_string( $value ) || '' === trim( $value ) ) {
+		return null;
+	}
+	$parts = date_parse( $value );
+	if ( $parts['error_count'] || $parts['warning_count'] || isset( $parts['relative'] ) || false === $parts['year'] || false === $parts['month'] || false === $parts['day'] ) {
+		return null;
+	}
+	try {
+		return new DateTimeImmutable( $value, wp_timezone() );
+	} catch ( Exception $exception ) {
+		return null;
+	}
+}
+
+/** Give an expires_at value an explicit offset; unparseable text is returned unchanged. */
+function ec_normalize_link_page_expiration( $value ) {
+	$expires = ec_link_page_expiration_datetime( $value );
+	return $expires ? $expires->format( DATE_ATOM ) : (string) $value;
+}
+
+/** Give every expires_at in stored links (sectioned or legacy flat) an explicit offset. */
+function ec_normalize_link_page_link_expirations( $links ) {
+	foreach ( $links as &$item ) {
+		if ( ! is_array( $item ) ) {
+			continue;
+		}
+		if ( isset( $item['links'] ) && is_array( $item['links'] ) ) {
+			$item['links'] = ec_normalize_link_page_link_expirations( $item['links'] );
+		} elseif ( ! empty( $item['expires_at'] ) && is_string( $item['expires_at'] ) ) {
+			$item['expires_at'] = ec_normalize_link_page_expiration( $item['expires_at'] );
+		}
+	}
+	unset( $item );
+	return $links;
+}
+
 /** Normalize draft links without allocating IDs when no page ID is supplied. */
 function ec_normalize_link_page_links( $links, $link_page_id, $existing_ids, $existing_sections, $preview = false ) {
 	$legacy_flat = ! empty( $links ) && isset( $links[0]['link_text'] ) && ! isset( $links[0]['links'] );
@@ -356,7 +403,7 @@ function ec_normalize_link_page_links( $links, $link_page_id, $existing_ids, $ex
 					$item['thumbnail_url'] = ec_link_page_thumbnail_url( $link['thumbnail_url'] );
 				}
 				if ( ! empty( $link['expires_at'] ) ) {
-					$item['expires_at'] = sanitize_text_field( wp_unslash( (string) $link['expires_at'] ) );
+					$item['expires_at'] = ec_normalize_link_page_expiration( sanitize_text_field( wp_unslash( (string) $link['expires_at'] ) ) );
 				}
 				$clean['links'][] = $item;
 			}
@@ -700,6 +747,7 @@ function ec_read_link_page_persistence( $link_page_id, $overrides = array() ) {
 	}
 	$styles        = get_post_meta( $link_page_id, '_link_page_custom_css_vars', true );
 	$links         = get_post_meta( $link_page_id, '_link_page_links', true );
+	$links         = is_array( $links ) ? ec_normalize_link_page_link_expirations( $links ) : $links;
 	$defaults      = ec_link_page_defaults_for( 'styles' );
 	$stored_styles = is_array( $styles ) ? $styles : array();
 	$styles        = array_merge( $defaults, $stored_styles );
@@ -1231,7 +1279,8 @@ function ec_provision_owned_link_page_internal( $owner_reference, $title, $slug,
 	if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) || ! method_exists( $wpdb, 'prepare' ) ) {
 		return new WP_Error( 'link_page_owner_lock_unsupported', 'Link Page provisioning requires owner advisory lock support.' );
 	}
-	$lock_name = 'ec_link_page_owner:' . hash( 'sha256', $owner_reference );
+	// MySQL rejects advisory lock names longer than 64 characters.
+	$lock_name = 'ec_link_page_owner:' . md5( $owner_reference );
 	$acquired  = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Owner lock serializes provisioning before a page exists.
 	if ( '1' !== (string) $acquired ) {
 		return new WP_Error( 'link_page_owner_lock_failed', 'The Link Page owner provisioning lock could not be acquired.' );
@@ -1475,8 +1524,9 @@ function ec_cleanup_expired_link_page_links() {
 			if ( empty( $link['expires_at'] ) ) {
 				return true;
 			}
-			$expires = strtotime( (string) $link['expires_at'] );
-			$keep    = false !== $expires && $now < $expires;
+			// A value that names no instant never removes the link.
+			$expires = ec_link_page_expiration_datetime( $link['expires_at'] );
+			$keep    = null === $expires || $now < $expires->getTimestamp();
 			$changed = $changed || ! $keep;
 			return $keep;
 		};

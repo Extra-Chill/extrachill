@@ -279,26 +279,9 @@ function social_source_attribution( int $review_post_id ) {
 		return social_attribution_error();
 	}
 
-	$switched = get_current_blog_id() !== $main_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $main_blog_id );
-	}
-
-	try {
-		$source    = get_post( $source_post_id );
-		$canonical = $source instanceof \WP_Post ? get_permalink( $source ) : false;
-		if (
-			! $source instanceof \WP_Post
-			|| 'publish' !== $source->post_status
-			|| ! is_string( $canonical )
-			|| ! hash_equals( $canonical, $source_url )
-		) {
-			return social_attribution_error();
-		}
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
+	$canonical = ec_blog_published_article_url( $source_post_id );
+	if ( '' === $canonical || ! hash_equals( $canonical, $source_url ) ) {
+		return social_attribution_error();
 	}
 
 	return array(
@@ -353,18 +336,7 @@ function resolve_legacy_social_asset( string $url ): string {
 		return '';
 	}
 
-	$switched = get_current_blog_id() !== $main_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $main_blog_id );
-	}
-
-	try {
-		$attachment_id = attachment_url_to_postid( $url );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	$attachment_id = ec_blog_attachment_id_for_url( $url );
 
 	return $attachment_id > 0 ? $main_blog_id . ':' . $attachment_id : '';
 }

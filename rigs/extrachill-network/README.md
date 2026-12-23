@@ -23,7 +23,8 @@ multisite topology, release-zip mounting, and the theme-remote-sourcing gap).
 - **Components** (`components.json`): every network-active and per-site plugin
   plus the shared theme, each defaulting to its owning repository's **latest
   GitHub Release zip** (`.../releases/latest/download/<asset>.zip`) or, for
-  WordPress.org-hosted third-party plugins, `downloads.wordpress.org`. A
+  WordPress.org-hosted third-party plugins, a pinned `downloads.wordpress.org`
+  zip (see "WordPress.org plugin pins" below). A
   component released from another monorepo declares `releaseTagPrefix` (the
   Data Machine extensions use `<slug>-v`, because `releases/latest` in
   `Extra-Chill/data-machine` belongs to core); the rig pins it to the newest
@@ -235,16 +236,57 @@ ever silently converted into a pass.
 
 ### Regression journeys in CI
 
-`.github/workflows/journeys.yml` runs selected journeys nightly, on rig PRs,
-and on demand (`workflow_dispatch` with a `journeys` JSON array). It boots
-the network from Homeboy packages for the checked-out commit and release
-artifacts for external components, then uploads the browser evidence. The
+`.github/workflows/journeys.yml` runs the regression journeys nightly, on `main`
+after merges, and on demand (`workflow_dispatch`, optionally with a `journeys`
+JSON array). Pull requests run no journeys: the required `Journeys on the
+network rig` check passes there with an empty selection. A broken journey is
+therefore found after the merge and can already have been released. To run
+journeys before merging, dispatch the workflow on the branch:
+`gh workflow run journeys.yml --ref <branch>`.
+
+What a push to `main` runs:
+
+- **Merge:** every default journey if anything journey-relevant changed since
+  the last push run that ran them all, otherwise none. If that run cannot be
+  determined, every journey runs. A started run is never cancelled, and GitHub
+  keeps only the newest pending one, so merges that land close together share a
+  run. A failure alerts `#alerts`; a cancelled run does not.
+- **Release commit** (`release(...)` or `release:`): one journey, to refresh the
+  package cache. It has its own concurrency group and does not count as a full
+  run.
+
+Each journey job boots the network from Homeboy packages for the checked-out
+commit and release artifacts for external components, then uploads the browser evidence. The
 packaging step provisions WP Codebox, and the runner uses preinstalled Google
 Chrome (`WP_CODEBOX_BROWSER_CHANNEL=chrome`). The job fails before boot if
 it cannot execute either tool. A journey opts into regression semantics by
 pinning its known findings to issues in its grade (see
 `journeys/musician-link-page-onboarding/README.md`), so a new finding, or a
 pinned one that now passes, fails the run.
+
+The `network-journeys-<journey>` artifact holds, next to `result.json` and the
+last browser step's files:
+
+- `php-errors-<journey>.log`: every PHP error from the journey's seed to its
+  grade. Journey boots mount the deploy gate's `gate/php-error-log.php`, and
+  `gate/php-error-export.php` exports the log after the grade, even when steps
+  failed or WordPress no longer loads. It keeps the first and last 128 KB and
+  removes credentials (tokens, passwords, cookies, stack-trace string
+  arguments, failed-query values) before the log leaves the sandbox.
+- `failed-browser-steps/<step index>-<journey>-<step>/`: `network.jsonl` and
+  `console.jsonl` of each failed browser step. WP Codebox writes every step to
+  the same `files/browser/`, so `journey-evidence.mjs` copies the logs while the
+  recipe runs. Every journey step captures both logs, whatever its
+  `journey.json` lists.
+
+When a journey fails, the job summary lists its distinct PHP fatals and the
+server errors (HTTP 5xx) of each failed browser step. This is diagnostic only:
+the grade and the crash rules decide the outcome, so a passing journey that
+logged a fatal still passes. A run that hits the recipe timeout has no PHP log.
+
+If the boot stops because a plugin, theme or WordPress zip could not be
+downloaded, the job summary says "Infrastructure failure", with the URL and
+HTTP status. No journey was judged; re-run the job.
 
 ### Demo Mode
 
@@ -346,6 +388,31 @@ The package map takes precedence over individual source overrides for
 monorepo components. For external components, source overrides and release
 pins/defaults still work as before. Excluded components still require
 explicit opt-in and overrides.
+
+## WordPress.org plugin pins
+
+Every `"source": "wporg"` entry in `components.json` pins a `version` and the
+`sha256` of `https://downloads.wordpress.org/plugin/<slug>.<version>.zip`. The
+rig passes both to WP Codebox, which rejects any other zip. To move every pin
+to the current stable release, or only the slugs you name:
+
+```bash
+node rigs/extrachill-network/refresh-pins.mjs [slug ...]
+```
+
+Commit the `components.json` diff. Also run it if a boot fails with
+`sha256 mismatch`, which means WordPress.org rebuilt that version's zip. A pin
+follows the stable release, not the unversioned URL: that one serves trunk,
+which for bbPress is a 2.7 alpha.
+
+A source override replaces the pinned zip, and its hash is not checked.
+
+With WP Codebox 0.62.3 or later, set `WP_CODEBOX_SOURCE_CACHE_DIR` to a
+directory to reuse pinned zips between boots. The journeys workflow does this
+and keeps the directory in the Actions cache, keyed by the pinned hashes. The
+`anonymous-event-submission` job of a push to `main` saves it once it holds
+every pinned zip; every journey restores it. Older WP Codebox versions ignore
+the variable and download each time. WordPress itself is not pinned or cached.
 
 ## Theme sourcing
 

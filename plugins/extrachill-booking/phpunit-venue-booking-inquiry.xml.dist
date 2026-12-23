@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!-- venue-booking-inquiry: renders the inquiry block on real WordPress multisite. -->
+		<testsuite name="venue-booking-inquiry">
+			<file>tests/Unit/VenueBookingInquiryRenderTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>

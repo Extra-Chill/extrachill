@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Targeted tests: python3 deploy/tests/deploy-monorepo-test.py (requires PyYAML)."""
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +23,17 @@ RELEASE_RULES = Path(os.environ.get("HOMEBOY_ACTION_DIR") or ROOT / "deploy/test
 
 def components(path):
     return json.loads((ROOT / path).read_text())["components"]
+
+
+def expression(text, **values):
+    """Evaluate the small part of GitHub's expression syntax these workflows use."""
+    def value(match):
+        python = re.sub(r"\b(?:github|inputs|needs)(?:\.[\w-]+)+", lambda m: f"get({m[0]!r})", match[1])
+        python = re.sub(r"!(?!=)", " not ", python.replace("&&", " and ").replace("||", " or "))
+        return str(eval(python.strip(), {  # noqa: S307 - checked-in workflow text
+            "get": lambda key: values.get(key, ""), "format": str.format, "cancelled": lambda: False,
+            "startsWith": lambda text, prefix: text.lower().startswith(prefix.lower())}))
+    return re.sub(r"\$\{\{(.*?)\}\}", value, text)
 
 
 class MonorepoDeployTest(unittest.TestCase):
@@ -178,6 +191,57 @@ class MonorepoDeployTest(unittest.TestCase):
                         self.assertEqual(outputs["deploy_command"], f"deploy extrachill-monorepo --ref {expected} --outdated {flags}")
                     self.assertEqual(git("rev-parse", "HEAD"), older)
 
+    def test_release_waits_after_a_merge_and_releases_mains_tip(self):
+        release = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+        triggers = release[True] if True in release else release["on"]
+        self.assertEqual(set(triggers), {"push", "workflow_dispatch"})
+        self.assertEqual(triggers["push"], {"branches": ["main"]})
+        self.assertEqual(set(triggers["workflow_dispatch"]["inputs"]), {"dry-run", "component", "bump"})
+        window, job = release["jobs"]["window"], release["jobs"]["release"]
+        self.assertEqual(window["environment"], "release-window")
+        self.assertEqual(job["needs"], "window")
+        # One release at a time, and a newer pending one never cancels an older one.
+        self.assertEqual(job["concurrency"], {"group": "release", "cancel-in-progress": False, "queue": "max"})
+        self.assertIs(release["concurrency"]["cancel-in-progress"], False)
+        # Without prepared-ref a run is skipped as stale once main has moved.
+        self.assertEqual(job["with"]["prepared-ref"],
+                         "${{ inputs.component == '' && github.ref == 'refs/heads/main' && 'main' || '' }}")
+
+        def plan(event, run_id, message="", **inputs):
+            context = {"github.event_name": event, "github.run_id": run_id, "github.event.head_commit.message": message,
+                       **{f"inputs.{name}": value for name, value in inputs.items()}}
+            waits = expression(window["if"], **context) == "True"
+            releases = expression(job["if"], **context, **{"needs.window.result": "success" if waits else "skipped"})
+            return (expression(release["run-name"], **context), expression(release["concurrency"]["group"], **context),
+                    waits, releases == "True")
+
+        # Merges share a group, so one waits and the newest stays pending.
+        for run_id, message in ((1, "fix(shop): payout (#1)"), (2, "fix: release(x) wording"), (3, "released: x")):
+            self.assertEqual(plan("push", run_id, message), ("Release all", "release-window", True, True), message)
+        # Release commits do nothing and never replace a pending merge.
+        for run_id, message in ((4, "release(extrachill-events): v1.0.0"), (5, "release: v1.0.0")):
+            self.assertEqual(plan("push", run_id, message),
+                             ("Release skipped (release commit)", f"release-run-{run_id}", False, False), message)
+        # Manual runs skip the wait and are not queued behind a waiting run.
+        self.assertEqual(plan("workflow_dispatch", 6), ("Release all", "release-run-6", False, True))
+        self.assertEqual(plan("workflow_dispatch", 7, component="plugins/users"),
+                         ("Release plugins/users", "release-run-7", False, True))
+        self.assertEqual(plan("workflow_dispatch", 8, **{"dry-run": True})[0], "Release all (dry run)")
+        # release-train.py tells full manual runs from partial ones by this title.
+        self.assertIn("FULL_RUN_TITLE = 'Release all'", (ROOT / "deploy/release-train.py").read_text())
+
+    def test_only_deploying_runs_join_the_production_queue(self):
+        def group(event, conclusion=""):
+            return expression(DEFINITION["concurrency"]["group"], **{
+                "github.event_name": event, "github.run_id": 9, "github.event.workflow_run.conclusion": conclusion})
+
+        # The queue keeps one pending run: a no-op must not replace a deploy.
+        for conclusion in ("skipped", "cancelled", "failure"):
+            self.assertEqual(group("workflow_run", conclusion), "deploy-skipped-9")
+        self.assertEqual(group("workflow_run", "success"), "deploy-main")
+        for event in ("schedule", "workflow_dispatch", "repository_dispatch"):
+            self.assertEqual(group(event), "deploy-main")
+
     def test_release_train_step_contract(self):
         checkout = STEPS["Check out Release's component rule"]
         train = STEPS["Check monorepo release train"]
@@ -254,8 +318,8 @@ class MonorepoDeployTest(unittest.TestCase):
             def done(number, head, conclusion="success"):
                 return {"run_number": number, "status": "completed", "conclusion": conclusion, "head_sha": head}
 
-            def active(number, head):
-                return {"run_number": number, "status": "queued", "conclusion": None, "head_sha": head}
+            def active(number, head, status="queued"):
+                return {"run_number": number, "status": status, "conclusion": None, "head_sha": head}
 
             # Users released; the Release run for its release commit is queued.
             # Events has an unevaluated commit: defer, naming only events.
@@ -270,11 +334,37 @@ class MonorepoDeployTest(unittest.TestCase):
             outputs, _ = run([active(5, users_release), done(4, users_release, "failure"), done(3, evaluated)])
             self.assertEqual(outputs["deferred"], "true")
 
-            # Nothing left to finish the train: never strand released packages.
-            outputs, log = run([done(3, evaluated)])
-            self.assertEqual(outputs["deferred"], "false")
+            # No Release run is active, but users released its part of the
+            # merge: wait for the next Release run instead of splitting the set.
+            outputs, log = run([done(4, merge, "cancelled"), done(3, evaluated)])
+            self.assertEqual(outputs["deferred"], "true")
             self.assertEqual(outputs["in_flight"], "artist-platform,events")
-            self.assertIn("::warning::unreleased commits on artist-platform, events", log)
+            self.assertIn("release train incomplete", outputs["message"])
+            self.assertNotIn("::warning::", log)
+
+            # Neither did a skipped run for a release commit.
+            outputs, _ = run([{**done(4, users_release, "skipped"), "event": "push"}, done(3, evaluated)])
+            self.assertEqual(outputs["deferred"], "true")
+
+            # The run triggered before the merge released main's tip: what it left
+            # below its last release commit is held back, not half released. A
+            # run that completed before that release evaluated none of it.
+            for hours, deferred in ((1, "false"), (-1, "true")):
+                completed = (datetime.now(timezone.utc) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                outputs, _ = run([{**done(3, evaluated), "updated_at": completed}])
+                self.assertEqual(outputs["deferred"], deferred, completed)
+            # A manual run started later but finished first; both count.
+            outputs, _ = run([done(5, evaluated), done(4, users_release)])
+            self.assertEqual(outputs["deferred"], "false")
+
+            # A single-component or dry run evaluated nothing for the others.
+            for title in ("Release plugins/users", "Release all (dry run)"):
+                manual = {**done(4, merge), "event": "workflow_dispatch", "display_title": title}
+                outputs, _ = run([manual, done(3, evaluated)])
+                self.assertEqual(outputs["deferred"], "true", title)
+            # A full manual run did, so what it left unreleased is held back.
+            outputs, _ = run([{**manual, "display_title": "Release all"}, done(3, evaluated)])
+            self.assertEqual(outputs["deferred"], "false")
 
             # Unknown Release state fails closed for the monorepo scope only.
             outputs, _ = run(None)
@@ -291,6 +381,26 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertEqual(outputs["in_flight"], "")
             self.assertIn("release train settled", outputs["message"])
             self.assertNotIn("::warning::", log)
+
+            # Between releases (#2846): a merge waits whole for the next
+            # Release run. Earlier releases ship, without a warning.
+            released = git("rev-parse", "HEAD")
+            touch("users", "next")
+            touch("events", "next")
+            git("commit", "-am", "feat: next change")
+            outputs, log = run([done(6, released)])
+            self.assertEqual(outputs["deferred"], "false")
+            self.assertEqual(outputs["in_flight"], "")
+            self.assertIn("unreleased commits on events, users wait for the next Release run", outputs["message"])
+            self.assertNotIn("::", log)
+            # Runs held by the timer or behind another run are not releasing (#2871).
+            head = git("rev-parse", "HEAD")
+            outputs, _ = run([active(8, head, "pending"), active(7, head, "waiting"), done(6, released)])
+            self.assertEqual(outputs["deferred"], "false")
+            # Once that Release run starts, the monorepo scope waits for it.
+            for status in ("queued", "in_progress"):
+                outputs, _ = run([active(8, head, "pending"), active(7, head, status), done(6, released)])
+                self.assertEqual(outputs["deferred"], "true", status)
 
             # Evaluated at main's tip, not at the checkout's HEAD.
             git("checkout", "--quiet", "--detach", evaluated)
@@ -579,12 +689,11 @@ class MonorepoDeployTest(unittest.TestCase):
             "- extrachill-cache 1.3.9 → 1.4.0",
         ]
         bullets = [
-            "• reject tracker emails in venue contact parser (data-machine-events)",
+            "• reject tracker emails in venue contact parser (data-machine-events, extrachill-events)",
             "• import Dice.fm lineups (data-machine-events)",
             "• Update homeboy to 0.548.0 (wp-coding-agents)\n\u2003◦ accept object-cache checkouts"
             "\n\u2003◦ name the missing destination",
             "• classify TicketWeb Event Discovery plugin venues (extrachill-events)",
-            "• reject tracker emails in venue contact parser (extrachill-events)",
         ]
         full = "\n".join(versions + ["", "**Deployment log**"] + bullets)
         self.assertEqual(self.deployment_log("--log", "4000"), full)

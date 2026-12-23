@@ -219,9 +219,6 @@ ec_gate_seed_surface(
 		update_option( '_bbp_include_root', 0 );
 		update_option( '_bbp_forum_slug', 'r' );
 		update_option( '_bbp_topic_slug', 't' );
-		// The probe blocks third-party hosts; avatar <img>s hit secure.gravatar.com and
-		// Chrome logs the blocked load as a console error (Automattic/wp-codebox#2698).
-		update_option( 'show_avatars', 0 );
 		$now   = current_time( 'mysql' );
 		$forum = ec_gate_ensure_post(
 			'forum',

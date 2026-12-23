@@ -29,8 +29,22 @@ defined( 'ABSPATH' ) || exit;
 /** Claim anchor type stored in the network claims table. Not a membership team type. */
 const EC_ARTIST_CLAIM_TEAM_TYPE = 'events_artist';
 
-/** User meta: claim ID => { url: claimant-supplied evidence URL, version: claim version last counted }. */
+/**
+ * User meta: claim ID => {
+ *   url: claimant-supplied evidence URL,
+ *   version: claim version last counted,
+ *   email_on_page: whether the claimant's email was on the fetched evidence page,
+ *   checked_at: UTC time of that fetch,
+ *   check_error: why the page could not be checked, only when it could not
+ * }.
+ */
 const EC_ARTIST_CLAIM_EVIDENCE_META = 'ec_artist_claim_evidence';
+
+/** Seconds allowed per evidence page request (each redirect hop is one request). */
+const EC_ARTIST_CLAIM_EVIDENCE_TIMEOUT = 4;
+
+/** Most bytes of an evidence page that are read. */
+const EC_ARTIST_CLAIM_EVIDENCE_MAX_BYTES = 1048576;
 
 /** Events-site transient prefix for claim state cached by older Events builds (extrachill#2334). */
 const EC_ARTIST_CLAIM_EVENTS_STATE_CACHE_PREFIX = 'extrachill_events_artist_claim_state_';
@@ -166,15 +180,7 @@ function ec_artist_claim_bind( array $claim, int $artist_id = 0 ) {
 	if ( $events_blog_id > 0 ) {
 		$purge_page = function_exists( 'extrachill_cache_delete_url' ) && function_exists( 'ec_artist_claim_term_url' );
 		$events_url = $purge_page ? ec_artist_claim_term_url( $events_term_id ) : '';
-		switch_to_blog( $events_blog_id );
-		try {
-			delete_transient( EC_ARTIST_CLAIM_EVENTS_STATE_CACHE_PREFIX . $events_term_id );
-			if ( $purge_page ) {
-				extrachill_cache_delete_url( $events_url ); // Defaults to the current (Events) blog.
-			}
-		} finally {
-			restore_current_blog();
-		}
+		extrachill_events_invalidate_artist_claim_cache( $events_term_id, $events_url );
 	}
 
 	return array(
@@ -270,20 +276,11 @@ function ec_artist_claim_create_profile( string $name, int $claimant, int $canon
  * @return int|WP_Error
  */
 function ec_artist_claim_insert_canonical_term( array $events, int $main_blog_id ) {
-	switch_to_blog( $main_blog_id );
-	try {
-		$existing = get_term_by( 'slug', $events['slug'], 'artist' );
-		if ( $existing instanceof WP_Term ) {
-			return (int) $existing->term_id;
-		}
-		$inserted = wp_insert_term( $events['name'], 'artist', array( 'slug' => $events['slug'] ) );
-	} finally {
-		restore_current_blog();
-	}
-	if ( is_wp_error( $inserted ) || empty( $inserted['term_id'] ) ) {
+	$created = ec_network_artist_ensure_term( (string) ( $events['name'] ?? '' ), (string) ( $events['slug'] ?? '' ), $main_blog_id );
+	if ( ! $created['id'] ) {
 		return new WP_Error( 'artist_term_creation_failed', __( 'The canonical artist term could not be created.', 'extrachill-artist-platform' ), array( 'retryable' => true ) );
 	}
-	return (int) $inserted['term_id'];
+	return $created['id'];
 }
 
 /**
@@ -295,21 +292,11 @@ function ec_artist_claim_insert_canonical_term( array $events, int $main_blog_id
  * @return true|WP_Error
  */
 function ec_artist_claim_map_events_term( int $canonical, int $events_term_id, int $main_blog_id ) {
-	switch_to_blog( $main_blog_id );
-	try {
-		wp_cache_delete( $canonical, 'term_meta' );
-		$current = absint( get_term_meta( $canonical, EC_ARTIST_CLAIM_EVENTS_MAPPING_META, true ) );
-		if ( $current === $events_term_id ) {
-			return true;
-		}
-		if ( $current > 0 ) {
-			return ec_artist_claim_mapping_conflict_error();
-		}
-		$updated = update_term_meta( $canonical, EC_ARTIST_CLAIM_EVENTS_MAPPING_META, $events_term_id );
-	} finally {
-		restore_current_blog();
+	$status = ec_network_artist_set_events_mapping( $canonical, $events_term_id, $main_blog_id );
+	if ( 'conflict' === $status ) {
+		return ec_artist_claim_mapping_conflict_error();
 	}
-	return false === $updated || is_wp_error( $updated )
+	return 'saved' !== $status
 		? new WP_Error( 'artist_mapping_write_failed', __( 'The Events artist mapping could not be saved.', 'extrachill-artist-platform' ), array( 'status' => 503 ) )
 		: true;
 }
@@ -323,6 +310,9 @@ function ec_artist_claim_map_events_term( int $canonical, int $events_term_id, i
  *   links (a bound profile's socials, or anything added via the
  *   `extrachill_artist_claim_known_urls` filter).
  * - `slug_in_url`: the artist slug appears in the supplied URL.
+ * - `email_on_evidence_page`: the claimant's email was on the supplied page
+ *   when it was last checked (free mail providers count). Read from the
+ *   evidence record; this function never makes a network call.
  *
  * @param array $claim Hydrated claim.
  * @return array{evidence_url:string,signals:array<string,bool>}
@@ -336,6 +326,7 @@ function ec_artist_claim_evidence( array $claim ): array {
 		'email_domain_matches_url' => false,
 		'url_matches_known_link'   => false,
 		'slug_in_url'              => false,
+		'email_on_evidence_page'   => ! empty( $record['email_on_page'] ),
 	);
 	if ( '' === $url ) {
 		return array(
@@ -384,6 +375,172 @@ function ec_artist_claim_evidence( array $claim ): array {
 		'evidence_url' => $url,
 		'signals'      => $signals,
 	);
+}
+
+/**
+ * Fetch an evidence page once and look for the claimant's email on it.
+ *
+ * Fails closed: a page that cannot be fetched is not a match, and the reason is
+ * recorded as `check_error`.
+ *
+ * @param string $url   Evidence URL.
+ * @param string $email Claimant email address.
+ * @return array{email_on_page:bool,checked_at:string,check_error?:string}
+ */
+function ec_artist_claim_check_evidence_page( string $url, string $email ): array {
+	$result   = array(
+		'email_on_page' => false,
+		'checked_at'    => gmdate( 'Y-m-d H:i:s' ),
+	);
+	$response = wp_safe_remote_get(
+		$url,
+		array(
+			'timeout'             => EC_ARTIST_CLAIM_EVIDENCE_TIMEOUT,
+			'redirection'         => 2,
+			'limit_response_size' => EC_ARTIST_CLAIM_EVIDENCE_MAX_BYTES,
+		)
+	);
+	if ( is_wp_error( $response ) ) {
+		$result['check_error'] = (string) $response->get_error_code();
+		return $result;
+	}
+	$status = (int) wp_remote_retrieve_response_code( $response );
+	if ( 200 !== $status ) {
+		$result['check_error'] = 'http_status_' . $status;
+		return $result;
+	}
+	$body                    = wp_remote_retrieve_body( $response );
+	$result['email_on_page'] = ec_artist_claim_html_has_email( $body, $email );
+	if ( ! $result['email_on_page'] && strlen( $body ) >= EC_ARTIST_CLAIM_EVIDENCE_MAX_BYTES ) {
+		// The rest of the page was never read, so "not found" is not a finding.
+		$result['check_error'] = 'page_too_large';
+	}
+	return $result;
+}
+
+/**
+ * Whether a page contains one full email address, in text or a `mailto:` link.
+ *
+ * Case-insensitive. Decodes HTML entities and percent-encoding, and accepts the
+ * simple `name [at] example [dot] com` and `name at example dot com` spellings.
+ * A longer address that merely contains this one does not count.
+ *
+ * @param string $html  Page HTML.
+ * @param string $email Email address.
+ */
+function ec_artist_claim_html_has_email( string $html, string $email ): bool {
+	$email = trim( $email );
+	$at    = strrpos( $email, '@' );
+	if ( ! $at || strlen( $email ) - 1 === $at ) {
+		return false;
+	}
+	$labels  = array_map(
+		static function ( string $label ): string {
+			return preg_quote( $label, '#' );
+		},
+		explode( '.', substr( $email, $at + 1 ) )
+	);
+	$pattern = '#(?<![a-z0-9._%+\-])' . preg_quote( substr( $email, 0, $at ), '#' )
+		. '(?:\s*(?:@|\[\s*at\s*\]|\(\s*at\s*\))\s*|\s+at\s+)'
+		. implode( '(?:\.|\s*(?:\[\s*dot\s*\]|\(\s*dot\s*\))\s*|\s+dot\s+)', $labels )
+		. '(?![a-z0-9\-]|\.[a-z0-9])#i';
+	// Decoded non-breaking spaces are ordinary spaces here.
+	$text = str_replace( "\u{00A0}", ' ', html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+	return 1 === preg_match( $pattern, $text ) || 1 === preg_match( $pattern, rawurldecode( $text ) );
+}
+
+/**
+ * Save a pending claim's evidence record, checking its page when it is new.
+ *
+ * The page is fetched once per claim version and URL: a repeat submission of
+ * the same pending claim reuses the stored result.
+ *
+ * @param array  $claim        Hydrated claim.
+ * @param string $evidence_url Sanitized evidence URL, or '' to keep the stored one.
+ * @param bool   $force        Check the page again even if it was already checked.
+ * @return array{record:array,is_new:bool} Stored record, and whether this claim version is newly counted.
+ */
+function ec_artist_claim_record_evidence( array $claim, string $evidence_url = '', bool $force = false ): array {
+	$claimant = (int) $claim['claimant_user_id'];
+	$claim_id = (int) $claim['id'];
+	$stored   = get_user_meta( $claimant, EC_ARTIST_CLAIM_EVIDENCE_META, true );
+	$stored   = is_array( $stored ) ? $stored : array();
+	$previous = isset( $stored[ $claim_id ] ) && is_array( $stored[ $claim_id ] ) ? $stored[ $claim_id ] : array();
+	$is_new   = (int) ( $previous['version'] ?? 0 ) !== (int) $claim['version'];
+	$url      = '' !== $evidence_url ? $evidence_url : (string) ( $previous['url'] ?? '' );
+	$record   = array(
+		'url'     => $url,
+		'version' => (int) $claim['version'],
+	);
+	if ( '' !== $url ) {
+		if ( $force || $is_new || (string) ( $previous['url'] ?? '' ) !== $url ) {
+			$user    = get_userdata( $claimant );
+			$record += ec_artist_claim_check_evidence_page( $url, $user ? (string) $user->user_email : '' );
+		} else {
+			$record += $previous;
+		}
+	}
+	$stored[ $claim_id ] = $record;
+	update_user_meta( $claimant, EC_ARTIST_CLAIM_EVIDENCE_META, $stored );
+	return array(
+		'record' => $record,
+		'is_new' => $is_new,
+	);
+}
+
+/**
+ * A claim's advisory signals keyed by reviewer-facing label, for the claim notice.
+ *
+ * @param array $claim Hydrated claim.
+ * @return array<string,bool> Empty when the claim has no evidence URL.
+ */
+function ec_artist_claim_labeled_signals( array $claim ): array {
+	$evidence = ec_artist_claim_evidence( $claim );
+	if ( '' === $evidence['evidence_url'] ) {
+		return array();
+	}
+	$labels  = array(
+		'email_domain_matches_url' => __( 'Email domain matches URL', 'extrachill-artist-platform' ),
+		'url_matches_known_link'   => __( 'URL matches a known link', 'extrachill-artist-platform' ),
+		'slug_in_url'              => __( 'Name appears in URL', 'extrachill-artist-platform' ),
+		'email_on_evidence_page'   => __( 'Claimant email appears on evidence page', 'extrachill-artist-platform' ),
+	);
+	$labeled = array();
+	foreach ( $evidence['signals'] as $key => $passed ) {
+		$labeled[ $labels[ $key ] ?? $key ] = $passed;
+	}
+	return $labeled;
+}
+
+/** What a reviewer checks when no signal matched or no link was given. */
+function ec_artist_claim_unverified_text(): string {
+	return __( "Not verified by link. Check for an Instagram DM from the band's real account, or confirm with someone who knows them.", 'extrachill-artist-platform' );
+}
+
+/** The accepted ways to verify an artist, for the agent that checks a claim. See docs/artist-claims.md. */
+function ec_artist_claim_verification_text(): string {
+	return 'Any one of these verifies an artist (plugins/extrachill-artist-platform/docs/artist-claims.md): '
+		. "an Instagram DM from the band's account, once that account is confirmed as real; "
+		. 'someone we trust who knows them (team, venue or promoter); '
+		. 'or the claim email on a page the artist controls. '
+		. "To confirm the Instagram account, find it independently of the claim: a venue, promoter or festival tagged it for one of the band's shows, "
+		. "or the band's Spotify, Bandcamp, YouTube or existing Extra Chill links point to it. "
+		. 'You cannot see DMs or ask people, so say which of these a team member still needs to check.';
+}
+
+/**
+ * The Instagram profile we already hold for a claimed artist.
+ *
+ * Read from the Events artist term, leaving out an account the claimant
+ * submitted. Links on an artist profile are not used: its members edit them,
+ * and nothing records who added each one.
+ *
+ * @param int $events_term_id Events artist term ID.
+ * @param int $claimant       Claimant user ID.
+ * @return string Profile URL, or ''.
+ */
+function ec_artist_claim_known_instagram_url( int $events_term_id, int $claimant ): string {
+	return function_exists( 'extrachill_events_artist_instagram_url' ) ? extrachill_events_artist_instagram_url( $events_term_id, $claimant ) : '';
 }
 
 /**

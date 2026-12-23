@@ -252,6 +252,22 @@ class Test_Notification_Push_Channel extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'upvote', ec_users_notification_push_types() );
 	}
 
+	public function test_filter_removes_a_type(): void {
+		$this->with_push_primitive();
+		add_filter(
+			'ec_users_notification_push_types',
+			static function ( $types ) {
+				unset( $types['reply'] );
+				return $types;
+			}
+		);
+
+		$receipt = ec_users_notify_with_receipts( self::factory()->user->create(), $this->payload( $this->make_actor() ) );
+
+		$this->assertSame( 1, $receipt['inserted'] );
+		$this->assertSame( array(), $this->outbox() );
+	}
+
 	public function test_private_content_is_not_on_the_lock_screen(): void {
 		$this->with_push_primitive();
 

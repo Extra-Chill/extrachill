@@ -4,8 +4,41 @@
   "php_version": "8.5",
   "extensions": {
     "wordpress": {
+      "database_type": "mysql",
       "settings": {
         "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_database_service": {
+          "provider": "docker",
+          "engine": "mysql"
+        },
+        "wp_codebox_multisite": true,
+        "wp_codebox_phpunit_bootstrap_mode": "managed",
+        "wp_codebox_phpunit_suites": [
+          {
+            "name": "managed-wordpress",
+            "config": "phpunit-managed.xml.dist",
+            "runtime": "sandbox"
+          },
+          {
+            "name": "cold-boot",
+            "config": "phpunit-host.xml.dist",
+            "runtime": "host"
+          }
+        ],
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-artist-platform",
+            "slug": "extrachill-artist-platform",
+            "pluginFile": "extrachill-artist-platform/contract.php",
+            "activate": false
+          },
+          {
+            "source": "tests/support/harness-topology",
+            "slug": "ec-link-pages-harness-topology",
+            "loadAs": "mu-plugin"
+          }
+        ],
+        "validation_dependencies": ["../extrachill-network", "../extrachill-users"],
         "wordpress_js_test_script": "test",
         "local_workspace_dependencies": [
           { "name": "@extrachill/components", "path": "../../packages/components" },
@@ -21,8 +54,10 @@
           "/package.json",
           "/package-lock.json",
           "/src/",
-          "/phpunit.xml.dist",
+          "/phpunit-host.xml.dist",
+          "/phpunit-managed.xml.dist",
           "/phpcs.xml.dist",
+          "/phpstan.neon.dist",
           "/homeboy.json",
           "/docs/",
           "/.claude/",

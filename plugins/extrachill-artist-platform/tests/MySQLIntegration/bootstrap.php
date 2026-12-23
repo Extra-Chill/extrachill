@@ -30,6 +30,8 @@ if ( ! is_string( $binding_source ) || ! file_exists( $binding_source ) ) {
 	throw new RuntimeException( 'ARTIST_BINDING_SOURCE must reference the production binding file.' );
 }
 require_once dirname( $binding_source, 4 ) . '/extrachill-network/inc/core/blog-ids.php';
+require_once dirname( $binding_source, 4 ) . '/extrachill-network/inc/core/site-primitives.php';
+require_once dirname( $binding_source, 4 ) . '/extrachill-network/contract.php';
 require_once dirname( $binding_source, 3 ) . '/contract.php';
 require_once $binding_source;
 // Binding mirrors saved genres onto the bound term (v1.30.x); load that collaborator.

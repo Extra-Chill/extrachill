@@ -262,7 +262,7 @@ final class AbilityRouteSchemaParityTest extends WP_UnitTestCase {
 		$request = new WP_REST_Request( 'GET' );
 		$request->set_query_params( array( 'taxonomy' => 'location', 'limit' => 25, 'rollup' => true ) );
 
-		$response = extrachill_api_events_upcoming_counts_handler( $request );
+		$response = $this->on_events_blog( static fn() => extrachill_api_events_upcoming_counts_handler( $request ) );
 
 		$this->assertSame( array( 'taxonomy' => 'location', 'limit' => 25, 'rollup' => true ), $this->captured_input );
 		$this->assertSame( array( 'captured' => true ), $response->get_data() );
@@ -284,10 +284,54 @@ final class AbilityRouteSchemaParityTest extends WP_UnitTestCase {
 		$request = new WP_REST_Request( 'GET' );
 		$request->set_query_params( array( 'taxonomy' => 'location', 'limit' => 25 ) );
 
-		$response = extrachill_api_events_upcoming_counts_handler( $request );
+		$response = $this->on_events_blog( static fn() => extrachill_api_events_upcoming_counts_handler( $request ) );
 
 		$this->assertSame( array( 'taxonomy' => 'location', 'limit' => 25, 'rollup' => false ), $this->captured_input );
 		$this->assertSame( array( 'captured' => true ), $response->get_data() );
+	}
+
+	/** Off the Events blog, the route dispatches to the Events runtime with REST-parsable booleans. */
+	public function test_upcoming_counts_dispatches_to_events_runtime_off_site() {
+		$captured = null;
+		$capture  = static function ( $preempt, $args, $url ) use ( &$captured ) {
+			$captured = $url;
+			return array(
+				'headers'  => array( 'content-type' => 'application/json' ),
+				'body'     => wp_json_encode( array( 'captured' => true ) ),
+				'response' => array(
+					'code'    => 200,
+					'message' => 'OK',
+				),
+				'cookies'  => array(),
+				'filename' => null,
+			);
+		};
+		add_filter( 'pre_http_request', $capture, 10, 3 );
+		$request = new WP_REST_Request( 'GET' );
+		$request->set_query_params( array( 'taxonomy' => 'location', 'limit' => 25, 'rollup' => true ) );
+
+		try {
+			$response = extrachill_api_events_upcoming_counts_handler( $request );
+		} finally {
+			remove_filter( 'pre_http_request', $capture, 10 );
+		}
+
+		$this->assertNotSame( (int) ec_get_blog_id( 'events' ), get_current_blog_id() );
+		$this->assertIsString( $captured );
+		parse_str( (string) wp_parse_url( $captured, PHP_URL_QUERY ), $query );
+		$this->assertStringContainsString( '/wp-json/wp-abilities/v1/abilities/extrachill/events-upcoming-counts/run', $captured );
+		$this->assertSame( array( 'taxonomy' => 'location', 'limit' => '25', 'rollup' => 'true' ), $query['input'] );
+		$this->assertSame( array( 'captured' => true ), $response->get_data() );
+	}
+
+	/** Run a callback with the Events blog as the current site. */
+	private function on_events_blog( callable $callback ) {
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		try {
+			return $callback();
+		} finally {
+			restore_current_blog();
+		}
 	}
 
 	/** Every executing API route is represented, including dynamic ability constants. */

@@ -5,3 +5,4 @@ parameters:
 		- ../extrachill-network/inc/core/stories.php
 		- ../extrachill-network/inc/core/blog-ids.php
 		- ../extrachill-network/inc/core/cross-site-rest.php
+		- ../extrachill-network/inc/cross-site-links/network-bridge.php

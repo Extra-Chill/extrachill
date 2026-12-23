@@ -2,8 +2,8 @@
 """Resolve Docs Agent components from the canonical platform map.
 
 A manual dispatch resolves one component. A scheduled run fans out over every
-component with a runner block whose source (anything under plugins/<component>/
-except its docs/ directory) changed on main within CHANGE_WINDOW_HOURS.
+component with a runner block whose source_delta refs match a file that changed
+on main within CHANGE_WINDOW_HOURS.
 """
 
 import argparse
@@ -16,7 +16,7 @@ import yaml
 
 DEFAULT_MAX_TURNS = 40
 MAX_TURNS_CEILING = 120
-# Nightly schedule: a component runs when its source changed in this window.
+# Nightly schedule: a component runs when a watched file changed in this window.
 CHANGE_WINDOW_HOURS = 24
 DEFAULT_MAP = "plugins/extrachill-docs/runner-configs/platform-map.yml"
 
@@ -46,26 +46,20 @@ def resolve(component, map_path):
         raise ValueError(f"max_turns must be an integer from 1 to {MAX_TURNS_CEILING}")
     # The agent and the completion validator read these repository-relative
     # paths; an unscoped ref (e.g. "inc/**") points at nothing. A component may
-    # also watch another plugin that powers its product, such as link pages.
+    # also watch another plugin or theme its articles describe, such as link pages.
     for item in config["source_delta"]:
         for ref in item.get("source_refs", []):
-            if not ref.startswith("plugins/") or ref.count("/") < 2:
-                raise ValueError(f"source_delta refs must be under a plugins/<plugin>/ directory: {ref}")
+            if not ref.startswith(("plugins/", "themes/")) or ref.count("/") < 2:
+                raise ValueError(f"source_delta refs must be under a plugins/<plugin>/ or themes/<theme>/ directory: {ref}")
     for glob in config["bootstrap_contract"].get("required_globs", []):
         if not glob["pattern"].startswith(f"{key}/"):
             raise ValueError(f"bootstrap_contract globs must stay under {key}/: {glob['pattern']}")
     return config
 
 
-def source_changed(component, changed_paths, source_refs=()):
-    """True when a changed path is under plugins/<component>/ outside its docs/,
-    or matches one of the component's source_delta refs in another plugin."""
-    prefix = f"plugins/{component}/"
-    docs = f"{prefix}docs/"
-    return any(
-        (path.startswith(prefix) and not path.startswith(docs)) or any(fnmatch(path, ref) for ref in source_refs)
-        for path in changed_paths
-    )
+def source_changed(changed_paths, source_refs):
+    """True when a changed path matches one of the component's source_delta refs."""
+    return any(fnmatch(path, ref) for path in changed_paths for ref in source_refs)
 
 
 def source_refs(component, map_path):
@@ -74,9 +68,9 @@ def source_refs(component, map_path):
 
 
 def git_changed_paths(ref="HEAD", hours=CHANGE_WINDOW_HOURS):
-    """Paths under plugins/ touched by commits on ref within the last `hours`."""
+    """Paths under plugins/ and themes/ touched by commits on ref within the last `hours`."""
     output = subprocess.run(
-        ["git", "log", ref, f"--since={hours} hours ago", "--name-only", "--format=", "--", "plugins/"],
+        ["git", "log", ref, f"--since={hours} hours ago", "--name-only", "--format=", "--", "plugins/", "themes/"],
         check=True,
         capture_output=True,
         text=True,
@@ -93,7 +87,7 @@ def build_matrix(event, map_path, component=None, changed_paths=None):
     elif event == "schedule":
         if changed_paths is None:
             changed_paths = git_changed_paths()
-        components = [name for name in configured_components(map_path) if source_changed(name, changed_paths, source_refs(name, map_path))]
+        components = [name for name in configured_components(map_path) if source_changed(changed_paths, source_refs(name, map_path))]
     else:
         raise ValueError(f"Unsupported event: {event}")
     return {"include": [{"component": name, "config": resolve(name, map_path)} for name in components]}

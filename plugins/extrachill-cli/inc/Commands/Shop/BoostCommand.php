@@ -39,7 +39,7 @@ class BoostCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop boost retry 1234 --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop boost retry 1234 --url=shop.extrachill.com --user=admin
 	 *
 	 * @when after_wp_load
 	 */

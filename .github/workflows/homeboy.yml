@@ -3,12 +3,16 @@ name: Homeboy
 on:
   pull_request:
     branches: [main]
+  # Pull requests are not re-tested on the merged result, so the push run
+  # catches ones that pass separately but break together.
   push:
     branches: [main]
 
 concurrency:
-  group: homeboy-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A newer push to a PR supersedes its run. On main each push checks only its
+  # own changes, so every push has its own group and its run always finishes.
+  group: homeboy-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The reusable ci.yml workflow requests contents:write, pull-requests:write,
 # and issues:write for PR comments. GitHub
@@ -24,10 +28,17 @@ jobs:
   # packages/*) the PR or push touched and runs each one's own lint and test
   # with its own homeboy.json, extensions and toolchain. Branch protection
   # requires the single aggregate `homeboy / Components` check.
+  #
+  # Both jobs skip a push of a release commit, which only changes versions and
+  # changelogs. Same rule as journeys.yml. Nothing waits on that run.
   homeboy:
+    if: ${{ !(startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) }}
     uses: Extra-Chill/homeboy-action/.github/workflows/ci.yml@v2
     with:
       components: changed
+      # PRs test only the components they change. The push run on main also
+      # tests the components that depend on them.
+      pull-request-direct-only: true
       # A change to this workflow re-checks every component.
       shared-paths: '.github/workflows/homeboy.yml'
       # No `extension:` override: each component installs and runs the
@@ -47,9 +58,13 @@ jobs:
   # the generated MONOREPO.md site map.
   site:
     name: Site infrastructure
+    if: ${{ !(startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          # The test fakes ratchet compares with the first parent.
+          fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -60,6 +75,18 @@ jobs:
       # touch another plugin or theme without changing extrachill-network.
       - name: Cross-site blog switch ratchet
         run: php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
+      # The first parent is the base branch for a PR and the previous commit on main.
+      - name: Test fakes ratchet
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/test-fakes-base"
+          mkdir "$base"
+          git archive HEAD^1 plugins themes | tar -x -C "$base"
+          php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
+      - name: Namespaced function_exists() check
+        run: php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
+      - name: PHPUnit suite coverage check
+        run: php plugins/extrachill-network/tests/phpunit-suite-coverage-smoke.php
       - name: PHP floor is consistent across the monorepo
         run: node --test tools/tests/php-floor.test.mjs
       - name: Deploy and server artifacts
@@ -98,3 +125,40 @@ jobs:
         run: node tools/check-build-artifacts.mjs
       - name: Build output checker tests
         run: node --test tools/tests/check-build-artifacts.test.mjs
+
+  # The next merge compares against this one, so its run can pass while main is
+  # still broken. This alert is what makes a failure on main visible.
+  alert:
+    name: Alert on main failure
+    needs: [homeboy, site]
+    if: ${{ always() && github.event_name == 'push' && (needs.homeboy.result == 'failure' || needs.site.result == 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      # Same route as journeys.yml: WordPress triage first, Discord as a fallback.
+      - env:
+          ALERT_URL: ${{ vars.EXTRACHILL_JOURNEYS_ALERT_URL }}
+          ALERT_TOKEN: ${{ secrets.EXTRACHILL_JOURNEYS_ALERT_TOKEN }}
+          WEBHOOK: ${{ secrets.DISCORD_ALERTS_WEBHOOK }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          title='Homeboy checks failed on main after a merge'
+          failed="$(gh api --paginate "repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" |
+            jq -rs '[.[].jobs[] | select(.conclusion == "failure" and .name != "homeboy / Components") | "- \(.name)"] | join("\n")')" || failed=''
+          failed="${failed:-No failed job details available; see the run.}"
+          # The flow behind ALERT_URL reads the list from `failed_journeys`.
+          payload="$(jq -n --arg title "${title}" --arg failed "${failed}" --arg url "${RUN_URL}" --arg run_id "${RUN_ID}" --arg sha "${SHA}" \
+            '{title: $title, failed_journeys: $failed, run_url: $url, run_id: $run_id, sha: $sha}')"
+          if [ -n "${ALERT_URL}" ] && [ -n "${ALERT_TOKEN}" ] && curl --fail --silent --show-error --connect-timeout 10 --max-time 30 --retry 2 \
+            -H "Authorization: Bearer ${ALERT_TOKEN}" -H 'Content-Type: application/json' --data "${payload}" "${ALERT_URL}"; then
+            exit 0
+          fi
+          echo '::warning::WordPress triage was not reached; trying Discord.'
+          [ -n "${WEBHOOK}" ] || exit 0
+          jq -n --arg title "${title}" --arg url "${RUN_URL}" --arg body "${failed}" \
+            '{content: "@here \($title)", allowed_mentions: {parse: ["everyone"]}, embeds: [{title: $title, color: 15158332, description: $body, url: $url}]}' |
+            curl --fail --silent --show-error --connect-timeout 10 --max-time 30 -H 'Content-Type: application/json' --data @- "${WEBHOOK}"

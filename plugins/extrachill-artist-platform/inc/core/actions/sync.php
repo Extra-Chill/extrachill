@@ -18,21 +18,22 @@ require_once __DIR__ . '/class-artist-data-sync-manager.php';
  *
  * Artist abilities hold the page lock in `separate` mode, and the runtime
  * refuses to mix a `generic` save (ec_save_link_page_persistence()) into
- * it. This helper always writes under a `separate` scope: it nests inside
- * an active artist mutation on the same page and acquires the lock itself
- * otherwise, then persists through the locked save API.
+ * it. This helper writes under a `separate` scope unless it finalizes a
+ * composed save: it nests inside an active mutation on the same page and
+ * acquires the lock itself otherwise, then persists through the locked save API.
  *
  * @param int   $link_page_id Link Page ID.
  * @param array $fields       Fields accepted by the Link Page storage API.
+ * @param bool  $composed     Join a composed editor save instead of an artist mutation.
  * @return array|WP_Error Saved persistence or error.
  */
-function ec_artist_save_link_page_fields( $link_page_id, $fields ) {
+function ec_artist_save_link_page_fields( $link_page_id, $fields, $composed = false ) {
 	$link_page_id = absint( $link_page_id );
 	if ( ! $link_page_id || ! function_exists( 'ec_with_link_page_storage_blog' ) || ! function_exists( 'ec_with_link_page_lock_scope' ) || ! function_exists( 'ec_save_link_page_persistence_locked' ) ) {
 		return new WP_Error( 'link_pages_runtime_unavailable', 'The Link Pages runtime is not loaded.' );
 	}
 	return ec_with_link_page_storage_blog(
-		static function () use ( $link_page_id, $fields ) {
+		static function () use ( $link_page_id, $fields, $composed ) {
 			if ( ec_link_page_post_type() !== get_post_type( $link_page_id ) ) {
 				return new WP_Error( 'invalid_link_page', 'Invalid Link Page ID.' );
 			}
@@ -41,7 +42,7 @@ function ec_artist_save_link_page_fields( $link_page_id, $fields ) {
 				static function () use ( $link_page_id, $fields ) {
 					return ec_save_link_page_persistence_locked( $link_page_id, $fields );
 				},
-				'separate'
+				$composed ? 'generic' : 'separate'
 			);
 		}
 	);

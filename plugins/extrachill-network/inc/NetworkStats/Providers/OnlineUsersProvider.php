@@ -4,7 +4,7 @@
  *
  * Canonical home for the network-wide "online now" count. Counts community-blog
  * users whose `last_active` user meta falls within the last 15 minutes, read
- * directly from the shared usermeta table in the community blog context.
+ * directly from the network-wide usermeta table.
  *
  * This provider OWNS the query (it no longer wraps ec_get_online_users_count()
  * in extrachill-users — that would be circular now that the count function is a
@@ -42,7 +42,7 @@ class OnlineUsersProvider extends AbstractMetricProvider {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * Counts community-blog users with a `last_active` timestamp inside the
+	 * Counts network users with a `last_active` timestamp inside the
 	 * activity window. Returns null (NOT 0) when the community blog cannot be
 	 * resolved, so the engine honestly reports "not available" rather than a
 	 * fabricated zero.
@@ -55,30 +55,20 @@ class OnlineUsersProvider extends AbstractMetricProvider {
 			return null;
 		}
 
-		$switched = false;
-		if ( (int) get_current_blog_id() !== $blog_id && function_exists( 'switch_to_blog' ) ) {
-			switch_to_blog( $blog_id );
-			$switched = true;
-		}
+		// Usermeta is network-global. The Community site must exist, but its
+		// blog context does not change the activity rows being counted.
+		global $wpdb;
 
-		try {
-			global $wpdb;
+		$time_threshold = time() - self::ACTIVITY_WINDOW;
 
-			$time_threshold = time() - self::ACTIVITY_WINDOW;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$count = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->usermeta} WHERE meta_key = 'last_active' AND meta_value > %d",
+				$time_threshold
+			)
+		);
 
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-			$count = $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT COUNT(*) FROM {$wpdb->usermeta} WHERE meta_key = 'last_active' AND meta_value > %d",
-					$time_threshold
-				)
-			);
-
-			return (int) $count;
-		} finally {
-			if ( $switched ) {
-				restore_current_blog();
-			}
-		}
+		return (int) $count;
 	}
 }

@@ -7,111 +7,73 @@
 
 declare( strict_types=1 );
 
-// Test doubles and their consuming test intentionally share this fixture.
-// phpcs:disable WordPress.Files.FileName,Universal.Files.SeparateFunctionsFromOO.Mixed
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-if ( ! function_exists( 'sanitize_title' ) ) {
-	/**
-	 * Return a normalized title for this isolated fixture.
-	 *
-	 * @param mixed $title Raw title.
-	 * @return string
-	 */
-	function sanitize_title( $title ) {
-		return strtolower( trim( (string) $title ) );
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
+
+/** Verifies public upcoming counts always reflect the current event inventory. */
+final class EventsUpcomingCountsTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
 	}
-}
 
-if ( ! function_exists( 'taxonomy_exists' ) ) {
-	/**
-	 * Report whether the requested public event taxonomy exists.
-	 *
-	 * @param string $taxonomy Taxonomy slug.
-	 * @return bool
-	 */
-	function taxonomy_exists( $taxonomy ) {
-		return in_array( $taxonomy, array( 'venue', 'location', 'artist', 'festival' ), true );
+	/** Count artists even when the sandbox loads this plugin before Data Machine Events. */
+	public function set_up(): void {
+		$this->enter_events_site();
+		extrachill_events_init_music_ingestion();
 	}
-}
 
-if ( ! function_exists( 'get_term_by' ) ) {
 	/**
-	 * Return the location fixture used by location-scoped venue requests.
+	 * Every supported bulk request must read through to current inventory.
 	 *
-	 * @param string $field    Lookup field.
-	 * @param string $value    Lookup value.
-	 * @param string $taxonomy Taxonomy slug.
-	 * @return object
-	 */
-	function get_term_by( $field, $value, $taxonomy ) {
-		unset( $field, $value, $taxonomy );
-		return (object) array( 'term_id' => 42 );
-	}
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-upcoming-counts.php';
-
-/** Verifies public upcoming counts always reflect the owning ability. */
-final class EventsUpcomingCountsTest extends BookingTestCase {
-	/**
-	 * Every supported bulk request must read through to current DME inventory.
-	 *
-	 * @param array $input         Extra Chill ability input.
-	 * @param array $expected_args Expected owning ability input.
+	 * @param array  $input         Extra Chill ability input.
+	 * @param array  $expected_args Expected owning ability input. The city term ID is filled in here.
+	 * @param string $counted       Fixture term the request counts.
 	 *
 	 * @dataProvider bulkRequestProvider
 	 */
-	public function test_bulk_requests_do_not_reuse_stale_results( array $input, array $expected_args ): void {
+	public function test_bulk_requests_do_not_reuse_stale_results( array $input, array $expected_args, string $counted ): void {
+		$state     = $this->create_term( 'location', 'Counts State', $this->create_term( 'location', 'Counts Country' ) );
+		$city      = $this->create_term( 'location', 'Counts City', $state );
+		$elsewhere = $this->create_term( 'location', 'Counts Elsewhere', $state );
+		$terms     = array(
+			'location' => $city,
+			'venue'    => $this->create_term( 'venue', 'Counts Venue' ),
+			'artist'   => $this->create_term( 'artist', 'Counts Artist' ),
+			'festival' => $this->create_term( 'festival', 'Counts Festival' ),
+		);
+		$expected  = array_merge( $terms, array( 'state' => $state ) );
+		if ( isset( $expected_args['filter_term_id'] ) ) {
+			$expected_args['filter_term_id'] = $city;
+			$this->create_event( array(), '+2 days', array_merge( $terms, array( 'location' => $elsewhere ) ) );
+		}
 		$executions = array();
-		$ability    = new class( $executions ) {
-			/**
-			 * Owning ability executions.
-			 *
-			 * @var array<int,array>
-			 */
-			private array $executions;
+		add_action(
+			'wp_before_execute_ability',
+			static function ( $name, $args ) use ( &$executions ): void {
+				if ( 'data-machine-events/get-upcoming-counts' === $name ) {
+					$executions[] = $args;
+				}
+			},
+			10,
+			2
+		);
 
-			/**
-			 * Store executions by reference for assertions.
-			 *
-			 * @param array $executions Execution log.
-			 */
-			public function __construct( array &$executions ) {
-				$this->executions =& $executions;
-			}
+		$this->create_event( array(), '+3 days', $terms );
+		$first = $this->count_for( $expected[ $counted ], $input );
+		$this->create_event( array(), '+4 days', $terms );
+		$second = $this->count_for( $expected[ $counted ], $input );
 
-			/**
-			 * Return inventory that changes on every execution.
-			 *
-			 * @param array $args Owning ability arguments.
-			 * @return array
-			 */
-			public function execute( array $args ): array {
-				$this->executions[] = $args;
-				return array(
-					'terms' => array(
-						array(
-							'term_id' => 7,
-							'name'    => 'Current inventory',
-							'slug'    => 'current-inventory',
-							'count'   => count( $this->executions ),
-							'url'     => 'https://events.example/current-inventory/',
-						),
-					),
-				);
-			}
-		};
-
-		$GLOBALS['ec_test_ability_resolver'] = static function ( string $name ) use ( $ability ) {
-			return 'data-machine-events/get-upcoming-counts' === $name ? $ability : null;
-		};
-
-		$first  = extrachill_events_ability_upcoming_counts( $input );
-		$second = extrachill_events_ability_upcoming_counts( $input );
-
-		$this->assertSame( 1, $first[0]['count'] );
-		$this->assertSame( 2, $second[0]['count'] );
+		$this->assertSame( 1, $first );
+		$this->assertSame( 2, $second );
 		$this->assertSame( array( $expected_args, $expected_args ), $executions );
+	}
+
+	/** Read one term's count from the public ability. */
+	private function count_for( int $term_id, array $input ): int {
+		$rows = wp_get_ability( 'extrachill/events-upcoming-counts' )->execute( $input );
+		$this->assertIsArray( $rows );
+		return array_column( $rows, 'count', 'term_id' )[ $term_id ] ?? 0;
 	}
 
 	/** Provide every supported bulk result shape. */
@@ -120,18 +82,22 @@ final class EventsUpcomingCountsTest extends BookingTestCase {
 			'location'              => array(
 				array( 'taxonomy' => 'location' ),
 				array( 'taxonomy' => 'location' ),
+				'location',
 			),
 			'venue'                 => array(
 				array( 'taxonomy' => 'venue' ),
 				array( 'taxonomy' => 'venue' ),
+				'venue',
 			),
 			'artist'                => array(
 				array( 'taxonomy' => 'artist' ),
 				array( 'taxonomy' => 'artist' ),
+				'artist',
 			),
 			'festival'              => array(
 				array( 'taxonomy' => 'festival' ),
 				array( 'taxonomy' => 'festival' ),
+				'festival',
 			),
 			'location rollup'       => array(
 				array(
@@ -142,17 +108,19 @@ final class EventsUpcomingCountsTest extends BookingTestCase {
 					'taxonomy' => 'location',
 					'rollup'   => true,
 				),
+				'state',
 			),
 			'location-scoped venue' => array(
 				array(
 					'taxonomy'      => 'venue',
-					'location_slug' => 'charleston-sc',
+					'location_slug' => 'counts-city',
 				),
 				array(
 					'taxonomy'        => 'venue',
 					'filter_taxonomy' => 'location',
-					'filter_term_id'  => 42,
+					'filter_term_id'  => 0,
 				),
+				'venue',
 			),
 		);
 	}

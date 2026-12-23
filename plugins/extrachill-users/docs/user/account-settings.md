@@ -40,10 +40,6 @@ Until you confirm, Settings shows **Email change pending** with the new address,
 
 Your new password must be at least 8 characters and cannot include a backslash. If you forgot your current password, sign out and use the password reset option on the sign-in page instead.
 
-## Two-step sign-in
-
-The **Two-step sign-in** section on the **Security** tab adds a code from an authenticator app or email on top of your password, and gives you backup codes in case you lose your phone. See [Two-step sign-in](https://docs.extrachill.com/accounts/two-step-sign-in).
-
 ## Connected apps and devices
 
 The **Connected Apps** list on the **Security** tab shows apps and devices that can use your account. Each one shows when it was created and last used.
@@ -59,7 +55,7 @@ The **Notifications** tab controls how Extra Chill keeps you in the loop:
 
 - **Email notifications** sends email digests of your notifications.
 - **Push notifications** sends replies, mentions and requests to your phone through the Extra Chill app.
-- **Auto-subscribe to replies** signs you up for reply notifications on conversations you join.
+- **Auto-subscribe to replies** subscribes you to a forum topic when you reply to it, so you get a notification on later replies. It's on unless you turn it off.
 - **Weekly Local Scene digest** sends weekly show picks for your Local Scene.
 
 Choose **Save Preferences** after you make changes. Learn more in [Notifications and email digests](https://docs.extrachill.com/accounts/notifications-and-digests).
@@ -71,8 +67,6 @@ The **Subscriptions** tab lists the updates you asked Extra Chill to send you, s
 ## Artist Platform
 
 The **Artist Platform** tab is where musicians and music industry folks ask for access to create artist profiles and Link Pages. Choose **I am a musician** or **I work in the music industry**, then choose **Request Access**. While your request waits for review, the tab shows that it is pending. Once you are approved, the tab links to your artist tools. See [Artist access requirements](https://docs.extrachill.com/artist-platform/artist-access-requirements).
-
-For an artist, only members with finance access can see payouts or sell as that artist.
 
 ## Getting a copy of your data
 

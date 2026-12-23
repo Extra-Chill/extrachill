@@ -110,13 +110,10 @@ function ec_seo_sitemap_min_count_clause( $clauses, $taxonomies, $args ) {
  * @return bool True when the clause was registered by this call.
  */
 function ec_seo_register_sitemap_min_count_clause(): bool {
-	static $registered = false;
-
-	if ( $registered ) {
+	if ( has_filter( 'terms_clauses', __NAMESPACE__ . '\\ec_seo_sitemap_min_count_clause' ) ) {
 		return false;
 	}
 
-	$registered = true;
 	add_filter( 'terms_clauses', __NAMESPACE__ . '\\ec_seo_sitemap_min_count_clause', 10, 3 );
 
 	return true;

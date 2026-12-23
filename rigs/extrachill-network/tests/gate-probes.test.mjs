@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { buildRecipe, gateProbes, GATE_PHP_ERROR_SCAN_TARGET } from '../run.mjs';
+import { buildRecipe, gateProbes, GATE_PHP_ERROR_SCAN_TARGET, setReleaseLookup } from '../run.mjs';
 
 const packageRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const topology = JSON.parse(await readFile(path.join(packageRoot, 'network-topology.json'), 'utf8'));
@@ -63,6 +63,8 @@ assert.throws(() => gateProbes(site([{ id: 'a', path: '/a/', expect: '' }])), /n
 // best-effort cache purge.
 const temporary = await mkdtemp(path.join(os.tmpdir(), 'extrachill-network-gate-'));
 process.env.HOMEBOY_ARTIFACT_ROOT = temporary;
+// Probe assertions need a recipe, not live GitHub release metadata.
+const previousReleaseLookup = setReleaseLookup(async (_repo, prefix) => `${prefix}9.9.9`);
 try {
   const recipe = await buildRecipe({}, packageRoot);
   const steps = recipe.workflow.steps;
@@ -110,6 +112,7 @@ try {
   assert.equal(scanMount.target, GATE_PHP_ERROR_SCAN_TARGET);
   assert.doesNotMatch(scanMount.target, /mu-plugins/, 'the scanner is not a mu-plugin');
 } finally {
+  setReleaseLookup(previousReleaseLookup);
   await rm(temporary, { recursive: true, force: true });
 }
 

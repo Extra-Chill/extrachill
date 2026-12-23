@@ -8,6 +8,8 @@
 // phpcs:disable Squiz.Commenting.FunctionComment.Missing
 
 define( 'ABSPATH', __DIR__ . '/' );
+
+require_once dirname( __DIR__, 2 ) . '/extrachill-events/contract.php';
 define( 'EXTRACHILL_SHOP_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
 $GLOBALS['test_filters'] = array();
@@ -334,6 +336,17 @@ require_once __DIR__ . '/fixtures/class-team-membership-repository.php';
 require_once __DIR__ . '/fixtures/class-priority-boost-test-item.php';
 require_once __DIR__ . '/fixtures/class-priority-boost-test-order.php';
 
+function ec_with_blog( int $blog_id, callable $callback ) {
+	if ( get_current_blog_id() === $blog_id ) {
+		return $callback();
+	}
+	switch_to_blog( $blog_id );
+	try {
+		return $callback();
+	} finally {
+		restore_current_blog();
+	}
+}
 function switch_to_blog( $id ) {
 	$GLOBALS['test_blog_stack'][] = $id;
 }
@@ -357,7 +370,9 @@ if ( ! function_exists( 'get_post_meta' ) ) {
 	}
 }
 function get_post_type( $post_id ) {
-	return $GLOBALS['test_post_types'][ (int) $post_id ] ?? false;
+	$stack = $GLOBALS['test_blog_stack'] ?? array();
+	$blog  = $stack ? end( $stack ) : get_current_blog_id();
+	return $GLOBALS['test_post_types_by_blog'][ $blog ][ (int) $post_id ] ?? $GLOBALS['test_post_types'][ (int) $post_id ] ?? false;
 }
 function update_blog_option( $blog_id, $key, $value ) {
 	$GLOBALS['test_blog_options'][ $blog_id ][ $key ] = $value;

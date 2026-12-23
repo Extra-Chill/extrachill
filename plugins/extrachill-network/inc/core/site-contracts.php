@@ -40,22 +40,58 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function ec_default_site_contracts(): array {
 	return array(
-		'artist'    => array(
+		'artist'     => array(
 			'plugin' => 'extrachill-artist-platform',
 			'file'   => 'contract.php',
 			'routes' => defined( 'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES' ) ? EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES : array(),
 		),
-		'events'    => array(
+		'events'     => array(
 			'plugin' => 'extrachill-events',
 			'file'   => 'contract.php',
 			'routes' => defined( 'EXTRACHILL_EVENTS_CONTRACT_ROUTES' ) ? EXTRACHILL_EVENTS_CONTRACT_ROUTES : array(),
 		),
-		'main'      => array( 'routes' => array( '/extrachill/v1/blog/' ) ),
-		'community' => array( 'routes' => array( '/extrachill/v1/community/' ) ),
-		'shop'      => array( 'routes' => array( '/extrachill/v1/shop/', '/extrachill/v1/events/tickets/checkout' ) ),
-		'wire'      => array( 'routes' => array( '/extrachill/v1/wire/' ) ),
-		'docs'      => array( 'routes' => array( '/extrachill/v1/docs/' ) ),
-		'studio'    => array( 'routes' => array( '/extrachill/v1/giveaway/', '/extrachill/v1/instagram/' ) ),
+		'booking'    => array(
+			'plugin' => 'extrachill-booking',
+			'file'   => 'contract.php',
+			'routes' => array(),
+		),
+		'main'       => array(
+			'plugin' => 'extrachill-blog',
+			'file'   => 'contract.php',
+			'routes' => array( '/extrachill/v1/blog/' ),
+		),
+		'network'    => array(
+			'plugin' => 'extrachill-network',
+			'file'   => 'contract.php',
+			'routes' => array(),
+		),
+		'link_pages' => array(
+			'plugin' => 'extrachill-link-pages',
+			'file'   => 'contract.php',
+			'routes' => array(),
+		),
+		'community'  => array(
+			'plugin' => 'extrachill-community',
+			'file'   => 'contract.php',
+			'routes' => array( '/extrachill/v1/community/' ),
+		),
+		'newsletter' => array(
+			'plugin' => 'extrachill-newsletter',
+			'file'   => 'contract.php',
+			'routes' => array( '/extrachill/v1/newsletter/internal/delegated-campaign' ),
+		),
+		'shop'       => array(
+			'plugin' => 'extrachill-shop',
+			'file'   => 'contract.php',
+			'routes' => array( '/extrachill/v1/shop/', '/extrachill/v1/events/tickets/checkout' ),
+		),
+		'wire'       => array(
+			'plugin' => 'extrachill-news-wire',
+			'file'   => 'contract.php',
+			'routes' => array( '/extrachill/v1/wire/' ),
+		),
+		'docs'       => array( 'routes' => array( '/extrachill/v1/docs/' ) ),
+		'studio'     => array( 'routes' => array( '/extrachill/v1/giveaway/', '/extrachill/v1/instagram/' ) ),
 	);
 }
 

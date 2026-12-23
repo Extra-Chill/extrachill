@@ -27,7 +27,7 @@ You'll get an email confirming we received the page.
 The form checks your page right away and tells you if it can't be added. That happens when:
 
 - We found fewer than two upcoming shows on it.
-- A multi-venue page may not qualify as a usable recurring source. Some multi-venue schedules can still be reviewed, including schedules with festival events; the form checks whether the page can be used.
+- It lists shows at many venues and we can't read it reliably. Some of these pages do work, including festival schedules, so it's worth trying.
 - It lists shows at a venue but isn't that venue's own website.
 - It's a ticketing site or an event listing site rather than the artist's or venue's own page.
 - We already add shows from that page.

@@ -51,28 +51,17 @@ function ec_users_validate_event_target( int $event_id, int $blog_id = 0 ) {
 		return new WP_Error( 'noncanonical_event_site', __( 'Attendance can only be recorded for events on the canonical Events site.', 'extrachill-users' ), array( 'status' => 400 ) );
 	}
 
-	$switched = get_current_blog_id() !== $events_blog_id;
-	if ( $switched && ! switch_to_blog( $events_blog_id ) ) {
+	if ( ! function_exists( 'extrachill_events_attendance_target_state' ) ) {
 		return new WP_Error( 'events_site_unavailable', __( 'The canonical Events site is unavailable.', 'extrachill-users' ), array( 'status' => 500 ) );
 	}
 
-	try {
-		$post = get_post( $event_id );
-		if ( ! $post ) {
+	switch ( extrachill_events_attendance_target_state( $event_id, $events_blog_id ) ) {
+		case 'event_not_found':
 			return new WP_Error( 'event_not_found', __( 'The requested event does not exist.', 'extrachill-users' ), array( 'status' => 404 ) );
-		}
-
-		if ( 'data_machine_events' !== $post->post_type ) {
+		case 'invalid_event_post_type':
 			return new WP_Error( 'invalid_event_post_type', __( 'The requested post is not an event.', 'extrachill-users' ), array( 'status' => 400 ) );
-		}
-
-		if ( 'publish' !== $post->post_status ) {
+		case 'event_not_published':
 			return new WP_Error( 'event_not_published', __( 'Attendance can only be recorded for published events.', 'extrachill-users' ), array( 'status' => 400 ) );
-		}
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
 	}
 
 	return $events_blog_id;
@@ -443,19 +432,7 @@ function ec_users_get_events_blog_id(): int {
  * @return string MySQL datetime in the Events site's timezone.
  */
 function ec_users_get_events_now( int $blog_id ): string {
-	$switched = false;
-	if ( get_current_blog_id() !== $blog_id ) {
-		switch_to_blog( $blog_id );
-		$switched = true;
-	}
-
-	try {
-		$now = current_time( 'mysql' );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	$now = ec_site_mysql_now( $blog_id );
 
 	/**
 	 * Filters the captured Events-site time used for timing comparisons.
@@ -857,9 +834,9 @@ function ec_users_build_show_data( WP_Post $post, array $row ): array {
  *     @type string $date_to   End date (Y-m-d).
  *     @type int    $blog_id   Blog ID (default: events blog).
  * }
- * @return array Stats data.
+ * @return array|WP_Error Stats data, or an error when attendance cannot be read.
  */
-function ec_users_get_user_concert_stats( int $user_id, array $args = array() ): array {
+function ec_users_get_user_concert_stats( int $user_id, array $args = array() ): array|WP_Error {
 	global $wpdb;
 
 	$blog_id       = ! empty( $args['blog_id'] ) ? (int) $args['blog_id'] : ec_users_get_events_blog_id();
@@ -895,7 +872,7 @@ function ec_users_get_user_concert_stats( int $user_id, array $args = array() ):
 
 	// Total shows.
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- table names from trusted helpers, placeholders live inside $where_sql fragments which are interpolated.
-	$total_shows = (int) $wpdb->get_var(
+	$total_shows = $wpdb->get_var(
 		$wpdb->prepare(
 			"SELECT COUNT(*)
 			FROM {$table} ct
@@ -907,6 +884,11 @@ function ec_users_get_user_concert_stats( int $user_id, array $args = array() ):
 	);
 	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 
+	if ( null === $total_shows ) {
+		return new WP_Error( 'concert_stats_unavailable', 'Concert stats are temporarily unavailable.', array( 'status' => 503 ) );
+	}
+
+	$total_shows = (int) $total_shows;
 	if ( 0 === $total_shows ) {
 		return array(
 			'total_shows'    => 0,
@@ -1211,25 +1193,7 @@ function ec_users_events_term_archive_url( string $slug, string $taxonomy, int $
 		return '';
 	}
 
-	$switched     = false;
-	$current_blog = get_current_blog_id();
-	if ( $current_blog !== $blog_id ) {
-		switch_to_blog( $blog_id );
-		$switched = true;
-	}
-
-	try {
-		$term = get_term_by( 'slug', $slug, $taxonomy );
-		if ( ! $term instanceof WP_Term ) {
-			return '';
-		}
-		$link = get_term_link( $term, $taxonomy );
-		return is_wp_error( $link ) ? '' : (string) $link;
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	return function_exists( 'extrachill_events_term_archive_url' ) ? extrachill_events_term_archive_url( $slug, $taxonomy, $blog_id ) : '';
 }
 
 // ─── Event Attendees ─────────────────────────────────────────────────────────

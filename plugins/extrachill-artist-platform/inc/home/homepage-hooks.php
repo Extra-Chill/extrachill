@@ -19,7 +19,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function ec_artist_home_example() {
 	$example = apply_filters( 'extrachill_artist_home_example', array( 'artist_id' => 13731 ) );
-	$artist  = get_post( absint( $example['artist_id'] ?? 0 ) );
+	// get_post( 0 ) would return the current post.
+	$artist_id = absint( $example['artist_id'] ?? 0 );
+	$artist    = $artist_id ? get_post( $artist_id ) : null;
 	if ( ! $artist || 'publish' !== $artist->post_status ) {
 		return null;
 	}

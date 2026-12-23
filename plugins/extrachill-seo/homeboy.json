@@ -4,6 +4,7 @@
   "php_version": "8.5",
   "extensions": {
     "wordpress": {
+      "database_type": "mysql",
       "settings": {
         "local_workspace_dependencies": [
           {
@@ -12,9 +13,42 @@
           }
         ],
         "validation_dependencies": [
-          "../extrachill-network"
+          { "source_type": "wp.org", "slug": "bbpress" },
+          "data-machine",
+          { "source_type": "github", "repo": "Extra-Chill/data-machine", "slug": "data-machine-events", "package_path": "plugins/data-machine-events" },
+          { "source_type": "github", "repo": "Extra-Chill/data-machine", "slug": "data-machine-business", "package_path": "plugins/data-machine-business" },
+          "../extrachill-network",
+          "../extrachill-users",
+          "../extrachill-link-pages",
+          "../extrachill-artist-platform",
+          "../extrachill-news-wire"
         ],
-        "wordpress_runtime_php_version": "8.5"
+        "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_database_service": {
+          "provider": "docker",
+          "engine": "mysql"
+        },
+        "wp_codebox_multisite": true,
+        "wp_codebox_phpunit_bootstrap_mode": "managed",
+        "wp_codebox_phpunit_suites": [
+          { "name": "managed-wordpress", "config": "phpunit-managed.xml.dist", "runtime": "sandbox" }
+        ],
+        "wp_codebox_prepare_steps": [
+          { "command": "sh", "args": ["../extrachill-community/tools/prepare-bbpress-dependency.sh"] }
+        ],
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-events",
+            "slug": "extrachill-events",
+            "pluginFile": "extrachill-events/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-link-pages/tests/support/harness-topology",
+            "slug": "ec-link-pages-harness-topology",
+            "loadAs": "mu-plugin"
+          }
+        ]
       }
     }
   },

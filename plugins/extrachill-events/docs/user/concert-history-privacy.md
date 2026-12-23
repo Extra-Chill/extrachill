@@ -1,35 +1,29 @@
 # Concert History Privacy
 
-My Shows separates two privacy decisions so you can share a concert archive without automatically appearing on every event's attendee list.
+You decide who sees the shows you track in My Shows.
 
-## Concert History Visibility
+## Change Who Can See Your Shows
 
-This setting controls whether another person can open your past concert history and aggregate stats.
+1. Sign in and open [your settings](https://community.extrachill.com/settings).
+2. Stay on **Account Details**.
+3. Check or uncheck **Show my concert history publicly** and **Show me in event attendee lists**.
+4. Tap **Save Account Details**.
 
-- **Private** keeps the history available only to you and authorized administrators.
-- **Public** allows other people to view past shows and stats connected to your profile.
+## What Each Choice Does
 
-Upcoming shows remain owner-only even when the history is public.
+- **Show my concert history publicly** lets other people see your past shows and stats. When it's off, only you and Extra Chill administrators can see them.
+- **Show me in event attendee lists** puts your name and picture on the pages of shows you mark, including upcoming ones. When it's off, you're still counted, but your name stays off the public list. The team running a show can still see who marked it.
 
-## Event Attendance Visibility
+## If You Never Changed These
 
-This setting controls whether your identity may appear in the attendee list on an individual event.
+- **New accounts:** both start turned off.
+- **Had an account before these settings existed?** Your past shows are public until you turn off **Show my concert history publicly**.
+- **Attendee lists:** your name stays off them unless you turn it on, however old your account is.
 
-- **Private** keeps your mark counted without exposing your identity publicly.
-- **Public** allows your profile identity to appear with the event's other visible attendees.
+## Share Your History
 
-Changing this setting does not add or remove any shows from My Shows.
+Turn on **Show my concert history publicly**, then share your community profile. Its **Concert History** section links to your past shows.
 
-## Defaults
+## What Stays Private
 
-New Extra Chill accounts receive private defaults for both settings. Older accounts created before these controls were introduced may retain their previous public behavior until changed.
-
-## Change Your Settings
-
-Open your account menu, choose **Settings**, and find the privacy controls for concert history and event attendance. Save each choice after reviewing it.
-
-Privacy changes apply to the network, not only the site where you changed them.
-
-## What Is Never Public
-
-Public concert-history readers cannot use your owner controls, edit attendance, run imports, or view your Upcoming tab, calendar, or personal route map.
+Nobody else can open your Upcoming, Calendar, Map, or Import tabs. Your star ratings are always private too.

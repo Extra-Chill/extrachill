@@ -88,6 +88,7 @@ ui_test_require( false === $GLOBALS['ui_test_state']['extrachill/ui']['searchOpe
 
 $search_toggle = ui_test_tag( $html, 'class="search-icon header-right-icon"' );
 ui_test_require( str_contains( $search_toggle, 'aria-haspopup="dialog"' ) && str_contains( $search_toggle, 'aria-controls="header-search-panel"' ) && str_contains( $search_toggle, 'aria-expanded="false"' ), 'The toggle announces the dialog it controls.' );
+ui_test_require( str_contains( $search_toggle, 'data-ec-track="header-search"' ), 'Search opens are tracked as a header-search cta_click.' );
 ui_test_require( str_contains( $search_toggle, 'data-wp-interactive="extrachill/ui"' ) && str_contains( $search_toggle, 'data-wp-on--click="actions.openSearch"' ) && str_contains( $search_toggle, 'data-wp-bind--aria-expanded="state.searchOpen"' ), 'The toggle opens the overlay and binds aria-expanded.' );
 ui_test_require( str_contains( $html, '<span class="screen-reader-text">Open site search</span>' ), 'The toggle has an accessible name.' );
 
@@ -123,6 +124,8 @@ ui_test_require( str_contains( $button, 'aria-hidden="true"' ) && str_contains( 
 ui_test_require( array( 'backToTopVisible' => false ) === ui_test_context( $button ), 'The context starts hidden.' );
 ui_test_require( str_contains( $button, 'data-wp-init="callbacks.updateBackToTop"' ) && str_contains( $button, 'data-wp-on-async-window--scroll="callbacks.updateBackToTop"' ), 'Visibility follows scroll from hydration on.' );
 ui_test_require( str_contains( $button, 'data-wp-class--is-visible="context.backToTopVisible"' ) && str_contains( $button, 'data-wp-bind--aria-hidden="state.isBackToTopHidden"' ) && str_contains( $button, 'data-wp-bind--tabindex="state.backToTopTabIndex"' ) && str_contains( $button, 'data-wp-on--click="actions.scrollToTop"' ), 'The button binds visibility, ARIA and tabindex and scrolls on click.' );
+
+ui_test_require( str_contains( $button, 'data-ec-track="back-to-top"' ) && str_contains( $button, 'data-ec-track-placement="floating"' ), 'Clicks are tracked as a back-to-top cta_click.' );
 
 $state                      = $GLOBALS['ui_test_state']['extrachill/ui'];
 $GLOBALS['ui_test_context'] = array( 'backToTopVisible' => false );

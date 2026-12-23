@@ -1,187 +1,348 @@
 <?php
 /**
- * Market demand attribution tests.
+ * Market report: demand attribution, coverage, subscriptions and scoring.
  *
  * @package ExtraChillEvents\Tests
  */
 
-namespace ExtraChillEvents\Abilities;
+use ExtraChillEvents\Abilities\MarketReportAbilities;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-// Isolated namespaced doubles avoid changing shared WordPress test helpers.
-// phpcs:disable WordPress.Files.FileName, Universal.Files.SeparateFunctionsFromOO.Mixed, Generic.Files.OneObjectStructurePerFile
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-/** Return the hierarchy used by the attribution fixture. */
-function get_terms( $args ) {
-	return $GLOBALS['market_test_terms'];
-}
+/**
+ * Runs the registered report against real locations, events, flows and subscriptions.
+ *
+ * Google Analytics and Search Console belong to a plugin this sandbox does not run, so
+ * each test registers those two abilities and answers with the rows it needs.
+ *
+ * @covers \ExtraChillEvents\Abilities\MarketReportAbilities
+ */
+final class MarketReportAbilitiesTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+		tear_down as private leave_events_site;
+	}
 
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/MarketReportAbilities.php';
+	private const GA  = 'datamachine/google-analytics';
+	private const GSC = 'datamachine/google-search-console';
 
-/** Verifies bulk attribution, breakdowns, and combined scoring. */
-final class MarketReportAbilitiesTest extends \BookingTestCase {
-	/** Invoke a pure report helper without registering WordPress hooks. */
-	private function invoke( string $name, ...$args ) {
-		$class  = new \ReflectionClass( MarketReportAbilities::class );
-		$method = $class->getMethod( $name );
-		return $method->invokeArgs( $class->newInstanceWithoutConstructor(), $args );
+	/** Run as an Events administrator. */
+	public function set_up(): void {
+		$this->enter_events_site();
+		wp_set_current_user( $this->create_user( 'administrator' ) );
+	}
+
+	/** Remove the analytics abilities a test registered. */
+	public function tear_down(): void {
+		foreach ( array( self::GA, self::GSC ) as $name ) {
+			if ( wp_has_ability( $name ) ) {
+				wp_unregister_ability( $name );
+			}
+		}
+		$this->leave_events_site();
+	}
+
+	/**
+	 * Register one analytics ability.
+	 *
+	 * @param string   $name    Ability name.
+	 * @param callable $answer  Receives the request and returns rows or a WP_Error.
+	 * @param int      $maximum Largest `limit` the ability accepts.
+	 */
+	private function register_analytics( string $name, callable $answer, int $maximum = 500 ): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
+		wp_register_ability(
+			$name,
+			array(
+				'label'               => $name,
+				'description'         => 'Answers page stats for a test.',
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'limit' => array(
+							'type'    => 'integer',
+							'maximum' => $maximum,
+						),
+					),
+				),
+				'execute_callback'    => static function ( array $input ) use ( $answer ) {
+					$rows = $answer( $input );
+					return is_wp_error( $rows ) ? $rows : array(
+						'success' => true,
+						'results' => $rows,
+					);
+				},
+				'permission_callback' => '__return_true',
+			)
+		);
+		array_pop( $wp_current_filter );
+	}
+
+	/** Run the report. */
+	private function report( array $input = array() ): array {
+		$report = wp_get_ability( 'extrachill/market-report' )->execute( $input );
+		$this->assertIsArray( $report );
+		$this->assertTrue( $report['success'] );
+		return $report;
+	}
+
+	/** Report the single market with this slug. */
+	private function market( string $slug, array $input = array() ): array {
+		$report = $this->report( array( 'location' => $slug ) + $input );
+		$this->assertSame( array( $slug ), array_column( $report['locations'], 'slug' ) );
+		return $report['locations'][0];
+	}
+
+	/** Only administrators can read the report. */
+	public function test_report_is_admin_only(): void {
+		wp_set_current_user( $this->create_user( 'editor' ) );
+		$this->assertWPError( wp_get_ability( 'extrachill/market-report' )->execute( array() ) );
 	}
 
 	/** Child and directly assigned city terms must not double count an event. */
 	public function test_bulk_slug_rollup_and_event_only_demand(): void {
-		$GLOBALS['market_test_terms'] = array(
-			(object) array(
-				'term_id' => 1,
-				'parent'  => 0,
-				'slug'    => 'ohio',
+		$columbus = $this->create_city( 'Columbus', 'Ohio' );
+		$downtown = $this->create_term( 'location', 'Downtown Columbus', $columbus );
+		$this->create_event( array( 'post_name' => 'live-show' ), '', array( 'location' => array( $columbus, $downtown ) ) );
+		$this->create_event( array( 'post_name' => 'child-show' ), '', array( 'location' => $downtown ) );
+		$this->create_event(
+			array(
+				'post_name'   => 'draft-show',
+				'post_status' => 'draft',
 			),
-			(object) array(
-				'term_id' => 2,
-				'parent'  => 1,
-				'slug'    => 'columbus',
-			),
-			(object) array(
-				'term_id' => 3,
-				'parent'  => 2,
-				'slug'    => 'downtown',
-			),
+			'',
+			array( 'location' => $columbus )
 		);
-		$previous                     = $GLOBALS['wpdb'] ?? null;
-		$db                           = new class() {
-			public $posts              = 'wp_posts';
-			public $term_relationships = 'wp_term_relationships';
-			public $term_taxonomy      = 'wp_term_taxonomy';
-			public $queries            = 0;
-			public $slugs              = array();
-			public function prepare( $sql, ...$slugs ) {
-				$this->slugs = $slugs;
-				return $sql;
-			}
-			public function get_results( $sql ) {
-				++$this->queries;
-				return array(
-					(object) array(
-						'post_name' => 'live-show',
-						'term_id'   => 3,
-					),
-					(object) array(
-						'post_name' => 'live-show',
-						'term_id'   => 2,
-					),
-				);
-			}
-		};
-		$GLOBALS['wpdb']              = $db;
-		try {
-			$row     = array(
-				'path'        => '/events/live-show/',
-				'clicks'      => 114,
-				'impressions' => 4906,
-				'position'    => 8,
-			);
-			$markets = $this->invoke( 'getEventMarkets', array( $row, $row, array( 'path' => '/events/missing/' ) ), array( $GLOBALS['market_test_terms'][1] ) );
-			$this->assertSame( 1, $db->queries );
-			$this->assertSame( array( 'live-show', 'missing' ), $db->slugs );
-			$this->assertSame( array( 'live-show' => array( 'columbus' => true ) ), $markets );
-			$data = $this->invoke(
-				'aggregateDemand',
+		$this->register_analytics(
+			self::GSC,
+			static fn( array $input ): array => 'events.extrachill.com/events/' !== $input['url_filter'] ? array() : array(
 				array(
-					'archive' => array(),
-					'events'  => array(
-						$row,
-						array(
-							'path'        => '/events/missing/',
-							'impressions' => 999,
-						),
-					),
+					'keys'        => array( 'https://events.extrachill.com/events/live-show/' ),
+					'clicks'      => 114,
+					'impressions' => 4906,
+					'position'    => 8,
 				),
-				$markets,
-				true
-			);
-			$this->assertSame( 4906, $data['columbus']['impressions'] );
-			$this->assertSame( 114, $data['columbus']['events']['clicks'] );
-			$this->assertSame( 0, $data['columbus']['archive']['impressions'] );
-		} finally {
-			$GLOBALS['wpdb'] = $previous;
-			unset( $GLOBALS['market_test_terms'] );
-		}
+				array(
+					'keys'        => array( 'https://events.extrachill.com/events/child-show/' ),
+					'clicks'      => 1,
+					'impressions' => 94,
+					'position'    => 8,
+				),
+				array(
+					'keys'        => array( 'https://events.extrachill.com/events/draft-show/' ),
+					'impressions' => 500,
+				),
+				array(
+					'keys'        => array( 'https://events.extrachill.com/events/missing/' ),
+					'impressions' => 999,
+				),
+			)
+		);
+		$this->register_analytics(
+			self::GA,
+			static fn( array $input ): array => '/events/' !== $input['page_filter'] ? array() : array(
+				array(
+					'pagePath' => '/events/live-show/',
+					'sessions' => 6,
+				),
+			)
+		);
+		$lookups = 0;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$lookups ) {
+				$lookups += (int) str_contains( $query, 'p.post_name IN' );
+				return $query;
+			}
+		);
+
+		$market = $this->market( 'columbus' );
+
+		$this->assertSame( 1, $lookups, 'Both providers must share one event lookup.' );
+		$this->assertSame( 5000, $market['gsc']['impressions'] );
+		$this->assertSame( 115, $market['gsc']['events']['clicks'] );
+		$this->assertSame( 0, $market['gsc']['archive']['impressions'] );
+		$this->assertSame( 6, $market['ga']['events']['sessions'] );
 	}
 
-	/** Both sources contribute to totals and impression-weighted positions. */
+	/** Both sources contribute to totals, impression-weighted positions and the score. */
 	public function test_archive_and_events_combine_for_search_traffic_and_score(): void {
-		$markets = array( 'show' => array( 'columbus' => true ) );
-		$rows    = array(
-			'archive' => array(
-				array(
-					'path'            => '/location/columbus/',
-					'clicks'          => 2,
-					'impressions'     => 100,
-					'position'        => 10,
-					'sessions'        => 3,
-					'screenPageViews' => 4,
+		$columbus = $this->create_city( 'Columbus', 'Ohio' );
+		$this->create_event( array( 'post_name' => 'show' ), '', array( 'location' => $columbus ) );
+		$this->create_flow(
+			$this->create_pipeline( 'Columbus Events' ),
+			array(
+				'import' => array(
+					'step_type'    => 'event_import',
+					'handler_slug' => 'universal_web_scraper',
 				),
-			),
-			'events'  => array(
-				array(
-					'path'            => '/events/show/',
-					'clicks'          => 8,
-					'impressions'     => 300,
-					'position'        => 2,
-					'sessions'        => 7,
-					'screenPageViews' => 9,
+				'upsert' => array(
+					'step_type'       => 'upsert',
+					'handler_slugs'   => array( 'upsert_event' ),
+					'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => $columbus ) ),
 				),
-			),
+			)
 		);
-		$gsc     = $this->invoke( 'aggregateDemand', $rows, $markets, true )['columbus'];
-		$ga      = $this->invoke( 'aggregateDemand', $rows, $markets, false )['columbus'];
-		$this->assertSame( 400, $gsc['impressions'] );
-		$this->assertSame( 10, $gsc['clicks'] );
-		$this->assertSame( 4.0, $gsc['position'] );
-		$this->assertSame( 300, $gsc['events']['impressions'] );
-		$this->assertSame( 100, $gsc['archive']['impressions'] );
-		$this->assertSame( 10, $ga['sessions'] );
-		$this->assertSame( 13, $ga['pageviews'] );
-		$this->assertSame( 7, $ga['events']['sessions'] );
-		$this->assertSame( 1255.0, $this->invoke( 'calculateOpportunityScore', 10, 0, array( 'venue_scrapers' => 1 ), $ga, $gsc ) );
+		$this->register_analytics(
+			self::GSC,
+			static fn( array $input ): array => array(
+				str_ends_with( $input['url_filter'], '/location/' )
+					? array(
+						'keys'        => 'https://events.extrachill.com/location/usa/ohio/columbus/',
+						'clicks'      => 2,
+						'impressions' => 100,
+						'position'    => 10,
+					)
+					: array(
+						'keys'        => 'https://events.extrachill.com/events/show/',
+						'clicks'      => 8,
+						'impressions' => 300,
+						'position'    => 2,
+					),
+			)
+		);
+		$this->register_analytics(
+			self::GA,
+			static fn( array $input ): array => array(
+				'/location/' === $input['page_filter']
+					? array(
+						'pagePath'        => '/location/columbus/',
+						'sessions'        => 3,
+						'screenPageViews' => 4,
+					)
+					: array(
+						'pagePath'        => '/events/show/',
+						'sessions'        => 7,
+						'screenPageViews' => 9,
+					),
+			)
+		);
+
+		$market = $this->market( 'columbus' );
+
+		$this->assertSame( 400, $market['gsc']['impressions'] );
+		$this->assertSame( 10, $market['gsc']['clicks'] );
+		$this->assertSame( 4.0, $market['gsc']['position'] );
+		$this->assertSame( 300, $market['gsc']['events']['impressions'] );
+		$this->assertSame( 100, $market['gsc']['archive']['impressions'] );
+		$this->assertSame( 10, $market['ga']['sessions'] );
+		$this->assertSame( 13, $market['ga']['pageviews'] );
+		$this->assertSame( 7, $market['ga']['events']['sessions'] );
+		$this->assertSame( 1, $market['flows']['venue_scrapers'] );
+		// (5 * 10 sessions + 0.5 * 400 impressions + 0.1 * 1 event) * 10 / 2.
+		$this->assertSame( 1250.5, $market['opportunity_score'] );
 	}
 
 	/** Empty regional parents are excluded, but empty leaf cities remain. */
 	public function test_excludes_zero_event_regions_even_with_slug_filter(): void {
-		$GLOBALS['market_test_terms'] = array(
-			(object) array( 'term_id' => 1, 'parent' => 0, 'slug' => 'world', 'count' => 0 ),
-			(object) array( 'term_id' => 2, 'parent' => 1, 'slug' => 'usa', 'count' => 0 ),
-			(object) array( 'term_id' => 3, 'parent' => 2, 'slug' => 'california', 'count' => 0 ),
-			(object) array( 'term_id' => 4, 'parent' => 3, 'slug' => 'los-angeles', 'count' => 10 ),
-			(object) array( 'term_id' => 5, 'parent' => 3, 'slug' => 'empty-city', 'count' => 0 ),
-		);
-		try {
-			$this->assertSame( array( 'los-angeles', 'empty-city' ), array_values( array_map( fn( $t ) => $t->slug, $this->invoke( 'getLocations', null ) ) ) );
-			$this->assertSame( array(), $this->invoke( 'getLocations', 'california' ) );
-		} finally {
-			unset( $GLOBALS['market_test_terms'] );
-		}
+		$los_angeles = $this->create_city( 'Los Angeles', 'California' );
+		$this->create_city( 'Empty City', 'California' );
+		$this->create_event( array(), '', array( 'location' => $los_angeles ) );
+
+		$slugs = array_column( $this->report( array( 'limit' => 1000 ) )['locations'], 'slug' );
+
+		$this->assertContains( 'los-angeles', $slugs );
+		$this->assertContains( 'empty-city', $slugs );
+		$this->assertNotContains( 'california', $slugs );
+		$this->assertNotContains( 'united-states', $slugs );
+		$this->assertSame( array(), $this->report( array( 'location' => 'california' ) )['locations'] );
 	}
 
 	/** Failed sub-calls expose coverage and unknown metrics, not zeroes. */
 	public function test_failed_request_is_unavailable(): void {
-		$ability = new class() {
-			public function get_input_schema() {
-				return array( 'properties' => array( 'limit' => array( 'maximum' => 500 ) ) );
-			}
-			public function execute( $args ) {
-				return '/location/' === $args['page_filter']
-					? new \WP_Error( 'ga_failed', 'GA unavailable.' )
-					: array( 'success' => true, 'results' => array() );
-			}
+		$this->create_city( 'Columbus', 'Ohio' );
+		$this->register_analytics(
+			self::GA,
+			static fn( array $input ) => '/location/' === $input['page_filter'] ? new WP_Error( 'ga_failed', 'GA unavailable.' ) : array()
+		);
+
+		$report = $this->report( array( 'location' => 'columbus' ) );
+
+		$this->assertSame( 'unavailable', $report['coverage']['ga']['archive']['status'] );
+		$this->assertSame( 'GA unavailable.', $report['coverage']['ga']['archive']['message'] );
+		$this->assertSame( 'available', $report['coverage']['ga']['events']['status'] );
+		$this->assertSame( 'unavailable', $report['coverage']['gsc']['events']['status'], 'An unregistered provider is unavailable.' );
+		$ga = $report['locations'][0]['ga'];
+		$this->assertNull( $ga['sessions'] );
+		$this->assertNull( $ga['archive']['sessions'] );
+		$this->assertSame( 0, $ga['events']['sessions'] );
+	}
+
+	/** Queries request both sources at the limit each provider declares. */
+	public function test_fetches_archive_and_event_pages(): void {
+		$this->create_city( 'Columbus', 'Ohio' );
+		$calls  = array();
+		$answer = static function ( array $input ) use ( &$calls ): array {
+			$calls[] = $input;
+			return array();
 		};
-		$GLOBALS['ec_test_ability_resolver'] = static fn() => $ability;
-		$rows = $this->invoke( 'getDemandRows', 28, false );
-		$this->assertSame( 'unavailable', $rows['coverage']['archive']['status'] );
-		$this->assertSame( 'GA unavailable.', $rows['coverage']['archive']['message'] );
-		$this->assertSame( 'available', $rows['coverage']['events']['status'] );
-		$data = $this->invoke( 'applyCoverage', $this->invoke( 'emptyDemand', false ), $rows['coverage'] );
-		$this->assertNull( $data['sessions'] );
-		$this->assertNull( $data['archive']['sessions'] );
-		$this->assertSame( 0, $data['events']['sessions'] );
+		$this->register_analytics( self::GA, $answer, 10000 );
+		$this->register_analytics( self::GSC, $answer, 25000 );
+
+		$this->report( array( 'days' => 28 ) );
+
+		$this->assertSame( array( '/location/', '/events/' ), array_column( $calls, 'page_filter' ) );
+		$this->assertSame( array( 'events.extrachill.com/location/', 'events.extrachill.com/events/' ), array_column( $calls, 'url_filter' ) );
+		$this->assertSame( array( 10000, 10000, 25000, 25000 ), array_column( $calls, 'limit' ) );
+		$this->assertSame( array( gmdate( 'Y-m-d', strtotime( '-28 days' ) ) ), array_values( array_unique( array_column( $calls, 'start_date' ) ) ) );
+	}
+
+	/** Digest, windowed, pending and venue-update counts come from real subscriptions. */
+	public function test_subscriptions_are_read_per_location(): void {
+		global $wpdb;
+		extrachill_users_install_entity_subscriptions_table();
+		$austin = $this->create_city( 'Austin', 'Texas' );
+		$this->create_city( 'Waco', 'Texas' );
+		$venue = $this->create_term( 'venue', 'Mohawk' );
+		$this->create_event(
+			array(),
+			'',
+			array(
+				'location' => $austin,
+				'venue'    => $venue,
+			)
+		);
+		$this->assertSame( MarketReportAbilities::emptySubscriptions(), $this->market( 'austin' )['subscriptions'] );
+
+		$old = $this->create_user();
+		foreach ( array( $old, $this->create_user() ) as $user_id ) {
+			$this->assertNotWPError( extrachill_users_subscribe_to_entity( $user_id, EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_ENTITY, 'location', 'austin' ) );
+		}
+		$this->assertNotWPError( extrachill_users_subscribe_to_entity( $old, EXTRACHILL_EVENTS_VENUE_UPDATES_ENTITY, 'venue', 'mohawk' ) );
+		$wpdb->update( extrachill_users_entity_subscriptions_table_name(), array( 'created_at' => gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ) ), array( 'user_id' => $old ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Backdate one consent.
+		extrachill_events_record_guest_digest_request( $this->create_user(), 'waco' );
+
+		$this->assertSame(
+			array(
+				'digest_subscribers'       => 2,
+				'pending_guest_requests'   => 0,
+				'new_digest_subscribers'   => 1,
+				'venue_update_subscribers' => 1,
+			),
+			$this->market( 'austin' )['subscriptions']
+		);
+		$this->assertSame( 1, $this->market( 'waco' )['subscriptions']['pending_guest_requests'] );
+		$this->assertSame(
+			array(
+				'total_subscribers'      => 2,
+				'cities'                 => 1,
+				'pending_guest_requests' => 1,
+			),
+			wp_get_ability( 'extrachill/local-scene-digest-subscriber-summary' )->execute( array() )
+		);
+	}
+
+	/** Without the analytics reader, calendar demand reads as nothing. */
+	public function test_calendar_demand_degrades_without_analytics(): void {
+		$this->create_city( 'Austin', 'Texas' );
+
+		$report = $this->report( array( 'location' => 'austin' ) );
+
+		$this->assertSame( MarketReportAbilities::emptyCalendarDemand(), $report['locations'][0]['calendar_demand'] );
+		$this->assertSame( array(), $report['uncovered_demand'] );
 	}
 
 	/** A venue's subscribers count toward every location it hosts events in. */
@@ -251,27 +412,6 @@ final class MarketReportAbilitiesTest extends \BookingTestCase {
 			MarketReportAbilities::subscriptionTotals( array( $austin, $chicago ) )
 		);
 		$this->assertSame( array_fill_keys( array( 'total_digest_subscribers', 'total_pending_guest_requests', 'total_new_digest_subscribers', 'total_venue_update_subscribers' ), 0 ), MarketReportAbilities::subscriptionTotals( array() ) );
-	}
-
-	/** Without the digest and users readers every location reads zero. */
-	public function test_subscriptions_degrade_to_zero_without_readers(): void {
-		$this->assertFalse( function_exists( 'extrachill_events_digest_subscriber_counts' ) );
-		$this->assertFalse( function_exists( 'extrachill_events_count_pending_guest_digest_requests' ) );
-		$locations = array(
-			(object) array(
-				'term_id' => 4,
-				'slug'    => 'austin',
-			),
-		);
-		$this->assertSame( array( 'austin' => MarketReportAbilities::emptySubscriptions() ), $this->invoke( 'getSubscriptionsByLocation', $locations, 7 ) );
-		$this->assertSame(
-			array(
-				'total_subscribers'      => 0,
-				'cities'                 => 0,
-				'pending_guest_requests' => 0,
-			),
-			$this->invoke( 'executeSubscriberSummary' )
-		);
 	}
 
 	/**
@@ -379,44 +519,5 @@ final class MarketReportAbilitiesTest extends \BookingTestCase {
 		$this->assertSame( 'city-02', $capped[0]['slug'] );
 		$this->assertSame( 3, $capped[0]['zero_result_events'] );
 		$this->assertCount( 2, MarketReportAbilities::buildUncoveredDemand( $buckets, $venue_locations, null, 2 ) );
-	}
-
-	/** Without analytics the calendar demand reader degrades to nothing. */
-	public function test_calendar_demand_degrades_without_analytics(): void {
-		$this->assertFalse( function_exists( 'extrachill_analytics_calendar_archive_demand' ) );
-		$this->assertSame( array(), $this->invoke( 'getCalendarDemandBuckets', 7 ) );
-		$this->assertSame( array(), MarketReportAbilities::buildUncoveredDemand( array(), array() ) );
-	}
-
-	/** Queries request both sources at the declared limit. */
-	public function test_fetches_archive_and_event_pages(): void {
-		$calls                               = array();
-		$ability                             = new class( $calls ) {
-			private $calls;
-			public function __construct( &$calls ) {
-				$this->calls =& $calls;
-			}
-			public function get_input_schema() {
-				return array( 'properties' => array( 'limit' => array( 'maximum' => 10000 ) ) );
-			}
-			public function execute( $args ) {
-				if ( $args['limit'] > 10000 ) {
-					return new \WP_Error( 'invalid_limit', 'Limit exceeds maximum.' );
-				}
-				$this->calls[] = $args;
-				return array(
-					'success' => true,
-					'results' => array( array( 'keys' => array( 'https://events.extrachill.com/events/show/?ref=test' ) ) ),
-				);
-			}
-		};
-		$GLOBALS['ec_test_ability_resolver'] = static fn() => $ability;
-		$rows                                = $this->invoke( 'getDemandRows', 28, true );
-		$this->invoke( 'getDemandRows', 28, false );
-		$this->assertCount( 4, $calls );
-		$this->assertSame( 'events.extrachill.com/events/', $calls[1]['url_filter'] );
-		$this->assertSame( '/events/', $calls[3]['page_filter'] );
-		$this->assertSame( array( 10000, 10000, 10000, 10000 ), array_column( $calls, 'limit' ) );
-		$this->assertSame( '/events/show/', $rows['events'][0]['path'] );
 	}
 }

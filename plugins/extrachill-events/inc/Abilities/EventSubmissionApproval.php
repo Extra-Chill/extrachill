@@ -3,8 +3,8 @@
 
 namespace ExtraChillEvents\Abilities;
 
+use AgentsAPI\AI\Approvals\WP_Agent_Pending_Action_Receipt;
 use DataMachine\Engine\AI\Actions\PendingActionHelper;
-use DataMachine\Engine\AI\Actions\PendingActionAuthorizationReceipt;
 use DataMachine\Engine\AI\Actions\SignPendingActionResolutionAbility;
 
 defined( 'ABSPATH' ) || exit;
@@ -26,70 +26,80 @@ final class EventSubmissionApproval {
 			return;
 		}
 		self::$registered = true;
-		add_filter( 'datamachine_pending_action_handlers', array( self::class, 'handlers' ) );
-		add_action( 'datamachine_pending_action_resolved', array( self::class, 'onResolved' ), 10, 3 );
+		add_filter( 'wp_agent_pending_action_handlers', array( self::class, 'handlers' ) );
+		// Last, so it can only narrow what Agents API and Data Machine allow.
+		add_filter( 'agents_pending_action_can_resolve', array( self::class, 'canResolve' ), PHP_INT_MAX, 4 );
+		add_action( 'wp_agent_pending_action_resolved', array( self::class, 'onResolved' ), 10, 3 );
 		// Unlike rejection, expiry deliberately leaves the event pending for wp-admin review.
 		add_action( 'datamachine_events_after_event_upsert_persistence', array( self::class, 'afterUpsert' ), 10, 3 );
 		EventSubmissionAutoReview::register();
 	}
 
 	public static function handlers( $handlers ): array {
+		require_once __DIR__ . '/EventSubmissionApprovalHandler.php';
 		$handlers               = is_array( $handlers ) ? $handlers : array();
-		$handlers[ self::KIND ] = array(
-			'apply'       => array( self::class, 'approve' ),
-			'can_resolve' => array( self::class, 'canResolve' ),
-		);
+		$handlers[ self::KIND ] = new EventSubmissionApprovalHandler();
 		return $handlers;
 	}
 
-	public static function canResolve( $payload, $decision, $user_id, $context = array() ) {
-		if ( 'signed_url' === ( $context['resolution_transport'] ?? '' ) ) {
-			return true;
+	/**
+	 * Narrow who may decide a submission; never allows anyone who was refused.
+	 *
+	 * People need event edit and publish capabilities, even for a submission they
+	 * sent themselves. Data Machine has already checked signed links and the
+	 * Events Bot's grant, with its evidence.
+	 *
+	 * @param mixed                                              $allowed  Whether the actor may decide so far.
+	 * @param \AgentsAPI\AI\Approvals\WP_Agent_Pending_Action    $action   Stored action.
+	 * @param \AgentsAPI\AI\Approvals\WP_Agent_Approval_Decision $decision Decision.
+	 * @param \AgentsAPI\AI\Approvals\WP_Agent_Resolution_Actor  $actor    Authenticated actor.
+	 * @return mixed
+	 */
+	public static function canResolve( $allowed, $action, $decision, $actor ) {
+		if ( true !== $allowed || self::KIND !== $action->get_kind() ) {
+			return $allowed;
 		}
-		// Data Machine sets `resolver` from the authenticated principal; its grant check already enforced evidence.
-		if ( is_string( $context['resolver'] ?? null ) && EventSubmissionAutoReview::isBotResolver( $context['resolver'] ) ) {
+		if ( EventSubmissionAutoReview::isBotResolver( $actor->actor_type . ':' . $actor->actor_key ) ) {
 			// Kill switch, enforced on the grant path too: off means the bot may only escalate.
-			return EventSubmissionAutoReview::autoDecisionsEnabled() ? true : new \WP_Error( 'events_bot_auto_decisions_off', 'Events Bot auto-decisions are off.', array( 'status' => 403 ) );
+			return EventSubmissionAutoReview::autoDecisionsEnabled();
 		}
-		$id   = (int) ( $payload['apply_input']['post_id'] ?? 0 );
-		$type = get_post_type_object( 'data_machine_events' );
-		if ( $user_id > 0 && $type && user_can( $user_id, 'edit_post', $id ) && user_can( $user_id, $type->cap->publish_posts ) ) {
-			return true;
+		if ( $actor->acting_user_id <= 0 ) {
+			return $allowed;
 		}
-		return new \WP_Error( 'event_review_forbidden', 'Only an event reviewer or a signed review link can resolve this submission.', array( 'status' => 403 ) );
+		$input = (array) $action->get_apply_input();
+		$type  = get_post_type_object( 'data_machine_events' );
+		return $type && user_can( $actor->acting_user_id, 'edit_post', (int) ( $input['post_id'] ?? 0 ) ) && user_can( $actor->acting_user_id, $type->cap->publish_posts );
 	}
 
-	public static function approve( array $input, array $payload, array $receipt ) {
-		$authorized = PendingActionAuthorizationReceipt::consume(
-			$receipt,
-			self::KIND,
-			self::KIND,
-			$input,
-			$input,
-			(string) ( $payload['agent'] ?? $payload['creator'] ?? '' ),
-			is_array( $payload['workspace'] ?? null ) ? $payload['workspace'] : array()
-		);
-		if ( is_wp_error( $authorized ) ) {
-			return $authorized;
+	/**
+	 * Publish a submission, using up the one-time receipt for its approval.
+	 *
+	 * @param array $input   Approved input.
+	 * @param mixed $receipt Receipt from the resolver.
+	 */
+	public static function approve( array $input, $receipt ) {
+		if ( ! $receipt instanceof WP_Agent_Pending_Action_Receipt || ! $receipt->consume( self::KIND, $input ) ) {
+			return new \WP_Error( 'event_review_not_approved', 'Publishing this submission was not approved.', array( 'status' => 403 ) );
 		}
 		return self::resolvePost( (int) ( $input['post_id'] ?? 0 ), 'publish' );
 	}
 
-	/** Observe committed acceptance; rejection still needs to apply the trash transition. */
+	/** Observe saved outcomes: acceptance is already applied, rejection still needs the trash transition. */
 	public static function onResolved( $action, $decision, string $resolver = '' ): void {
-		if ( ! is_object( $action ) || ! method_exists( $action, 'get_kind' ) || ! method_exists( $action, 'get_apply_input' ) || self::KIND !== $action->get_kind()
-			|| ! is_object( $decision ) || ! method_exists( $decision, 'is_rejected' ) ) {
+		if ( self::KIND !== $action->get_kind() ) {
 			return;
 		}
 		$input   = (array) $action->get_apply_input();
 		$post_id = (int) ( $input['post_id'] ?? 0 );
-		if ( ! $decision->is_rejected() ) {
-			if ( method_exists( $decision, 'is_accepted' ) && $decision->is_accepted() && method_exists( $action, 'get_resolution_result' ) ) {
-				$result = $action->get_resolution_result();
-				if ( 'publish' === ( $result['status'] ?? null ) && ! empty( $result['success'] ) ) {
-					EventSubmissionReviewTelemetry::resolved( $post_id, 'accepted', $resolver );
-				}
+		// An approval that could not be applied is announced too, with the status `failed`.
+		if ( 'accepted' === $action->get_status() ) {
+			$result = $action->get_resolution_result();
+			if ( 'publish' === ( $result['status'] ?? null ) && ! empty( $result['success'] ) ) {
+				EventSubmissionReviewTelemetry::resolved( $post_id, 'accepted', $resolver );
 			}
+			return;
+		}
+		if ( 'rejected' !== $action->get_status() ) {
 			return;
 		}
 		SubmissionTrustPolicy::recordRejection( $post_id );
@@ -187,7 +197,12 @@ final class EventSubmissionApproval {
 		( new EventSubmissionAutoReview() )->escalateIfUnresolved( $id, 'not queued' );
 	}
 
-	/** The review email with signed links; an Events Bot escalation puts its notes first. */
+	/**
+	 * Ask the team to review a submission; an Events Bot escalation adds its notes.
+	 *
+	 * Goes to the team channel, with the email as its fallback. Only the email has
+	 * the signed links, because anyone holding one can approve or reject.
+	 */
 	public static function notifyReviewer( int $id, ?array $review = null ): void {
 		$post = get_post( $id );
 		if ( ! $post || 'data_machine_events' !== $post->post_type || 'pending' !== $post->post_status
@@ -200,16 +215,22 @@ final class EventSubmissionApproval {
 		}
 		try {
 			$links   = self::approvalLinks( $id );
+			$public  = array(
+				'title'     => $post->post_title,
+				'submitter' => (string) get_post_meta( $id, '_datamachine_submitter_name', true ),
+			);
 			$date    = class_exists( '\DataMachineEvents\Core\EventDatesTable' ) ? \DataMachineEvents\Core\EventDatesTable::get( $id ) : null;
 			$venues  = wp_get_post_terms( $id, 'venue', array( 'fields' => 'names' ) );
+			$when    = $date->start_datetime ?? 'Not specified';
+			$venue   = ! is_wp_error( $venues ) && $venues ? implode( ', ', $venues ) : 'Not specified';
 			$subject = sprintf( '[%s] Review event submission: %s', get_bloginfo( 'name' ), $post->post_title );
 			$body    = $review ? self::reviewNotes( $review ) : '';
 			$body   .= '<p>A public event submission is ready for review.</p><ul>';
 			foreach ( array(
-				'Event'     => $post->post_title,
-				'Date'      => $date->start_datetime ?? 'Not specified',
-				'Venue'     => ! is_wp_error( $venues ) && $venues ? implode( ', ', $venues ) : 'Not specified',
-				'Submitter' => get_post_meta( $id, '_datamachine_submitter_name', true ) . ' (' . get_post_meta( $id, '_datamachine_submitter_email', true ) . ')',
+				'Event'     => $public['title'],
+				'Date'      => $when,
+				'Venue'     => $venue,
+				'Submitter' => $public['submitter'] . ' (' . get_post_meta( $id, '_datamachine_submitter_email', true ) . ')',
 			) as $label => $value ) {
 				$body .= '<li>' . esc_html( $label . ': ' . $value ) . '</li>';
 			}
@@ -221,22 +242,37 @@ final class EventSubmissionApproval {
 			} else {
 				$body .= '<p>Signed review links are unavailable. Please review in wp-admin.</p>';
 			}
-			EventSubmissionAbilities::dispatchEmail(
-				array(
-					'to'       => $to,
-					'subject'  => $subject,
-					'template' => 'extrachill/minimal',
-					'context'  => array(
-						'subject_html' => esc_html( $subject ),
-						'preheader'    => 'Event submission ready for review.',
-						'body_html'    => $body,
-						'cta_url'      => self::pendingUrl(),
-						'cta_label'    => 'Review pending events',
-					),
+			$email = array(
+				'to'       => $to,
+				'subject'  => $subject,
+				'template' => 'extrachill/minimal',
+				'context'  => array(
+					'subject_html' => esc_html( $subject ),
+					'preheader'    => 'Event submission ready for review.',
+					'body_html'    => $body,
+					'cta_url'      => self::pendingUrl(),
+					'cta_label'    => 'Review pending events',
 				),
-				'admin'
 			);
-			update_post_meta( $id, self::NOTIFIED_META, time() );
+			$text  = static fn(): string => implode(
+				"\n",
+				array(
+					'**Event submission ready for review**',
+					'',
+					'Date: ' . $when,
+					'View event: ' . get_permalink( $id ),
+					'Edit event: ' . $edit,
+					'',
+					\ec_users_team_dispatch_untrusted_block(
+						'SUBMISSION',
+						html_entity_decode( "Event: {$public['title']}\nVenue: {$venue}\nSubmitter: " . ( '' !== $public['submitter'] ? $public['submitter'] : 'Not specified' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' )
+						. ( $review ? "\n\n" . self::reviewNotesText( $review ) : '' )
+					),
+				)
+			);
+			if ( self::queueTeamNotice( 'event-submission', $text, $email ) || EventSubmissionAbilities::dispatchEmail( $email, 'admin' ) ) {
+				update_post_meta( $id, self::NOTIFIED_META, time() );
+			}
 		} catch ( \Throwable $error ) {
 			// Review notifications must never turn a persisted submission into a failed job.
 			do_action(
@@ -253,6 +289,42 @@ final class EventSubmissionApproval {
 		}
 	}
 
+	/**
+	 * Queue a notice for the team channel. Never starts an agent session.
+	 *
+	 * @param string   $kind  Notice kind.
+	 * @param callable $text  Returns the channel message. Called only when extrachill-users can make it safe to post.
+	 * @param array    $email Fallback email, as EventSubmissionAbilities::dispatchEmail() arguments.
+	 * @return bool Whether it was queued. If not, the caller must send the email.
+	 */
+	public static function queueTeamNotice( string $kind, callable $text, array $email ): bool {
+		if ( ! function_exists( 'ec_users_queue_team_notice' ) || ! function_exists( 'ec_users_team_review_email' ) ) {
+			return false;
+		}
+		try {
+			$mail = \ec_users_team_review_email( $email );
+			return $mail && true === \ec_users_queue_team_notice(
+				array(
+					'kind'           => $kind,
+					'recipient'      => \ec_users_team_review_recipient(),
+					'notice_message' => $text(),
+					'email'          => $mail,
+				)
+			);
+		} catch ( \Throwable $error ) {
+			do_action(
+				'datamachine_log',
+				'warning',
+				'Team notice could not be queued.',
+				array(
+					'kind'  => $kind,
+					'error' => $error->getMessage(),
+				)
+			);
+			return false;
+		}
+	}
+
 	public static function pendingUrl(): string {
 		return admin_url( 'edit.php?post_status=pending&post_type=data_machine_events' );
 	}
@@ -260,13 +332,31 @@ final class EventSubmissionApproval {
 	/** @param array $review Events Bot verdict. */
 	private static function reviewNotes( array $review ): string {
 		$html = '<p><strong>Events Bot escalated this submission.</strong> ' . esc_html( (string) ( $review['rationale'] ?? '' ) ) . '</p>';
-		$rows = '';
+		$rows = array_map( static fn( string $row ): string => '<li>' . esc_html( $row ) . '</li>', self::openChecks( $review ) );
+		return $html . ( $rows ? '<p>Checks that did not pass:</p><ul>' . implode( '', $rows ) . '</ul>' : '' );
+	}
+
+	/** @param array $review Events Bot verdict. */
+	private static function reviewNotesText( array $review ): string {
+		$rows = self::openChecks( $review );
+		return 'Events Bot escalated this submission. ' . (string) ( $review['rationale'] ?? '' )
+			. ( $rows ? "\n\nChecks that did not pass:\n- " . implode( "\n- ", $rows ) : '' );
+	}
+
+	/**
+	 * The checks that did not pass, one line each.
+	 *
+	 * @param array $review Events Bot verdict.
+	 * @return string[]
+	 */
+	private static function openChecks( array $review ): array {
+		$rows = array();
 		foreach ( (array) ( $review['checks'] ?? array() ) as $name => $check ) {
 			if ( 'pass' !== ( $check['status'] ?? '' ) ) {
-				$rows .= '<li>' . esc_html( $name . ' (' . ( $check['status'] ?? 'unknown' ) . '): ' . ( $check['detail'] ?? '' ) ) . '</li>';
+				$rows[] = $name . ' (' . ( $check['status'] ?? 'unknown' ) . '): ' . ( $check['detail'] ?? '' );
 			}
 		}
-		return $html . ( '' !== $rows ? '<p>Checks that did not pass:</p><ul>' . $rows . '</ul>' : '' );
+		return $rows;
 	}
 
 	/** Stage the submission's pending action once; returns its ID or ''. */

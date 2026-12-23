@@ -5,46 +5,76 @@
  * @package ExtraChillEvents
  */
 
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-class EventSubmissionJoinPromptTest extends TestCase {
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-	private function render_source(): string {
-		return (string) file_get_contents( dirname( __DIR__, 3 ) . '/blocks/event-submission/render.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Inspect a local source fixture.
+class EventSubmissionJoinPromptTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+	}
+
+	/** @var string Permalink of the page showing the form. */
+	private string $submit_url;
+
+	public function set_up(): void {
+		$this->enter_events_site();
+		$page_id          = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Submit',
+			)
+		);
+		$this->submit_url = get_permalink( $page_id );
+		$this->go_to( $this->submit_url );
+		$GLOBALS['post'] = get_post( $page_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Enter the page's loop.
+	}
+
+	/** Render the block's own markup without the landing content above it. */
+	private function render(): string {
+		ob_start();
+		( static function ( array $attributes ): void {
+			require dirname( __DIR__, 3 ) . '/blocks/event-submission/render.php';
+		} )( array( 'landing' => false ) );
+		return (string) ob_get_clean();
+	}
+
+	/** The importer area above the manual form. */
+	private function importer(): string {
+		$parts = explode( '<form', $this->render() );
+		$this->assertCount( 2, $parts, 'The manual form should follow the importer area.' );
+		$this->assertStringContainsString( 'class="ec-event-submission__url-import"', $parts[0] );
+		return $parts[0];
 	}
 
 	public function test_logged_out_branch_promotes_registration_and_login_without_import_controls(): void {
-		$source = $this->render_source();
-		$this->assertStringContainsString( 'if ( ! is_user_logged_in() ) :', $source );
-		$this->assertStringContainsString( 'extrachill_users_get_registration_url()', $source );
-		$this->assertStringContainsString( 'ec_users_login_url_with_redirect( $registration_url, $submit_url )', $source );
-		$this->assertStringContainsString( 'wp_registration_url()', $source );
-		$this->assertStringContainsString( "'/login?redirect_to=' . rawurlencode( \$submit_url )", $source );
-		$this->assertStringContainsString( 'Import a whole artist tour, venue calendar, or festival schedule at once', $source );
-		$this->assertStringContainsString( 'Use the manual form below for one event.', $source );
+		$importer = $this->importer();
 
-		preg_match( '/<\?php if \( ! is_user_logged_in\(\) \) : \?>\s*<\?php\s*\$submit_url.*?(?=\s*<form\b)/s', $source, $branch );
-		$this->assertNotEmpty( $branch, 'The anonymous teaser branch should remain independently identifiable.' );
-		$this->assertStringContainsString( 'class="button-primary button-medium"', $branch[0] );
-		$this->assertStringContainsString( 'class="button-secondary button-medium"', $branch[0] );
-		$this->assertStringNotContainsString( 'ec-event-submission__url-import-input', $branch[0] );
-		$this->assertStringNotContainsString( 'ec-event-submission__url-import-try', $branch[0] );
+		$join_url  = ec_users_login_url_with_redirect( extrachill_users_get_registration_url(), $this->submit_url );
+		$login_url = untrailingslashit( ec_get_site_url( 'events' ) ) . '/login?redirect_to=' . rawurlencode( $this->submit_url );
+		$this->assertStringContainsString( 'class="button-primary button-medium" href="' . esc_url( $join_url ) . '"', $importer );
+		$this->assertStringContainsString( 'class="button-secondary button-medium" href="' . esc_url( $login_url ) . '"', $importer );
+		$this->assertStringContainsString( 'Import a whole artist tour, venue calendar, or festival schedule at once', $importer );
+		$this->assertStringContainsString( 'Use the manual form below for one event.', $importer );
+		$this->assertStringNotContainsString( 'ec-event-submission__url-import-input', $importer );
+		$this->assertStringNotContainsString( 'ec-event-submission__url-import-try', $importer );
 	}
 
 	public function test_logged_in_importer_controls_remain_in_the_authenticated_branch(): void {
-		$source = $this->render_source();
-		$this->assertMatchesRegularExpression( '/if \( is_user_logged_in\(\) \) : \?>\s*(?:<\?php[^?]*\?>\s*)?<div class="ec-event-submission__url-import"/', $source );
-		$this->assertStringContainsString( 'class="ec-event-submission__url-import-input"', $source );
-		$this->assertStringContainsString( 'class="button-secondary button-medium ec-event-submission__url-import-try"', $source );
-		$this->assertStringContainsString( 'ec-event-submission__url-import-submit', $source );
+		wp_set_current_user( $this->create_user( 'subscriber' ) );
+		$importer = $this->importer();
+
+		$this->assertStringContainsString( 'class="ec-event-submission__url-import-input"', $importer );
+		$this->assertStringContainsString( 'class="button-secondary button-medium ec-event-submission__url-import-try"', $importer );
+		$this->assertStringContainsString( 'ec-event-submission__url-import-submit', $importer );
+		$this->assertStringNotContainsString( '/login?redirect_to=', $importer );
 	}
 
 	public function test_teaser_classes_follow_the_design_system_allow_list(): void {
-		$source = $this->render_source();
-		preg_match( '/<\?php if \( ! is_user_logged_in\(\) \) : \?>\s*<\?php\s*\$submit_url.*?(?=\s*<form\b)/s', $source, $branch );
-		$this->assertNotEmpty( $branch );
+		$importer = $this->importer();
+		$teaser   = substr( $importer, (int) strpos( $importer, '<div class="ec-event-submission__url-import"' ) );
 
-		preg_match_all( '/class="([^"]+)"/', $branch[0], $class_attributes );
+		preg_match_all( '/class="([^"]+)"/', $teaser, $class_attributes );
 		$allowed = array(
 			'button-primary',
 			'button-secondary',
@@ -58,6 +88,7 @@ class EventSubmissionJoinPromptTest extends TestCase {
 			$used = array_merge( $used, preg_split( '/\s+/', trim( $attribute ) ) );
 		}
 
+		$this->assertContains( 'button-primary', $used );
 		$this->assertSame( array(), array_values( array_diff( $used, $allowed ) ) );
 	}
 }

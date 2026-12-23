@@ -31,24 +31,27 @@ const SIGNAL_LABELS: Record< string, string > = {
 	email_domain_matches_url: __( 'Email domain matches URL', 'extrachill-studio' ),
 	url_matches_known_link: __( 'URL matches a known link', 'extrachill-studio' ),
 	slug_in_url: __( 'Name appears in URL', 'extrachill-studio' ),
+	email_on_evidence_page: __( 'Claimant email appears on evidence page', 'extrachill-studio' ),
 };
 
 const typeLabel = ( claim: ClaimRow ): string =>
 	claim.claim_type || claim.type;
 
+// The signals that matched, or how to verify the artist when none did.
 const signalText = ( signals: ClaimRow[ 'evidence_signals' ] ): string => {
-	const entries = Object.entries( signals || {} );
-	if ( ! entries.length ) {
-		return __( 'None', 'extrachill-studio' );
-	}
-	return entries
-		.map(
-			( [ key, passed ] ) =>
-				`${ SIGNAL_LABELS[ key ] || key }: ${
-					passed ? __( 'yes', 'extrachill-studio' ) : __( 'no', 'extrachill-studio' )
-				}`
-		)
-		.join( ' · ' );
+	const matched = Object.entries( signals || {} )
+		.filter( ( [ , passed ] ) => passed )
+		.map( ( [ key ] ) => SIGNAL_LABELS[ key ] || key );
+	return matched.length
+		? sprintf(
+				/* translators: %s: list of matched signals. */
+				__( 'Signals: %s', 'extrachill-studio' ),
+				matched.join( ' · ' )
+		  )
+		: __(
+				"Not verified by link. Check for an Instagram DM from the band's real account, or confirm with someone who knows them.",
+				'extrachill-studio'
+		  );
 };
 
 interface ClaimsQueueProps {
@@ -164,6 +167,12 @@ export default function ClaimsQueue( {
 								) : (
 									claim.team_name || `#${ claim.id }`
 								) }
+								{ ' · ' }
+								{ sprintf(
+									/* translators: %d: claim number. */
+									__( 'Claim #%d', 'extrachill-studio' ),
+									claim.id
+								) }
 								{ focused && (
 									<>
 										{ ' · ' }
@@ -196,10 +205,19 @@ export default function ClaimsQueue( {
 									__( 'None provided', 'extrachill-studio' )
 								) }
 							</p>
-							{ claim.evidence_signals && (
+							{ claim.type === 'artist' && (
+								<p>{ signalText( claim.evidence_signals ) }</p>
+							) }
+							{ claim.type === 'artist' && claim.known_instagram_url && (
 								<p>
-									{ __( 'Signals:', 'extrachill-studio' ) }{ ' ' }
-									{ signalText( claim.evidence_signals ) }
+									{ __( 'Instagram we have on file:', 'extrachill-studio' ) }{ ' ' }
+									<a
+										href={ claim.known_instagram_url }
+										rel="noopener noreferrer nofollow"
+										target="_blank"
+									>
+										{ claim.known_instagram_url }
+									</a>
 								</p>
 							) }
 							<p>

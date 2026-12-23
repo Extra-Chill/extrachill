@@ -55,8 +55,8 @@ class DigestRequestsCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events digest-requests --user=1 --url=events.extrachill.com
-	 *     wp extrachill events digest-requests --status=pending --format=json --user=1 --url=events.extrachill.com
+	 *     wp extrachill events digest-requests --user=admin --url=events.extrachill.com
+	 *     wp extrachill events digest-requests --status=pending --format=json --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 *

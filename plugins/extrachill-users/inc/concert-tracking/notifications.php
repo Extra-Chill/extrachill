@@ -94,18 +94,9 @@ const EC_USERS_SHOW_REMINDER_MIN_LEAD = HOUR_IN_SECONDS;
 const EC_USERS_STALE_REMINDER_SWEEP_HOOK = 'ec_users_resolve_stale_show_reminders';
 
 /**
- * Recurrence interval for the stale-reminder sweep (RecurringScheduler).
+ * WP-Cron recurrence for the stale-reminder sweep.
  */
 const EC_USERS_STALE_REMINDER_SWEEP_INTERVAL = 'hourly';
-
-/**
- * Fully qualified Data Machine RecurringScheduler class name.
- *
- * The sweep is scheduled through Data Machine's shared recurring-scheduling
- * primitive (Action Scheduler-backed) rather than a hand-rolled
- * wp_schedule_event(). Mirrors the digest sweep in inc/notifications/email.php.
- */
-const EC_USERS_STALE_REMINDER_RECURRING_SCHEDULER = '\\DataMachine\\Engine\\Tasks\\RecurringScheduler';
 
 // ─── Hook Wiring ───────────────────────────────────────────────────────────────
 
@@ -117,6 +108,7 @@ add_action( 'init', 'ec_users_stale_reminder_sweep_maybe_schedule' );
 add_action(
 	EC_USERS_STALE_REMINDER_SWEEP_HOOK,
 	static function (): void {
+		ec_users_cancel_action_scheduler_sweep( EC_USERS_STALE_REMINDER_SWEEP_HOOK );
 		ec_users_resolve_stale_show_reminders();
 	}
 );
@@ -555,16 +547,11 @@ function ec_users_ordinal( int $number ): string {
  * The notification substrate is one base_prefix table shared by the whole
  * network, so only ONE site needs to run the sweep. We pin it to the
  * SMTP-configured mail site (reusing the digest's owner-site resolver) so
- * exactly one scheduler owns it. Non-owner sites clear any stray schedule.
- *
- * Scheduling goes through Data Machine's RecurringScheduler when available
- * (Action Scheduler-backed, idempotent), falling back to WP-Cron otherwise so
- * the sweep keeps working in isolation. Mirrors
- * ec_notifications_email_maybe_schedule().
+ * exactly one schedule owns it. Non-owner sites clear any stray schedule.
+ * Mirrors ec_notifications_email_maybe_schedule().
  */
 function ec_users_stale_reminder_sweep_maybe_schedule() {
-	$scheduler = EC_USERS_STALE_REMINDER_RECURRING_SCHEDULER;
-	$is_owner  = function_exists( 'ec_notifications_email_is_owner_site' )
+	$is_owner = function_exists( 'ec_notifications_email_is_owner_site' )
 		? ec_notifications_email_is_owner_site()
 		: ( function_exists( 'is_main_site' ) && is_main_site() );
 
@@ -573,30 +560,11 @@ function ec_users_stale_reminder_sweep_maybe_schedule() {
 		if ( wp_next_scheduled( EC_USERS_STALE_REMINDER_SWEEP_HOOK ) ) {
 			wp_clear_scheduled_hook( EC_USERS_STALE_REMINDER_SWEEP_HOOK );
 		}
-		if ( class_exists( $scheduler ) ) {
-			$scheduler::unschedule( EC_USERS_STALE_REMINDER_SWEEP_HOOK, array() );
-		}
 		return;
 	}
 
-	if ( class_exists( $scheduler ) ) {
-		// Clear any legacy WP-Cron registration so the sweep cannot double-fire
-		// (once via WP-Cron and once via Action Scheduler) on the upgrade path.
-		if ( wp_next_scheduled( EC_USERS_STALE_REMINDER_SWEEP_HOOK ) ) {
-			wp_clear_scheduled_hook( EC_USERS_STALE_REMINDER_SWEEP_HOOK );
-		}
-
-		$scheduler::ensureSchedule(
-			EC_USERS_STALE_REMINDER_SWEEP_HOOK,
-			array(),
-			EC_USERS_STALE_REMINDER_SWEEP_INTERVAL
-		);
-		return;
-	}
-
-	// Fallback: Data Machine not loaded — keep a WP-Cron schedule.
 	if ( ! wp_next_scheduled( EC_USERS_STALE_REMINDER_SWEEP_HOOK ) ) {
-		wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', EC_USERS_STALE_REMINDER_SWEEP_HOOK );
+		wp_schedule_event( time() + HOUR_IN_SECONDS, EC_USERS_STALE_REMINDER_SWEEP_INTERVAL, EC_USERS_STALE_REMINDER_SWEEP_HOOK );
 	}
 }
 
@@ -740,20 +708,12 @@ function ec_users_reminder_event_start_timestamp( int $event_id, int $blog_id ) 
 		return null;
 	}
 
-	$switched = $blog_id && get_current_blog_id() !== $blog_id;
-	if ( $switched ) {
-		switch_to_blog( $blog_id );
-	}
 	try {
-		$tz = wp_timezone();
+		$tz = ec_site_timezone( $blog_id );
 		$dt = new DateTimeImmutable( (string) $start, $tz );
 		return $dt->getTimestamp();
 	} catch ( Exception $e ) {
 		return null;
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
 	}
 }
 
@@ -789,7 +749,7 @@ function ec_users_reminder_event_details( int $event_id, int $blog_id ) {
 			$ticket = (string) get_post_meta( $event_id, '_datamachine_ticket_url', true );
 		}
 		// Keep gated affiliate links behind the public event's ticket button.
-		if ( function_exists( 'data_machine_events_is_gated_ticket_url' ) && data_machine_events_is_gated_ticket_url( $ticket ) ) {
+		if ( function_exists( 'DataMachineEvents\Core\data_machine_events_is_gated_ticket_url' ) && \DataMachineEvents\Core\data_machine_events_is_gated_ticket_url( $ticket ) ) {
 			$ticket = (string) $permalink;
 		}
 

@@ -407,6 +407,7 @@ function extrachill_events_run_scoped_digest( string $scope, array $params = arr
  * @return array Qualified event rows.
  */
 function extrachill_events_local_scene_digest_candidates( WP_Term $location, int $days, ?array &$evidence = null, string $scope = 'location' ): array {
+	global $wpdb;
 	$scope         = extrachill_events_normalize_digest_scope( $scope );
 	$taxonomy      = extrachill_events_digest_scope( $scope )['taxonomy'];
 	$evidence      = array(
@@ -416,7 +417,15 @@ function extrachill_events_local_scene_digest_candidates( WP_Term $location, int
 	$now_timestamp = (int) apply_filters( 'extrachill_local_scene_digest_now', time() );
 	$utc_now       = ( new DateTimeImmutable( '@' . $now_timestamp ) )->setTimezone( new DateTimeZone( 'UTC' ) );
 	$cap           = min( 1000, max( 20, absint( apply_filters( 'extrachill_local_scene_digest_candidate_cap', 250 ) ) ) );
-	$query         = data_machine_events_query_events(
+	$query_error   = '';
+	// WP_Query turns a database error into an empty list, and later queries clear the error, so read it right away.
+	$read_error = static function ( $posts ) use ( &$query_error, $wpdb ) {
+		$query_error = empty( $posts ) ? $wpdb->last_error : '';
+		return $posts;
+	};
+	$wpdb->flush(); // An older error must not be blamed on this query.
+	add_filter( 'posts_results', $read_error, PHP_INT_MIN );
+	$query = data_machine_events_query_events(
 		array(
 			'status'      => 'publish',
 			'date_start'  => $utc_now->modify( '-1 day' )->format( 'Y-m-d' ),
@@ -426,8 +435,15 @@ function extrachill_events_local_scene_digest_candidates( WP_Term $location, int
 			'tax_filters' => array( $taxonomy => array( (int) $location->term_id ) ),
 		)
 	);
-	if ( ! isset( $query['posts'] ) || ! is_array( $query['posts'] ) ) {
+	remove_filter( 'posts_results', $read_error, PHP_INT_MIN );
+	if ( '' === $query_error && empty( $query['posts'] ) ) {
+		// Date windows are read with direct SQL that never reaches posts_results.
+		$query_error = (string) $wpdb->last_error;
+	}
+	if ( ! isset( $query['posts'] ) || ! is_array( $query['posts'] ) || '' !== $query_error ) {
 		// The query contract always returns a posts list; anything else is a failed read.
+		// WP_Query may have cached a failed read as an empty list; expire it so a retry reaches the database.
+		wp_cache_set_posts_last_changed();
 		$evidence['failed'] = true;
 		return array();
 	}

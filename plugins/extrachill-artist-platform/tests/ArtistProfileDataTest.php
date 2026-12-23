@@ -138,4 +138,26 @@ final class ArtistProfileDataTest extends EC_Artist_Platform_TestCase {
 			restore_current_blog();
 		}
 	}
+
+	public function test_a_deleted_image_reads_as_no_image_instead_of_failing_the_profile(): void {
+		switch_to_blog( $this->artist_blog_id() );
+		try {
+			// WordPress forgets a deleted featured image, but not our header image.
+			wp_delete_attachment( $this->header_attachment_id, true );
+			$this->assertSame( $this->header_attachment_id, (int) get_post_meta( $this->profile_id, '_artist_profile_header_image_id', true ) );
+
+			$profile = wp_get_ability( 'extrachill/artist-get' )->execute( array( 'id' => $this->profile_id ) );
+			$this->assertIsArray( $profile, is_wp_error( $profile ) ? $profile->get_error_message() : '' );
+			$this->assertSame( 'The Chill Band', $profile['name'] );
+			$this->assertSame( '', $profile['header_image_url'] );
+			$this->assertSame( get_the_post_thumbnail_url( $this->profile_id, 'large' ), $profile['profile_image_url'] );
+
+			$this->assertNull( extrachill_artist_platform_read_artist_data( $this->profile_id )['header_image_url'] );
+			$this->assertNull( ec_artist_image_url( $this->header_attachment_id, 'large' ) );
+			$this->assertNull( ec_artist_image_url( '', 'large' ) );
+			$this->assertSame( wp_get_attachment_image_url( $this->profile_attachment_id, 'medium' ), ec_artist_image_url( $this->profile_attachment_id, 'medium' ) );
+		} finally {
+			restore_current_blog();
+		}
+	}
 }

@@ -107,6 +107,33 @@ class Test_Authentication_Rate_Limits extends WP_UnitTestCase {
 		$this->assertTrue( ec_is_password_reset_blocked() );
 	}
 
+	/** Runs on the production store: the object cache counters, not a test store. */
+	public function test_sign_in_reset_and_registration_have_separate_budgets(): void {
+		remove_all_filters( 'extrachill_rate_limit_store' );
+		$persistent = wp_using_ext_object_cache();
+		wp_using_ext_object_cache( true );
+		try {
+			$error = new WP_Error( 'incorrect_password', 'No.' );
+			for ( $attempt = 0; $attempt < 5; ++$attempt ) {
+				$this->assertSame( $error, ec_rate_limit_login( $error, 'person' ) );
+				$this->assertTrue( ec_record_password_reset_attempt() );
+				$this->assertTrue( extrachill_users_admit_registration_attempt() );
+			}
+			$this->assertSame( 'ec_login_blocked', ec_rate_limit_login( $error, 'person' )->get_error_code() );
+			$this->assertSame( 'ec_login_blocked', ec_rate_limit_login( new WP_User(), 'person' )->get_error_code() );
+			$this->assertIsInt( ec_record_password_reset_attempt() );
+			$this->assertSame( 'registration_rate_limited', extrachill_users_admit_registration_attempt()->get_error_code() );
+
+			ec_clear_attempts_on_login( 'person', new WP_User() );
+			$this->assertFalse( ec_is_login_blocked( 'person' ) );
+			$this->assertTrue( ec_is_password_reset_blocked(), 'Signing in does not reopen password resets.' );
+			unset( $_SERVER['REMOTE_ADDR'] );
+			$this->assertWPError( extrachill_users_admit_registration_attempt() );
+		} finally {
+			wp_using_ext_object_cache( $persistent );
+		}
+	}
+
 	public function test_missing_request_ip_fails_closed(): void {
 		unset( $_SERVER['REMOTE_ADDR'] );
 		$this->assertTrue( ec_is_login_blocked( 'person@example.com' ) );

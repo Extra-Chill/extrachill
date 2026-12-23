@@ -459,7 +459,9 @@ function extrachill_events_run_guest_list_form_ability( string $ability_name, ar
 		wp_die( esc_html__( 'The guest list is unavailable.', 'extrachill-events' ), '', array( 'response' => 503 ) );
 	}
 
-	$result = $ability->execute( $input );
+	// execute() replaces a refusal's own message and status with a generic one.
+	$allowed = $ability->check_permissions( $input );
+	$result  = is_wp_error( $allowed ) ? $allowed : $ability->execute( $input );
 	if ( is_wp_error( $result ) ) {
 		$data = $result->get_error_data();
 		wp_die(
@@ -487,7 +489,7 @@ function extrachill_events_add_guest_list_name_from_panel(): void {
 		array(
 			'event_id'  => $event_id,
 			'name'      => isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '',
-			'email'     => isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '',
+			'email'     => isset( $_POST['email'] ) ? sanitize_text_field( wp_unslash( $_POST['email'] ) ) : '',
 			'plus_ones' => isset( $_POST['plus_ones'] ) ? absint( $_POST['plus_ones'] ) : 0,
 		)
 	);

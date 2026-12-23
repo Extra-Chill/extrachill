@@ -6,20 +6,20 @@
  */
 
 use ExtraChill\LinkPages\Owned_Link_Pages;
-use PHPUnit\Framework\TestCase;
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
-final class ContentOwnershipTest extends TestCase {
-	protected function setUp(): void {
-		ec_test_reset();
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array( 'ID' => 40, 'post_type' => 'ec_link_page', 'post_status' => 'publish', 'post_title' => 'Fallback Title', 'post_name' => 'owned-page' );
-		$GLOBALS['ec_test']['blogs'][4]['posts'][20] = (object) array( 'ID' => 20, 'post_type' => 'profile', 'post_status' => 'publish' );
+final class ContentOwnershipTest extends LinkPagesTestCase {
+	/** Public URL of image 55. */
+	private string $image;
+
+	public function set_up(): void {
+		parent::set_up();
+		$this->image = $this->create_image( 55 );
+		$this->create_link_page( 40, array( 'post_title' => 'Fallback Title', 'post_name' => 'owned-page' ) );
+		$this->create_profile();
 		$this->assertTrue( ec_assign_link_page_owner( 40, 'post:4:profile:20' ) );
 	}
 
-	private function errorCode( $result ): string {
-		$this->assertInstanceOf( WP_Error::class, $result );
-		return $result->get_error_code();
-	}
 
 	public function test_page_post_title_counts_as_owned(): void {
 		$data = ec_read_link_page_persistence( 40 );
@@ -52,18 +52,18 @@ final class ContentOwnershipTest extends TestCase {
 		$this->assertSame( 'Owned Title', $data['display_title'] );
 		$this->assertTrue( $data['display_title_is_owned'] );
 		$this->assertSame( 55, $data['profile_image_id'] );
-		$this->assertSame( 'https://media.example/55.jpg', $data['profile_image_url'] );
+		$this->assertSame( $this->image, $data['profile_image_url'] );
 		$this->assertSame( 'instagram', $data['social_links'][0]['type'] );
 	}
 
 	public function test_unknown_social_type_and_missing_url_are_rejected(): void {
 		$this->assertSame(
 			'invalid_link_page_social_type',
-			$this->errorCode( ec_save_link_page_persistence( 40, array( 'social_links' => array( array( 'type' => 'myspace', 'url' => 'https://myspace.com/x' ) ) ) ) )
+			$this->error_code( ec_save_link_page_persistence( 40, array( 'social_links' => array( array( 'type' => 'myspace', 'url' => 'https://myspace.com/x' ) ) ) ) )
 		);
 		$this->assertSame(
 			'invalid_link_page_social_url',
-			$this->errorCode( ec_save_link_page_persistence( 40, array( 'social_links' => array( array( 'type' => 'website', 'url' => '' ) ) ) ) )
+			$this->error_code( ec_save_link_page_persistence( 40, array( 'social_links' => array( array( 'type' => 'website', 'url' => '' ) ) ) ) )
 		);
 		$this->assertSame( '', get_post_meta( 40, '_link_page_social_links', true ) );
 	}
@@ -85,21 +85,18 @@ final class ContentOwnershipTest extends TestCase {
 		$projection = ec_get_link_page_public_projection( 40 );
 		$this->assertFalse( is_wp_error( $projection ) );
 		$this->assertSame( 'Owned Title', $projection['display_title'] );
-		$this->assertSame( 'https://media.example/55.jpg', $projection['profile_img_url'] );
+		$this->assertSame( $this->image, $projection['profile_img_url'] );
 		$this->assertSame( 'website', $projection['social_links'][0]['type'] );
 		$this->assertIsCallable( $projection['social_renderer'] );
 
 		$data = ec_read_link_page_persistence( 40 );
 		$prepared = ec_prepare_link_page_public_render( $projection, $data );
 		$this->assertFalse( is_wp_error( $prepared ) );
-		$GLOBALS['ec_test']['execute_actions'] = true;
 		ob_start();
 		ec_render_link_page_public_head( 40, $data, $prepared );
 		$head = ob_get_clean();
-		$this->assertStringContainsString( '<title>Owned Title</title>', $head );
-		$this->assertContains( 'extrch-link-page-components', $GLOBALS['ec_test']['enqueued_styles'] );
-		$this->assertStringEndsWith( '/plugins/extrachill-link-pages/build/components.css', $GLOBALS['ec_test']['registered_styles']['extrch-link-page-components']['src'] );
-		$this->assertTrue( $GLOBALS['ec_test']['printed_styles'] );
+		$this->assertStringContainsString( '<title>Owned Title | extrachill.link</title>', $head );
+		$this->assertMatchesRegularExpression( '#<link rel=.stylesheet. id=.extrch-link-page-components-css. href=.[^\'"]*/extrachill-link-pages/build/components\.css#', $head );
 
 		$link_page_id = 40;
 		$projection   = $prepared;
@@ -107,7 +104,7 @@ final class ContentOwnershipTest extends TestCase {
 		require EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/link-page.php';
 		$body = ob_get_clean();
 		$this->assertStringContainsString( 'Owned Title', $body );
-		$this->assertStringContainsString( 'https://media.example/55.jpg', $body );
+		$this->assertStringContainsString( $this->image, $body );
 		$this->assertStringContainsString( 'Song', $body );
 	}
 
@@ -154,7 +151,7 @@ final class ContentOwnershipTest extends TestCase {
 		);
 		$projection = ec_get_link_page_public_projection( 40 );
 		$this->assertSame( 'Owned Title', $projection['display_title'] );
-		$this->assertSame( 'https://media.example/55.jpg', $projection['profile_img_url'] );
+		$this->assertSame( $this->image, $projection['profile_img_url'] );
 		$this->assertSame( 'website', $projection['social_links'][0]['type'] );
 	}
 
@@ -221,10 +218,12 @@ final class ContentOwnershipTest extends TestCase {
 			10,
 			2
 		);
+		$GLOBALS['wp_styles'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- a request that has enqueued nothing yet.
+		ec_register_link_page_public_styles();
 		ec_enqueue_link_page_fonts( 40 );
-		$this->assertContains( 'extrch-link-page-fonts', $GLOBALS['ec_test']['enqueued_styles'] );
-		$this->assertStringContainsString( 'family=Roboto', $GLOBALS['ec_test']['registered_styles']['extrch-link-page-fonts']['src'] );
-		$this->assertStringContainsString( "@font-face{font-family:'Loft Sans'", $GLOBALS['ec_test']['inline_styles']['extrch-link-page'][0] );
+		$this->assertTrue( wp_style_is( 'extrch-link-page-fonts', 'enqueued' ) );
+		$this->assertStringContainsString( 'family=Roboto', wp_styles()->registered['extrch-link-page-fonts']->src );
+		$this->assertStringContainsString( "@font-face{font-family:'Loft Sans'", implode( wp_styles()->get_data( 'extrch-link-page', 'after' ) ) );
 	}
 
 	public function test_integer_fields_round_trip_as_strings_without_rollback(): void {
@@ -294,6 +293,7 @@ final class ContentOwnershipTest extends TestCase {
 	}
 
 	public function test_click_tracking_url_falls_back_to_the_site_integration(): void {
+		remove_all_filters( 'ec_link_page_click_tracking_url' );
 		$this->assertSame( '', ec_get_link_page_public_projection( 40 )['tracking_url'] );
 		add_filter( 'ec_link_page_click_tracking_url', static function () { return 'https://api.example/click'; } );
 		$this->assertSame( 'https://api.example/click', ec_get_link_page_public_projection( 40 )['tracking_url'] );
@@ -460,14 +460,14 @@ final class ContentOwnershipTest extends TestCase {
 		$projection = $this->ownedProjection( $definition );
 
 		$this->assertSame( 'Page bio.', $projection['bio'] );
-		$this->assertSame( 'https://media.example/55.jpg', $projection['profile_img_url'] );
+		$this->assertSame( $this->image, $projection['profile_img_url'] );
 		$this->assertSame( 'Page bio.', $projection['seo']['description'] );
-		$this->assertSame( 'https://media.example/55.jpg', $projection['seo']['image'] );
+		$this->assertSame( $this->image, $projection['seo']['image'] );
 		$entity = $projection['seo']['schema'][0];
 		$this->assertSame( 'Fallback Title', $projection['display_title'] );
 		$this->assertSame( 'Fallback Title', $entity['name'] );
 		$this->assertSame( 'Owner description.', $entity['description'] );
-		$this->assertSame( 'https://media.example/55.jpg', $entity['image'] );
+		$this->assertSame( $this->image, $entity['image'] );
 		$this->assertSame( array( 'https://owner.example', 'https://instagram.com/owner' ), $entity['sameAs'] );
 	}
 
@@ -653,7 +653,7 @@ final class ContentOwnershipTest extends TestCase {
 	public function test_missing_snapshot_fails_closed(): void {
 		$definition = $this->liveDefinition( true );
 
-		$this->assertSame( 'profile_link_page_snapshot_invalid', $this->errorCode( $this->ownedProjection( $definition ) ) );
+		$this->assertSame( 'profile_link_page_snapshot_invalid', $this->error_code( $this->ownedProjection( $definition ) ) );
 		// Projection never writes: snapshots are created by provisioning and refreshes.
 		$this->assertFalse( metadata_exists( 'post', 40, $definition::SNAPSHOT_META_KEY ) );
 	}
@@ -662,13 +662,13 @@ final class ContentOwnershipTest extends TestCase {
 		$definition = $this->liveDefinition( true );
 		update_post_meta( 40, $definition::SNAPSHOT_META_KEY, array( 'version' => 1 ) );
 
-		$this->assertSame( 'profile_link_page_snapshot_invalid', $this->errorCode( $this->ownedProjection( $definition ) ) );
+		$this->assertSame( 'profile_link_page_snapshot_invalid', $this->error_code( $this->ownedProjection( $definition ) ) );
 	}
 
 	public function test_snapshot_reporting_a_non_public_owner_is_unavailable(): void {
 		$result = $this->ownedProjection( $this->storeLiveSnapshot( $this->liveDefinition( false ) ) );
 
-		$this->assertSame( 'link_page_public_owner_unavailable', $this->errorCode( $result ) );
+		$this->assertSame( 'link_page_public_owner_unavailable', $this->error_code( $result ) );
 		$this->assertSame( 404, $result->get_error_data()['status'] );
 	}
 

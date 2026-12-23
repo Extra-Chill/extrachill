@@ -15,9 +15,9 @@ You can use one filter or both. Only festivals and locations that have news show
 
 ## Festival Pages
 
-Every festival has its own page with all of its news in one place. Open it by selecting the festival's name on any story. For example, here's the [Bonnaroo page](https://wire.extrachill.com/festival/bonnaroo/).
+Every festival has its own page with all of its news in one place. Open it by selecting the festival's name on a story. For example, here's the [Bonnaroo page](https://wire.extrachill.com/festival/bonnaroo/).
 
-When we know them, the top of a festival page shows the festival's **Dates** and **Location**. Select the location to see news from other festivals in the same place.
+When we know it, the top of a festival page shows the festival's **Location**. Select it to see news from other festivals in the same place.
 
 ## Save Your Search
 

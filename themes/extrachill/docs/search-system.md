@@ -41,7 +41,7 @@ Rendered by the extrachill-search plugin when multisite results are available to
 Multisite search behavior is owned by the `extrachill-search` plugin.
 
 - The theme exposes `extrachill_template_search` so the plugin can swap in its own template.
-- The theme will also render cross-site taxonomies correctly for results that include an `_origin_site_id` property (see `inc/core/templates/taxonomy-badges.php`).
+- Search prepares `taxonomy_badges` while hydrating records in their source site's data context. The theme renders these plain values without switching sites or looking up terms by a foreign post ID (see `inc/core/templates/taxonomy-badges.php`).
 
 ## Search Result Display
 

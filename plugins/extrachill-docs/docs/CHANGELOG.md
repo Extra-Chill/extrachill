@@ -1,5 +1,35 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.20.0] - 2026-12-23
+
+### Added
+- check changed docs claims against source before auto-merge
+
+## [0.19.2] - 2026-12-23
+
+### Fixed
+- make section links work in help articles
+
+## [0.19.1] - 2026-12-22
+
+### Fixed
+- stop core search rules hijacking pages under /search/
+
+## [0.19.0] - 2026-12-22
+
+### Added
+- send editorial submissions to the team channel from the main site
+
+## [0.18.0] - 2026-12-22
+
+### Added
+- send docs feedback to the team channel
+
+## [0.17.3] - 2026-12-22
+
+### Fixed
+- report when packaged plugin docs disappear
+
 ## [0.17.2] - 2026-12-17
 
 ### Fixed

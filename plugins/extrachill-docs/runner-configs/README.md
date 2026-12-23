@@ -5,6 +5,7 @@ This directory holds the **editorial content** that controls how `Automattic/doc
 ## Files
 
 - **`writing-rules.md`** — the editorial voice rules from extrachill-docs issue #6. Read verbatim by the `datamachine_agent_mode_docs` filter callback and injected into the AI's system context whenever an AI step runs with `agent_modes: ['docs']`. Edit this file and the next docs-agent run picks up the change automatically.
+- **`live-facts.md`** — a short, dated list of facts about the live site that source cannot show. Every runner prompt tells the agent to read it and let it override source. Update it when a setting or rollout changes.
 - **`platform-map.yml`** — platform identity keyed by monorepo plugin path, plus optional `runner` settings for CI (audience lane, writable paths, bootstrap contract, source delta, drift checks, model and full prompt). The PHP loader preserves legacy `Extra-Chill/plugin-name` identifiers for publishing and migration.
 - **`prompt-template.md`** — scaffold preserved from an earlier design iteration. Currently unused. May be repurposed as a per-target context template once the active-workspace exposure lands in Data Machine Code.
 
@@ -45,11 +46,11 @@ Run `.github/workflows/docs-agent.yml` with a `component` choice. `dry_run` defa
 
 See [../docs/docs-agent-runner.md](../docs/docs-agent-runner.md) for run settings, reading results, and review.
 
-To add a component, add its `runner` configuration to `platform-map.yml` and its name to the dispatch choices; the component then joins the nightly scheduled run (see `docs/docs-agent-runner.md`). Preserve the component's stable docs branch and constrain writable paths to its docs directory. Test locally from the monorepo root:
+To add a component, add its `runner` configuration to `platform-map.yml` and its name to the dispatch choices; the component then joins the nightly scheduled run (see `docs/docs-agent-runner.md`). Constrain writable paths to the component's own docs directory; `scripts/docs-agent-config.py` rejects anything else. Test locally from the monorepo root:
 
 ```sh
 python3 -m pip install PyYAML==6.0.3
-python3 -m unittest discover -s plugins/extrachill-docs/tests -p 'test_docs_agent_config.py'
+python3 -m unittest discover -s plugins/extrachill-docs/tests -p 'test_docs_agent_*.py'
 ```
 
 The CI workflow supplies the full per-plugin prompt, including the writing-rules path. The Data Machine execution mode below is a separate integration.

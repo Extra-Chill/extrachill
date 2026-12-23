@@ -12,15 +12,12 @@ if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 class HydrateSearchResultTest extends WP_UnitTestCase {
 
 	/**
-	 * Site details shaped like get_blog_details(); the suite runs single-site.
+	 * Details of the current site, as the network search passes them.
 	 *
-	 * @return object
+	 * @return WP_Site
 	 */
 	private function site_details() {
-		return (object) array(
-			'blogname' => 'Extra Chill',
-			'siteurl'  => home_url(),
-		);
+		return get_blog_details( get_current_blog_id() );
 	}
 
 	public function test_hydrates_title_permalink_and_content_without_global_post() {

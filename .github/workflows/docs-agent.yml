@@ -2,8 +2,8 @@ name: Docs Agent
 
 on:
   # Nightly maintenance across every component with a runner block, at
-  # 07:00 UTC (US night). Components whose source (plugins/<component>/,
-  # excluding docs/) did not change on main in the last 24 hours are skipped.
+  # 07:00 UTC (US night). Components whose watched source (source_refs in
+  # platform-map.yml) did not change on main in the last 24 hours are skipped.
   schedule:
     - cron: '0 7 * * *'
   workflow_dispatch:
@@ -13,12 +13,19 @@ on:
         type: choice
         required: true
         options:
+          - extrachill-api
           - extrachill-artist-platform
           - extrachill-blog
           - extrachill-community
+          - extrachill-contact
+          - extrachill-content-blocks
+          - extrachill-docs
           - extrachill-events
+          - extrachill-news-wire
           - extrachill-newsletter
+          - extrachill-search
           - extrachill-shop
+          - extrachill-studio
           - extrachill-users
       dry_run:
         description: Validate the run without starting a live agent run
@@ -38,10 +45,11 @@ jobs:
   config:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # Creates the frozen base branch.
     outputs:
       matrix: ${{ steps.config.outputs.matrix }}
       has_components: ${{ steps.config.outputs.has_components }}
+      batch_base: ${{ steps.batch.outputs.base }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -63,6 +71,18 @@ jobs:
           else
             python plugins/extrachill-docs/scripts/docs-agent-config.py --event workflow_dispatch "$COMPONENT" >> "$GITHUB_OUTPUT"
           fi
+      # Components add commits to one PR. WP Codebox replaces a branch that no
+      # longer descends from its base, dropping earlier components when main
+      # moves mid-run, so the PR targets a base frozen at this run's commit.
+      - name: Freeze the PR base
+        id: batch
+        if: steps.config.outputs.has_components == 'true' && (github.event_name == 'schedule' || !inputs.dry_run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: docs-agent/user-docs-${{ github.run_id }}-${{ github.run_attempt }}-base
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$BASE" -f sha="$GITHUB_SHA" --silent
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
 
   docs-agent:
     needs: config
@@ -70,10 +90,10 @@ jobs:
     if: needs.config.outputs.has_components == 'true'
     strategy:
       fail-fast: false
-      max-parallel: 2
+      # One at a time: components add to the same PR.
+      max-parallel: 1
       matrix: ${{ fromJSON(needs.config.outputs.matrix) }}
-    # One run per component at a time; a later run waits instead of racing
-    # the same docs_branch PR.
+    # A manual dispatch waits for the same component's scheduled job.
     concurrency:
       group: docs-agent-${{ matrix.component }}
       cancel-in-progress: false
@@ -110,8 +130,8 @@ jobs:
     with:
       audience: ${{ matrix.config.audience }}
       run_kind: ${{ matrix.config.run_kind }}
-      base_ref: ${{ matrix.config.base_ref }}
-      docs_branch: ${{ matrix.config.docs_branch }}
+      base_ref: ${{ needs.config.outputs.batch_base || matrix.config.base_ref }}
+      docs_branch: docs-agent/user-docs-${{ github.run_id }}-${{ github.run_attempt }}
       docs_scope: ${{ matrix.component }}
       writable_paths: ${{ matrix.config.writable_paths }}
       context_repositories: ${{ toJSON(matrix.config.context_repositories) }}
@@ -133,3 +153,35 @@ jobs:
       # agent job; if the app secrets are unavailable it falls back to github.token.
       PUBLISH_APP_ID: ${{ secrets.HOMEBOY_APP_ID }}
       PUBLISH_APP_PRIVATE_KEY: ${{ secrets.HOMEBOY_APP_PRIVATE_KEY }}
+
+  publish:
+    name: Open the nightly docs PR on main
+    needs: [config, docs-agent]
+    # Runs even when a component failed, so the others' docs still ship.
+    if: ${{ !cancelled() && needs.config.outputs.batch_base != '' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Mint homeboy-ci app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.HOMEBOY_APP_ID }}
+          private-key: ${{ secrets.HOMEBOY_APP_PRIVATE_KEY }}
+      - name: Retarget the PR to main and delete the frozen base
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BASE: ${{ needs.config.outputs.batch_base }}
+          REPO: repos/${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          pr="$(gh api "$REPO/pulls?state=open&base=$BASE" --jq '.[0].number // empty')"
+          if [ -n "$pr" ]; then
+            gh api -X PATCH "$REPO/pulls/$pr" --silent -f base=main \
+              -f title='docs: nightly user docs maintenance' \
+              -f body="Automated user docs maintenance by Docs Agent, one commit per component. Workflow run: $RUN_URL"
+            # Retargeting starts no CI; reopening as the app does, once.
+            gh api -X PATCH "$REPO/pulls/$pr" --silent -f state=closed
+            gh api -X PATCH "$REPO/pulls/$pr" --silent -f state=open
+          fi
+          gh api -X DELETE "$REPO/git/refs/heads/$BASE"

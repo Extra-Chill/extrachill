@@ -323,8 +323,8 @@ class HeadlessRetryTestQualifier extends VenueQualificationAbilities {
 		);
 	}
 
-	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null ): array {
-		unset( $handler_config, $deadline );
+	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null, int $max_detail_follows = 0 ): array {
+		unset( $handler_config, $deadline, $max_detail_follows );
 		$this->attempted_urls[] = $url;
 		if ( null !== $this->test_clock ) {
 			$this->test_clock->now += $this->seconds_per_scan;

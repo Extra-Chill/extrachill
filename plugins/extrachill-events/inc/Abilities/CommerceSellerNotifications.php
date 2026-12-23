@@ -26,65 +26,58 @@ class CommerceSellerNotifications {
 		if ( ! $blog_id || $id < 1 || ! in_array( $type, array( 'venue', 'promoter' ), true ) ) {
 			return $result;
 		}
-		$switched = get_current_blog_id() !== $blog_id;
-		if ( $switched ) {
-			switch_to_blog( $blog_id );
+		if ( get_current_blog_id() !== $blog_id ) {
+			return $result;
 		}
-		try {
-			$term = get_term( $id, $type );
-			if ( ! $term || is_wp_error( $term ) || $term->taxonomy !== $type ) {
+		$term = get_term( $id, $type );
+		if ( ! $term || is_wp_error( $term ) || $term->taxonomy !== $type ) {
+			return $result;
+		}
+		$result['name'] = (string) $term->name;
+		$rows           = array();
+		if ( 'venue' === $type ) {
+			$memberships = $memberships ?? new VenueMembershipRepository();
+			// Enumerate only explicit members, never global administrators. Read every page.
+			for ( $offset = 0; ; $offset += 100 ) {
+				$page = $memberships->list_for_venue( $id, array(
+					'status'   => 'active',
+					'is_owner' => true,
+					'limit'    => 100,
+					'offset'   => $offset,
+				) );
+				if ( is_wp_error( $page ) ) {
+					return $result;
+				}
+				$rows = array_merge( $rows, $page );
+				if ( count( $page ) < 100 ) {
+					break;
+				}
+			}
+		} else {
+			$promoters    = $promoters ?? new PromoterAuthorityRepository();
+			$organization = $promoters->get_organization( $id );
+			if ( ! is_array( $organization ) || 'active' !== ( $organization['status'] ?? '' ) ) {
 				return $result;
 			}
-			$result['name'] = (string) $term->name;
-			$rows           = array();
-			if ( 'venue' === $type ) {
-				$memberships = $memberships ?? new VenueMembershipRepository();
-				// Enumerate only explicit members, never global administrators. Read every page.
-				for ( $offset = 0; ; $offset += 100 ) {
-					$page = $memberships->list_for_venue( $id, array(
-						'status'   => 'active',
-						'is_owner' => true,
-						'limit'    => 100,
-						'offset'   => $offset,
-					) );
-					if ( is_wp_error( $page ) ) {
-						return $result;
-					}
-					$rows = array_merge( $rows, $page );
-					if ( count( $page ) < 100 ) {
-						break;
-					}
-				}
-			} else {
-				$promoters    = $promoters ?? new PromoterAuthorityRepository();
-				$organization = $promoters->get_organization( $id );
-				if ( ! is_array( $organization ) || 'active' !== ( $organization['status'] ?? '' ) ) {
-					return $result;
-				}
-				$rows = $promoters->list_memberships( $id );
-				if ( is_wp_error( $rows ) ) {
-					return $result;
-				}
-			}
-			foreach ( $rows as $row ) {
-				if ( 'active' !== ( $row['status'] ?? '' ) || empty( $row['is_owner'] ) ) {
-					continue;
-				}
-				$user_id = (int) $row['user_id'];
-				if ( 'venue' === $type && ! user_can( $user_id, 'ec_manage_venue_finances', $id ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
-					continue;
-				}
-				$user = get_userdata( $user_id );
-				if ( $user && ! empty( $user->user_email ) ) {
-					$result['recipients'][] = $user->user_email;
-				}
-			}
-			$result['recipients'] = array_values( array_unique( $result['recipients'] ) );
-			return $result;
-		} finally {
-			if ( $switched ) {
-				restore_current_blog();
+			$rows = $promoters->list_memberships( $id );
+			if ( is_wp_error( $rows ) ) {
+				return $result;
 			}
 		}
+		foreach ( $rows as $row ) {
+			if ( 'active' !== ( $row['status'] ?? '' ) || empty( $row['is_owner'] ) ) {
+				continue;
+			}
+			$user_id = (int) $row['user_id'];
+			if ( 'venue' === $type && ! user_can( $user_id, 'ec_manage_venue_finances', $id ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
+				continue;
+			}
+			$user = get_userdata( $user_id );
+			if ( $user && ! empty( $user->user_email ) ) {
+				$result['recipients'][] = $user->user_email;
+			}
+		}
+		$result['recipients'] = array_values( array_unique( $result['recipients'] ) );
+		return $result;
 	}
 }

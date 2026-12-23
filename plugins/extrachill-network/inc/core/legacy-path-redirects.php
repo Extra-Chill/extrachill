@@ -102,28 +102,7 @@ function ec_resolve_legacy_wire_path( $path, $wire_url ) {
  * @return string|null Valid published slug on wire, or null if nothing resolves.
  */
 function ec_resolve_festival_wire_slug( $slug ) {
-	$wire_blog_id = ec_get_blog_id( 'wire' );
-	if ( null === $wire_blog_id ) {
-		return null;
-	}
+	$target = function_exists( 'extrachill_wire_legacy_post_target' ) ? extrachill_wire_legacy_post_target( $slug ) : null;
 
-	$candidates = array( $slug );
-	$clean      = preg_replace( '/-\d+$/', '', $slug );
-	if ( is_string( $clean ) && '' !== $clean && $clean !== $slug ) {
-		$candidates[] = $clean;
-	}
-
-	switch_to_blog( $wire_blog_id );
-	try {
-		foreach ( $candidates as $candidate ) {
-			$post = get_page_by_path( $candidate, OBJECT, array( 'news_wire' ) );
-			if ( $post instanceof WP_Post && 'publish' === $post->post_status ) {
-				return $post->post_name;
-			}
-		}
-	} finally {
-		restore_current_blog();
-	}
-
-	return null;
+	return null === $target ? null : $target['slug'];
 }

@@ -104,15 +104,10 @@ function extrachill_events_offer_listing_owners( int $event_id ): array {
 				$owners['references'][] = sprintf( 'term:%d:%s:%d', $events_blog, $taxonomy, (int) $term->term_id );
 				continue;
 			}
-			if ( $main_blog < 1 || $artist_blog < 1 || ! function_exists( 'extrachill_events_read_artist_mapping_claims' ) ) {
+			if ( $main_blog < 1 || $artist_blog < 1 || ! function_exists( 'ec_artist_events_mapping_claims' ) ) {
 				continue;
 			}
-			switch_to_blog( $main_blog );
-			try {
-				$claims = extrachill_events_read_artist_mapping_claims( (int) $term->term_id );
-			} finally {
-				restore_current_blog();
-			}
+			$claims = ec_artist_events_mapping_claims( (int) $term->term_id );
 			foreach ( is_wp_error( $claims ) ? array() : $claims as $canonical_id ) {
 				$identity = ec_get_artist_identity( array( 'term_id' => (int) $canonical_id ) );
 				if ( empty( $identity['profile_id'] ) || empty( $identity['binding_valid'] ) ) {

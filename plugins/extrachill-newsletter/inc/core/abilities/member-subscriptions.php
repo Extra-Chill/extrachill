@@ -26,7 +26,7 @@ function extrachill_newsletter_register_member_abilities(): void {
 					'properties'           => $is_set ? array(
 						'list'       => array( 'type' => 'string' ),
 						'subscribed' => array( 'type' => 'boolean' ),
-					) : new stdClass(),
+					) : array(),
 					'required'             => $is_set ? array( 'list', 'subscribed' ) : array(),
 					'additionalProperties' => false,
 				),

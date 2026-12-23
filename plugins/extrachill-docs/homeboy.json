@@ -6,9 +6,21 @@
     "wordpress": {
       "settings": {
         "validation_dependencies": [
-          "../extrachill-network"
+          "../extrachill-network",
+          "../extrachill-users",
+          { "source_type": "github", "repo": "Automattic/agents-api", "slug": "agents-api" },
+          { "source_type": "github", "repo": "Automattic/markdown-database-integration", "slug": "markdown-database-integration" }
         ],
-        "wordpress_runtime_php_version": "8.5"
+        "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_extra_plugins": [
+          { "source": "../extrachill-artist-platform", "slug": "extrachill-artist-platform", "pluginFile": "extrachill-artist-platform/contract.php", "activate": false },
+          { "source": "../extrachill-events", "slug": "extrachill-events", "pluginFile": "extrachill-events/contract.php", "activate": false }
+        ],
+        "wp_codebox_multisite": true,
+        "wp_codebox_phpunit_bootstrap_mode": "managed",
+        "wp_codebox_phpunit_suites": [
+          { "name": "managed-wordpress", "config": "phpunit-managed.xml.dist", "runtime": "sandbox" }
+        ]
       }
     }
   },

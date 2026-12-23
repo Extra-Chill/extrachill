@@ -57,6 +57,7 @@ require_once __DIR__ . '/shop-get-shipping-label.php';
 require_once __DIR__ . '/shop-stripe-dashboard-link.php';
 require_once __DIR__ . '/shop-stripe-onboarding-link.php';
 require_once __DIR__ . '/shop-stripe-status.php';
+require_once __DIR__ . '/seller-ticket-finances.php';
 require_once __DIR__ . '/shop-taxonomy-counts.php';
 require_once __DIR__ . '/shop-create-product.php';
 require_once __DIR__ . '/shop-update-product.php';

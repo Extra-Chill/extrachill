@@ -1,5 +1,69 @@
 # Changelog
 
+## [0.101.2] - 2026-12-23
+
+### Fixed
+- find linked Google and Apple accounts network-wide; run their tests on real WordPress
+
+## [0.101.1] - 2026-12-23
+
+### Changed
+- use the Agents API approval store and resolver
+
+## [0.101.0] - 2026-12-23
+
+### Added
+- send claim and event submission review notices to the team channel
+
+### Fixed
+- say what can stay public before account deletion
+
+## [0.100.2] - 2026-12-22
+
+### Fixed
+- let agent invite links reach their page
+
+## [0.100.1] - 2026-12-22
+
+### Fixed
+- test Network, Users and Booking against current Data Machine and repair the notification sweeps
+- store notification titles and email subjects as plain text
+
+## [0.100.0] - 2026-12-22
+
+### Added
+- send editorial submissions to the team channel from the main site
+
+## [0.99.0] - 2026-12-22
+
+### Added
+- verify artists by Instagram DM and show reviewers only what matched
+
+## [0.98.0] - 2026-12-22
+
+### Added
+- send docs feedback to the team channel
+- link the artist tour page from signup emails and the artist homepage
+- check whether the claimant's email is on the evidence page
+
+### Fixed
+- resolve namespaced functions by full name
+
+## [0.97.0] - 2026-12-22
+
+### Added
+- turn the claim approval email into a guide to the platform tools
+
+## [0.96.0] - 2026-12-22
+
+### Added
+- center the logo on phones and replace the notification bell with an avatar dot
+
+## [0.95.1] - 2026-12-21
+
+### Changed
+- route remaining cross-site reads through site contracts
+
 ## [0.95.0] - 2026-12-20
 
 ### Added

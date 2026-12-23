@@ -29,12 +29,7 @@ function ec_add_artist_membership( $user_id, $artist_id ) {
 		) );
 		return false;
 	}
-	switch_to_blog( $blog_id );
-	try {
-		$valid = 'artist_profile' === get_post_type( $artist_id ) && 'publish' === get_post_status( $artist_id );
-	} finally {
-		restore_current_blog();
-	}
+	$valid = ec_artist_contract_is_published_profile( $artist_id );
 	if ( ! $valid ) {
 		ec_set_artist_membership_failure( 'invalid_artist_profile', __( 'The artist profile is unavailable.', 'extrachill-artist-platform' ), array(
 			'status'                => 404,

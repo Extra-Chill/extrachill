@@ -257,7 +257,7 @@ final class ConversionMapScopeTest extends Extrachill_Analytics_TestCase {
 		);
 		$post    = get_post( $post_id );
 
-		$identity = extrachill_analytics_conversion_article_identity( 1, $post );
+		$identity = extrachill_analytics_conversion_article_identity( 1, $post_id );
 		$metrics  = extrachill_analytics_conversion_rate_row(
 			array_merge(
 				extrachill_analytics_conversion_zero_bucket(),

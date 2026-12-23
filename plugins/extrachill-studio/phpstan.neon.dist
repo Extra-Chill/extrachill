@@ -8,3 +8,5 @@ parameters:
 		# Constants and functions owned by sibling Extra Chill plugins and
 		# wp-native-auth, not by WordPress core.
 		- tests/phpstan-external-stubs.php
+		- ../extrachill-blog/contract.php
+		- ../extrachill-network/inc/core/site-primitives.php

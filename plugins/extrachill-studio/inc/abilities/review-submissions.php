@@ -55,35 +55,14 @@ function ec_studio_read_review_submission( array $input ) {
 		if ( $row['id'] !== $id ) {
 			continue;
 		}
-		switch_to_blog( (int) ec_get_blog_id( 'main' ) );
-		$previous_post = $GLOBALS['post'] ?? null;
-		try {
-			$post = get_post( $id );
-			if ( ! $post instanceof WP_Post || 'pending' !== $post->post_status || 'post' !== $post->post_type ) {
-				break;
-			}
-			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Content filters require the main-site article as loop context.
-			$GLOBALS['post'] = $post;
-			setup_postdata( $post );
-			$row['content']        = wp_kses_post( apply_filters( 'the_content', $post->post_content ) );
-			$row['featured_image'] = (string) get_the_post_thumbnail_url( $id, 'large' );
-			$row['categories']     = wp_get_post_categories( $id, array( 'fields' => 'names' ) );
-			$row['tags']           = wp_get_post_tags( $id, array( 'fields' => 'names' ) );
-			if ( is_wp_error( $row['categories'] ) ) {
-				$row['categories'] = array();
-			}
-			if ( is_wp_error( $row['tags'] ) ) {
-				$row['tags'] = array();
-			}
-			return $row;
-		} finally {
-			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restore the caller's loop context even if rendering throws.
-			$GLOBALS['post'] = $previous_post;
-			if ( $previous_post instanceof WP_Post ) {
-				setup_postdata( $previous_post );
-			}
-			restore_current_blog();
+		$article = ec_cross_site_rest_request( 'main', 'GET', '/extrachill/v1/blog/studio-review/' . $id, array( 'target_runtime' => true ) );
+		if ( is_wp_error( $article ) ) {
+			return $article;
 		}
+		if ( is_array( $article ) ) {
+			return $row + $article;
+		}
+		break;
 	}
 	return new WP_Error( 'submission_not_found', __( 'Submission not found in the pending queue.', 'extrachill-studio' ), array( 'status' => 404 ) );
 }

@@ -1,6 +1,6 @@
 # Artist Preferences
 
-Want news straight from a band you love? Many artists on Extra Chill have a **Subscribe** form so you can join their email list. If you have an Extra Chill account, you can see and leave artist lists in your account settings.
+Join or leave an artist's email list. This page is for fans who want news straight from a band they love. Many artists on Extra Chill have a **Subscribe** form so you can join their email list. If you have an Extra Chill account, you can see and leave artist lists in your account settings.
 
 ## Subscribe to an artist
 
@@ -29,4 +29,4 @@ Leaving one artist's list does not remove you from other artists' lists or from 
 
 ## For artists
 
-To show, hide, or change the form on your Link Page, see [Link Page advanced features](https://docs.extrachill.com/artist-platform/link-page-advanced-features).
+To show, hide, or change the form on your Link Page, see [Managing your link page](managing-link-pages.md).

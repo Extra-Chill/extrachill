@@ -1,26 +1,24 @@
-# Venue Preferences
+# Get Emails About Shows at a Venue
 
-Want to keep up with shows at the venues you love? You can get a weekly email when a venue has shows coming up, and use your Local Scene email to find more live music nearby.
+Open a venue's page and tap **Get show updates**. You'll get one email in any week that venue has shows.
 
-## Get a weekly email from one venue
+## Turn On Show Updates
 
-Venue pages and some event pages offer **Get show updates**. Choose it to get one email a week when that venue has shows coming up. You do not need a ticket, and you can unsubscribe at any time.
+1. Find the venue on the [Events Calendar](https://events.extrachill.com). You can open any of its shows and tap the venue's name.
+2. Tap **Get show updates**.
+3. Not signed in? Enter your email first, then confirm from the message we send. Nothing starts until you confirm.
 
-If you are signed in, turn updates on from the venue or event page. If you are not signed in, enter your email and confirm from the message we send. Nothing starts until you confirm. If the form suggests a correction to your email address, check the spelling before you continue.
+Venue pages offer **Get show updates** to everyone. You don't need a ticket, and you can unsubscribe at any time.
 
-## Get a weekly email of shows near you
+## Get Shows Near You
 
 The weekly Local Scene digest sends you one email a week with upcoming shows in your city, including shows at your favorite venues.
 
 1. Set your [Local Scene](https://docs.extrachill.com/accounts/local-scene) to the city where the venue is.
 2. Turn on the weekly Local Scene digest in your account settings.
 
-See [Notifications and email digests](https://docs.extrachill.com/accounts/notifications-and-digests) for the full steps. You can also sign up from an event page that offers **Get this week's shows** in that city **by email**.
+See [Notifications and Email Digests](https://docs.extrachill.com/accounts/notifications-and-digests) for the full steps.
 
-## Check the venue's calendar
+## Save a Show
 
-Every venue on the [events calendar](https://events.extrachill.com) has its own page listing its upcoming shows. Open any event and select the venue name to get there, or use the calendar filters to narrow down to one venue. See [Using calendar filters](https://docs.extrachill.com/events-calendar/using-calendar-filters).
-
-## Save the shows you want
-
-When you find a show you want to see, mark it in [My Shows](https://events.extrachill.com/my-shows) to keep your plans in one place. See [Getting started with My Shows](https://docs.extrachill.com/events-calendar/getting-started-with-my-shows).
+Found a show you want to see? Mark it to keep it in [My Shows](https://events.extrachill.com/my-shows). See [Getting Started With My Shows](https://docs.extrachill.com/events-calendar/getting-started-with-my-shows).

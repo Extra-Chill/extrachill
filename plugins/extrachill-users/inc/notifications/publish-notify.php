@@ -251,7 +251,8 @@ function ec_users_publish_notify_apply_source( string $context, array $descripto
 		return;
 	}
 
-	$post_title = get_the_title( $post );
+	// Plain text: get_the_title() returns HTML entities. Escape where rendered.
+	$post_title = html_entity_decode( (string) get_the_title( $post ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	$title      = sprintf( $title_template, $post_title );
 	$link       = (string) get_permalink( $post->ID );
 	$producer   = EC_USERS_PUBLISH_NOTIFY_PRODUCER;
@@ -310,7 +311,7 @@ function ec_users_publish_notify_apply_source( string $context, array $descripto
  *
  * @param \WP_User $user       Recipient.
  * @param string   $subject    Descriptor-resolved notification title.
- * @param string   $post_title Published post title.
+ * @param string   $post_title Published post title, as plain text.
  * @param string   $link       Public post permalink.
  * @return bool True when the email was accepted by the queue.
  */

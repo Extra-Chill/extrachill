@@ -129,7 +129,7 @@ $existing_links = get_user_meta($user_id, '_user_profile_dynamic_links', true);
 
 **Notification System**:
 ```php
-// Header notification bell with unread count
+// Unread notification count
 $notifications = get_user_meta($current_user_id, 'extrachill_notifications', true);
 $unread_count = count(array_filter($notifications, function($n) { return !$n['read']; }));
 
