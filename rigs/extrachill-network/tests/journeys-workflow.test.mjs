@@ -425,12 +425,40 @@ test('homeboy.yml finishes a run for every merge and skips release commits', () 
   assert.notEqual(settings(pullRequest('a')).group, settings(pullRequest('a', 2)).group);
 
   const jobs = homeboy.slice(homeboy.indexOf('\njobs:\n')).split(/^(?=  [\w-]+:$)/m).slice(1);
-  assert.equal(jobs.length, 2);
-  for (const source of jobs) {
+  assert.equal(jobs.length, 3);
+  for (const source of jobs.slice(0, 2)) {
     const runs = (context) => value(/^    if: (.+)$/m, { github: context }, source);
     assert.equal(runs(push('a')), 'true');
     assert.equal(runs(push('a', 'fix: release(x) wording')), 'true');
     assert.equal(runs(pullRequest('a')), 'true');
     for (const message of RELEASES) assert.equal(runs(push('a', message)), 'false');
   }
+});
+
+test('homeboy.yml alerts when a run on main fails', async () => {
+  const source = homeboy.slice(homeboy.indexOf('\n  alert:\n'));
+  const alerts = (event, homeboyResult, site = 'success') => value(/^    if: (.+)$/m, {
+    github: github(event, MERGE), needs: { homeboy: { result: homeboyResult }, site: { result: site } },
+  }, source);
+  assert.equal(alerts('push', 'failure'), 'true');
+  assert.equal(alerts('push', 'success', 'failure'), 'true');
+  for (const result of ['success', 'skipped', 'cancelled']) assert.equal(alerts('push', result, result), 'false', result);
+  assert.equal(alerts('pull_request', 'failure'), 'false');
+
+  const fixture = await mkdtemp(path.join(temporary, 'gh-'));
+  const CURL_PAYLOAD = path.join(fixture, 'payload.json');
+  const named = (name, conclusion) => ({ name, conclusion });
+  await writeFile(path.join(fixture, 'jobs-1.json'), JSON.stringify({ jobs: [
+    named('homeboy / Component extrachill-shop', 'failure'), named('homeboy / Component extrachill-users', 'success'),
+    named('homeboy / Components', 'failure'), named('Site infrastructure', 'failure'),
+  ] }));
+  const result = await run(source.slice(source.indexOf('      - env:')), {
+    CURL_PAYLOAD, GH_FIXTURE: fixture, RUN_ID: '1', RUN_URL: 'https://example.com/1', SHA: 'abc',
+    ALERT_URL: 'https://example.com/alert', ALERT_TOKEN: 't', WEBHOOK: '',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const payload = JSON.parse(await readFile(CURL_PAYLOAD, 'utf8'));
+  assert.match(payload.title, /^Homeboy checks failed on main/);
+  assert.equal(payload.failed_journeys, '- homeboy / Component extrachill-shop\n- Site infrastructure');
+  assert.equal(payload.run_id, '1');
 });
