@@ -2,8 +2,8 @@
 /**
  * Tests for the main site's /festival-wire/* redirects.
  *
- * They resolve straight to the final wire URL for both festival_wire and
- * migrated news_wire posts, so there is never a chain through the wire site.
+ * They resolve straight to the final /news/ URL, so there is never a chain
+ * through the wire site.
  *
  * @package ExtraChillNetwork
  */
@@ -25,34 +25,27 @@ class LegacyWireRedirectTest extends WP_UnitTestCase {
 		return array( 'wire' );
 	}
 
-	public function test_unmigrated_post_keeps_its_festival_wire_url(): void {
-		$this->create_wire_post( 'festival_wire', 'bonnaroo-lineup' );
-
-		$target = ec_resolve_festival_wire_target( 'bonnaroo-lineup' );
-		$this->assertSame(
-			array(
-				'slug'      => 'bonnaroo-lineup',
-				'post_type' => 'festival_wire',
-			),
-			$target
-		);
-		$this->assertSame( self::WIRE . '/festival-wire/bonnaroo-lineup/', ec_build_legacy_wire_post_url( self::WIRE, $target['post_type'], $target['slug'] ) );
-		$this->assertSame( 'bonnaroo-lineup', ec_resolve_festival_wire_slug( 'bonnaroo-lineup' ) );
-		$this->assertSame( 1, get_current_blog_id() );
-	}
-
-	public function test_migrated_post_goes_straight_to_news_with_a_cleaned_slug(): void {
+	public function test_stories_go_straight_to_news(): void {
 		$this->create_wire_post( 'news_wire', 'coachella-sets' );
 
-		$target = ec_resolve_festival_wire_target( 'coachella-sets-2' );
-		$this->assertSame(
-			array(
-				'slug'      => 'coachella-sets',
-				'post_type' => 'news_wire',
-			),
-			$target
-		);
-		$this->assertSame( self::WIRE . '/news/coachella-sets/', ec_build_legacy_wire_post_url( self::WIRE . '/', $target['post_type'], $target['slug'] ) );
+		$target = self::WIRE . '/news/coachella-sets/';
+		$this->assertSame( $target, ec_resolve_legacy_wire_path( '/festival-wire/coachella-sets/', self::WIRE ) );
+		$this->assertSame( $target, ec_resolve_legacy_wire_path( '/festival-wire/coachella-sets-2', self::WIRE . '/' ), 'Stale numeric suffixes still resolve.' );
+		$this->assertSame( 1, get_current_blog_id() );
+		$this->assertFalse( ms_is_switched() );
+	}
+
+	public function test_exact_slug_wins_over_the_cleaned_slug(): void {
+		$this->create_wire_post( 'news_wire', 'lineup' );
+		$this->create_wire_post( 'news_wire', 'lineup-2' );
+
+		$this->assertSame( 'lineup-2', ec_resolve_festival_wire_slug( 'lineup-2' ) );
+	}
+
+	public function test_archive_and_pagination_go_straight_to_news(): void {
+		$this->assertSame( self::WIRE . '/news/', ec_resolve_legacy_wire_path( '/festival-wire/', self::WIRE ) );
+		$this->assertSame( self::WIRE . '/news/page/3/', ec_resolve_legacy_wire_path( '/festival-wire/page/3/', self::WIRE ) );
+		$this->assertNull( ec_resolve_legacy_wire_path( '/festival-wire-extra/', self::WIRE ) );
 	}
 
 	public function test_drafts_unknown_slugs_and_main_site_posts_never_redirect(): void {
@@ -64,21 +57,9 @@ class LegacyWireRedirectTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertNull( ec_resolve_festival_wire_target( 'draft-story' ) );
-		$this->assertNull( ec_resolve_festival_wire_target( 'missing' ) );
-		$this->assertNull( ec_resolve_festival_wire_target( 'main-site-story' ), 'Slug lookups run on the wire site.' );
-		$this->assertSame( 1, get_current_blog_id() );
-		$this->assertFalse( ms_is_switched() );
-	}
-
-	public function test_archive_follows_the_remaining_festival_wire_posts(): void {
-		$post_id = $this->create_wire_post( 'festival_wire', 'last-one' );
-		self::factory()->post->create( array( 'post_type' => 'festival_wire' ) );
-		$this->assertSame( self::WIRE . '/festival-wire/', ec_get_legacy_wire_archive_url( self::WIRE ) );
-
-		$this->on_site( 'wire', static fn() => wp_update_post( array( 'ID' => $post_id, 'post_type' => 'news_wire' ) ) );
-		$this->create_wire_post( 'festival_wire', 'unpublished', 'draft' );
-		$this->assertSame( self::WIRE . '/news/', ec_get_legacy_wire_archive_url( self::WIRE ), 'Only published posts on the wire site decide.' );
+		$this->assertNull( ec_resolve_festival_wire_slug( 'draft-story' ) );
+		$this->assertNull( ec_resolve_festival_wire_slug( 'missing' ) );
+		$this->assertNull( ec_resolve_festival_wire_slug( 'main-site-story' ), 'Slug lookups run on the wire site.' );
 		$this->assertSame( 1, get_current_blog_id() );
 		$this->assertFalse( ms_is_switched() );
 	}

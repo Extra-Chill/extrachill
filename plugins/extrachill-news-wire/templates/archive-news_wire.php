@@ -1,6 +1,6 @@
 <?php
 /**
- * The template for displaying archive pages for the Festival Wire CPT.
+ * The template for displaying archive pages for the News Wire CPT.
  *
  * @link https://developer.wordpress.org/themes/basics/template-hierarchy/
  *
@@ -8,13 +8,13 @@
  * @since 0.1.0
  */
 
-$wire_archive_url = (string) get_post_type_archive_link( is_post_type_archive( EC_NEWS_WIRE_POST_TYPE ) ? EC_NEWS_WIRE_POST_TYPE : EC_NEWS_WIRE_LEGACY_POST_TYPE );
+$wire_archive_url = (string) get_post_type_archive_link( EC_NEWS_WIRE_POST_TYPE );
 
 get_header();
 do_action( 'extrachill_before_body_content' );
 ?>
 
-	<div class="festival-wire-page">
+	<div class="news-wire-page">
 
 			<?php
 			// Display breadcrumbs
@@ -25,10 +25,10 @@ do_action( 'extrachill_before_body_content' );
 
 				<header class="page-header ec-edge-gutter">
 					<div class="archive-header-row">
-						<h1 class="page-title">Festival Wire</h1>
+						<h1 class="page-title">News Wire</h1>
 						<div class="archive-header-actions"><?php do_action( 'extrachill_archive_header_actions' ); ?></div>
 					</div>
-					<div class="archive-description">Stay updated with the latest music festival news, announcements, and updates.</div>
+					<div class="archive-description">Music news across festivals, releases, tours, the industry, and local scenes.</div>
 					
 					<form class="festival-filter-controls" action="<?php echo esc_url( $wire_archive_url ); ?>" method="get">
 						<div class="festival-filter-inner">
@@ -125,14 +125,14 @@ do_action( 'extrachill_before_body_content' );
 				// Output the string if it was generated
 				if ( ! empty($last_updated_string) ) :
 					?>
-					<div class="festival-wire-last-updated">
+					<div class="news-wire-last-updated">
 						<?php echo esc_html($last_updated_string); ?>
 					</div>
 				<?php endif; ?>
 				<?php // --- End Display Last Updated Time --- ?>
 
-				<div class="festival-wire-grid-container full-width-breakout ec-mobile-full-width-panel">
-					<div id="festival-wire-posts-container" class="festival-wire-grid">
+				<div class="news-wire-grid-container full-width-breakout ec-mobile-full-width-panel">
+					<div id="news-wire-posts-container" class="news-wire-grid">
 					<?php
 					/* Start the Loop */
 					while ( have_posts() ) :
@@ -146,11 +146,11 @@ do_action( 'extrachill_before_body_content' );
 						require __DIR__ . '/content-card.php';
 					endwhile;
 					?>
-					</div><!-- #festival-wire-posts-container.festival-wire-grid -->
+					</div><!-- #news-wire-posts-container.news-wire-grid -->
 
-					</div><!-- .festival-wire-grid-container -->
+					</div><!-- .news-wire-grid-container -->
 
-				<div class="ec-edge-gutter"><?php extrachill_pagination( null, 'festival-wire', 'post' ); // @phpstan-ignore function.notFound (Provided by the required Extra Chill theme.) ?></div>
+				<div class="ec-edge-gutter"><?php extrachill_pagination( null, 'news-wire', 'post' ); // @phpstan-ignore function.notFound (Provided by the required Extra Chill theme.) ?></div>
 
 				<!-- Music Festivals Forum CTA -->
 				<div class="forum-cta-container">
@@ -160,15 +160,15 @@ do_action( 'extrachill_before_body_content' );
 					<a href="<?php echo esc_url( trailingslashit( $community_url ) . 'r/music-discussion' ); ?>" class="forum-cta-link button-secondary button-medium" target="_blank" rel="noopener noreferrer">Visit the Forum</a>
 				</div>
 
-				<!-- Festival Wire FAQ Section -->
-				<div class="festival-wire-faq-container">
-					<h2 class="faq-section-title">Festival Wire FAQ</h2>
+				<!-- News Wire FAQ Section -->
+				<div class="news-wire-faq-container">
+					<h2 class="faq-section-title">News Wire FAQ</h2>
 					<div class="faq-accordion">
 						
 						<div class="faq-item">
-							<button id="faq-question-1" class="faq-question" aria-expanded="false" aria-controls="faq-answer-1">What is the Festival Wire?</button>
+							<button id="faq-question-1" class="faq-question" aria-expanded="false" aria-controls="faq-answer-1">What is the News Wire?</button>
 							<div id="faq-answer-1" class="faq-answer" role="region" aria-labelledby="faq-question-1" hidden>
-								<p>The Festival Wire is your go-to source for the latest news, lineup announcements, schedule drops, and official updates directly from music festivals across the globe. We aggregate information to keep you informed in one convenient place.</p>
+								<p>The News Wire brings together music news from our sources, including festival announcements, releases, tours, industry updates, and local scenes.</p>
 							</div>
 						</div>
 
@@ -190,14 +190,14 @@ do_action( 'extrachill_before_body_content' );
 						<div class="faq-item">
 							<button id="faq-question-4" class="faq-question" aria-expanded="false" aria-controls="faq-answer-4">How often is it updated?</button>
 							<div id="faq-answer-4" class="faq-answer" role="region" aria-labelledby="faq-question-4" hidden>
-								<p>The Festival Wire is updated multiple times per day as new information becomes available. We aim to bring you news as close to real-time as possible.</p>
+								<p>The News Wire is updated multiple times per day as new information becomes available. We aim to bring you news as close to real-time as possible.</p>
 							</div>
 						</div>
 
 						<div class="faq-item">
 							<button id="faq-question-5" class="faq-question" aria-expanded="false" aria-controls="faq-answer-5">How can I follow along?</button>
 							<div id="faq-answer-5" class="faq-answer" role="region" aria-labelledby="faq-question-5" hidden>
-								<p>Stay plugged in! We share links to Festival Wire updates all day, every day on our social media channels.</p>
+								<p>Stay plugged in! We share links to News Wire updates all day, every day on our social media channels.</p>
 									<ul>
 										<li><a href="https://x.com/extra_chill" target="_blank" rel="noopener noreferrer">X (formerly Twitter)</a></li>
 										<li><a href="https://www.facebook.com/extrachill" target="_blank" rel="noopener noreferrer">Facebook</a></li>
@@ -216,7 +216,7 @@ do_action( 'extrachill_before_body_content' );
 					<div class="faq-item">
 						<button id="faq-question-7" class="faq-question" aria-expanded="false" aria-controls="faq-answer-7">How do I share corrections or leads?</button>
 						<div id="faq-answer-7" class="faq-answer" role="region" aria-labelledby="faq-question-7" hidden>
-							<p>Use the Music Festivals forum or contact the editorial team directly if you spot something that needs attention. We monitor community reports and update the Festival Wire accordingly.</p>
+							<p>Use the Music Festivals forum or contact the editorial team directly if you spot something that needs attention. We monitor community reports and update the News Wire accordingly.</p>
 						</div>
 					</div>
 
@@ -229,7 +229,7 @@ do_action( 'extrachill_before_body_content' );
 						</div>
 
 					</div><!-- .faq-accordion -->
-				</div><!-- .festival-wire-faq-container -->
+				</div><!-- .news-wire-faq-container -->
 
 				<?php
 			else :
@@ -238,7 +238,7 @@ do_action( 'extrachill_before_body_content' );
 				?>
 			<?php endif; ?>
 
-	</div><!-- .festival-wire-page -->
+	</div><!-- .news-wire-page -->
 
 <?php
 do_action( 'extrachill_after_body_content' );

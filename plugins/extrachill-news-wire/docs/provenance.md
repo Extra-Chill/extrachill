@@ -18,7 +18,7 @@ News Wire owns news-domain decisions:
 - Whether multiple source items describe the same underlying story.
 - Whether a new item updates an existing story, becomes a related development, or is rejected.
 - Which source claims may appear in the published story.
-- Festival, artist, location, and future Wire-type classification.
+- Wire topic and shared taxonomy classification (for example, festival, artist, and location).
 
 News Wire must not duplicate Data Machine origin fields under Wire-specific keys. Data Machine must not encode publisher, article, festival, or story-merging policy.
 
@@ -26,14 +26,16 @@ News Wire must not duplicate Data Machine origin fields under Wire-specific keys
 
 A machine-published Wire item is complete only when all of the following are available:
 
-1. A canonical source URL in `_datamachine_source_url`.
+1. A canonical source URL in `_datamachine_source_url`, or the email evidence described below.
 2. A handler and flow ID in Data Machine's post tracking metadata.
 3. A retained job artifact or transcript containing the source packet used to generate the story.
 4. Visible source attribution in the rendered article.
 
 Rendered attribution is for readers. Metadata and job evidence are for auditability and automation. One does not replace the other.
 
-Publishing should fail closed or remain in draft when the canonical source URL is unavailable. A source URL generated or inferred by AI is not acceptable.
+For email-sourced stories, the original Message-ID together with the retained Data Machine job packet counts as the canonical source; a public URL is not required. Keep the message evidence in the job packet and show readers a visible “Via” credit naming the source person or organization.
+
+Publishing should fail closed or remain in draft when neither a canonical source URL nor the required email evidence is available. A source URL or Message-ID generated or inferred by AI is not acceptable.
 
 ## Source Truth and AI Output
 
@@ -54,7 +56,7 @@ Source identity and story identity are different.
 
 ### Source Item Identity
 
-Data Machine owns exact source-item identity. The handler's stable item identifier and canonical URL determine whether that exact item was processed before.
+Data Machine owns exact source-item identity. The handler's stable item identifier and canonical source determine whether that exact item was processed before. For email, use the original Message-ID as the item identifier.
 
 Examples include a Reddit post fullname, RSS GUID, publisher API ID, or normalized canonical URL.
 
@@ -87,14 +89,10 @@ Wire posts support WordPress revisions. Machine updates should be exceptional ra
 
 Production inspection in July 2026 found current Festival Wire posts missing Data Machine origin metadata even though the source URL remained visible in article content. This generic tracking regression is recorded upstream in `Extra-Chill/data-machine#2879`. News Wire must not add a local tracking workaround; the fix belongs in Data Machine's central post-producing tool execution.
 
-## Adding Another Wire Type
+## Adding Another Wire Topic
 
-Before adding a new Wire CPT, document:
+A new topic uses the existing `news_wire` post type:
 
-- Its required source relationships and taxonomies.
-- Its publishability and rejection rules.
-- Its source handlers and stable item identifiers.
-- Its subscription targets and return-value proposition.
-- How its schema differs materially from `festival_wire`.
-
-Only extract shared Wire code after the second CPT proves the common behavior.
+1. Create a `wire_topic` term on the wire site.
+2. Configure Data Machine source flows to publish to `news_wire` and assign the term. Document the source handlers, stable item identifiers, and any required shared taxonomy terms.
+3. Define the topic’s gate rules: what qualifies as news, what source evidence and attribution are required, and when the flow should reject an item or leave it in draft.

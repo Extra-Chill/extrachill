@@ -41,8 +41,8 @@ final class CrossSiteReadsTest extends WP_UnitTestCase {
 
 		$args = array( 'query' => array( 'per_page' => 1 ) );
 		add_filter( 'ec_cross_site_use_http_loopback', '__return_true' );
-		extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/festival_wire', $args );
-		extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/festival_wire', $args );
+		extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/news_wire', $args );
+		extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/news_wire', $args );
 		$this->assertCount( 5, $this->requests, 'Direct REST reads are cached too.' );
 		$this->assertEquals( 3, $this->requests[4][1]['timeout'], 'Public reads fail fast.' );
 		$this->assertCount( 5, $this->read_lifetimes() );
@@ -52,7 +52,7 @@ final class CrossSiteReadsTest extends WP_UnitTestCase {
 			'query'   => array( 'per_page' => 2 ),
 			'timeout' => 9,
 		);
-		extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/festival_wire', $args );
+		extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/news_wire', $args );
 		$this->assertCount( 6, $this->requests );
 		$this->assertEquals( 9, $this->requests[5][1]['timeout'], 'An explicit timeout is kept.' );
 	}

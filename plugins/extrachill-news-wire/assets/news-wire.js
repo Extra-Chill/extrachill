@@ -1,5 +1,5 @@
 /**
- * Festival Wire JavaScript
+ * News Wire JavaScript
  * Handles filters and FAQ accordion for the Festival Wire archive.
  */
 

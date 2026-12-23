@@ -1,6 +1,6 @@
 <?php
 /**
- * Stories contract parity and public-only Festival Wire reads.
+ * Stories contract parity and public-only News Wire reads.
  *
  * @package ExtraChillNewsWire
  */
@@ -18,10 +18,10 @@ class StoriesAbilitiesTest extends WP_UnitTestCase {
 
 	/** Unpublished and protected Wire posts, by reason. */
 	private function create_hidden_posts(): array {
-		$hidden = array( 'protected' => $this->create_post( 'festival_wire', array( 'post_password' => 'secret' ) ) );
+		$hidden = array( 'protected' => $this->create_post( 'news_wire', array( 'post_password' => 'secret' ) ) );
 		foreach ( array( 'draft', 'pending', 'private', 'future', 'trash', 'auto-draft' ) as $status ) {
 			$date              = 'future' === $status ? array( 'post_date' => gmdate( 'Y-m-d H:i:s', time() + WEEK_IN_SECONDS ) ) : array();
-			$hidden[ $status ] = $this->create_post( 'festival_wire', array( 'post_status' => $status ) + $date );
+			$hidden[ $status ] = $this->create_post( 'news_wire', array( 'post_status' => $status ) + $date );
 			$this->assertSame( $status, get_post_status( $hidden[ $status ] ) );
 		}
 		return $hidden;
@@ -46,7 +46,7 @@ class StoriesAbilitiesTest extends WP_UnitTestCase {
 	}
 
 	public function test_list_returns_only_public_wire_posts(): void {
-		$festival = $this->create_post( 'festival_wire' );
+		$festival = $this->create_post( 'news_wire' );
 		$news     = $this->create_post( 'news_wire' );
 		$this->create_post( 'post' );
 		$this->create_hidden_posts();
@@ -59,7 +59,7 @@ class StoriesAbilitiesTest extends WP_UnitTestCase {
 		add_action(
 			'pre_get_posts',
 			static function ( WP_Query $query ): void {
-				$query->set( 'post_type', array( 'post', 'festival_wire', 'news_wire' ) );
+				$query->set( 'post_type', array( 'post', 'news_wire' ) );
 				$query->set( 'post_status', array( 'publish', 'draft', 'pending', 'private', 'future', 'trash', 'auto-draft' ) );
 				$query->set( 'has_password', null );
 			}
@@ -69,9 +69,9 @@ class StoriesAbilitiesTest extends WP_UnitTestCase {
 		$this->assertEqualSets( array( $festival, $news ), array_column( $list['items'], 'id' ) );
 	}
 
-	public function test_get_serves_both_wire_post_types(): void {
+	public function test_get_serves_wire_stories(): void {
 		$festival = $this->create_post(
-			'festival_wire',
+			'news_wire',
 			array(
 				'post_title'   => 'Festival lineup &amp; more',
 				'post_content' => 'Wire body',

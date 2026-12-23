@@ -14,6 +14,11 @@ if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 
 class SearchSortScopeTest extends WP_UnitTestCase {
 
+	public function test_wire_search_targets_news_wire_and_pages(): void {
+		$post_types = extrachill_get_site_post_types();
+		$this->assertSame( array( 'news_wire', 'page' ), $post_types[ ec_get_blog_id( 'wire' ) ] );
+	}
+
 	public function tear_down() {
 		unset( $_GET['sort'], $_GET['search_scope'] );
 		parent::tear_down();

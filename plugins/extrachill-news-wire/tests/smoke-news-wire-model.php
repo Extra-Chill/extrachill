@@ -1,6 +1,6 @@
 <?php
 /**
- * Standalone coverage for the News Wire data model helpers and migration gate.
+ * Standalone coverage for the News Wire registration and data model.
  *
  * Run with: php tests/smoke-news-wire-model.php
  *
@@ -11,52 +11,49 @@
 
 define( 'ABSPATH', __DIR__ . '/' );
 
-$GLOBALS['nw_options'] = array();
-$GLOBALS['nw_meta']    = array();
+$GLOBALS['nw_meta'] = array();
 $GLOBALS['nw_actions'] = array();
+$GLOBALS['nw_filters'] = array();
+$GLOBALS['nw_post_types'] = array();
+$GLOBALS['nw_taxonomies'] = array( 'festival' => (object) array( 'object_type' => array( 'post' ) ) );
+$GLOBALS['nw_registered_meta'] = array();
 
-function add_action( $hook, $callback, $priority = 10 ) { $GLOBALS['nw_actions'][ $hook ][] = $callback; }
-function add_filter( $hook, $callback, $priority = 10 ) { $GLOBALS['nw_actions'][ $hook ][] = $callback; }
-function do_action() {}
+function add_action( $hook, $callback, $priority = 10 ) { $GLOBALS['nw_actions'][ $hook ][ $priority ][] = $callback; }
+function add_filter( $hook, $callback ) { $GLOBALS['nw_filters'][ $hook ][] = $callback; }
 function __( $text ) { return $text; }
 function _x( $text ) { return $text; }
 function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
-function get_option( $name, $default = false ) { return $GLOBALS['nw_options'][ $name ] ?? $default; }
+function get_option( $name ) { return 'ec_news_wire_topic_terms_seeded' === $name ? '1' : false; }
 function get_post_meta( $post_id, $key, $single = false ) { return $GLOBALS['nw_meta'][ $post_id ][ $key ] ?? ''; }
+function plugin_dir_path( $file ) { return dirname( $file ) . '/'; }
+function register_post_type( $type, $args ) { $GLOBALS['nw_post_types'][ $type ] = $args; }
+function register_taxonomy( $name, $types, $args ) { $GLOBALS['nw_taxonomies'][ $name ] = (object) array( 'object_type' => $types, 'args' => $args ); }
+function taxonomy_exists( $name ) { return isset( $GLOBALS['nw_taxonomies'][ $name ] ); }
+function register_taxonomy_for_object_type( $name, $type ) { $GLOBALS['nw_taxonomies'][ $name ]->object_type[] = $type; }
+function register_post_meta( $type, $key, $args ) { $GLOBALS['nw_registered_meta'][ $type ][ $key ] = $args; }
 
-/**
- * Minimal $wpdb double: counts and mutations are recorded, never applied.
- */
-class NW_Fake_Wpdb {
-	public $posts     = 'wp_posts';
-	public $remaining = 3;
-	public $queries   = array();
-	public $updates   = 0;
-
-	public function prepare( $query, ...$args ) {
-		return vsprintf( str_replace( array( '%s', '%d' ), array( "'%s'", '%d' ), $query ), $args );
-	}
-
-	public function get_var( $query ) {
-		$this->queries[] = $query;
-		return $this->remaining;
-	}
-
-	public function get_col( $query ) {
-		$this->queries[] = $query;
-		return array();
-	}
-
-	public function update() {
-		++$this->updates;
-		return 1;
-	}
+class WP_Term {
+	public int $term_id = 42;
+	public string $slug = 'sample-festival';
+	public string $name = 'Sample Festival';
+	public string $description = '';
 }
 
-$GLOBALS['wpdb'] = new NW_Fake_Wpdb();
+function is_tax( $taxonomy ) { return 'festival' === $taxonomy; }
+function ec_get_current_site_key() { return 'wire'; }
+function get_queried_object() { return new WP_Term(); }
+function sanitize_title( $value ) { return $value; }
+function get_term_by( $field, $value, $taxonomy ) { return get_queried_object(); }
+function is_wp_error( $value ) { return false; }
+function get_term_meta( $id, $key, $single ) { return '_ec_festival_start_date' === $key ? '2026-07-31' : ''; }
+function get_taxonomy( $taxonomy ) { return $GLOBALS['nw_taxonomies'][ $taxonomy ] ?? false; }
+function get_posts( $args ) {
+	nw_expect( in_array( 'news_wire', $args['post_type'], true ), 'The hub looks up festival stories in News Wire.' );
+	return array();
+}
+function esc_html__( $text ) { return esc_html( $text ); }
 
-require dirname( __DIR__ ) . '/includes/news-wire-meta.php';
-require dirname( __DIR__ ) . '/includes/migration/class-news-wire-post-type-migrator.php';
+require dirname( __DIR__ ) . '/extrachill-news-wire.php';
 
 function nw_expect( $condition, $message ) {
 	if ( ! $condition ) {
@@ -64,15 +61,35 @@ function nw_expect( $condition, $message ) {
 	}
 }
 
-// Helper output.
-nw_expect( array( 'festival_wire', 'news_wire' ) === ec_news_wire_post_types(), 'The transition helper must return festival_wire then news_wire.' );
-nw_expect( ec_news_wire_is_wire_post_type( 'news_wire' ) && ec_news_wire_is_wire_post_type( 'festival_wire' ), 'Both wire types are wire post types.' );
+ksort( $GLOBALS['nw_actions']['init'] );
+foreach ( $GLOBALS['nw_actions']['init'] as $callbacks ) {
+	foreach ( $callbacks as $callback ) {
+		$callback();
+	}
+}
+
+nw_expect( array( 'news_wire' ) === array_keys( $GLOBALS['nw_post_types'] ), 'Plugin registers only the News Wire post type.' );
+$post_type = $GLOBALS['nw_post_types']['news_wire'];
+nw_expect( $post_type['public'] && $post_type['show_in_rest'], 'News Wire remains public and exposed in REST.' );
+nw_expect( 'news' === $post_type['rewrite']['slug'] && $post_type['has_archive'], 'News Wire owns the /news/ archive.' );
+nw_expect( array( 'news_wire' ) === $GLOBALS['nw_taxonomies']['wire_topic']->object_type, 'Topics attach to News Wire.' );
+nw_expect( array( 'post', 'news_wire' ) === $GLOBALS['nw_taxonomies']['festival']->object_type, 'Festival archives still include News Wire stories.' );
+ob_start();
+foreach ( $GLOBALS['nw_actions']['extrachill_archive_below_description'][10] as $callback ) {
+	$callback();
+}
+$festival_header = (string) ob_get_clean();
+nw_expect( str_contains( $festival_header, 'Dates:' ) && str_contains( $festival_header, '2026-07-31' ), 'Festival term archives still render the hub header.' );
+nw_expect( empty( $GLOBALS['nw_filters']['datamachine_migrations'] ), 'The finished migration is not registered.' );
+
+nw_expect( array( 'news_wire' ) === ec_news_wire_post_types(), 'The helper returns only News Wire.' );
+nw_expect( ec_news_wire_is_wire_post_type( 'news_wire' ), 'The News Wire type is recognized.' );
 nw_expect( ! ec_news_wire_is_wire_post_type( 'post' ) && ! ec_news_wire_is_wire_post_type( null ), 'Other values are not wire post types.' );
 
 // Meta definitions.
 $definitions = ec_news_wire_meta_definitions();
 $expected    = array( 'ec_wire_release_title', 'ec_wire_release_type', 'ec_wire_release_date', 'ec_wire_label', 'ec_wire_credit_name', 'ec_wire_credit_org', 'ec_wire_event_ids' );
-nw_expect( $expected === array_keys( $definitions ), 'Every News Wire meta key must be defined.' );
+nw_expect( $expected === array_keys( $definitions ) && array( 'news_wire' => $definitions ) === $GLOBALS['nw_registered_meta'], 'Every News Wire meta key must be defined.' );
 foreach ( $definitions as $key => $args ) {
 	nw_expect( true === $args['single'], "$key must be single." );
 	nw_expect( ! empty( $args['show_in_rest'] ), "$key must be exposed in REST." );
@@ -99,26 +116,5 @@ ec_news_wire_render_credit( 2 );
 $credit_html = (string) ob_get_clean();
 nw_expect( str_contains( $credit_html, 'class="below-entry-meta ec-edge-gutter"' ), 'Credit uses theme classes.' );
 nw_expect( str_contains( $credit_html, 'Via Jane Doe, Pitchfork' ), 'Credit renders its text.' );
-
-// Migration gate: complete and a no-op while the option is off.
-$migrator = new EC_News_Wire_Post_Type_Migrator();
-nw_expect( 'news-wire.post-type' === EC_News_Wire_Post_Type_Migrator::ID, 'Migration id is stable.' );
-nw_expect( $migrator->is_complete(), 'Gated migration reports complete.' );
-nw_expect( '1:gated' === $migrator->marker(), 'Gated marker is distinct.' );
-$gated = $migrator->apply( 50 );
-nw_expect( true === $gated['success'] && true === $gated['complete'] && 0 === $gated['progress'] && 'gated' === $gated['status'], 'Gated apply reports complete without progress.' );
-nw_expect( 0 === $GLOBALS['wpdb']->updates, 'Gated apply never writes.' );
-nw_expect( 'gated' === $migrator->inspect()['status'] && 3 === $migrator->inspect()['remaining'], 'Inspect reports the gate and remaining count.' );
-foreach ( $GLOBALS['wpdb']->queries as $query ) {
-	nw_expect( 0 === stripos( ltrim( $query ), 'SELECT' ), 'Gated paths only read.' );
-	nw_expect( str_contains( $query, "post_status <> 'auto-draft'" ), 'Remaining excludes auto-drafts only.' );
-}
-
-// Opening the gate changes the marker so the runner re-checks.
-$GLOBALS['nw_options']['ec_news_wire_migration_enabled'] = '1';
-nw_expect( '1:enabled' === $migrator->marker(), 'Enabled marker invalidates the gated completion record.' );
-nw_expect( ! $migrator->is_complete(), 'Enabled migration with remaining posts is incomplete.' );
-$GLOBALS['wpdb']->remaining = 0;
-nw_expect( $migrator->is_complete(), 'Enabled migration with nothing left is complete.' );
 
 print "News Wire model smoke test passed.\n";

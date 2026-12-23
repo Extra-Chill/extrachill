@@ -142,7 +142,7 @@ final class FrontendPathResolverTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_same_path_on_two_sites_is_ambiguous(): void {
-		$this->found( 'wire', 30, 'festival_wire', '/shared/' );
+		$this->found( 'wire', 30, 'news_wire', '/shared/' );
 		$this->found( 'main', 10, 'post', '/shared/' );
 
 		$result = ec_resolve_frontend_paths( array( '/shared/' ) )['results'][0];

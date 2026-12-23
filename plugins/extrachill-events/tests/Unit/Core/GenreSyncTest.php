@@ -173,7 +173,7 @@ class GenreSyncTest extends TestCase {
 		$this->assertFalse( GenreSync::is_classification_locked_post_type( 'post' ) );
 		$this->assertFalse( GenreSync::is_classification_locked_post_type( 'topic' ) );
 		$this->assertFalse( GenreSync::is_classification_locked_post_type( 'artist_profile' ) );
-		$this->assertFalse( GenreSync::is_classification_locked_post_type( 'festival_wire' ) );
+		$this->assertFalse( GenreSync::is_classification_locked_post_type( 'news_wire' ) );
 		$this->assertFalse( GenreSync::is_classification_locked_post_type( '' ) );
 	}
 

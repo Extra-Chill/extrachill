@@ -1,12 +1,12 @@
 <?php
 /**
- * Focused regression coverage for Festival Wire archive filters.
+ * Focused regression coverage for News Wire archive filters.
  *
- * Run with: php tests/smoke-festival-wire-filters.php
+ * Run with: php tests/smoke-news-wire-filters.php
  */
 
-$template = file_get_contents( dirname( __DIR__ ) . '/templates/archive-festival_wire.php' );
-$script   = file_get_contents( dirname( __DIR__ ) . '/assets/festival-wire.js' );
+$template = file_get_contents( dirname( __DIR__ ) . '/templates/archive-news_wire.php' );
+$script   = file_get_contents( dirname( __DIR__ ) . '/assets/news-wire.js' );
 
 function expect_filter( $condition, $message ) {
 	if ( ! $condition ) {
@@ -32,4 +32,4 @@ expect_filter( false !== strpos( $template, 'selected( $current_location, $locat
 expect_filter( false !== strpos( $script, 'select.replaceChildren();' ), 'Search must narrow the native option list.' );
 expect_filter( false === strpos( $script, 'window.location.href' ), 'JavaScript must not replace native form navigation.' );
 
-print "Festival Wire filter accessibility smoke test passed.\n";
+print "News Wire filter accessibility smoke test passed.\n";

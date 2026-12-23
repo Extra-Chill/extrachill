@@ -1,8 +1,8 @@
 <?php
 /**
- * From Around the Extra Chill Network — Single Festival Wire Bridge (thin consumer)
+ * From Around the Extra Chill Network — Single News Wire Bridge (thin consumer)
  *
- * On a single festival_wire post this bridge connects readers to events,
+ * On a single news_wire post this bridge connects readers to events,
  * blog coverage, and community discussion using the post's artist, festival,
  * and location terms.
  *
@@ -10,12 +10,12 @@
  * tagging, and render markup — lives in the shared primitive
  * `extrachill_render_network_bridge()` in extrachill-multisite (and the shared
  * stylesheet is registered there too). This file is a thin hook that decides
- * WHEN to render (single `festival_wire` views) and passes the wire per-site
+ * WHEN to render (single `news_wire` views) and passes the wire per-site
  * arguments. Click instrumentation + UTM medium are owned by the shared
  * renderer (`extrachill_cross_site_link_button()`, extrachill-multisite#58).
  *
  * NOTE: same-festival wire→wire relevance is already handled inside
- * templates/single-festival_wire.php. This bridge is STRICTLY the cross-SITE
+ * templates/single-news_wire.php. This bridge is STRICTLY the cross-SITE
  * outward links.
  *
  * @package ExtraChillNewsWire
@@ -31,7 +31,7 @@ require_once __DIR__ . '/post-types.php';
 /**
  * Render the "From Around the Extra Chill Network" section on single wire posts.
  *
- * Hooked on `extrachill_after_post_content`. Guarded to single `festival_wire`
+ * Hooked on `extrachill_after_post_content`. Guarded to single `news_wire`
  * views; the guard stays HERE in the consumer, not in the shared primitive
  * (layer purity — the primitive knows nothing about post types).
  *

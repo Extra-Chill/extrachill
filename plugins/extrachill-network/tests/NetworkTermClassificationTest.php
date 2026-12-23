@@ -71,7 +71,7 @@ final class NetworkTermClassificationTest extends WP_UnitTestCase {
 		// would, so Data Machine nests in savepoints instead of committing test rows.
 		add_filter( 'query', static fn ( $query ) => 'SELECT @@autocommit' === $query ? 'SELECT 0' : $query );
 		$this->register_topics();
-		$this->register_owner_post_type( 'festival_wire', self::TOPIC_TAXONOMIES );
+		$this->register_owner_post_type( 'news_wire', self::TOPIC_TAXONOMIES );
 		$this->register_owner_post_type( 'wiki', array( 'artist', 'location' ) );
 		$this->configure_data_machine( array() );
 
@@ -328,7 +328,7 @@ final class NetworkTermClassificationTest extends WP_UnitTestCase {
 			$this->assertNotContains( 'events', $policy['sources'][ $taxonomy ], $taxonomy );
 		}
 		$this->assertSame( array( 'events' ), $policy['sources']['venue'] );
-		$this->assertSame( self::TOPIC_TAXONOMIES, $policy['targets']['wire']['festival_wire'] );
+		$this->assertArrayNotHasKey( 'festival_wire', $policy['targets']['wire'] );
 		$this->assertSame( array( 'artist', 'festival', 'location', 'venue', 'genre' ), $policy['targets']['wire']['news_wire'] );
 		$this->assertNotContains( 'wire_topic', $policy['targets']['wire']['news_wire'] );
 	}
@@ -731,7 +731,7 @@ final class NetworkTermClassificationTest extends WP_UnitTestCase {
 		switch_to_blog( (int) ec_get_blog_id( 'wire' ) );
 		$story = self::factory()->post->create(
 			array(
-				'post_type'    => 'festival_wire',
+				'post_type'    => 'news_wire',
 				'post_title'   => 'Phish and Noise Act at Bonnaroo',
 				'post_content' => 'The new Bonnaroo lineup announcement includes both Phish and Noise Act.',
 			)

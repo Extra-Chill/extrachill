@@ -720,7 +720,7 @@ final class GetContentRevenueDiagnosticsTest extends Extrachill_Analytics_TestCa
 					'content_blog_id' => 11,
 					'post_id'         => 13,
 					'format'          => 'uncategorized',
-					'post_type'       => 'festival_wire',
+					'post_type'       => 'news_wire',
 					'format_eligible' => false,
 				)
 			),
@@ -736,7 +736,7 @@ final class GetContentRevenueDiagnosticsTest extends Extrachill_Analytics_TestCa
 		$this->assertSame(
 			array(
 				'blog-7:data_machine_events' => 1,
-				'blog-11:festival_wire'      => 1,
+				'blog-11:news_wire'      => 1,
 			),
 			$fmt['totals']['by_non_editorial']
 		);

@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/core/post-types.php';
 
-// Keep the existing receipt namespace so a retry cannot redeliver a legacy receipt.
+// Receipt producer ID, not a post type. Keep it so retries deduplicate against existing receipts.
 const EC_NEWS_WIRE_NOTIFICATION_PRODUCER         = 'festival_wire';
 const EC_NEWS_WIRE_NOTIFICATION_SENT_META        = '_ec_news_wire_notification_sent';
 const EC_NEWS_WIRE_LEGACY_NOTIFICATION_SENT_META = '_ec_news_wire_festival_notification_sent';

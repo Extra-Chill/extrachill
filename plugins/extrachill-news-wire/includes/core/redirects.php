@@ -2,12 +2,7 @@
 /**
  * Festival Wire → News Wire redirects on the wire site.
  *
- * - /festival-wire/<slug>/ whose post is now news_wire: 301 to its /news/ URL.
- * - /festival-wire/ (and its pagination): 301 to /news/ only once no published
- *   festival_wire posts remain. Until then the archive behaves as before.
- *
- * Requests that still resolve to a published festival_wire post are never
- * touched, so nothing changes until the migration runs.
+ * Permanently redirects the old archive, pagination, and published story URLs.
  *
  * @package ExtraChillNewsWire
  * @since 0.9.0
@@ -18,53 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once __DIR__ . '/post-types.php';
-
-/**
- * Whether any published festival_wire post remains on this site.
- *
- * Reads the posts table directly so the answer is independent of query
- * filters. Cached for the request.
- *
- * @param bool $refresh Drop the request cache first.
- * @return bool
- */
-function ec_news_wire_has_published_legacy_posts( $refresh = false ) {
-	static $cache = array();
-
-	$blog_id = function_exists( 'get_current_blog_id' ) ? (int) get_current_blog_id() : 0;
-	if ( $refresh ) {
-		unset( $cache[ $blog_id ] );
-	}
-
-	if ( ! isset( $cache[ $blog_id ] ) ) {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Request-cached existence check.
-		$found             = $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_status = 'publish' LIMIT 1",
-				EC_NEWS_WIRE_LEGACY_POST_TYPE
-			)
-		);
-		$cache[ $blog_id ] = null !== $found;
-	}
-
-	return $cache[ $blog_id ];
-}
-
-/**
- * Canonical News Wire archive URL for links.
- *
- * The festival_wire archive while published festival_wire posts remain, the
- * news_wire archive afterwards, so links never point at a redirect.
- *
- * @return string Archive URL, or '' when none is available.
- */
-function ec_news_wire_archive_url() {
-	$post_type = ec_news_wire_has_published_legacy_posts() ? EC_NEWS_WIRE_LEGACY_POST_TYPE : EC_NEWS_WIRE_POST_TYPE;
-	$url       = get_post_type_archive_link( $post_type );
-
-	return $url ? (string) $url : '';
-}
 
 /**
  * Resolve the redirect target for a legacy /festival-wire/ request path.
@@ -86,10 +34,6 @@ function ec_news_wire_resolve_legacy_redirect( $path ) {
 
 	// Archive root or archive pagination.
 	if ( empty( $segments ) || ( 'page' === $segments[0] && isset( $segments[1] ) && ctype_digit( $segments[1] ) && 2 === count( $segments ) ) ) {
-		if ( ec_news_wire_has_published_legacy_posts() ) {
-			return null;
-		}
-
 		$archive = get_post_type_archive_link( EC_NEWS_WIRE_POST_TYPE );
 		if ( ! $archive ) {
 			return null;
@@ -107,18 +51,12 @@ function ec_news_wire_resolve_legacy_redirect( $path ) {
 		return null;
 	}
 
-	// Still a published festival_wire post: leave the request alone.
-	$legacy = get_page_by_path( $slug, OBJECT, EC_NEWS_WIRE_LEGACY_POST_TYPE );
-	if ( $legacy instanceof WP_Post && 'publish' === $legacy->post_status ) {
+	$post = get_page_by_path( $slug, OBJECT, array( EC_NEWS_WIRE_POST_TYPE ) );
+	if ( ! $post instanceof WP_Post || 'publish' !== $post->post_status ) {
 		return null;
 	}
 
-	$migrated = get_page_by_path( $slug, OBJECT, EC_NEWS_WIRE_POST_TYPE );
-	if ( ! $migrated instanceof WP_Post || 'publish' !== $migrated->post_status ) {
-		return null;
-	}
-
-	$permalink = get_permalink( $migrated );
+	$permalink = get_permalink( $post );
 
 	return $permalink ? $permalink : null;
 }
@@ -131,7 +69,7 @@ function ec_news_wire_resolve_legacy_redirect( $path ) {
  * @return void
  */
 function ec_news_wire_legacy_redirect() {
-	if ( empty( $_SERVER['REQUEST_URI'] ) || is_singular( EC_NEWS_WIRE_LEGACY_POST_TYPE ) ) {
+	if ( empty( $_SERVER['REQUEST_URI'] ) ) {
 		return;
 	}
 

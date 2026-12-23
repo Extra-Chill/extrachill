@@ -244,7 +244,7 @@ class Test_Notification_Push_Channel extends WP_UnitTestCase {
 		$actor     = $this->make_actor();
 		$recipient = self::factory()->user->create();
 
-		foreach ( array( 'upvote', 'milestone', 'local_scene_digest', 'festival_wire_update' ) as $index => $type ) {
+		foreach ( array( 'upvote', 'milestone', 'local_scene_digest', 'news_wire_update' ) as $index => $type ) {
 			ec_users_notify_with_receipts( $recipient, $this->payload( $actor, array( 'type' => $type, 'idempotency_key' => 'nudge:' . $index ) ) );
 		}
 

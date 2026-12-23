@@ -1,6 +1,6 @@
 <?php
 /**
- * News Wire and Festival Wire singulars emit NewsArticle schema.
+ * News Wire singulars emit NewsArticle schema.
  *
  * @package ExtraChill\SEO\Tests
  */
@@ -48,12 +48,10 @@ final class SchemaArticleNewsWireTest extends SeoTestCase {
 		$this->assertSame( 'Article', $this->graph( 'post' )[0]['@type'] );
 	}
 
-	public function test_wire_enhancements_cover_both_types(): void {
-		foreach ( array( 'festival_wire', 'news_wire' ) as $post_type ) {
-			$article = $this->graph( $post_type )[0];
-			$this->assertSame( 'Wire Fest', $article['articleSection'], $post_type );
-			$this->assertSame( array( 'Wire Fest' ), $article['keywords'], $post_type );
-		}
+	public function test_wire_enhancements_cover_news_wire(): void {
+		$article = $this->graph( 'news_wire' )[0];
+		$this->assertSame( 'Wire Fest', $article['articleSection'] );
+		$this->assertSame( array( 'Wire Fest' ), $article['keywords'] );
 		$this->assertArrayNotHasKey( 'articleSection', $this->graph( 'post' )[0] );
 	}
 }

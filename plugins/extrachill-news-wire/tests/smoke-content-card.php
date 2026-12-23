@@ -1,6 +1,6 @@
 <?php
 /**
- * Focused smoke coverage for Festival Wire card media output.
+ * Focused smoke coverage for News Wire card media output.
  *
  * Run with: php tests/smoke-content-card.php
  */
@@ -103,8 +103,8 @@ function render_card( $with_image ) {
 
 $image_card = render_card( true );
 
-expect( false !== strpos( $image_card, 'class="festival-wire-card-image"' ), 'Image cards must retain the media wrapper.' );
-expect( false === strpos( $image_card, 'festival-wire-card-image--fallback' ), 'Image cards must not use fallback styling.' );
+expect( false !== strpos( $image_card, 'class="news-wire-card-image"' ), 'Image cards must retain the media wrapper.' );
+expect( false === strpos( $image_card, 'news-wire-card-image--fallback' ), 'Image cards must not use fallback styling.' );
 expect( false !== strpos( $image_card, 'src="https://wire.example.test/image.jpg"' ), 'Image cards must render the featured image.' );
 expect( false !== strpos( $image_card, 'alt="Original image alt"' ), 'Image cards must preserve attachment alt output.' );
 expect( false !== strpos( $image_card, 'class="card-link-target"' ), 'Image cards must retain the whole-card title link.' );
@@ -112,12 +112,12 @@ expect( false !== strpos( $image_card, 'class="taxonomy-badges"><a href=' ), 'Im
 
 $fallback_card = render_card( false );
 
-expect( false !== strpos( $fallback_card, 'festival-wire-card-image festival-wire-card-image--fallback' ), 'Image-less cards must render the fallback media region.' );
-expect( false !== strpos( $fallback_card, '<span>Festival Wire</span>' ), 'The fallback must identify the Festival Wire.' );
+expect( false !== strpos( $fallback_card, 'news-wire-card-image news-wire-card-image--fallback' ), 'Image-less cards must render the fallback media region.' );
+expect( false !== strpos( $fallback_card, '<span>News Wire</span>' ), 'The fallback must identify the News Wire.' );
 expect( false !== strpos( $fallback_card, 'aria-label="Test Festival Story"' ), 'The fallback media link must have the post title as its accessible name.' );
 expect( false === strpos( $fallback_card, '<img' ), 'The fallback must not render a broken image element.' );
 expect( false === strpos( $fallback_card, 'src=' ), 'The fallback must not request a missing media asset.' );
 expect( false !== strpos( $fallback_card, 'class="card-link-target"' ), 'Image-less cards must retain the whole-card title link.' );
 expect( false !== strpos( $fallback_card, 'class="taxonomy-badges"><a href=' ), 'Image-less cards must retain clickable taxonomy badges.' );
 
-print "Festival Wire content card smoke test passed.\n";
+print "News Wire content card smoke test passed.\n";

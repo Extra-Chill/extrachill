@@ -20,7 +20,7 @@ final class CrossSiteLinksInvalidationTest extends WP_UnitTestCase {
 
 	public function set_up() {
 		$this->set_up_network_sites();
-		foreach ( array( 'data_machine_events', 'festival_wire', 'topic', 'product' ) as $post_type ) {
+		foreach ( array( 'data_machine_events', 'news_wire', 'topic', 'product' ) as $post_type ) {
 			$this->register_owner_post_type( $post_type );
 		}
 		$this->artist_term = $this->create_artist_term( 'the-band', 'The Band' );
@@ -146,7 +146,7 @@ final class CrossSiteLinksInvalidationTest extends WP_UnitTestCase {
 	}
 
 	public function test_unpublishing_bumps(): void {
-		$post_id = self::factory()->post->create( array( 'post_type' => 'festival_wire' ) );
+		$post_id = self::factory()->post->create( array( 'post_type' => 'news_wire' ) );
 		$this->start_at( 20 );
 
 		wp_trash_post( $post_id );

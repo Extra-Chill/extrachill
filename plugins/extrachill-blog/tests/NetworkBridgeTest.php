@@ -32,7 +32,7 @@ final class NetworkBridgeTest extends WP_UnitTestCase {
 	private const OWNER_POST_TYPES = array(
 		'artist'    => 'artist_profile',
 		'community' => 'topic',
-		'wire'      => 'festival_wire',
+		'wire'      => 'news_wire',
 	);
 
 	/** Every site an artist lookup reads: a query on a missing site rolls back the test's content. */

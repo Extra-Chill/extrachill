@@ -88,7 +88,7 @@ final class ContentFormatClassifierTest extends Extrachill_Analytics_TestCase {
 		$this->assertTrue( extrachill_analytics_is_editorial_format_eligible( 1, 'post' ) );
 		$this->assertFalse( extrachill_analytics_is_editorial_format_eligible( 1, 'page' ) );
 		$this->assertFalse( extrachill_analytics_is_editorial_format_eligible( 7, 'data_machine_events' ) );
-		$this->assertFalse( extrachill_analytics_is_editorial_format_eligible( 11, 'festival_wire' ) );
+		$this->assertFalse( extrachill_analytics_is_editorial_format_eligible( 11, 'news_wire' ) );
 	}
 
 	/**

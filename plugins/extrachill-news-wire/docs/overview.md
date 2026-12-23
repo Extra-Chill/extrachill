@@ -2,15 +2,14 @@
 
 ## Architecture
 
-Extra Chill News Wire provides a specialized platform for automated festival news. It is designed to run on a dedicated multisite instance (`wire.extrachill.com`, Blog ID 11) to isolate high-volume automated feeds from main editorial content.
+Extra Chill News Wire provides a platform for automated music news. It is designed to run on a dedicated multisite instance (`wire.extrachill.com`, Blog ID 11) to isolate high-volume automated feeds from main editorial content.
 
 ### Core Components
 
-1.  **Festival Wire CPT (`festival_wire`)**: The legacy content container for news items, kept live until the gated migration moves its posts.
-2.  **News Wire CPT (`news_wire`)**: The general music-news container (`/news/`). Registered alongside `festival_wire`; see [News Wire migration](#news-wire-migration).
-3.  **Taxonomy System**: Attaches the network-owned `artist`, `festival`, and `location` taxonomies to Wire stories (`news_wire` also takes `venue` and `genre`), plus the site-local hierarchical `wire_topic` taxonomy (`/news/topic/`) seeded with festivals, releases, tours, industry, and scene.
-4.  **Wire Hub Homepage**: A dedicated template (`home-wire.php`) that serves as the entry point for the wire site.
-5.  **Data Machine Pipelines**: Fetch, AI, and publish steps create Wire stories while retaining execution evidence outside this plugin.
+1.  **News Wire CPT (`news_wire`)**: The only Wire content type, with its archive at `/news/`.
+2.  **Taxonomy System**: Attaches the network-owned `artist`, `festival`, `location`, `venue`, and `genre` taxonomies to Wire stories. The site-local `wire_topic` taxonomy (`/news/topic/`) organizes coverage into festivals, releases, tours, industry, and scene. Festival term archives still show the festival hub header when dates or a location are available.
+3.  **Wire Hub Homepage**: A dedicated template (`home-wire.php`) that serves as the entry point for the wire site.
+4.  **Data Machine Pipelines**: Fetch, AI, and publish steps create Wire stories while retaining execution evidence outside this plugin. All Wire flows publish to `news_wire`.
 
 ### Multisite Integration
 
@@ -18,13 +17,11 @@ Extra Chill News Wire provides a specialized platform for automated festival new
 - **Shared Authentication**: Uses network-wide WordPress multisite authentication.
 - **Dynamic URLs**: Uses `ec_get_site_url('community')` and other helpers for cross-site navigation.
 
-## News Wire migration
-
-During the transition every in-plugin post type check goes through `ec_news_wire_post_types()` (`festival_wire`, `news_wire`), and downstream plugins (network, SEO, search, API, analytics) list both types inline.
+## Story metadata and URLs
 
 - **Meta**: `news_wire` registers `ec_wire_release_title`, `ec_wire_release_type`, `ec_wire_release_date`, `ec_wire_label`, `ec_wire_credit_name`, `ec_wire_credit_org`, and `ec_wire_event_ids` (all REST-visible). When a credit is set, the single template renders a "Via {name}, {org}" line.
-- **Migration**: the `news-wire.post-type` Data Machine migration (`datamachine_migrations`) changes `festival_wire` posts to `news_wire` in batches, keeping each post's slug and terms and adding the `festivals` topic. It is **gated**: until the `ec_news_wire_migration_enabled` option is set, `isComplete()` returns true and `apply()` does nothing. To run it, set the option (`wp option update ec_news_wire_migration_enabled 1`); the marker changes, so the runner picks the migration up again.
-- **Redirects**: on the wire site, `/festival-wire/<slug>/` returns a 301 to `/news/<slug>/` only once that slug belongs to a published `news_wire` post. `/festival-wire/` and its pages redirect to `/news/` only once no published `festival_wire` posts remain. The main site's `/festival-wire/*` redirects go straight to the final URL, so there are no chains.
+- **Redirects**: the old `/festival-wire/` archive, pagination, and published story URLs on the wire and main sites permanently redirect to their final `/news/` URLs. The production migration is finished and no longer registered. After deploying, flush rewrite rules on the wire site (`wp --url=https://wire.extrachill.com rewrite flush`) to remove stale rules for the retired post type; the redirects match request paths without those rules.
+- **Sitemaps**: WordPress advertises `wp-sitemap-posts-news_wire-*.xml` in the Wire site's live sitemap index. SEO sitemap health samples the advertised first and last pages.
 
 ## Publish notifications
 
@@ -40,8 +37,8 @@ The plugin exposes a public, read-only recent-activity projection for cross-site
 
 The plugin implements a robust template override system:
 
--   `archive-festival_wire.php`: Grid-based archive with native pagination.
--   `single-festival_wire.php`: Clean single post view with metadata.
+-   `archive-news_wire.php`: Grid-based archive with native pagination.
+-   `single-news_wire.php`: Clean single post view with metadata.
 -   `home-wire.php`: The homepage for the wire domain, showcasing latest updates.
 -   `content-card.php`: Modular component used across archives and homepage.
 
@@ -53,4 +50,4 @@ See [provenance.md](provenance.md) for the required publication evidence, source
 
 ## Frontend Integration
 
-The plugin enqueues specific assets (`festival-wire.css`, `festival-wire.js`) only when a News Wire post type (`festival_wire` or `news_wire`) is active or when on the wire site homepage. It integrates with the theme's breadcrumb and pagination systems.
+The plugin enqueues `news-wire.css` and `news-wire.js` for the News Wire archive and wire site homepage, and only the stylesheet on single stories. It integrates with the theme's breadcrumb and pagination systems.

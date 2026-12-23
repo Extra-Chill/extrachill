@@ -1,8 +1,8 @@
 <?php
 /**
- * Festival Wire Query Filters and Modifications
+ * News Wire Query Filters and Modifications
  *
- * Handles WordPress query modifications for Festival Wire functionality:
+ * Handles WordPress query modifications for News Wire functionality:
  * - Custom query variables for taxonomy filtering
  * - Archive page query modifications
  * - Search and taxonomy archive integration
@@ -20,34 +20,34 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once __DIR__ . '/core/post-types.php';
 
 /**
- * Add custom query variables for Festival Wire filtering
+ * Add custom query variables for News Wire filtering
  *
  * Registers festival and location as valid query variables
- * for use in Festival Wire archive filtering and URL parameters.
+ * for use in News Wire archive filtering and URL parameters.
  *
  * @since 0.1.0
  * @param array $query_vars Existing query variables
  * @return array Modified query variables array
  */
-function festival_wire_add_query_vars( $query_vars ) {
+function news_wire_add_query_vars( $query_vars ) {
 	$query_vars[] = 'festival';
 	$query_vars[] = 'location';
 	return $query_vars;
 }
-add_filter( 'query_vars', 'festival_wire_add_query_vars' );
+add_filter( 'query_vars', 'news_wire_add_query_vars' );
 
 /**
- * Modify Festival Wire archive query for taxonomy filtering
+ * Modify News Wire archive query for taxonomy filtering
  *
- * Applies taxonomy filters on Festival Wire archive pages based on
+ * Applies taxonomy filters on News Wire archive pages based on
  * URL query parameters. Supports multiple taxonomy filtering with AND logic.
  *
  * @since 0.1.0
  * @param WP_Query $query The WordPress query object
  * @return WP_Query Modified query object
  */
-function festival_wire_modify_archive_query( $query ) {
-	// Target only Festival Wire archive pages on frontend
+function news_wire_modify_archive_query( $query ) {
+	// Target only News Wire archive pages on frontend
 	if ( ! is_admin() && $query->is_main_query() && is_post_type_archive( ec_news_wire_post_types() ) ) {
 
 		// Configure pagination for archive pages
@@ -91,21 +91,21 @@ function festival_wire_modify_archive_query( $query ) {
 
 	return $query;
 }
-add_action( 'pre_get_posts', 'festival_wire_modify_archive_query' );
+add_action( 'pre_get_posts', 'news_wire_modify_archive_query' );
 
 
 /**
- * Include Festival Wire posts in WordPress archives and search
+ * Include News Wire posts in WordPress archives and search
  *
- * Integrates Festival Wire posts into search results and author archives,
+ * Integrates News Wire posts into search results and author archives,
  * while excluding from homepage and custom feeds. Maintains content
  * discoverability across the site.
  *
  * @since 0.1.0
  * @param WP_Query $query The WordPress query object
  */
-function festival_wire_include_in_archives( $query ) {
-	// Skip admin, non-main queries, and Festival Wire specific pages
+function news_wire_include_in_archives( $query ) {
+	// Skip admin, non-main queries, and News Wire specific pages
 	if ( is_admin() || ! $query->is_main_query() || is_post_type_archive( ec_news_wire_post_types() ) ) {
 		return;
 	}
@@ -153,4 +153,4 @@ function festival_wire_include_in_archives( $query ) {
 		}
 	}
 }
-add_action( 'pre_get_posts', 'festival_wire_include_in_archives' );
+add_action( 'pre_get_posts', 'news_wire_include_in_archives' );

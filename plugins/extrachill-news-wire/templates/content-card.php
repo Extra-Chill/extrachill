@@ -1,8 +1,8 @@
 <?php
 /**
- * Festival Wire Content Card Template
+ * News Wire Content Card Template
  *
- * Displays Festival Wire posts in card format with:
+ * Displays News Wire posts in card format with:
  * - Featured image with permalink
  * - Taxonomy badges (categories, festivals, locations)
  * - Smart date display (relative for recent, absolute for older)
@@ -16,20 +16,20 @@
 ?>
 
 <?php $has_featured_image = has_post_thumbnail(); ?>
-<article id="post-<?php the_ID(); ?>" <?php post_class('festival-wire-card'); ?>>
-	<div class="festival-wire-card-image<?php echo $has_featured_image ? '' : ' festival-wire-card-image--fallback'; ?>">
+<article id="post-<?php the_ID(); ?>" <?php post_class('news-wire-card'); ?>>
+	<div class="news-wire-card-image<?php echo $has_featured_image ? '' : ' news-wire-card-image--fallback'; ?>">
 		<?php if ( $has_featured_image ) : ?>
 			<a href="<?php the_permalink(); ?>" title="<?php the_title_attribute(); ?>">
 				<?php the_post_thumbnail( 'medium' ); ?>
 			</a>
 		<?php else : ?>
 			<a href="<?php the_permalink(); ?>" title="<?php the_title_attribute(); ?>" aria-label="<?php the_title_attribute(); ?>">
-				<span>Festival Wire</span>
+				<span>News Wire</span>
 			</a>
 		<?php endif; ?>
 	</div>
 	
-	<div class="festival-wire-card-content">
+	<div class="news-wire-card-content">
 		<?php
 		// Display taxonomy badges using theme function with custom styling
 		if ( function_exists('extrachill_display_taxonomy_badges') ) {
