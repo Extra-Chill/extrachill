@@ -1,23 +1,20 @@
 # Your profile and avatar
 
-Your profile is a place to introduce yourself and choose how you appear around Extra Chill.
+Your profile introduces you to other people around Extra Chill. One profile works on every Extra Chill site.
 
-## Open your profile
+## Change your picture, title, bio, or links
 
-1. Sign in.
-2. Open the account menu by selecting your avatar.
-3. Choose **View Profile** to see your public profile, or **Edit Profile** to make changes.
+1. Sign in and select your avatar to open the account menu.
+2. Choose **Edit Profile**.
+3. Open **Avatar & Title** to change your picture or **Custom Title**, **About** to write a bio, or **Your Links** to add links.
+4. Select **Save Profile Changes**.
 
-The menu also includes **Settings** for account choices such as your Local Scene and notification preferences.
+Your picture shows in your account menu, beside your community posts, and on your public profile. If you never add one, a default image is shown instead.
 
-## Update your profile
+To see your profile the way other people do, choose **View Profile** in the account menu. If a change is missing, refresh the page and check that you saved it.
 
-On **Edit Profile**, update the profile details offered on the page and save your changes. Your display name and username help other people recognize you. Your profile is available across Extra Chill sites through the same account.
+## Change your name or Local Scene
 
-You can change your Local Scene and its visibility in account settings. A public Local Scene can be seen by other people; choose **Private** if you do not want it shown publicly.
+These are in **Settings**, on the **Account Details** tab. Change **Display Name** or **Local Scene** there, and uncheck **Show my Local Scene publicly** to keep your city private. There is no setting to change your username.
 
-## Change your avatar
-
-Choose **Edit Profile**, add or change your profile picture, and select **Save Profile Changes**. Your picture shows in your account menu, beside your community posts, and on your public profile across Extra Chill sites. If you never add one, a default image is shown instead.
-
-You must be signed in to edit your profile. If changes do not appear, refresh the profile and check that you saved the edit.
+See [Account settings](https://docs.extrachill.com/accounts/account-settings) and [Your Local Scene](https://docs.extrachill.com/accounts/local-scene).

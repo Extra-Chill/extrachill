@@ -11,7 +11,7 @@ Search helps you find articles, forum conversations, upcoming shows, artists, me
    - **Entire network** looks through every Extra Chill site at once.
 4. Press Enter or select the search button.
 
-**This site** is picked for you unless you choose otherwise. If you're on the forums, you'll see forum results first. If you want everything, pick **Entire network** before you search.
+**This site** is picked for you unless you choose otherwise. If you're on the forums, you'll see only forum results. If you want everything, pick **Entire network** before you search.
 
 To close the panel without searching, select the **X** in the corner.
 
@@ -34,20 +34,15 @@ Only published content shows up. Drafts and other unpublished work never appear 
 
 ## Read your results
 
-The results page says **Search Results for:** followed by what you typed. Each result shows:
+The results page says **Search Results for:** followed by what you typed. Each result shows the title, a short excerpt with your words highlighted, the site it came from, the date, and the author. Tap a result to open it.
 
-- A label with the name of the site it came from, like **Extra Chill Events** or **Extra Chill Community**
-- Its image, if it has one
-- The title, date, and author
-- A **View Full Post** button that opens it
-
-Forum replies show up as **Re:** followed by the topic's title. Opening one takes you straight to that reply inside the conversation.
+Matching forum replies are grouped into one result per topic, with a count like **2 matching replies**. If the topic itself matches, the result opens the topic. If only replies match, the result starts with **Re:** and opens the best matching reply.
 
 If there are more results than fit on one page, use the page numbers at the bottom to see more. Your choice of this site or every site stays the same as you move between pages.
 
 ## How results are ordered
 
-The best matches come first:
+Use the sort menu above your results to choose **Sort by Relevance**, **Sort by Recent**, or **Sort by Oldest**. Relevance is picked for you and puts the best matches first:
 
 1. A title that matches your search exactly
 2. Titles that contain your exact words in order, with a boost when the title starts with them
@@ -60,7 +55,7 @@ Newer content gets a small boost, so a fresh article can rank above an older one
 
 - **Type whole words.** A search for "guita" won't find "guitar."
 - **Use a few specific words.** Every word you type has to appear for a result to count as a full match. A band name plus a city usually works better than a long sentence.
-- **Check your spelling.** If nothing matches, you'll see a message asking you to check spelling or try different words, along with a fresh search box.
+- **Check your spelling.** If you misspell an artist, venue, or city, search may show results for the closest match or list names under **Did you mean:**. If the match is wrong, choose the link after **Search instead for**. If nothing matches, you'll see **No results found** and a new search box.
 - **Try every site.** If your search comes up empty on the site you're on, search again and pick **Entire network**.
 - **Don't worry about symbols.** Punctuation like parentheses and plus signs is ignored. Curly and straight apostrophes count as the same thing.
 

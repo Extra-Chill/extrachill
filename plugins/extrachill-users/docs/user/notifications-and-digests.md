@@ -1,43 +1,46 @@
 # Notifications and email digests
 
-Choose how you hear about activity on your account. You can read notifications on the site and, when enabled, get a summary of unread notifications by email.
+Choose how you hear about replies, mentions, and shows. You can get notifications on the site, on your phone, and by email.
 
-## Open notification settings
+## Change your notification settings
 
-1. Sign in.
-2. Open your account menu by selecting your avatar.
-3. Choose **Settings** and open the **Notifications** tab.
-4. Change your choices and choose **Save Preferences**.
+1. Sign in and select your avatar to open the account menu.
+2. Choose **Settings** and open the **Notifications** tab.
+3. Check what you want and uncheck what you don't.
+4. Choose **Save Preferences**.
 
-Your settings apply to your own account. You must be signed in to change them.
+Here is what each choice does:
+
+- **Email notifications** sends a summary of your unread notifications by email.
+- **Push notifications** sends replies, mentions, and requests to your phone through the Extra Chill app.
+- **Auto-subscribe to replies** subscribes you to a forum topic when you reply to it, so you get a notification on later replies. It's on unless you turn it off.
+- **Weekly Local Scene digest** sends weekly show picks for your city.
+
+To see your notifications on the site, open the account menu and choose **Notifications**.
 
 ## Email digests
 
-The unread-notification email digest brings unread account notifications together in an email. Turn off notification emails in your settings if you do not want these summaries. A one-click unsubscribe link in an email is another way to stop the digest. You can turn email notifications back on in your settings.
+The email digest is a summary, not an instant alert, so new activity shows up on the site first. Each notification is emailed only once.
 
-The digest is a summary, not an instant alert. New activity may appear first in the site's **Notifications** area. A notification is included only once; if it was already included in an earlier digest, it will not trigger another digest by itself.
+To stop the digest, turn off **Email notifications** or use the unsubscribe link in the email. You can turn it back on in **Settings**.
+
+The Extra Chill newsletter is separate and has no switch in **Settings**. See [Unsubscribing from the Newsletter](https://docs.extrachill.com/newsletter/unsubscribing).
 
 ## Weekly Local Scene digest
 
-Get one email a week with upcoming shows in your [Local Scene](https://docs.extrachill.com/accounts/local-scene). It covers shows in the next seven days, starting with the shows you marked as going under **You're Going**, then **More This Week**. You also get an in-app notice that says **Your Local Scene weekly picks are ready**. If there are no upcoming shows in your city that week, nothing is sent.
+Get one email a week with the next seven days of shows in your [Local Scene](https://docs.extrachill.com/accounts/local-scene). Shows you marked as going come first, under **You're Going**, then **More This Week**. You also get a notice on the site that says **Your Local Scene weekly picks are ready**. If your city has no upcoming shows that week, nothing is sent.
 
-1. Set a Local Scene first. In **Settings**, open **Account Details** and pick your city. Until you do, the **Notifications** tab asks you to choose one.
+1. In **Settings**, open **Account Details** and pick your city as your Local Scene.
 2. Open the **Notifications** tab.
-3. Check the weekly Local Scene digest option for your city.
+3. Check the weekly digest for your city, and make sure **Email notifications** is on too.
 4. Choose **Save Preferences**.
 
-The email part also needs **Email notifications** turned on. You can also sign up from an event page that offers **Get this week's shows** in that city **by email**. If you have no Local Scene yet, signing up there also makes that city your Local Scene.
+You can also sign up from an event page that offers **Get this week's shows** in that city **by email**. If you have no Local Scene yet, that city becomes yours.
 
-The digest always covers the city you signed up for, even if your Local Scene is a different city. Changing your Local Scene later doesn't stop or move a digest you already have. To switch cities, unsubscribe from the old city and turn the digest on for your new one.
+**To switch cities,** unsubscribe from the old city and turn the digest on for the new one. Changing your Local Scene doesn't stop or move a digest you already have.
 
-To stop the digest, uncheck it in the **Notifications** tab, choose **Unsubscribe** next to it in the **Subscriptions** tab, or use the unsubscribe link at the bottom of the email. Unsubscribing stops the weekly email and its in-app notice for that city only. Your saved Local Scene and your other choices stay the same. Unsubscribe links in these emails stop working after 30 days, so use **Settings** for older emails.
+**To stop it,** uncheck it in the **Notifications** tab, or choose **Unsubscribe** next to that city in the **Subscriptions** tab. You can also use the unsubscribe link in the email, which works for 30 days. Your Local Scene and other choices stay the same.
 
-## Your subscriptions
+## If an email doesn't arrive
 
-The **Subscriptions** tab in **Settings** lists the updates you asked Extra Chill to send you, such as your weekly Local Scene digest for each city you signed up for. Only you can see this list. Choose **Unsubscribe** next to anything you no longer want.
-
-## On-site and device notifications
-
-Open the account menu and choose **Notifications** to see account activity on the site. Some accounts may also have a choice for push notifications on a registered device, and a choice about automatically receiving replies on conversations you take part in. These options only help if the relevant device or conversation is available to your account.
-
-If you expected an email but did not get one, check your spam folder, confirm you are signed in to the right account, and make sure email notifications are enabled. If you opted out from an email link, turn them back on in **Settings**.
+Check your spam folder, make sure you're looking at the email address on your account, and check that **Email notifications** is on.
