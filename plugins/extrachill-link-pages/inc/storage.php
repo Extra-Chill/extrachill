@@ -1231,7 +1231,8 @@ function ec_provision_owned_link_page_internal( $owner_reference, $title, $slug,
 	if ( ! isset( $wpdb ) || ! is_object( $wpdb ) || ! method_exists( $wpdb, 'get_var' ) || ! method_exists( $wpdb, 'prepare' ) ) {
 		return new WP_Error( 'link_page_owner_lock_unsupported', 'Link Page provisioning requires owner advisory lock support.' );
 	}
-	$lock_name = 'ec_link_page_owner:' . hash( 'sha256', $owner_reference );
+	// MySQL rejects advisory lock names longer than 64 characters.
+	$lock_name = 'ec_link_page_owner:' . md5( $owner_reference );
 	$acquired  = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock_name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Owner lock serializes provisioning before a page exists.
 	if ( '1' !== (string) $acquired ) {
 		return new WP_Error( 'link_page_owner_lock_failed', 'The Link Page owner provisioning lock could not be acquired.' );

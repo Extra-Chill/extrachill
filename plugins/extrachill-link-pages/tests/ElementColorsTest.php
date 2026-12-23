@@ -1,11 +1,10 @@
 <?php
 
-use PHPUnit\Framework\TestCase;
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
-final class ElementColorsTest extends TestCase {
+final class ElementColorsTest extends LinkPagesTestCase {
 	public function test_save_and_read_preserve_independent_colors(): void {
-		ec_test_reset();
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array( 'ID' => 40, 'post_type' => 'ec_link_page', 'post_status' => 'publish' );
+		$this->create_link_page( 40 );
 		$colors = array(
 			'--link-page-link-text-color' => '#123456',
 			'--link-page-button-hover-text-color' => '#abcdef',
@@ -26,5 +25,20 @@ final class ElementColorsTest extends TestCase {
 			$this->assertSame( array( $key => '#abc' ), ec_sanitize_link_page_css_vars( array( $key => '#abc' ) ) );
 			$this->assertInstanceOf( WP_Error::class, ec_sanitize_link_page_css_vars( array( $key => 'url(evil)' ) ) );
 		}
+	}
+
+	public function test_unsafe_element_colors_are_rejected(): void {
+		foreach ( array( '--link-page-link-text-color', '--link-page-button-hover-text-color', '--link-page-icon-color' ) as $key ) {
+			$this->assertInstanceOf( WP_Error::class, ec_sanitize_link_page_css_vars( array( $key => 'red; display:none' ) ), $key );
+		}
+	}
+
+	public function test_missing_element_colors_follow_older_colors_without_being_stored(): void {
+		$this->create_link_page( 40 );
+		update_post_meta( 40, '_link_page_custom_css_vars', array( '--link-page-link-text-color' => '#112233', '--link-page-text-color' => '#445566' ) );
+		$data = ec_read_link_page_persistence( 40 );
+		$this->assertSame( '#112233', $data['css_vars']['--link-page-button-hover-text-color'] );
+		$this->assertSame( '#445566', $data['css_vars']['--link-page-icon-color'] );
+		$this->assertArrayNotHasKey( '--link-page-icon-color', get_post_meta( 40, '_link_page_custom_css_vars', true ) );
 	}
 }

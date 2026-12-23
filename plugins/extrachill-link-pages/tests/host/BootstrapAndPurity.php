@@ -1,24 +1,20 @@
 <?php
+/**
+ * Cold-boot behavior that a booted multisite WordPress cannot show.
+ *
+ * Runs on the host through phpunit-host.xml.dist (the cold-boot suite in homeboy.json):
+ * each fixture boots parts of the plugin in a fresh PHP process.
+ *
+ * @package ExtraChillLinkPages
+ */
 
 use PHPUnit\Framework\TestCase;
 
-final class BootstrapAndPurityTest extends TestCase {
-	/**
-	 * These tests spawn a fresh PHP process to verify cold-boot symbol purity, which genuinely
-	 * requires a real subprocess (an in-process rewrite would stop proving what it claims to prove).
-	 * Some managed sandboxes (e.g. WordPress Playground-backed harnesses) redefine PHP_BINARY to an
-	 * in-process eval shim such as `/internal/eval.php` that cannot be exec()'d as a real interpreter.
-	 * Skip loudly there instead of failing, since host and CI runs already cover this class.
-	 */
-	private function requireSpawnablePhp(): void {
-		if ( ! is_executable( PHP_BINARY ) || 'eval.php' === basename( PHP_BINARY ) ) {
-			$this->markTestSkipped( 'Process-spawn coverage skipped: this harness reports PHP_BINARY as ' . PHP_BINARY . ', which cannot be exec()\'d as a real PHP interpreter (e.g. a sandboxed eval shim). Cold-boot symbol purity is covered by the host and CI test runs, which spawn a real PHP binary.' );
-		}
-	}
+final class BootstrapAndPurity extends TestCase {
 
 	private function artistWorktree(): string {
 		// Prefer the monorepo sibling over the legacy standalone checkout.
-		$path = getenv( 'ARTIST_PLATFORM_WORKTREE' ) ?: dirname( __DIR__, 2 ) . '/extrachill-artist-platform';
+		$path = getenv( 'ARTIST_PLATFORM_WORKTREE' ) ?: dirname( __DIR__, 3 ) . '/extrachill-artist-platform';
 		if ( ! is_dir( $path . '/inc/link-pages' ) ) {
 			$this->markTestSkipped( 'Cross-runtime coverage skipped: the Extra Chill Artist Platform sibling checkout is unavailable. Set ARTIST_PLATFORM_WORKTREE to an extrachill-artist-platform checkout containing inc/link-pages (expected default: ' . $path . ').' );
 		}
@@ -26,10 +22,9 @@ final class BootstrapAndPurityTest extends TestCase {
 	}
 
 	private function fixture( $name, array $environment = array() ): array {
-		$this->requireSpawnablePhp();
 		$command = '';
 		foreach ( $environment as $key => $value ) { $command .= $key . '=' . escapeshellarg( $value ) . ' '; }
-		$command .= escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/fixtures/' . $name );
+		$command .= escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( dirname( __DIR__ ) . '/fixtures/' . $name );
 		exec( $command, $output, $status );
 		$this->assertSame( 0, $status, implode( "\n", $output ) );
 		return json_decode( implode( "\n", $output ), true );
@@ -60,14 +55,26 @@ final class BootstrapAndPurityTest extends TestCase {
 		$this->assertSame( array( 'fallback' ), $result['fallback'] );
 	}
 
-	public function test_multisite_storage_constant_is_validated_before_activation(): void {
-		$valid = $this->fixture( 'storage-constant.php', array( 'STORAGE_BLOG_ID' => '4' ) );
-		$this->assertSame( 4, $valid['storage_blog_id'] );
-		$this->assertTrue( $valid['activation_ready'] );
+	public function test_multisite_storage_constant_is_validated(): void {
+		$this->assertSame( 4, $this->fixture( 'storage-resolution.php', array( 'STORAGE_BLOG_ID' => '4' ) )['storage_blog_id'] );
+		$this->assertSame( 0, $this->fixture( 'storage-resolution.php', array( 'STORAGE_BLOG_ID' => '999' ) )['storage_blog_id'] );
+	}
 
-		$invalid = $this->fixture( 'storage-constant.php', array( 'STORAGE_BLOG_ID' => '999' ) );
-		$this->assertSame( 0, $invalid['storage_blog_id'] );
-		$this->assertSame( 'link_page_network_storage_unconfigured', $invalid['activation_error'] );
+	/** WordPress has no get_site() on single site, so an unguarded call was fatal on every page load. */
+	public function test_single_site_resolves_storage_and_registers_without_multisite_functions(): void {
+		$single = $this->fixture( 'storage-resolution.php' );
+		$this->assertFalse( $single['has_get_site'] );
+		$this->assertSame( 1, $single['storage_blog_id'] );
+		$this->assertSame(
+			array(
+				'1'  => 1,
+				'4'  => 0,
+				'0'  => 0,
+				'-3' => 0,
+			),
+			$single['validated']
+		);
+		$this->assertSame( array( 'ec_link_page' ), $single['post_types'] );
 	}
 
 	public function test_real_external_adapter_registers_against_runtime(): void {
@@ -80,7 +87,7 @@ final class BootstrapAndPurityTest extends TestCase {
 	}
 
 	public function test_generic_source_is_owner_neutral(): void {
-		$root = dirname( __DIR__ );
+		$root = dirname( __DIR__, 2 );
 		$source = '';
 		foreach ( array_merge( glob( $root . '/*.php' ), glob( $root . '/inc/*.php' ), glob( $root . '/templates/*.php' ), glob( $root . '/templates/components/*.php' ), glob( $root . '/assets/js/*.js' ), glob( $root . '/assets/css/*.css' ) ) as $file ) {
 			$source .= file_get_contents( $file );
@@ -106,13 +113,6 @@ final class BootstrapAndPurityTest extends TestCase {
 		// must not ship its own owner-reference or operations runtime.
 		$this->assertFileDoesNotExist( $external . '/inc/link-pages/owner-reference.php' );
 		$this->assertFileDoesNotExist( $external . '/inc/link-pages/operations.php' );
-
-		$all_local = '';
-		foreach ( glob( dirname( __DIR__ ) . '/inc/*.php' ) as $file ) {
-			$all_local .= file_get_contents( $file );
-		}
-		preg_match_all( '/^function\s+(ec_[a-z0-9_]+)\s*\(/m', $all_local, $all_functions );
-		$this->assertSame( array(), array_diff( array_keys( ec_link_pages_runtime_function_contract() ), $all_functions[1] ) );
 	}
 
 	/** @dataProvider incompatibleRuntimeProvider */

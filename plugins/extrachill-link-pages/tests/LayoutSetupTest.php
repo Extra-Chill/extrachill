@@ -5,43 +5,19 @@
  * @package ExtraChillLinkPages
  */
 
-use PHPUnit\Framework\TestCase;
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
-if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-	function ec_cross_site_rest_request( $site_key, $method, $path, $args = array() ) {
-		$GLOBALS['ec_test']['cross_site_requests'][] = array( $site_key, $method, $path, $args );
-		return $GLOBALS['ec_test']['cross_site_response'] ?? array();
-	}
-}
-
-if ( ! function_exists( 'ec_get_shop_manager_url' ) ) {
-	function ec_get_shop_manager_url( $seller = null ) {
-		return 'https://shop.example.test/manage/?seller=' . $seller['type'] . ':' . $seller['id'];
-	}
-}
-
-final class LayoutSetupTest extends TestCase {
+final class LayoutSetupTest extends LinkPagesTestCase {
 	private const SHOW = array(
 		'title'     => 'Next show',
 		'permalink' => 'https://events.example.test/next-show',
 		'date_iso'  => '2099-06-01T20:00:00Z',
 	);
 
-	protected function setUp(): void {
-		ec_test_reset();
-		unset( $GLOBALS['ec_link_page_tab_route'] );
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array(
-			'ID'          => 40,
-			'post_type'   => 'ec_link_page',
-			'post_status' => 'publish',
-			'post_title'  => 'Band',
-			'post_name'   => 'band',
-		);
-		$GLOBALS['ec_test']['blogs'][4]['posts'][20] = (object) array(
-			'ID'          => 20,
-			'post_type'   => 'profile',
-			'post_status' => 'publish',
-		);
+	public function set_up(): void {
+		parent::set_up();
+		$this->create_link_page( 40, array( 'post_title' => 'Band', 'post_name' => 'band' ) );
+		$this->create_profile();
 		$this->assertTrue( ec_assign_link_page_owner( 40, 'post:4:profile:20' ) );
 		update_post_meta(
 			40,
@@ -61,8 +37,7 @@ final class LayoutSetupTest extends TestCase {
 			)
 		);
 		update_post_meta( 40, '_ec_link_page_next_section_id', 1 );
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
-		// Duplicate registrations from other suites are refused; the first stays.
+		$this->set_tabs_rollout( true );
 		ec_register_link_page_feed_sources();
 		ec_register_link_page_platform_feed_sources();
 		ec_register_link_page_operation_provider(
@@ -75,13 +50,9 @@ final class LayoutSetupTest extends TestCase {
 		);
 	}
 
-	protected function tearDown(): void {
-		unset( $_SERVER['HTTP_HOST'], $_SERVER['REQUEST_URI'], $GLOBALS['ec_link_page_tab_route'] );
-	}
-
 	/** Shows read `upcoming`, products read `items` from the same cross-site stub. */
 	private function platform_has( array $response ): void {
-		$GLOBALS['ec_test']['cross_site_response'] = $response;
+		$this->cross_site_response = $response;
 		unset( $GLOBALS['ec_link_page_feed_item_counts'] );
 	}
 
@@ -179,11 +150,10 @@ final class LayoutSetupTest extends TestCase {
 	}
 
 	public function test_setup_ability_runs_the_builder_with_owner_permission(): void {
-		ec_register_link_page_tab_abilities();
-		$ability = $GLOBALS['ec_test']['abilities']['extrachill/setup-link-page-layout'];
-		$this->assertSame( 'site', $ability['category'] );
-		$this->assertSame( array( 'link_page_id' ), $ability['input_schema']['required'] );
-		$this->assertFalse( $ability['input_schema']['additionalProperties'] );
+		$ability = wp_get_ability( 'extrachill/setup-link-page-layout' );
+		$this->assertSame( 'site', $ability->get_category() );
+		$this->assertSame( array( 'link_page_id' ), $ability->get_input_schema()['required'] );
+		$this->assertFalse( $ability->get_input_schema()['additionalProperties'] );
 
 		$this->platform_has( array( 'upcoming' => array( self::SHOW, self::SHOW, self::SHOW ) ) );
 		$layout = ec_run_link_page_tab_ability( 'setup-link-page-layout', array( 'link_page_id' => 40 ) );
@@ -198,20 +168,20 @@ final class LayoutSetupTest extends TestCase {
 		$again = ec_run_link_page_tab_ability( 'setup-link-page-layout', array( 'link_page_id' => 40 ) );
 		$this->assertSame( $layout['tabs'], $again['tabs'] );
 
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = false;
+		$this->set_tabs_rollout( false );
 		$this->assertSame( 'link_page_tabs_unavailable', ec_run_link_page_tab_ability( 'setup-link-page-layout', array( 'link_page_id' => 40 ) )->get_error_code() );
 	}
 
 	public function test_empty_shop_suggestion_links_artists_to_the_shop_manager(): void {
 		$this->assertSame(
 			array(
-				'url'   => 'https://shop.example.test/manage/?seller=artist:20',
+				'url'   => 'https://shop.extrachill.com/manage/?seller=artist:20',
 				'label' => 'List your first item',
 			),
-			ec_link_page_platform_preset_action( null, 'shop', 'post:2:artist_profile:20' )
+			ec_link_page_platform_preset_action( null, 'shop', 'post:4:artist_profile:20' )
 		);
 		$this->assertNull( ec_link_page_platform_preset_action( null, 'shop', 'post:4:profile:20' ) );
-		$this->assertNull( ec_link_page_platform_preset_action( null, 'news', 'post:2:artist_profile:20' ) );
+		$this->assertNull( ec_link_page_platform_preset_action( null, 'news', 'post:4:artist_profile:20' ) );
 	}
 
 	public function test_public_render_hides_all_empty_managed_tabs_and_their_urls_fall_back(): void {
@@ -245,16 +215,12 @@ final class LayoutSetupTest extends TestCase {
 		$this->assertSame( array( 'b' ), ec_link_page_hidden_tab_ids( 40, $tabs, $sections ) );
 		$this->assertSame( array( 'b' ), ec_link_page_layout_document( 40 ) ? ec_link_page_editor_layout_document( 40, ec_link_page_layout_document( 40 ) )['hidden_tab_ids'] : null );
 
-		$base                   = ec_get_link_page_public_url( 40 );
-		$_SERVER['HTTP_HOST']   = wp_parse_url( ec_link_page_public_base_url(), PHP_URL_HOST );
-		$_SERVER['REQUEST_URI'] = '/band/shows/';
-		$GLOBALS['wp_query']    = $this->query();
+		$base = ec_get_link_page_public_url( 40 );
+		$this->request( '/band/shows/' );
 		ec_resolve_link_page_public_query();
-		$this->assertSame( array( $base, 302, false ), $GLOBALS['ec_test']['redirect'] );
+		$this->assertSame( array( $base, 302, false ), $this->redirect );
 
-		unset( $GLOBALS['ec_test']['redirect'] );
-		$_SERVER['REQUEST_URI'] = '/band/';
-		$GLOBALS['wp_query']    = $this->query();
+		$this->request( '/band/' );
 		ec_resolve_link_page_public_query();
 		$html = $this->render_page();
 		$this->assertStringContainsString( 'class="extrch-link-page-tabs"', $html );
@@ -266,7 +232,7 @@ final class LayoutSetupTest extends TestCase {
 		// Once the source has items the tab shows again, from stored layout alone.
 		$this->platform_has( array( 'upcoming' => array( self::SHOW ) ) );
 		$this->assertSame( array(), ec_link_page_hidden_tab_ids( 40, $tabs, $sections ) );
-		$GLOBALS['wp_query'] = $this->query();
+		$this->request( '/band/' );
 		ec_resolve_link_page_public_query();
 		$html = $this->render_page();
 		$this->assertStringContainsString( 'aria-current="page">Shows</a>', $html );
@@ -303,23 +269,5 @@ final class LayoutSetupTest extends TestCase {
 			),
 		);
 		$this->assertSame( array(), ec_link_page_hidden_tab_ids( 40, $tabs, $sections ) );
-	}
-
-	private function query() {
-		return new class() extends stdClass {
-			public $posts      = array();
-			public $query_vars = array();
-			public $is_404     = true;
-
-			public function get_queried_object() {
-				return $this->queried_object ?? null;
-			}
-		};
-	}
-
-	private function render_page(): string {
-		ob_start();
-		require dirname( __DIR__ ) . '/templates/single-link-page.php';
-		return ob_get_clean();
 	}
 }

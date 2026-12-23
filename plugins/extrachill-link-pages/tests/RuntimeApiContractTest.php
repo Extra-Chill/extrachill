@@ -12,11 +12,11 @@
  * @package ExtraChillLinkPages
  */
 
-use PHPUnit\Framework\TestCase;
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
-final class RuntimeApiContractTest extends TestCase {
-	protected function setUp(): void {
-		ec_test_reset();
+final class RuntimeApiContractTest extends LinkPagesTestCase {
+	public function set_up(): void {
+		parent::set_up();
 	}
 
 	/**
@@ -62,5 +62,14 @@ final class RuntimeApiContractTest extends TestCase {
 			extrachill_artist_platform_validate_link_pages_runtime(),
 			'The consumer runtime validator rejected this runtime.'
 		);
+	}
+
+	public function test_this_plugin_declares_every_contract_function(): void {
+		$all_local = '';
+		foreach ( glob( dirname( __DIR__ ) . '/inc/*.php' ) as $file ) {
+			$all_local .= file_get_contents( $file );
+		}
+		preg_match_all( '/^function\s+(ec_[a-z0-9_]+)\s*\(/m', $all_local, $all_functions );
+		$this->assertSame( array(), array_diff( array_keys( ec_link_pages_runtime_function_contract() ), $all_functions[1] ) );
 	}
 }

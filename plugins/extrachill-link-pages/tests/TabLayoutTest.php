@@ -5,41 +5,17 @@
  * @package ExtraChillLinkPages
  */
 
-use PHPUnit\Framework\TestCase;
-
-if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-	function ec_cross_site_rest_request( $site_key, $method, $path, $args = array() ) {
-		$GLOBALS['ec_test']['cross_site_requests'][] = array( $site_key, $method, $path, $args );
-		return $GLOBALS['ec_test']['cross_site_response'] ?? array();
-	}
-}
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
 /** Exercise the actual public shell and rollout policy. */
-final class TabLayoutTest extends TestCase {
+final class TabLayoutTest extends LinkPagesTestCase {
 	private $sections;
 	private $page_tabs;
 
-	protected function setUp(): void {
-		ec_test_reset();
-		unset( $GLOBALS['ec_link_page_tab_route'] );
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array(
-			'ID'          => 40,
-			'post_type'   => 'ec_link_page',
-			'post_status' => 'publish',
-			'post_title'  => 'Band',
-			'post_name'   => 'band',
-		);
-		$GLOBALS['wp_query']                         = new class() extends stdClass {
-			public $posts      = array();
-			public $query_vars = array();
-			public $is_404     = true;
-
-			public function get_queried_object() {
-				return $this->queried_object ?? null;
-			}
-		};
-		$_SERVER['HTTP_HOST']                        = wp_parse_url( ec_link_page_public_base_url(), PHP_URL_HOST );
-		$_SERVER['REQUEST_URI']                      = '/band/';
+	public function set_up(): void {
+		parent::set_up();
+		$this->create_link_page( 40, array( 'post_title' => 'Band', 'post_name' => 'band' ) );
+		$this->request( '/band/' );
 		$this->sections                              = array(
 			array(
 				'id'            => '40-section-1',
@@ -78,23 +54,9 @@ final class TabLayoutTest extends TestCase {
 				'section_ids' => array( '40-section-2' ),
 			),
 		);
-		$GLOBALS['ec_test']['blogs'][4]['posts'][20] = (object) array(
-			'ID'          => 20,
-			'post_type'   => 'profile',
-			'post_status' => 'publish',
-		);
+		$this->create_profile();
 		$this->assertTrue( ec_assign_link_page_owner( 40, 'post:4:profile:20' ) );
 		update_post_meta( 40, '_link_page_links', $this->sections );
-	}
-
-	protected function tearDown(): void {
-		unset( $_SERVER['HTTP_HOST'], $_SERVER['REQUEST_URI'], $GLOBALS['ec_link_page_tab_route'] );
-	}
-
-	private function render_page(): string {
-		ob_start();
-		require dirname( __DIR__ ) . '/templates/single-link-page.php';
-		return ob_get_clean();
 	}
 
 	public function test_page_without_tabs_renders_all_manual_sections_without_tab_navigation(): void {
@@ -104,7 +66,7 @@ final class TabLayoutTest extends TestCase {
 		$this->assertStringNotContainsString( 'class="extrch-link-page-tab-content"', $html );
 		$this->assertStringNotContainsString( 'data-wp-router-region', $html );
 		ec_enqueue_link_page_minimal_assets( 40 );
-		$this->assertNotContains( 'extrch-link-page-tabs', $GLOBALS['ec_test']['enqueued_scripts'] );
+		$this->assertFalse( wp_script_is( 'extrch-link-page-tabs' ) );
 		$this->assertStringContainsString( 'Listen', $html );
 		$this->assertStringContainsString( 'Tickets', $html );
 		$this->assertStringContainsString( 'Unassigned', $html );
@@ -156,13 +118,13 @@ final class TabLayoutTest extends TestCase {
 		$this->page_tabs[1]['section_ids'][] = $feed['id'];
 		update_post_meta( 40, '_link_page_tabs', $this->page_tabs );
 		update_post_meta( 40, '_link_page_links', array_merge( $this->sections, array( $feed ) ) );
-		$_SERVER['REQUEST_URI'] = '/band/shows/';
+		$this->request( '/band/shows/' );
 		ec_resolve_link_page_public_query();
-		$this->assertArrayNotHasKey( 'redirect', $GLOBALS['ec_test'] );
-		$this->assertSame( 200, $GLOBALS['ec_test']['status'] );
+		$this->assertNull( $this->redirect );
+		$this->assertSame( 200, $this->status );
 		$this->assertSame( 'shows', ec_link_page_active_route_tab( 40 )['slug'] );
 		$html = $this->render_page();
-		$this->assertStringContainsString( '<title>Shows | Band</title>', $html );
+		$this->assertStringContainsString( '<title>Shows | Band | extrachill.link</title>', $html );
 		$this->assertStringContainsString( 'rel="canonical" href="' . ec_get_link_page_public_url( 40 ) . 'shows/"', $html );
 		$this->assertStringContainsString( 'class="extrch-link-page-tabs"', $html );
 		$this->assertStringContainsString( 'aria-current="page">Shows', $html );
@@ -171,13 +133,13 @@ final class TabLayoutTest extends TestCase {
 		// Tabs navigate through the Interactivity router (the store module),
 		// not a classic script that swaps unhydrated markup.
 		ec_enqueue_link_page_minimal_assets( 40 );
-		$this->assertNotContains( 'extrch-link-page-tabs', $GLOBALS['ec_test']['enqueued_scripts'] );
-		$this->assertContains( 'extrachill-link-pages/store', $GLOBALS['ec_test']['enqueued_script_modules'] );
+		$this->assertFalse( wp_script_is( 'extrch-link-page-tabs' ) );
+		$this->assertContains( 'extrachill-link-pages/store', wp_script_modules()->get_queue() );
 		$this->assertStringContainsString( '<div class="extrch-link-page-tabs-region" data-wp-interactive="extrachill-link-pages" data-wp-router-region="extrch-link-page-tabs"><nav class="extrch-link-page-tabs"', $html );
 		$this->assertStringContainsString( 'data-wp-watch="callbacks.syncTabPage" data-wp-on-window--popstate="actions.rememberTabFocus">', $html );
 		$this->assertStringContainsString( 'href="' . ec_get_link_page_public_url( 40 ) . 'shows/" data-wp-on--click="actions.navigateTab" aria-current="page">Shows', $html );
 		// Per-document state the store copies in after each swap.
-		$state = $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages'];
+		$state = wp_interactivity_state( 'extrachill-link-pages' );
 		$this->assertSame( ec_get_link_page_public_url( 40 ) . 'shows/', $state['canonicalUrl'] );
 		$this->assertSame( untrailingslashit( ec_get_link_page_public_url( 40 ) . 'shows/' ), $state['pageShareUrl'] );
 		// A tab URL names its tab, so the store records one tab view for it.
@@ -199,7 +161,7 @@ final class TabLayoutTest extends TestCase {
 
 		$this->page_tabs[1]['section_ids'] = array( '40-section-2', $feed['id'] );
 		update_post_meta( 40, '_link_page_tabs', $this->page_tabs );
-		$_SERVER['REQUEST_URI'] = '/band/';
+		$this->request( '/band/' );
 		ec_resolve_link_page_public_query();
 		$html = $this->render_page();
 		$this->assertStringContainsString( 'aria-current="page">Links', $html );
@@ -208,16 +170,16 @@ final class TabLayoutTest extends TestCase {
 		$region = substr( $html, strpos( $html, 'data-wp-router-region' ), strpos( $html, '</div></div>', strpos( $html, 'data-wp-router-region' ) ) - strpos( $html, 'data-wp-router-region' ) );
 		$this->assertStringContainsString( 'data-wp-key="tab-a"', $region );
 		$this->assertStringContainsString( 'extrch-share-item-trigger', $region );
-		$this->assertSame( untrailingslashit( ec_get_link_page_public_url( 40 ) ), $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages']['pageShareUrl'] );
-		$this->assertNull( $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages']['tabView'], 'The page URL is not a tab route.' );
+		$this->assertSame( untrailingslashit( ec_get_link_page_public_url( 40 ) ), wp_interactivity_state( 'extrachill-link-pages' )['pageShareUrl'] );
+		$this->assertNull( wp_interactivity_state( 'extrachill-link-pages' )['tabView'], 'The page URL is not a tab route.' );
 		$this->assertStringContainsString( 'Unassigned', $html );
 		$this->assertStringContainsString( 'Listen', $html );
 		$this->assertStringNotContainsString( 'Tickets', $html );
 		$this->assertStringNotContainsString( 'Next show', $html );
 
-		$_SERVER['REQUEST_URI'] = '/band/missing';
+		$this->request( '/band/missing' );
 		ec_resolve_link_page_public_query();
-		$this->assertSame( array( ec_get_link_page_public_url( 40 ), 302, false ), $GLOBALS['ec_test']['redirect'] );
+		$this->assertSame( array( ec_get_link_page_public_url( 40 ), 302, false ), $this->redirect );
 	}
 
 	public function test_default_tab_uses_bare_url_while_first_tab_keeps_unassigned_sections(): void {
@@ -231,11 +193,11 @@ final class TabLayoutTest extends TestCase {
 		$this->assertStringContainsString( 'rel="canonical" href="' . $base . '"', $html );
 		$this->assertStringContainsString( 'Tickets', $html );
 		$this->assertStringNotContainsString( 'Unassigned', $html );
-		$state = $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages'];
+		$state = wp_interactivity_state( 'extrachill-link-pages' );
 		$this->assertSame( $base, $state['canonicalUrl'] );
 		$this->assertSame( untrailingslashit( $base ), $state['pageShareUrl'] );
 
-		$_SERVER['REQUEST_URI'] = '/band/links/';
+		$this->request( '/band/links/' );
 		ec_resolve_link_page_public_query();
 		$html = $this->render_page();
 		$this->assertStringContainsString( 'aria-current="page">Links', $html );
@@ -243,13 +205,13 @@ final class TabLayoutTest extends TestCase {
 		$this->assertStringContainsString( 'Unassigned', $html );
 		$this->assertStringNotContainsString( 'Tickets', $html );
 
-		$_SERVER['REQUEST_URI'] = '/band/shows/';
+		$this->request( '/band/shows/' );
 		ec_resolve_link_page_public_query();
-		$this->assertSame( array( $base, 301, false ), $GLOBALS['ec_test']['redirect'] );
+		$this->assertSame( array( $base, 301, false ), $this->redirect );
 	}
 
 	public function test_default_tab_storage_validates_against_the_layout_and_falls_back_on_stale_meta(): void {
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+		$this->set_tabs_rollout( true );
 		$this->assertNull( ec_link_page_default_tab( 40, array() ) );
 		$saved = ec_save_link_page_persistence(
 			40,
@@ -326,44 +288,48 @@ final class TabLayoutTest extends TestCase {
 				)
 			)->get_error_code()
 		);
+		$day   = static fn( $offset ) => current_datetime()->modify( $offset )->format( 'Y-m-d' );
+		$shows = new ArrayObject();
 		ec_register_link_page_section_source(
 			'tour_probe',
 			array(
 				'label'      => 'Tour',
 				'order'      => 'upcoming',
-				'feed_items' => static fn() => array(
-					array(
-						'title'   => 'Far show',
-						'url'     => 'https://events.test/far',
-						'date'    => '2026-09-01T20:00:00',
-						'excerpt' => 'Far Venue',
-					),
-					array(
-						'title'   => 'Past show',
-						'url'     => 'https://events.test/past',
-						'date'    => '2026-05-30T20:00:00',
-						'excerpt' => 'Old Venue',
-					),
-					array(
-						'title'      => 'Tonight',
-						'url'        => 'https://events.test/tonight',
-						'date'       => '2026-06-01T21:00:00',
-						'excerpt'    => 'The Royal American',
-						'ticket_url' => 'https://tickets.test/tonight',
-					),
-					array(
-						'title'   => 'Next week',
-						'url'     => 'https://events.test/next',
-						'date'    => '2026-06-08T20:00:00',
-						'excerpt' => 'Pour House',
-					),
-				),
+				'feed_items' => static fn() => $shows->getArrayCopy(),
 			)
 		);
 		$this->assertSame( 'upcoming', ec_link_page_feed_source_order( 'tour_probe' ) );
 		$this->assertSame( 'newest', ec_link_page_feed_source_order( 'rss' ), 'Sources default to newest first.' );
 
-		$GLOBALS['ec_test']['now'] = strtotime( '2026-06-01T23:00:00Z' );
+		$shows->exchangeArray(
+			array(
+				array(
+					'title'   => 'Far show',
+					'url'     => 'https://events.test/far',
+					'date'    => $day( '+90 days' ) . 'T20:00:00',
+					'excerpt' => 'Far Venue',
+				),
+				array(
+					'title'   => 'Past show',
+					'url'     => 'https://events.test/past',
+					'date'    => $day( '-2 days' ) . 'T20:00:00',
+					'excerpt' => 'Old Venue',
+				),
+				array(
+					'title'      => 'Tonight',
+					'url'        => 'https://events.test/tonight',
+					'date'       => $day( 'today' ) . 'T21:00:00',
+					'excerpt'    => 'The Royal American',
+					'ticket_url' => 'https://tickets.test/tonight',
+				),
+				array(
+					'title'   => 'Next week',
+					'url'     => 'https://events.test/next',
+					'date'    => $day( '+7 days' ) . 'T20:00:00',
+					'excerpt' => 'Pour House',
+				),
+			)
+		);
 		$feed                      = $this->rss_feed();
 		$feed['source_config']     = array( 'sources' => array( array( 'type' => 'tour_probe' ) ) );
 		$html                      = ec_render_link_page_feed( $feed, 40 );
@@ -373,7 +339,7 @@ final class TabLayoutTest extends TestCase {
 		sort( $sorted );
 		$this->assertSame( $sorted, $positions, 'The next show is first.' );
 		$this->assertStringNotContainsString( 'Past show', $html, 'Shows that have passed drop off at render.' );
-		$this->assertStringContainsString( '<time datetime="2026-06-01">Mon, Jun 1, 2026</time>', $html );
+		$this->assertStringContainsString( '<time datetime="' . $day( 'today' ) . '">' . current_datetime()->format( 'D, M j, Y' ) . '</time>', $html );
 		$this->assertStringContainsString( '<span class="extrch-link-page-feed-excerpt">The Royal American</span>', $html );
 		$this->assertStringContainsString( 'href="https://events.test/tonight"', $html );
 		$this->assertStringNotContainsString( 'https://tickets.test/tonight', $html, 'Ticket links live on the event page, not the card.' );
@@ -382,7 +348,7 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( substr_count( $html, '<li>' ), substr_count( $html, '<a ' ), 'Each show is one tap target.' );
 
 		// Once every show has passed, the section renders no list at all.
-		$GLOBALS['ec_test']['now'] = strtotime( '2026-10-01T00:00:00Z' );
+		$shows->exchangeArray( array_values( array_filter( $shows->getArrayCopy(), static fn( $show ) => $show['date'] < $day( 'today' ) ) ) );
 		$this->assertSame( '', ec_render_link_page_feed( $feed, 40 ) );
 	}
 
@@ -396,7 +362,7 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( 'mixed_link_page_feed_order', ec_sanitize_link_page_feed_config( $mixed )->get_error_code() );
 		$this->assertIsArray( ec_sanitize_link_page_feed_config( array( 'sources' => array( array( 'type' => 'shows' ) ) ) ) );
 
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+		$this->set_tabs_rollout( true );
 		ec_register_link_page_operation_provider(
 			'mixed-order-test',
 			static fn() => array(
@@ -445,7 +411,7 @@ final class TabLayoutTest extends TestCase {
 		$this->assertCount( 2, $preset['sections'] );
 		$this->assertSame( array( 'Shows', 'News' ), array_column( $preset['sections'], 'section_title' ) );
 
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+		$this->set_tabs_rollout( true );
 		ec_register_link_page_operation_provider(
 			'preset-test',
 			static fn() => array(
@@ -473,11 +439,11 @@ final class TabLayoutTest extends TestCase {
 	}
 
 	public function test_shows_feed_uses_the_same_events_ability_for_each_owner_type(): void {
-		$GLOBALS['ec_test']['cross_site_requests'] = array();
+		$this->cross_site_requests = array();
 		$show = array(
 			'title'        => 'Local Show',
 			'permalink'    => 'https://events.test/local-show/',
-			'date_iso'     => '2030-06-14T20:00:00+00:00',
+			'date_iso'     => '2099-06-14T20:00:00+00:00',
 			'venue_name'   => 'Lo-Fi',
 			'time_display' => '8:00 pm',
 			'artist_names' => array( 'The Drin', 'Blimps' ),
@@ -490,7 +456,7 @@ final class TabLayoutTest extends TestCase {
 		);
 		$index = 0;
 		foreach ( $cases as $reference => list( $owner_type, $excerpt ) ) {
-			$GLOBALS['ec_test']['cross_site_response'] = array(
+			$this->cross_site_response = array(
 				'owner_type' => $owner_type,
 				'upcoming'   => array( $show ),
 			);
@@ -499,7 +465,7 @@ final class TabLayoutTest extends TestCase {
 					array(
 						'title'   => 'Local Show',
 						'url'     => 'https://events.test/local-show/',
-						'date'    => '2030-06-14T20:00:00+00:00',
+						'date'    => '2099-06-14T20:00:00+00:00',
 						'excerpt' => $excerpt,
 					),
 				),
@@ -515,25 +481,25 @@ final class TabLayoutTest extends TestCase {
 						'query' => array(
 							'input' => array(
 								'owner_reference' => $reference,
-								'limit'           => 3,
+								'limit'           => '3',
 							),
 						),
 					),
 				),
-				$GLOBALS['ec_test']['cross_site_requests'][ $index++ ]
+				$this->cross_site_requests[ $index++ ]
 			);
 		}
 	}
 
 	public function test_shows_feed_carries_the_events_ticket_offer(): void {
-		$GLOBALS['ec_test']['cross_site_requests'] = array();
+		$this->cross_site_requests = array();
 		$show = array(
 			'title'      => 'Local Show',
 			'permalink'  => 'https://events.test/local-show/',
-			'date_iso'   => '2030-06-14T20:00:00+00:00',
+			'date_iso'   => '2099-06-14T20:00:00+00:00',
 			'venue_name' => 'Lo-Fi',
 		);
-		$GLOBALS['ec_test']['cross_site_response'] = array(
+		$this->cross_site_response = array(
 			'owner_type' => 'artist',
 			'upcoming'   => array(
 				$show + array( 'ticket_offer' => array( 'state' => 'open', 'label' => 'Buy tickets — USD 30.00', 'url' => 'https://events.test/local-show/#buy-tickets' ) ),
@@ -572,12 +538,11 @@ final class TabLayoutTest extends TestCase {
 
 	public function test_shows_feed_renders_one_link_per_show_with_owner_subtitle(): void {
 		ec_register_link_page_feed_sources();
-		$GLOBALS['ec_test']['now'] = strtotime( '2030-06-01T12:00:00Z' );
 		$shows = array(
 			array(
 				'title'        => 'The Drin w/ Blimps',
 				'permalink'    => 'https://events.test/the-drin/',
-				'date_iso'     => '2030-06-14T20:00:00+00:00',
+				'date_iso'     => '2099-06-14T20:00:00+00:00',
 				'venue_name'   => 'Lo-Fi Brewing',
 				'time_display' => '8:00 pm',
 				'artist_names' => array( 'The Drin', 'Blimps' ),
@@ -586,7 +551,7 @@ final class TabLayoutTest extends TestCase {
 			array(
 				'title'        => 'Funk Jam',
 				'permalink'    => 'https://events.test/funk-jam/',
-				'date_iso'     => '2030-06-15T19:00:00+00:00',
+				'date_iso'     => '2099-06-15T19:00:00+00:00',
 				'venue_name'   => 'Lo-Fi Brewing',
 				'time_display' => '7:00 pm',
 				'artist_names' => array(),
@@ -606,7 +571,7 @@ final class TabLayoutTest extends TestCase {
 					'feed_items' => static fn( $context, $config, $limit ) => ec_link_page_shows_feed_items( array( 'owner_reference' => $reference ), $config, $limit ),
 				)
 			);
-			$GLOBALS['ec_test']['cross_site_response'] = array(
+			$this->cross_site_response = array(
 				'owner_type' => $owner_type,
 				'upcoming'   => $shows,
 			);
@@ -630,7 +595,7 @@ final class TabLayoutTest extends TestCase {
 	public function test_shows_feed_is_empty_when_events_ability_fails_or_has_no_shows(): void {
 		$context = array( 'owner_reference' => 'term:7:venue:1524' );
 		foreach ( array( array( 'upcoming' => array() ), new WP_Error( 'rest_no_route', 'Events adapter unavailable.' ) ) as $response ) {
-			$GLOBALS['ec_test']['cross_site_response'] = $response;
+			$this->cross_site_response = $response;
 			$this->assertSame( array(), ec_link_page_shows_feed_items( $context, array(), 3 ) );
 		}
 	}
@@ -642,8 +607,8 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( 'newest', $source['order'] );
 		$this->assertSame( 'ec_link_page_products_feed_items', $source['feed_items'] );
 
-		$GLOBALS['ec_test']['cross_site_requests'] = array();
-		$GLOBALS['ec_test']['cross_site_response'] = array(
+		$this->cross_site_requests = array();
+		$this->cross_site_response = array(
 			'items' => array(
 				array( 'title' => 'Tour shirt', 'url' => 'https://shop.test/shirt', 'price' => '$25.00' ),
 				'not an item',
@@ -651,11 +616,11 @@ final class TabLayoutTest extends TestCase {
 		);
 		$items = ec_link_page_products_feed_items( array( 'owner_reference' => 'post:4:artist_profile:12' ), array( 'seller_id' => 99 ), 40 );
 		$this->assertSame( array( array( 'title' => 'Tour shirt', 'url' => 'https://shop.test/shirt', 'price' => '$25.00' ) ), $items );
-		$request = $GLOBALS['ec_test']['cross_site_requests'][0];
+		$request = $this->cross_site_requests[0];
 		$this->assertSame( array( 'shop', 'GET', '/wp-abilities/v1/abilities/extrachill-shop/link-page-products/run' ), array_slice( $request, 0, 3 ) );
-		$this->assertSame( array( 'owner_reference' => 'post:4:artist_profile:12', 'limit' => 25 ), $request[3]['query']['input'], 'The seller comes from the owner, never the config.' );
+		$this->assertSame( array( 'owner_reference' => 'post:4:artist_profile:12', 'limit' => '25' ), $request[3]['query']['input'], 'The seller comes from the owner, never the config.' );
 
-		$GLOBALS['ec_test']['cross_site_response'] = new WP_Error( 'rest_no_route', 'Shop is down.' );
+		$this->cross_site_response = new WP_Error( 'rest_no_route', 'Shop is down.' );
 		$this->assertSame( array(), ec_link_page_products_feed_items( array( 'owner_reference' => 'post:4:artist_profile:12' ), array(), 10 ) );
 		$this->assertSame( array(), ec_link_page_products_feed_items( array(), array(), 10 ) );
 	}
@@ -744,18 +709,20 @@ final class TabLayoutTest extends TestCase {
 	public function test_ability_schemas_include_optional_and_nested_properties(): void {
 		ec_register_link_page_feed_sources();
 		ec_register_link_page_platform_feed_sources();
-		ec_register_link_page_tab_abilities();
-		$abilities = $GLOBALS['ec_test']['abilities'];
-		$this->assertCount( 11, $abilities );
+		$abilities = array();
+		foreach ( array_keys( ec_link_page_tab_ability_specs() ) as $name ) {
+			$abilities[ $name ] = wp_get_ability( 'extrachill/' . $name );
+		}
+		$this->assertCount( 11, array_filter( $abilities ) );
 		foreach ( $abilities as $ability ) {
-			$schema = $ability['input_schema'];
+			$schema = $ability->get_input_schema();
 			$this->assertContains( 'link_page_id', $schema['required'] );
 			foreach ( $schema['properties'] as $field ) {
 				$this->assertNotEmpty( $field['type'] );
 				$this->assertNotEmpty( $field['description'] );
 			}
 		}
-		$fields = $abilities['extrachill/update-link-page-feed-section']['input_schema']['properties'];
+		$fields = $abilities['update-link-page-feed-section']->get_input_schema()['properties'];
 		$this->assertArrayHasKey( 'section_title', $fields );
 		$config = $fields['source_config']['properties'];
 		$this->assertSame( 10, $config['limit']['default'] );
@@ -769,7 +736,7 @@ final class TabLayoutTest extends TestCase {
 	}
 
 	public function test_tab_mutations_use_owner_permission_and_preserve_sections(): void {
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+		$this->set_tabs_rollout( true );
 		$input = array(
 			'link_page_id' => 40,
 			'label'        => 'Shows',
