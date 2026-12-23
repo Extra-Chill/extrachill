@@ -157,6 +157,7 @@ function ec_get_user_by_apple_id( $apple_id ) {
 		return false;
 	}
 	$users = get_users( array(
+		'blog_id'    => 0, // Accounts are network-wide; the default only finds members of the current site.
 		'meta_key'   => 'apple_user_id',
 		'meta_value' => $apple_id,
 		'number'     => 1,

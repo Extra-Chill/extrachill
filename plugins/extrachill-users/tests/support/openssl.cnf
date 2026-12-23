@@ -1,0 +1,5 @@
+# Minimal config for openssl_pkey_new(): the WP Codebox PHP build ships no default openssl.cnf.
+[req]
+distinguished_name = dn
+
+[dn]

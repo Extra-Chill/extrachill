@@ -260,6 +260,7 @@ function ec_get_user_by_google_id( $google_id ) {
 
 	$users = get_users(
 		array(
+			'blog_id'    => 0, // Accounts are network-wide; the default only finds members of the current site.
 			'meta_key'   => 'google_user_id',
 			'meta_value' => $google_id,
 			'number'     => 1,

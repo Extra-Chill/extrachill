@@ -102,9 +102,9 @@ function extrachill_users_ability_get_user_artists( array $input ): array|WP_Err
 			continue;
 		}
 
-		// Null without a featured image; false when the image no longer resolves.
-		$profile_image_url = 0 < $identity['thumbnail_id']
-			? ( '' !== $identity['thumbnail_url'] ? $identity['thumbnail_url'] : false )
+		// Null without a featured image, including one that was deleted.
+		$profile_image_url = 0 < $identity['thumbnail_id'] && '' !== $identity['thumbnail_url']
+			? $identity['thumbnail_url']
 			: null;
 
 		$artists[] = array(
