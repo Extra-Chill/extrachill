@@ -109,7 +109,10 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 
 	/** The bot with its real resolver recorded, and escalations captured instead of emailed. */
 	private function bot( ?callable $resolver = null ): Bot {
-		$resolver ??= array( \DataMachine\Engine\AI\Actions\ResolvePendingActionAbility::class, 'execute' );
+		if ( ! $resolver ) {
+			$this->approvals();
+			$resolver = static fn( array $input ) => \AgentsAPI\AI\Approvals\agents_resolve_pending_action( $input );
+		}
 		return new Bot(
 			function ( string $action_id, string $decision, array $payload ) use ( $resolver ) {
 				$this->resolutions[] = compact( 'action_id', 'decision', 'payload' );
@@ -591,7 +594,7 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 	}
 
 	public function test_resolver_permission_refusal_is_recorded_as_configuration_error(): void {
-		// The review job ran as the wrong agent, so Data Machine finds no grant for it.
+		// The review job ran as the wrong agent, so it has no grant.
 		$result = $this->as_agent(
 			$this->create_agent( 'wrong-agent' ),
 			fn() => $this->bot()->decide(
@@ -684,7 +687,7 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 	public function test_digest_decisions_come_from_pending_action_records(): void {
 		$by_hand = $this->submission( $this->athens, array( 'title' => 'By hand' ) );
 		wp_set_current_user( $this->create_user( 'administrator' ) );
-		$this->assertNotWPError( $this->resolve_as_operator( $by_hand, 'rejected' ) );
+		$this->assertNotWPError( $this->resolve_as_person( $by_hand, 'rejected' ) );
 		$this->decide( $this->event_id, 'approve', $this->checks(), 'Corroborated.' );
 
 		$decisions = Bot::recentBotDecisions( time() - DAY_IN_SECONDS );

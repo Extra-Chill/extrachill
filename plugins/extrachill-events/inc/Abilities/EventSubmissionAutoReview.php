@@ -3,6 +3,8 @@
 
 namespace ExtraChillEvents\Abilities;
 
+use function AgentsAPI\AI\Approvals\agents_get_pending_action_store;
+
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/SubmissionTrustPolicy.php';
@@ -76,6 +78,9 @@ POLICY;
 	public const COLOCATED_RADIUS_KM = 0.1;
 	/** Upper bound on co-located same-day events listed for the agent. */
 	public const COLOCATED_LIMIT = 20;
+
+	/** Resolver errors about who is deciding. An action the bot may not decide is reported as not found. */
+	private const PERMISSION_REFUSALS = array( 'agents_pending_action_not_found', 'agents_pending_action_forbidden', 'agents_pending_action_self_resolution_forbidden', 'ability_invalid_permissions' );
 
 	private static bool $registered = false;
 	/** @var array<int,string> */
@@ -732,13 +737,7 @@ POLICY;
 		} finally {
 			unset( self::$in_flight_decisions[ $post_id ] );
 		}
-		if ( is_array( $result ) && is_array( $result['result'] ?? null ) ) {
-			$result = $result['result'];
-		}
-		if ( ! is_wp_error( $result ) && ( ! is_array( $result ) || empty( $result['success'] ) ) ) {
-			$result = new \WP_Error( 'events_bot_resolution_failed', is_array( $result ) ? (string) ( $result['error'] ?? 'Resolution failed.' ) : 'Resolution failed.' );
-		}
-		if ( is_wp_error( $result ) && self::isPermissionRefusal( $result->get_error_message() ) ) {
+		if ( is_wp_error( $result ) && in_array( $result->get_error_code(), self::PERMISSION_REFUSALS, true ) ) {
 			$agent  = self::agent();
 			$note   = 'Configuration error: the Events Bot agent "' . self::agentSlug() . '"' . ( $agent ? ' (agent:' . $agent['agent_id'] . ')' : '' )
 				. ' was refused permission to resolve the pending action; the review job is likely not running as the granted agent. This is not a policy escalation. Resolver said: ' . $result->get_error_message();
@@ -750,12 +749,7 @@ POLICY;
 			return $result;
 		}
 		$this->record( $post_id, $verdict );
-		return $result;
-	}
-
-	/** True when the resolver refused the caller's identity rather than the decision's evidence. */
-	private static function isPermissionRefusal( string $message ): bool {
-		return 1 === preg_match( '/(do not have|not granted) permission to resolve/i', $message );
+		return array( 'success' => true ) + (array) $result;
 	}
 
 	/** Policy guard rails enforced in the tool, independent of the prompt. */
@@ -921,38 +915,40 @@ POLICY;
 	}
 
 	/**
-	 * Bot approvals/rejections resolved since a timestamp, from Data Machine's pending-action records.
+	 * Bot approvals/rejections resolved since a timestamp, from the pending actions stored on this site.
 	 *
 	 * @return array<int,array{post_id:int,title:string,decision:string,rationale:string,at:int}>
 	 */
 	public static function recentBotDecisions( int $since ): array {
-		$store = '\\DataMachine\\Engine\\AI\\Actions\\PendingActionStore';
-		$agent = class_exists( $store ) ? self::agent() : null;
+		$store = function_exists( 'AgentsAPI\AI\Approvals\agents_get_pending_action_store' ) ? agents_get_pending_action_store() : null;
+		$agent = $store ? self::agent() : null;
 		if ( ! $agent ) {
 			return array();
 		}
 		$decisions = array();
 		foreach ( array( 'system_task:', 'agent:' ) as $prefix ) {
-			$rows = $store::list(
+			$actions = $store->list(
 				array(
 					'kind'     => EventSubmissionApproval::KIND,
 					'resolver' => $prefix . $agent['agent_id'],
 					'limit'    => 200,
 				)
 			);
-			foreach ( (array) $rows as $row ) {
-				$status = (string) ( $row['status'] ?? '' );
-				if ( ! in_array( $status, array( 'accepted', 'rejected' ), true ) || (int) ( $row['resolved_at'] ?? 0 ) < $since ) {
+			foreach ( $actions as $action ) {
+				$status = $action->get_status();
+				$at     = (int) strtotime( (string) $action->get_resolved_at() );
+				if ( ! in_array( $status, array( 'accepted', 'rejected' ), true ) || $at < $since ) {
 					continue;
 				}
-				$id          = (int) ( $row['apply_input']['post_id'] ?? 0 );
+				$input       = (array) $action->get_apply_input();
+				$id          = (int) ( $input['post_id'] ?? 0 );
 				$review      = get_post_meta( $id, self::REVIEW_META, true );
 				$decisions[] = array(
 					'post_id'   => $id,
 					'title'     => (string) get_the_title( $id ),
 					'decision'  => 'accepted' === $status ? 'approve' : 'reject',
 					'rationale' => is_array( $review ) ? (string) ( $review['rationale'] ?? '' ) : '',
-					'at'        => (int) $row['resolved_at'],
+					'at'        => $at,
 				);
 			}
 		}

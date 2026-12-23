@@ -32,7 +32,7 @@ class VenueBookingCommunicationAbilities {
 		$this->communications = $communications ? $communications : new BookingCommunicationService( $this->bookings, null, $this->authorization );
 		if ( ! self::$registered ) {
 			add_action( 'wp_abilities_api_init', array( $this, 'register' ) );
-			add_filter( 'datamachine_pending_action_handlers', array( $this, 'pending_action_handlers' ) );
+			add_filter( 'wp_agent_pending_action_handlers', array( $this, 'pending_action_handlers' ) );
 			self::$registered = true;
 		}
 	}
@@ -128,20 +128,12 @@ class VenueBookingCommunicationAbilities {
 		return $this->communications->reconcile( (int) $input['intent_id'], get_current_user_id() );
 	}
 
-	/** Register replay and fresh authorization for generic Data Machine approval. */
+	/** Register the handler that sends approved messages. */
 	public function pending_action_handlers( $handlers ) {
-		$handlers                                    = is_array( $handlers ) ? $handlers : array();
-		$handlers['extrachill_send_booking_message'] = array(
-			'apply'       => function ( array $input ) {
-				return $this->communications->request( $input, get_current_user_id() );
-			},
-			'can_resolve' => function ( array $payload, string $decision, int $user_id ) {
-				unset( $decision );
-				$input   = is_array( $payload['apply_input'] ?? null ) ? $payload['apply_input'] : array();
-				$booking = $this->bookings->get( absint( $input['booking_id'] ?? 0 ) );
-				return is_array( $booking ) ? ( $this->authorization )( 'ec_access_venue', $booking['venue_term_id'], $user_id ) : new \WP_Error( 'venue_action_forbidden' );
-			},
-		);
+		require_once __DIR__ . '/VenueBookingApprovalHandler.php';
+		$handlers = is_array( $handlers ) ? $handlers : array();
+
+		$handlers['extrachill_send_booking_message'] = new VenueBookingApprovalHandler( 'extrachill_send_booking_message', $this->bookings, $this->authorization, array( $this->communications, 'request' ) );
 		return $handlers;
 	}
 

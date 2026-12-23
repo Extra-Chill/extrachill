@@ -42,7 +42,7 @@ class BookingMarketingService {
 			return;
 		}
 		add_action( 'extrachill_events_booking_event_converted', array( self::class, 'on_event_converted' ), 10, 2 );
-		add_action( 'datamachine_pending_action_resolved', array( self::class, 'on_pending_action_resolved' ), 10, 3 );
+		add_action( 'wp_agent_pending_action_resolved', array( self::class, 'on_pending_action_resolved' ), 10, 3 );
 		add_filter( 'datamachine_socials_delegated_cross_post_authorized', array( self::class, 'authorize_social_operation' ), 10, 2 );
 		add_filter( 'extrachill_newsletter_authorize_delegated_campaign', array( self::class, 'authorize_newsletter_operation' ), 10, 3 );
 		self::$registered = true;
@@ -907,11 +907,9 @@ class BookingMarketingService {
 
 	/** Record rejected approvals without storing their free-form reason. */
 	public static function on_pending_action_resolved( $action, $decision, string $resolver ): void {
-		unset( $resolver );
-		if ( ! is_object( $action ) || ! method_exists( $action, 'get_kind' ) || self::PENDING_KIND !== $action->get_kind() || ! is_object( $decision ) || ! method_exists( $decision, 'is_rejected' ) || ! $decision->is_rejected() ) {
-			return;
-		}
-		if ( ! method_exists( $action, 'get_apply_input' ) || ! method_exists( $action, 'get_action_id' ) ) {
+		unset( $decision, $resolver );
+		// Fires for accepted and failed approvals too; only the status says which.
+		if ( self::PENDING_KIND !== $action->get_kind() || 'rejected' !== $action->get_status() ) {
 			return;
 		}
 		$input       = $action->get_apply_input();

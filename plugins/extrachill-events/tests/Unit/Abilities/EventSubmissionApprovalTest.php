@@ -1,11 +1,17 @@
 <?php
 /**
- * Tests for reviewing persisted public submissions through Data Machine pending actions.
+ * Tests for reviewing persisted public submissions through pending actions.
  *
  * @package ExtraChillEvents\Tests\Unit\Abilities
  */
 
-use DataMachine\Engine\AI\Actions\PendingActionStore;
+use AgentsAPI\AI\Approvals\WP_Agent_Approval_Decision as Decision;
+use AgentsAPI\AI\Approvals\WP_Agent_Default_Pending_Action_Resolver as Resolver;
+use AgentsAPI\AI\Approvals\WP_Agent_Pending_Action as Action;
+use AgentsAPI\AI\Approvals\WP_Agent_Pending_Action_Receipt as Receipt;
+use AgentsAPI\AI\Approvals\WP_Agent_Resolution_Actor as Actor;
+use AgentsAPI\AI\Approvals\WP_Agent_Table_Pending_Action_Store as Store;
+use AgentsAPI\AI\WP_Agent_Execution_Principal as Principal;
 use ExtraChillEvents\Abilities\EventSubmissionApproval as Review;
 use ExtraChillEvents\Abilities\EventSubmissionAutoReview as Bot;
 use ExtraChillEvents\Abilities\EventSubmissionReviewReportAbility as Report;
@@ -77,18 +83,18 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 
 		$actions = $this->staged_actions();
 		$this->assertCount( 1, $actions );
-		$this->assertSame( get_post_meta( $this->event_id, Review::ACTION_META, true ), $actions[0]['action_id'] );
-		$this->assertSame( array( 'post_id' => $this->event_id ), $actions[0]['apply_input'] );
-		$this->assertSame( WEEK_IN_SECONDS, $actions[0]['expires_at'] - $actions[0]['created_at'] );
-		$this->assertSame( array(), $actions[0]['resolver_grants'] );
-		$this->assertNull( $actions[0]['agent'] );
+		$this->assertSame( get_post_meta( $this->event_id, Review::ACTION_META, true ), $actions[0]->get_action_id() );
+		$this->assertSame( array( 'post_id' => $this->event_id ), $actions[0]->get_apply_input() );
+		$this->assertSame( WEEK_IN_SECONDS, strtotime( $actions[0]->get_expires_at() ) - strtotime( $actions[0]->get_created_at() ) );
+		$this->assertSame( array(), $actions[0]->get_metadata()['datamachine']['resolver_grants'] );
+		$this->assertNull( $actions[0]->get_agent() );
 
 		$this->assertCount( 1, $this->analytics );
 		$this->assertSame( 'events_bot_not_queued', $this->analytics[0]['event_data']['refusal_code'] );
 		$this->assertCount( 1, $this->emails );
 		$this->assertSame( array( 'founder@example.test' ), (array) $this->emails[0]['to'] );
 		$body = $this->emails[0]['message'];
-		foreach ( array( 'A &amp; B', 'Date: ' . $this->date . ' 19:00:00', 'Test Venue', 'fan@example.test', 'View event', 'Edit event', '>Approve<', '>Reject<', 'Links expire ' . gmdate( 'Y-m-d', $actions[0]['expires_at'] ) ) as $text ) {
+		foreach ( array( 'A &amp; B', 'Date: ' . $this->date . ' 19:00:00', 'Test Venue', 'fan@example.test', 'View event', 'Edit event', '>Approve<', '>Reject<', 'Links expire ' . gmdate( 'Y-m-d', strtotime( $actions[0]->get_expires_at() ) ) ) as $text ) {
 			$this->assertStringContainsString( $text, $body );
 		}
 		$this->assertStringContainsString( esc_url( admin_url( 'edit.php?post_status=pending&post_type=data_machine_events' ) ), $body );
@@ -111,7 +117,7 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		$changes = $this->review_as( 'administrator' );
 		$this->finish_upsert( $this->event_id );
 
-		$result = $this->resolve_as_operator( $this->event_id, 'accepted' );
+		$result = $this->resolve_as_person( $this->event_id, 'accepted' );
 
 		$this->assertNotWPError( $result );
 		$this->assertSame( 'publish', get_post_status( $this->event_id ) );
@@ -123,9 +129,9 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		$this->finish_upsert( $this->event_id );
 		wp_publish_post( $this->event_id );
 
-		$this->assertNotWPError( $this->resolve_as_operator( $this->event_id, 'accepted' ) );
+		$this->assertNotWPError( $this->resolve_as_person( $this->event_id, 'accepted' ) );
 
-		$this->assertTrue( $this->staged_actions()[0]['resolution_result']['noop'] );
+		$this->assertTrue( $this->staged_actions()[0]->get_resolution_result()['noop'] );
 		$this->assertCount( 1, $changes );
 		$this->assertSame( array(), $this->telemetry( 'resolved' ) );
 	}
@@ -144,7 +150,7 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		$this->finish_upsert( $this->event_id, array( 'title' => 'Repeat upsert' ) );
 		update_post_meta( $this->event_id, Bot::REVIEW_META, array( 'would_decide' => 'reject' ) );
 
-		$this->assertNotWPError( $this->resolve_as_operator( $this->event_id, 'accepted' ) );
+		$this->assertNotWPError( $this->resolve_as_person( $this->event_id, 'accepted' ) );
 
 		$this->assertSame( array( 'pending', 'publish', 0 ), $changes[ count( $changes ) - 1 ], 'Telemetry must wait until the approval is committed.' );
 		$resolved = $this->telemetry( 'resolved' );
@@ -218,10 +224,88 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		$this->assertNull( $empty['median_seconds_to_resolution'] );
 	}
 
-	public function test_invalid_receipt_cannot_publish(): void {
-		$this->finish_upsert( $this->event_id );
-		$this->assertWPError( Review::approve( array( 'post_id' => $this->event_id ), $this->staged_actions()[0], array( 'token' => 'forged.receipt' ) ) );
+	/** Decide an action raised by a visitor, in the Agents API store and with its resolver. */
+	private function decide( string $decision, Actor $actor ) {
+		$store = new Store();
+		if ( null === $store->get( 'submission', true ) ) {
+			$this->assertTrue( $store->store( $this->action() ) );
+		}
+		return ( new Resolver( $store ) )->resolve_pending_action( 'submission', Decision::from_string( $decision ), $actor );
+	}
+
+	/** A pending review of the submitted event. */
+	private function action(): Action {
+		return Action::from_array(
+			array(
+				'action_id'   => 'submission',
+				'kind'        => Review::KIND,
+				'summary'     => 'Review an event.',
+				'preview'     => array(),
+				'apply_input' => array( 'post_id' => $this->event_id ),
+				'creator'     => 'user:0',
+				'status'      => 'pending',
+				'created_at'  => gmdate( 'c' ),
+				'expires_at'  => gmdate( 'c', time() + HOUR_IN_SECONDS ),
+			)
+		);
+	}
+
+	/** A signed-in person. */
+	private function person( int $user_id ): Actor {
+		wp_set_current_user( $user_id );
+		return Actor::from_principal( Principal::user_session( $user_id, Actor::WORDPRESS_USER_AGENT_ID ) );
+	}
+
+	public function test_accepting_publishes_once(): void {
+		$reviewer = $this->person( $this->create_user( 'administrator' ) );
+
+		$this->assertSame( 'publish', $this->decide( 'accepted', $reviewer )['status'] );
+		$this->assertSame( 'publish', get_post_status( $this->event_id ) );
+		$this->assertCount( 1, $this->telemetry( 'resolved' ) );
+
+		wp_update_post(
+			array(
+				'ID'          => $this->event_id,
+				'post_status' => 'pending',
+			)
+		);
+		$this->assertSame( 'agents_pending_action_already_resolved', $this->decide( 'accepted', $reviewer )->get_error_code() );
 		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
+	}
+
+	public function test_rejecting_trashes_without_publishing(): void {
+		$changes = $this->review_as( 'administrator' );
+		$this->assertNotWPError( $this->decide( 'rejected', $this->person( get_current_user_id() ) ) );
+		$this->assertSame( 'trash', get_post_status( $this->event_id ) );
+		$this->assertSame( array( array( 'pending', 'trash', 0 ) ), $changes->getArrayCopy() );
+	}
+
+	public function test_approval_that_fails_to_apply_is_not_treated_as_accepted(): void {
+		$reviewer = $this->person( $this->create_user( 'administrator' ) );
+		add_filter( 'wp_insert_post_empty_content', '__return_true' );
+		$this->assertWPError( $this->decide( 'accepted', $reviewer ) );
+		$this->assertSame( 'failed', ( new Store() )->get( 'submission', true )->get_status() );
+		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
+		$this->assertSame( array(), $this->telemetry( 'resolved' ) );
+	}
+
+	public function test_receipt_publishes_only_the_approved_event_once(): void {
+		$input = array( 'post_id' => $this->event_id );
+		foreach (
+			array(
+				'no receipt'    => null,
+				'other kind'    => new Receipt( 'submission', 'other_kind', $input, 'user:1' ),
+				'changed input' => new Receipt( 'submission', Review::KIND, array( 'post_id' => $this->event_id + 1 ), 'user:1' ),
+			) as $case => $receipt
+		) {
+			$this->assertWPError( Review::approve( $input, $receipt ), $case );
+			$this->assertSame( 'pending', get_post_status( $this->event_id ), $case );
+		}
+
+		$receipt = new Receipt( 'submission', Review::KIND, $input, 'user:1' );
+		$this->assertNotWPError( Review::approve( $input, $receipt ) );
+		$this->assertSame( 'publish', get_post_status( $this->event_id ) );
+		$this->assertSame( 'event_review_not_approved', Review::approve( $input, $receipt )->get_error_code() );
 	}
 
 	/** @dataProvider bot_rejections */
@@ -265,11 +349,15 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		);
 	}
 
-	public function test_only_reviewers_and_signed_links_can_resolve(): void {
-		$payload = array( 'apply_input' => array( 'post_id' => $this->event_id ) );
-		$this->assertTrue( Review::canResolve( array(), 'accepted', 0, array( 'resolution_transport' => 'signed_url' ) ) );
-		$this->assertWPError( Review::canResolve( array(), 'accepted', 0 ) );
-		$this->assertTrue( Review::canResolve( $payload, 'accepted', $this->create_user( 'editor' ) ) );
+	/** Whether an actor that earlier callbacks allowed or refused may accept the submission. */
+	private function may_accept( bool $allowed, Actor $actor ): bool {
+		return Review::canResolve( $allowed, $this->action(), Decision::accepted(), $actor );
+	}
+
+	public function test_only_people_who_can_edit_and_publish_the_event_may_decide(): void {
+		$editor = $this->create_user( 'editor' );
+		$this->assertTrue( $this->may_accept( true, $this->person( $editor ) ) );
+		$this->assertFalse( $this->may_accept( false, $this->person( $editor ) ), 'A refusal is never turned into approval.' );
 
 		$cannot_publish = $this->create_user( 'contributor' );
 		wp_update_post(
@@ -279,19 +367,32 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertTrue( user_can( $cannot_publish, 'edit_post', $this->event_id ) );
-		$this->assertWPError( Review::canResolve( $payload, 'accepted', $cannot_publish ) );
+		$this->assertFalse( $this->may_accept( true, $this->person( $cannot_publish ) ) );
+		$this->assertSame( 'agents_pending_action_not_found', $this->decide( 'accepted', $this->person( $cannot_publish ) )->get_error_code() );
+		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
+	}
+
+	public function test_signed_review_link_works_signed_out_once(): void {
+		$this->finish_upsert( $this->event_id );
+		$this->approvals();
+		wp_set_current_user( 0 );
+		parse_str( (string) wp_parse_url( Review::approvalLinks( $this->event_id )['approve_url'], PHP_URL_QUERY ), $query );
+
+		$this->assertTrue( \DataMachine\Engine\AI\Actions\SignPendingActionResolutionAbility::resolve_token( $query['t'] )['success'] );
+		$this->assertSame( 'publish', get_post_status( $this->event_id ) );
+		$this->assertCount( 1, $this->telemetry( 'resolved' ) );
 	}
 
 	public function test_expiry_leaves_manual_review_available(): void {
 		$this->finish_upsert( $this->event_id );
-		$this->assertSame( 1, PendingActionStore::expire_due_actions( gmdate( 'Y-m-d H:i:s', time() + 2 * WEEK_IN_SECONDS ) ) );
-		$this->assertSame( 'expired', $this->staged_actions()[0]['status'] );
+		$this->assertSame( 1, $this->approvals()->expire( gmdate( 'Y-m-d H:i:s', time() + 2 * WEEK_IN_SECONDS ) ) );
+		$this->assertSame( 'expired', $this->staged_actions()[0]->get_status() );
 		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
 	}
 
 	public function test_failed_signing_keeps_manual_review_links_and_reuses_action(): void {
 		$action_id = Review::stageAction( $this->event_id );
-		PendingActionStore::expire_due_actions( gmdate( 'Y-m-d H:i:s', time() + 2 * WEEK_IN_SECONDS ) );
+		$this->approvals()->expire( gmdate( 'Y-m-d H:i:s', time() + 2 * WEEK_IN_SECONDS ) );
 
 		$this->finish_upsert( $this->event_id );
 		$this->deliver_team_notices();
@@ -300,14 +401,14 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Signed review links are unavailable', $this->emails[0]['message'] );
 		$this->assertStringContainsString( 'Edit event', $this->emails[0]['message'] );
 		$this->assertSame( array(), Review::approvalLinks( $this->event_id ) );
-		$this->assertSame( array( $action_id ), array_column( $this->staged_actions(), 'action_id' ) );
+		$this->assertSame( array( $action_id ), array_map( static fn( Action $action ): string => $action->get_action_id(), $this->staged_actions() ) );
 	}
 
 	public function test_stages_events_bot_grant_requiring_evidence(): void {
 		$bot_id = $this->create_events_bot();
 		$this->finish_upsert( $this->event_id );
 
-		$grants = $this->staged_actions()[0]['resolver_grants'];
+		$grants = $this->staged_actions()[0]->get_metadata()['datamachine']['resolver_grants'];
 		$this->assertCount( 1, $grants );
 		$this->assertSame( array( 'system_task:' . $bot_id, 'agent:' . $bot_id ), $grants[0]['resolvers'] );
 		$this->assertSame( array( Review::KIND ), $grants[0]['kinds'] );
@@ -319,11 +420,13 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
 	}
 
-	public function test_bot_resolver_can_resolve_but_other_machines_cannot(): void {
-		$bot_id  = $this->create_events_bot();
-		$payload = array( 'apply_input' => array( 'post_id' => $this->event_id ) );
-		$this->assertTrue( Review::canResolve( $payload, 'accepted', 1, array( 'resolver' => 'system_task:' . $bot_id ) ) );
-		$this->assertWPError( Review::canResolve( $payload, 'accepted', 0, array( 'resolver' => 'system_task:' . ( $bot_id + 1 ) ) ) );
+	public function test_bot_needs_its_grant_and_the_kill_switch_on(): void {
+		$bot_id = $this->create_events_bot();
+		$bot    = $this->as_agent( $bot_id, fn() => Actor::from_principal( \DataMachine\Abilities\PermissionHelper::get_execution_principal() ) );
+		$this->assertTrue( $this->may_accept( true, $bot ) );
+		$this->assertFalse( $this->may_accept( false, $bot ) );
+		update_option( Bot::ENABLED_OPTION, '0' );
+		$this->assertFalse( $this->may_accept( true, $bot ) );
 	}
 
 	public function test_queued_review_defers_email_until_bot_escalates(): void {
