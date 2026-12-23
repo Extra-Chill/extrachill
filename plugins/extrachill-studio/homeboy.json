@@ -23,7 +23,6 @@
             "package_path": "plugins/wp-native-auth"
           }
         ],
-        "standalone_php_test_paths": ["tests/review-tab-access.php"],
         "wp_codebox_database_service": {
           "provider": "docker",
           "engine": "mysql"
