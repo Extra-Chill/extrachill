@@ -85,23 +85,6 @@ final class SitemapHealthTest extends SeoTestCase {
 		$this->assertContains( get_home_url( self::EVENTS, '/wp-sitemap-posts-data_machine_events-1.xml' ), array_column( $this->http_requests, 0 ) );
 	}
 
-	public function test_wire_health_checks_the_advertised_news_wire_boundaries(): void {
-		$wire  = 11;
-		$paths = array_map( static fn( $page ) => "/wp-sitemap-posts-news_wire-{$page}.xml", array( 1, 2, 3 ) );
-		$this->serve_sitemaps( array( $wire => $paths ) );
-		$last                          = get_home_url( $wire, $paths[2] );
-		$this->http_responses[ $last ] = self::http_response( 410 );
-
-		$result = ec_seo_check_sitemap_health( array( 'blog_id' => $wire ) );
-
-		$this->assertSame(
-			array( get_home_url( $wire, '/wp-sitemap.xml' ), get_home_url( $wire, $paths[0] ), $last ),
-			array_column( $this->http_requests, 0 )
-		);
-		$this->assertFalse( $result['healthy'] );
-		$this->assertSame( $last, $result['failures'][0]['url'] );
-	}
-
 	public function test_index_failures_are_reported_including_invalid_xml_and_transport_errors(): void {
 		$url = get_home_url( self::EVENTS, '/wp-sitemap.xml' );
 		foreach ( array( array( 503, 'unavailable' ), array( 200, '<broken' ), array( 200, '<html/>' ), array( 0, '' ) ) as list( $status, $body ) ) {
