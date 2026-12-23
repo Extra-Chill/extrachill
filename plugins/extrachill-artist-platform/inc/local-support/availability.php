@@ -303,8 +303,8 @@ function extrachill_artist_platform_resolve_local_support_candidates( $producer,
 			'genres'            => $artist_genres,
 			'genre_labels'      => ec_artist_get_genre_labels( $artist_id ),
 			'local_city'        => ( get_post_meta( $artist_id, '_local_city', true ) ? get_post_meta( $artist_id, '_local_city', true ) : null ),
-			'profile_image_url' => $profile_image_id ? wp_get_attachment_image_url( $profile_image_id, 'medium' ) : null,
-			'header_image_url'  => $header_image_id ? wp_get_attachment_image_url( $header_image_id, 'large' ) : null,
+			'profile_image_url' => ec_artist_image_url( $profile_image_id, 'medium' ),
+			'header_image_url'  => ec_artist_image_url( $header_image_id, 'large' ),
 			'manager_user_ids'  => $manager_ids,
 		);
 	}

@@ -48,10 +48,10 @@ function extrachill_artist_platform_read_artist_data( $artist_id ) {
 	$kind         = ec_artist_get_performer_kind( $artist_id );
 
 	$profile_image_id  = get_post_thumbnail_id( $artist_id );
-	$profile_image_url = $profile_image_id ? wp_get_attachment_image_url( $profile_image_id, 'medium' ) : null;
+	$profile_image_url = ec_artist_image_url( $profile_image_id, 'medium' );
 
 	$header_image_id  = get_post_meta( $artist_id, '_artist_profile_header_image_id', true );
-	$header_image_url = $header_image_id ? wp_get_attachment_image_url( (int) $header_image_id, 'large' ) : null;
+	$header_image_url = ec_artist_image_url( $header_image_id, 'large' );
 
 	$link_page_id = null;
 	if ( function_exists( 'ec_get_link_page_id' ) ) {
