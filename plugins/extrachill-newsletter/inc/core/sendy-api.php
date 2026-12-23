@@ -68,9 +68,8 @@ const EXTRACHILL_NEWSLETTER_DMB_SENDY_CLASS = 'DataMachineBusiness\\Abilities\\S
  */
 function extrachill_newsletter_subscription_config(): array {
 	$class = EXTRACHILL_NEWSLETTER_DMB_SENDY_CLASS;
-	// DMB is an optional runtime dependency and may be absent from analysis.
-	// @phpstan-ignore function.impossibleType
-	return class_exists( $class ) && method_exists( $class, 'get_campaign_config' ) ? $class::get_campaign_config() : array();
+	// Data Machine Business is optional, so the class may be missing.
+	return class_exists( $class ) ? $class::get_campaign_config() : array();
 }
 
 /**
