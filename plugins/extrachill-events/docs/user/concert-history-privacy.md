@@ -24,6 +24,10 @@ You decide who sees the shows you track in My Shows.
 
 Turn on **Show my concert history publicly**, then share your community profile. Its **Concert History** section links to your past shows.
 
+## Before You Delete Your Account
+
+Deleting your account also deletes your concert history and ratings. Other public contributions may remain: your comments on articles and events, and some artist profiles or events you added. Other artist profiles or events are deleted with your account. If you want these public items removed, or need to hand over an artist profile, venue, or shop first, [contact the Extra Chill team](https://extrachill.com/contact-us/) before deleting your account.
+
 ## What Stays Private
 
 Nobody else can open your Upcoming, Calendar, Map, or Import tabs. Your star ratings are always private too.

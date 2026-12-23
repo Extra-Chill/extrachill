@@ -1,16 +1,13 @@
 # Promoter Organizations
 
-Put on shows around town? A promoter organization gives your crew a shared Link Page and guest lists for every show you put on.
-
-Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
+Put on shows around town? Promoter workspaces are open only to Extra Chill staff today. Promoter organization owners and members who aren't staff cannot open them. You can still run the door for a show you added, or work with a venue team at that venue's shows. [Contact Extra Chill](https://extrachill.com/contact-us/) if you have questions about your organization.
 
 ## What You Can Do Today
 
-- **Ask us to set up your organization.** We verify every one by hand. [Contact Extra Chill](https://extrachill.com/contact-us/) and tell us who should be the first owner.
-- **Run the door for shows you added.** Whoever made the show can open its page and tap **Guest / Attendee Check-In**, even without promoter tools.
-- **Work with the venue.** Anyone on the venue's team can check people in at that venue's shows.
+- **Run the door for shows you added.** Whoever made the show can open its page and tap **Guest / Attendee Check-In**, even without access to a promoter workspace.
+- **Work with the venue.** Venue team members who aren't owners can check people in at that venue's shows, but only see the **Door** tab unless they're Extra Chill staff.
 
-The rest of this article is for organizations that have promoter tools.
+Extra Chill staff with access to a promoter organization can use the workspace features below.
 
 ## Open Your Promoter Workspace
 
@@ -43,4 +40,4 @@ The venue stays in charge of its own settings, booking inquiries, team, and mone
 
 ## Ticket Sales
 
-Organization owners with promoter tools can sell tickets for their shows. See [Selling Event Tickets](https://docs.extrachill.com/shop/selling-event-tickets/).
+Extra Chill staff with promoter workspace access can sell tickets for their organization's shows. See [Selling Event Tickets](https://docs.extrachill.com/shop/selling-event-tickets/).

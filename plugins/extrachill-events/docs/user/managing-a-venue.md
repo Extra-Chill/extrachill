@@ -34,9 +34,9 @@ Invitations last 7 days. If yours runs out, ask the person who invited you to se
 
 ## Members and Owners
 
-Everyone on a venue's team is either a member or an owner.
+Every venue team member has member or owner access. Extra Chill staff may also have additional access.
 
-- **Members** get the **Door** tab and can check people in at your shows. They don't see the other tabs.
+- **Members** who aren't Extra Chill staff get the **Door** tab and can check people in at your shows. They don't see the other tabs. Extra Chill staff may have additional access.
 - **Owners** can do everything: the venue's page, calendar, graphics, Link Page, bookings, tickets, and team.
 
 See only the **Door** tab but need more? Ask a venue owner to make you an owner.

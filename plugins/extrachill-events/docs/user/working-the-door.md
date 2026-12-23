@@ -2,7 +2,7 @@
 
 Check guests in fast from your phone. Scan a pass, or find the name on the list and tap once.
 
-Anyone on the venue's team can work the door, and so can whoever made the show. An artist selling the show's tickets can too, if they have finance access. Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
+Venue team members can work the door, and so can whoever made the show. An artist selling the show's tickets can too, if they have finance access. Promoter workspaces are open only to Extra Chill staff today; promoter organization owners and members who aren't staff can't use them. See [Promoter Organizations](promoter-organizations.md).
 
 ## Before Doors
 

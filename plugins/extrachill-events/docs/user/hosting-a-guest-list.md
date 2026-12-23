@@ -2,7 +2,7 @@
 
 Put friends, press, and the band's people on the list for your show. Every guest gets their own pass that scans at the door.
 
-Venue owners and whoever made the show can set up the guest list. The rest of the venue's team can check people in. Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
+Venue owners and whoever made the show can set up the guest list. Venue team members who aren't owners can check people in, but only see the **Door** tab unless they're Extra Chill staff. Promoter workspaces are open only to Extra Chill staff today; promoter organization owners and members who aren't staff can't manage promoter guest lists. See [Promoter Organizations](promoter-organizations.md).
 
 ## Turn It On
 

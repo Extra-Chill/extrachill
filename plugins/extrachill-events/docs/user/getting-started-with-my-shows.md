@@ -27,6 +27,10 @@ New accounts start private. **Had an account before the privacy settings existed
 
 See [Concert History Privacy](concert-history-privacy.md) to change your settings.
 
+## Before You Delete Your Account
+
+Deleting your account also deletes your concert history and ratings. Other public contributions may remain: your comments on articles and events, and some artist profiles or events you added. Other artist profiles or events are deleted with your account. If you want these public items removed, or need to hand over an artist profile, venue, or shop first, [contact the Extra Chill team](https://extrachill.com/contact-us/) before deleting your account.
+
 ## Next Steps
 
 - [Importing Your Concert History](importing-concert-history.md)

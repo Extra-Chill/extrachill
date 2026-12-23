@@ -4,8 +4,8 @@ Some people always get in: partners, friends, your regular sound engineer. Put t
 
 ## Who Can Manage It
 
-- **Venue list:** the venue owner manages it. Door staff can check these guests in but can't add or remove them.
-- **Promoter list:** organization owners with promoter tools manage it. Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
+- **Venue list:** venue owners manage it. Venue team members who aren't owners can check guests in but can't add or remove them, and only see the **Door** tab unless they're Extra Chill staff.
+- **Promoter list:** Extra Chill staff with promoter workspace access can manage it. Promoter workspaces are open only to Extra Chill staff today. Promoter organization owners and members who aren't staff can't manage promoter lists. See [Promoter Organizations](promoter-organizations.md).
 
 On the show's page, your list is called **Owner's list**. If a show has both a venue and a promoter, each owner sees their own list.
 

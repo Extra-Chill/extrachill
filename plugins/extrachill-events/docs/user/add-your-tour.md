@@ -10,7 +10,7 @@ A page that lists upcoming dates for one artist or one venue:
 - A venue's calendar on the venue's own website
 - Some regional gig calendars that list shows at several venues, including festival schedules
 
-The page needs at least two upcoming shows. A page for a single event isn't enough on its own. Use the [event form](https://events.extrachill.com/submit/) for one show.
+A calendar or tour listing needs at least two upcoming shows. A page for one event on a venue's own site can still work if it clearly describes that event. Use the [event form](https://events.extrachill.com/submit/) for one show if the page cannot be added.
 
 ## Add Your Page
 
@@ -26,7 +26,7 @@ You'll get an email confirming we received the page.
 
 The form checks your page right away and tells you if it can't be added. That happens when:
 
-- We found fewer than two upcoming shows on it.
+- A calendar or tour listing has fewer than two upcoming shows. A page for one event on a venue's own site can still work if it clearly describes that event.
 - It lists shows at many venues and we can't read it reliably. Some of these pages do work, including festival schedules, so it's worth trying.
 - It lists shows at a venue but isn't that venue's own website.
 - It's a ticketing site or an event listing site rather than the artist's or venue's own page.
