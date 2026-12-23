@@ -4,8 +4,34 @@
   "php_version": "8.5",
   "extensions": {
     "wordpress": {
+      "database_type": "mysql",
       "settings": {
         "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_database_service": {
+          "provider": "docker",
+          "engine": "mysql"
+        },
+        "wp_codebox_multisite": true,
+        "wp_codebox_phpunit_bootstrap_mode": "managed",
+        "wp_codebox_phpunit_suites": [
+          { "name": "managed-wordpress", "config": "phpunit-managed.xml.dist", "runtime": "sandbox" }
+        ],
+        "validation_dependencies": [
+          "data-machine",
+          { "source_type": "github", "repo": "Extra-Chill/data-machine", "slug": "data-machine-events", "package_path": "plugins/data-machine-events" },
+          "../extrachill-network",
+          "../extrachill-users",
+          "../extrachill-analytics",
+          "../extrachill-events"
+        ],
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-artist-platform",
+            "slug": "extrachill-artist-platform",
+            "pluginFile": "extrachill-artist-platform/contract.php",
+            "activate": false
+          }
+        ],
         "standalone_php_test_paths": [
           "tests/AgentsMdSectionTest.php",
           "tests/SubcommandAnnotationsTest.php",
@@ -32,14 +58,6 @@
           "tests/RegenerateOgCardCommandTest.php",
           "tests/VenueSourceAliasesCommandTest.php",
           "tests/VenueQualifyTimeoutCommandTest.php",
-          "tests/EventsCityExpansionCommandTest.php",
-          "tests/WhereToPlayCommandTest.php",
-          "tests/ArtistLinksCommandTest.php",
-          "tests/VenueBookingContactCommandTest.php",
-          "tests/VenueUncoveredCommandTest.php",
-          "tests/EventsOperatorCommandsTest.php",
-          "tests/EventsDigestRequestsCommandTest.php",
-          "tests/EventRoundupCommandTest.php",
           "tests/PhotoContestCommandTest.php",
           "tests/AdventureCommandTest.php",
           "tests/NewsletterSendCampaignCommandTest.php",
@@ -81,14 +99,6 @@
       "php tests/RegenerateOgCardCommandTest.php",
       "php tests/VenueSourceAliasesCommandTest.php",
       "php tests/VenueQualifyTimeoutCommandTest.php",
-      "php tests/EventsCityExpansionCommandTest.php",
-      "php tests/WhereToPlayCommandTest.php",
-      "php tests/ArtistLinksCommandTest.php",
-      "php tests/VenueBookingContactCommandTest.php",
-      "php tests/VenueUncoveredCommandTest.php",
-      "php tests/EventsOperatorCommandsTest.php",
-      "php tests/EventsDigestRequestsCommandTest.php",
-      "php tests/EventRoundupCommandTest.php",
       "php tests/PhotoContestCommandTest.php",
       "php tests/AdventureCommandTest.php",
       "php tests/NewsletterSendCampaignCommandTest.php",
