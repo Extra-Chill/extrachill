@@ -13,70 +13,12 @@
  * @package ExtraChillContentBlocks
  */
 
-use PHPUnit\Framework\TestCase;
+require_once dirname( __DIR__ ) . '/support/PhotoContestTestCase.php';
 
 /**
  * Vote ability: anonymous permission + status-coded error passthrough.
  */
-class PhotoContestVoteAbilityTest extends TestCase {
-
-	private const CONTEST_ID = 'contest-1729000000000-123456';
-
-	protected function setUp(): void {
-		wp_stubs_reset();
-		extrachill_content_blocks_register_photo_contest_vote_ability();
-	}
-
-	/**
-	 * Create a contest post with a photo-contest block fixture.
-	 *
-	 * @return int Post ID.
-	 */
-	private function createContestPost(): int {
-		$post_id = wp_stubs_insert_post(
-			array(
-				'post_type'  => 'post',
-				'post_title' => 'Test Photo Contest',
-			)
-		);
-
-		$GLOBALS['wp_test_posts'][ $post_id ]->post_content = 'blocks:' . $post_id;
-		$GLOBALS['wp_test_blocks'][ $post_id ]              = array(
-			array(
-				'blockName' => 'extrachill/photo-contest',
-				'attrs'     => array( 'contestId' => self::CONTEST_ID ),
-			),
-		);
-
-		return $post_id;
-	}
-
-	/**
-	 * Submit a valid entry and return its attachment ID.
-	 *
-	 * @param int    $post_id Contest post ID.
-	 * @param string $email   Entrant email.
-	 * @return int Entry ID.
-	 */
-	private function createEntry( int $post_id, string $email = 'ghoul@example.com' ): int {
-		$result = extrachill_content_blocks_photo_contest_submit_entry(
-			array(
-				'post_id'      => $post_id,
-				'contest_id'   => self::CONTEST_ID,
-				'email'        => $email,
-				'display_name' => 'Ghoul Friend',
-				'honeypot'     => '',
-				'file'         => array(
-					'name'     => 'entry.jpg',
-					'tmp_name' => '/tmp/phpXXXXXX',
-					'size'     => 1024 * 1024,
-					'error'    => 0,
-				),
-			)
-		);
-
-		return (int) $result['entry']['id'];
-	}
+class PhotoContestVoteAbilityTest extends PhotoContestTestCase {
 
 	/**
 	 * Execute the vote ability through the Abilities API.
@@ -97,9 +39,8 @@ class PhotoContestVoteAbilityTest extends TestCase {
 		$ability = wp_get_ability( 'extrachill/photo-contest-vote' );
 		$this->assertNotNull( $ability, 'Vote ability is registered.' );
 
-		// The stubs model a logged-out visitor; is_user_logged_in() is false.
 		$this->assertFalse( is_user_logged_in(), 'Precondition: the voter is anonymous.' );
-		$this->assertTrue( $ability->has_permission( array() ), 'Vote permission is public.' );
+		$this->assertTrue( $ability->check_permissions( array() ), 'Vote permission is public.' );
 
 		$result = $this->executeVote(
 			array(
@@ -138,7 +79,7 @@ class PhotoContestVoteAbilityTest extends TestCase {
 	public function test_voting_not_open_passes_through_with_403() {
 		$post_id = $this->createContestPost();
 		$entry_id = $this->createEntry( $post_id );
-		$GLOBALS['wp_test_blocks'][ $post_id ][0]['attrs']['votingOpensAt'] = '2999-10-24T19:00';
+		$this->setBlocks( $post_id, array( $this->contestBlock( array( 'votingOpensAt' => '2999-10-24T19:00' ) ) ) );
 
 		$result = $this->executeVote(
 			array(
@@ -217,8 +158,13 @@ class PhotoContestVoteAbilityTest extends TestCase {
 			),
 		);
 
+		// Core's schema check stops a malformed address before the domain sees it.
+		$this->assertSame( 'ability_invalid_input', $this->executeVote( $cases['invalid_email'] )->get_error_code() );
+
 		foreach ( $cases as $expected_code => $input ) {
-			$result = $this->executeVote( $input );
+			$result = 'invalid_email' === $expected_code
+				? extrachill_content_blocks_photo_contest_vote_ability_execute( $input )
+				: $this->executeVote( $input );
 			$this->assertTrue( is_wp_error( $result ), "{$expected_code} must fail." );
 			$this->assertSame( $expected_code, $result->get_error_code() );
 			$this->assertSame( 400, $result->get_error_data()['status'], "{$expected_code} must carry HTTP 400." );

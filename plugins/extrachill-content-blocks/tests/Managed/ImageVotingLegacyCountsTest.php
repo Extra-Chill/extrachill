@@ -10,56 +10,83 @@
  * @package ExtraChillContentBlocks
  */
 
-use PHPUnit\Framework\TestCase;
+require_once dirname( __DIR__ ) . '/support/NetworkSites.php';
 
 /**
  * Legacy attribute counts, read path, dedup and backfill idempotency.
  */
-class ImageVotingLegacyCountsTest extends TestCase {
+class ImageVotingLegacyCountsTest extends WP_UnitTestCase {
+	use NetworkSites;
 
 	// Real production instance IDs are stored with a mangled "\u002d".
 	private const INSTANCE_A = 'blocku002du002d1698522018981-627404';
 	private const INSTANCE_B = 'blocku002du002d1729973005667-919648';
 
-	protected function setUp(): void {
-		wp_stubs_reset();
-		extrachill_content_blocks_register_image_voting_list_ability();
+	public static function set_up_before_class(): void {
+		parent::set_up_before_class();
+		// Saving a comment schedules a rebuild of the community site's recent activity.
+		self::create_network_site( 'community' );
+		// The plugin loads its command only under WP-CLI.
+		if ( ! class_exists( Extrachill_Content_Blocks_Image_Votes_Backfill_Command::class ) ) {
+			require_once EXTRACHILL_CONTENT_BLOCKS_PLUGIN_DIR . 'inc/cli/class-image-votes-backfill-command.php';
+		}
 	}
 
-	/**
-	 * Create a post with legacy image-voting blocks (one nested in a group).
-	 *
-	 * @return int Post ID.
-	 */
-	private function createLegacyPost(): int {
-		$post_id = wp_stubs_insert_post( array( 'post_title' => 'Boogieman Costume Contest' ) );
+	public static function tear_down_after_class(): void {
+		self::remove_network_sites();
+		parent::tear_down_after_class();
+	}
 
-		$GLOBALS['wp_test_posts'][ $post_id ]->post_content = 'blocks:' . $post_id;
-		$GLOBALS['wp_test_blocks'][ $post_id ]              = array(
-			array(
-				'blockName' => 'extrachill/image-voting',
-				'attrs'     => array(
-					'uniqueBlockId' => self::INSTANCE_A,
-					'voteCount'     => 103,
-				),
-			),
-			array(
-				'blockName'   => 'core/group',
-				'attrs'       => array(),
-				'innerBlocks' => array(
-					array(
-						'blockName' => 'extrachill/image-voting',
-						'attrs'     => array(
-							'uniqueBlockId' => self::INSTANCE_B,
-							'voteCount'     => 2,
-							'voters'        => array( 'Fan@Example.com', 'other@example.com', 'third@example.com' ),
-						),
-					),
-				),
-			),
+	public function set_up(): void {
+		parent::set_up();
+		// The newsletter ability calls Sendy.
+		add_filter(
+			'wp_pre_execute_ability',
+			static fn( $pre, $name ) => 'extrachill/subscribe' === $name
+				? array(
+					'success' => true,
+					'message' => 'Subscribed.',
+				)
+				: $pre,
+			10,
+			2
 		);
+	}
 
+	/** Create a post with legacy image-voting blocks (one nested in a group). */
+	private function createLegacyPost(): int {
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Boogieman Costume Contest' ) );
+		$this->setBlocks(
+			$post_id,
+			array( 'voteCount' => 103 ),
+			array(
+				'voteCount' => 2,
+				'voters'    => array( 'Fan@Example.com', 'other@example.com', 'third@example.com' ),
+			)
+		);
 		return $post_id;
+	}
+
+	/** Write both blocks into the post with the given legacy attributes. */
+	private function setBlocks( int $post_id, array $legacy_a, array $legacy_b ): void {
+		$block = static fn( string $instance_id, array $attrs ) => array(
+			'blockName'    => 'extrachill/image-voting',
+			'attrs'        => array_merge( array( 'uniqueBlockId' => $instance_id ), $attrs ),
+			'innerBlocks'  => array(),
+			'innerContent' => array(),
+		);
+		$group = array(
+			'blockName'    => 'core/group',
+			'attrs'        => array(),
+			'innerBlocks'  => array( $block( self::INSTANCE_B, $legacy_b ) ),
+			'innerContent' => array( '<div class="wp-block-group">', null, '</div>' ),
+		);
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => wp_slash( serialize_blocks( array( $block( self::INSTANCE_A, $legacy_a ), $group ) ) ),
+			)
+		);
 	}
 
 	public function test_legacy_count_uses_larger_of_vote_count_and_voters() {
@@ -154,15 +181,14 @@ class ImageVotingLegacyCountsTest extends TestCase {
 		Extrachill_Content_Blocks_Image_Votes_Backfill_Command::apply_plan( $post_id, $plan );
 
 		// Strip voteCount/voters as the documented post-backfill cleanup does.
-		$GLOBALS['wp_test_blocks'][ $post_id ][0]['attrs']                   = array( 'uniqueBlockId' => self::INSTANCE_A );
-		$GLOBALS['wp_test_blocks'][ $post_id ][1]['innerBlocks'][0]['attrs'] = array( 'uniqueBlockId' => self::INSTANCE_B );
+		$this->setBlocks( $post_id, array(), array() );
 
 		$this->assertSame( 103, extrachill_content_blocks_image_vote_total( $post_id, self::INSTANCE_A ) );
 		$this->assertSame( 3, extrachill_content_blocks_image_vote_total( $post_id, self::INSTANCE_B ) );
 	}
 
 	public function test_posts_without_legacy_votes_count_comments_only() {
-		$post_id = wp_stubs_insert_post( array( 'post_title' => 'Fresh' ) );
+		$post_id = self::factory()->post->create( array( 'post_title' => 'Fresh' ) );
 
 		extrachill_content_blocks_process_image_vote( $post_id, 'block-1-1', 'a@example.com' );
 		extrachill_content_blocks_process_image_vote( $post_id, 'block-1-1', 'b@example.com' );

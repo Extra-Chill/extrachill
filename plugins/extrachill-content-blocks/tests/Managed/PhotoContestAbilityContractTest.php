@@ -12,42 +12,12 @@
  * @package ExtraChillContentBlocks
  */
 
-use PHPUnit\Framework\TestCase;
+require_once dirname( __DIR__ ) . '/support/PhotoContestTestCase.php';
 
 /**
  * Abilities registration contract (REST visibility, schemas, error passthrough).
  */
-class PhotoContestAbilityContractTest extends TestCase {
-
-	private const CONTEST_ID = 'contest-1729000000000-123456';
-
-	protected function setUp(): void {
-		wp_stubs_reset();
-		extrachill_content_blocks_register_photo_contest_submit_ability();
-		extrachill_content_blocks_register_photo_contest_vote_ability();
-		extrachill_content_blocks_register_photo_contest_list_ability();
-		extrachill_content_blocks_register_photo_contest_hide_ability();
-		extrachill_content_blocks_register_photo_contest_top_ability();
-	}
-
-	/**
-	 * Create a contest post with a photo-contest block fixture.
-	 *
-	 * @return int Post ID.
-	 */
-	private function createContestPost(): int {
-		$post_id = wp_stubs_insert_post( array( 'post_type' => 'post' ) );
-
-		$GLOBALS['wp_test_posts'][ $post_id ]->post_content = 'blocks:' . $post_id;
-		$GLOBALS['wp_test_blocks'][ $post_id ]              = array(
-			array(
-				'blockName' => 'extrachill/photo-contest',
-				'attrs'     => array( 'contestId' => self::CONTEST_ID ),
-			),
-		);
-
-		return $post_id;
-	}
+class PhotoContestAbilityContractTest extends PhotoContestTestCase {
 
 	/**
 	 * Valid submit-ability input, overridable per test.
@@ -175,18 +145,24 @@ class PhotoContestAbilityContractTest extends TestCase {
 		$post_id = $this->createContestPost();
 
 		$result = wp_get_ability( 'extrachill/photo-contest-submit' )->execute(
-			$this->submitInput( $post_id, array( 'photo' => null ) )
+			$this->submitInput( $post_id, array( 'photo' => array() ) )
 		);
 
 		$this->assertTrue( is_wp_error( $result ) );
 		$this->assertSame( 'missing_photo', $result->get_error_code() );
 		$this->assertSame( 400, $result->get_error_data()['status'] );
+
+		// Core's schema check stops a null photo before the domain sees it.
+		$null = wp_get_ability( 'extrachill/photo-contest-submit' )->execute(
+			$this->submitInput( $post_id, array( 'photo' => null ) )
+		);
+		$this->assertSame( 'ability_invalid_input', $null->get_error_code() );
 	}
 
 	// ─── Status-coded error passthrough (hide / list) ────────────────────────
 
 	public function test_hide_passes_through_entry_not_found_as_404() {
-		wp_stubs_set_user_caps( array( 'edit_others_posts' ) );
+		$this->signIn( 'editor' );
 
 		$result = wp_get_ability( 'extrachill/photo-contest-hide' )->execute( array( 'entry_id' => 424242 ) );
 
@@ -220,7 +196,7 @@ class PhotoContestAbilityContractTest extends TestCase {
 			$this->assertSame( 400, $result->get_error_data()['status'] );
 		}
 
-		wp_stubs_set_user_caps( array( 'edit_others_posts' ) );
+		$this->signIn( 'editor' );
 
 		$top = wp_get_ability( 'extrachill/photo-contest-top' )->execute(
 			array(

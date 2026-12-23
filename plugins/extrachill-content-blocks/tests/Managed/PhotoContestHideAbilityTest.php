@@ -10,19 +10,12 @@
  * @package ExtraChillContentBlocks
  */
 
-use PHPUnit\Framework\TestCase;
+require_once dirname( __DIR__ ) . '/support/PhotoContestTestCase.php';
 
 /**
  * Hide ability: moderator-only hide/unhide.
  */
-class PhotoContestHideAbilityTest extends TestCase {
-
-	private const CONTEST_ID = 'contest-1729000000000-123456';
-
-	protected function setUp(): void {
-		wp_stubs_reset();
-		extrachill_content_blocks_register_photo_contest_hide_ability();
-	}
+class PhotoContestHideAbilityTest extends PhotoContestTestCase {
 
 	/**
 	 * Create a contest post + one entry, returning [post_id, entry_id].
@@ -30,33 +23,8 @@ class PhotoContestHideAbilityTest extends TestCase {
 	 * @return array{0:int,1:int}
 	 */
 	private function createContestWithEntry(): array {
-		$post_id = wp_stubs_insert_post( array( 'post_type' => 'post' ) );
-
-		$GLOBALS['wp_test_posts'][ $post_id ]->post_content = 'blocks:' . $post_id;
-		$GLOBALS['wp_test_blocks'][ $post_id ]              = array(
-			array(
-				'blockName' => 'extrachill/photo-contest',
-				'attrs'     => array( 'contestId' => self::CONTEST_ID ),
-			),
-		);
-
-		$result = extrachill_content_blocks_photo_contest_submit_entry(
-			array(
-				'post_id'      => $post_id,
-				'contest_id'   => self::CONTEST_ID,
-				'email'        => 'ghoul@example.com',
-				'display_name' => 'Ghoul Friend',
-				'honeypot'     => '',
-				'file'         => array(
-					'name'     => 'entry.jpg',
-					'tmp_name' => '/tmp/phpXXXXXX',
-					'size'     => 1024,
-					'error'    => 0,
-				),
-			)
-		);
-
-		return array( $post_id, (int) $result['entry']['id'] );
+		$post_id = $this->createContestPost();
+		return array( $post_id, $this->createEntry( $post_id ) );
 	}
 
 	/**
@@ -89,7 +57,7 @@ class PhotoContestHideAbilityTest extends TestCase {
 	public function test_moderators_can_hide_and_unhide_through_the_ability() {
 		list( $post_id, $entry_id ) = $this->createContestWithEntry();
 
-		wp_stubs_set_user_caps( array( 'edit_others_posts' ) );
+		$this->signIn( 'editor' );
 		$ability = wp_get_ability( 'extrachill/photo-contest-hide' );
 
 		$hide = $ability->execute(

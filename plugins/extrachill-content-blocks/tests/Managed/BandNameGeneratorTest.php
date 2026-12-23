@@ -10,27 +10,23 @@
  * @package ExtraChillContentBlocks
  */
 
-use PHPUnit\Framework\TestCase;
-
-require_once dirname( __DIR__, 2 ) . '/src/blocks/band-name-generator/index.php';
-require_once dirname( __DIR__, 2 ) . '/inc/abilities/generate-band-name.php';
-
 /**
  * Band name generation.
  */
-class BandNameGeneratorTest extends TestCase {
+class BandNameGeneratorTest extends WP_UnitTestCase {
 
 	private const GENRES = array( 'rock', 'country', 'metal', 'indie', 'punk', 'jam', 'electronic', 'random', 'unknown' );
 
 	private const ITERATIONS = 25;
 
-	protected function setUp(): void {
-		wp_stubs_reset();
+	public function set_up(): void {
+		parent::set_up();
 		mt_srand( 1542 );
 	}
 
-	protected function tearDown(): void {
+	public function tear_down(): void {
 		mt_srand();
+		parent::tear_down();
 	}
 
 	/**
@@ -102,7 +98,7 @@ class BandNameGeneratorTest extends TestCase {
 	}
 
 	public function test_ability_passes_first_the_through(): void {
-		$result = extrachill_content_blocks_generate_band_name_ability_execute(
+		$result = wp_get_ability( 'extrachill/generate-band-name' )->execute(
 			array(
 				'input'           => 'Sam',
 				'genre'           => 'jam',

@@ -30,7 +30,8 @@ function extrachill_content_blocks_photo_contest_entry_qr( $post_id, $contest_id
 		return extrachill_content_blocks_photo_contest_error( 'entry_not_found', __( 'Entry not found.', 'extrachill-content-blocks' ), 404 );
 	}
 
-	$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/generate-qr-code' ) : null;
+	// Asking for a missing ability raises a core notice, so check first.
+	$ability = wp_has_ability( 'extrachill/generate-qr-code' ) ? wp_get_ability( 'extrachill/generate-qr-code' ) : null;
 	if ( ! $ability ) {
 		return extrachill_content_blocks_photo_contest_error( 'qr_unavailable', __( 'QR generation is unavailable.', 'extrachill-content-blocks' ), 503 );
 	}
@@ -43,7 +44,7 @@ function extrachill_content_blocks_photo_contest_entry_qr( $post_id, $contest_id
 	if ( is_array( $cached ) && ! empty( $cached['image'] ) && ! empty( $cached['mime_type'] ) ) {
 		return $cached;
 	}
-	$grant     = static function ( $permission, $ability_name, $input = null ) use ( $share_url ) {
+	$grant = static function ( $permission, $ability_name, $input = null ) use ( $share_url ) {
 		if ( 'extrachill/generate-qr-code' === $ability_name && is_array( $input ) && ( $input['url'] ?? null ) === $share_url ) {
 			return true;
 		}

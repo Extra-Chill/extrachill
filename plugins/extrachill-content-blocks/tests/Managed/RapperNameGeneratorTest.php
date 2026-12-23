@@ -10,15 +10,10 @@
  * @package ExtraChillContentBlocks
  */
 
-use PHPUnit\Framework\TestCase;
-
-require_once dirname( __DIR__, 2 ) . '/src/blocks/rapper-name-generator/index.php';
-require_once dirname( __DIR__, 2 ) . '/inc/abilities/generate-rapper-name.php';
-
 /**
  * Rapper name generation.
  */
-class RapperNameGeneratorTest extends TestCase {
+class RapperNameGeneratorTest extends WP_UnitTestCase {
 
 	private const STYLES = array( 'old school', 'trap', 'grime', 'conscious', 'random', '' );
 
@@ -33,8 +28,8 @@ class RapperNameGeneratorTest extends TestCase {
 	 */
 	private $previous_error_reporting = 0;
 
-	protected function setUp(): void {
-		wp_stubs_reset();
+	public function set_up(): void {
+		parent::set_up();
 		mt_srand( 1571 );
 
 		// Any notice/warning (e.g. an undefined variable) fails the test.
@@ -46,10 +41,11 @@ class RapperNameGeneratorTest extends TestCase {
 		);
 	}
 
-	protected function tearDown(): void {
+	public function tear_down(): void {
 		restore_error_handler();
 		error_reporting( $this->previous_error_reporting );
 		mt_srand();
+		parent::tear_down();
 	}
 
 	/**
@@ -131,7 +127,7 @@ class RapperNameGeneratorTest extends TestCase {
 	}
 
 	public function test_ability_returns_well_formed_name(): void {
-		$result = extrachill_content_blocks_generate_rapper_name_ability_execute(
+		$result = wp_get_ability( 'extrachill/generate-rapper-name' )->execute(
 			array(
 				'input'           => 'Sam',
 				'style'           => 'grime',
