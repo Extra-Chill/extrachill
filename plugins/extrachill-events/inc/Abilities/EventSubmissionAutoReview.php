@@ -3,7 +3,7 @@
 
 namespace ExtraChillEvents\Abilities;
 
-use function AgentsAPI\AI\Approvals\agents_get_pending_action_store;
+use DataMachine\Engine\AI\Actions\PendingActionHelper;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -920,7 +920,7 @@ POLICY;
 	 * @return array<int,array{post_id:int,title:string,decision:string,rationale:string,at:int}>
 	 */
 	public static function recentBotDecisions( int $since ): array {
-		$store = function_exists( 'AgentsAPI\AI\Approvals\agents_get_pending_action_store' ) ? agents_get_pending_action_store() : null;
+		$store = class_exists( PendingActionHelper::class ) ? PendingActionHelper::store() : null;
 		$agent = $store ? self::agent() : null;
 		if ( ! $agent ) {
 			return array();
