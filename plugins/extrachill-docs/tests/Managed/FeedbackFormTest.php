@@ -147,6 +147,7 @@ final class FeedbackFormTest extends DocsSiteTestCase {
 		$this->assertStringNotContainsString( 'data-docs-feedback-block', $card );
 
 		wp_reset_postdata();
+		$this->assertNotFalse( has_action( 'extrachill_after_page_content', 'extrachill_docs_render_feedback' ) );
 		$this->assertNotFalse( has_action( 'extrachill_after_post_content', 'extrachill_docs_render_feedback' ) );
 		$article = $this->render(
 			static function (): void {
