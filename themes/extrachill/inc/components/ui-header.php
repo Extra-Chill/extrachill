@@ -2,8 +2,8 @@
 /**
  * Header scroll behavior for the `extrachill/ui` store (`header` piece).
  *
- * On phones the pinned header slides away on scroll down and returns on
- * scroll up. The piece (assets/js/ui/header.js) toggles `is-scrolled-away` on
+ * On phones the masthead stays pinned while the secondary header slides away
+ * on scroll down and returns on scroll up. The piece (assets/js/ui/header.js) toggles `is-scrolled-away` on
  * `.site-header-sticky`; style.css owns the motion and the breakpoint.
  *
  * @package ExtraChill

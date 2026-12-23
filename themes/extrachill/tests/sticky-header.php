@@ -62,7 +62,7 @@ sticky_header_require( $wrapper_close < strpos( $header, '<main' ), '.site-heade
 sticky_header_require( sticky_header_declares( $css, 'body.sticky-header .site-header-sticky', 'position', 'sticky' ), 'body.sticky-header .site-header-sticky must be position: sticky.' );
 sticky_header_require( sticky_header_declares( $css, 'body.sticky-header .site-header-sticky', 'top', '0' ), 'body.sticky-header .site-header-sticky must pin at top: 0.' );
 sticky_header_require( sticky_header_declares( $css, 'body.admin-bar.sticky-header .site-header-sticky', 'top', 'var(--wp-admin--admin-bar--height, 0px)' ), 'The sticky header must offset below the admin bar.' );
-sticky_header_require( '' === sticky_header_declarations( $css, 'body.sticky-header #masthead' ), 'Stickiness belongs to .site-header-sticky, not #masthead alone.' );
+sticky_header_require( ! sticky_header_declares( $css, 'body.sticky-header #masthead', 'position', 'sticky' ), 'Stickiness belongs to .site-header-sticky, not #masthead alone.' );
 
 // Body overflow must never create a scroll container.
 foreach ( array( 'body', 'body.search-overlay-open' ) as $selector ) {
@@ -76,11 +76,15 @@ sticky_header_require( sticky_header_declares( $css, 'html:has(> body.search-ove
 sticky_header_require( sticky_header_declares( $css, 'body.sticky-header p.site-title', 'margin', 'var(--spacing-xs) 0' ), 'The pinned mobile header must use compact title spacing.' );
 sticky_header_require( sticky_header_declares( $css, 'body.sticky-header .secondary-header', 'padding-top', 'var(--spacing-xs)' ), 'The pinned mobile secondary header must use compact padding.' );
 
-// Hide on scroll down, reveal on scroll up.
+// Phones: the masthead stays; the secondary header hides on scroll down.
 $marker = strpos( $header, 'extrachill_ui_header_scroll()' );
 sticky_header_require( false !== $marker && $after_header < $marker && $marker < $wrapper_close, 'The scroll marker must be a child of .site-header-sticky.' );
-sticky_header_require( sticky_header_declares( $css, 'body.sticky-header .site-header-sticky.is-scrolled-away', 'transform', 'translateY(-100%)' ), 'The scrolled-away header must slide out of view.' );
-sticky_header_require( sticky_header_declares( $css, 'body.sticky-header .site-header-sticky.is-scrolled-away:has(:focus-visible)', 'transform', 'none' ), 'Keyboard focus must reveal the header.' );
-sticky_header_require( ! preg_match( '/(?:^|;)\s*(?:transform|will-change|filter)\s*:/', sticky_header_declarations( $css, 'body.sticky-header .site-header-sticky' ) ), 'The resting header must not become the containing block of the fixed search overlay.' );
+sticky_header_require( sticky_header_declares( $css, 'body.sticky-header .is-scrolled-away .secondary-header', 'transform', 'translateY(-100%)' ), 'The secondary header must tuck behind the masthead.' );
+sticky_header_require( sticky_header_declares( $css, 'body.sticky-header .is-scrolled-away .secondary-header:has(:focus-visible)', 'transform', 'none' ), 'Keyboard focus must reveal the secondary header.' );
+sticky_header_require( sticky_header_declares( $css, 'body.sticky-header #masthead', 'position', 'relative' ), 'The masthead must stack above the sliding secondary header.' );
+sticky_header_require( sticky_header_declares( $css, 'body.sticky-header .site-header-sticky.is-scrolled-away', 'pointer-events', 'none' ), 'The vacated space must not block taps.' );
+foreach ( array( '#masthead', 'body.sticky-header #masthead', 'body.sticky-header .site-header-sticky', 'body.sticky-header .site-header-sticky.is-scrolled-away' ) as $selector ) {
+	sticky_header_require( ! preg_match( '/(?:^|;)\s*(?:transform|will-change|filter)\s*:/', sticky_header_declarations( $css, $selector ) ), "$selector must stay pinned and must not become the containing block of the fixed search overlay." );
+}
 
 echo "PASS: sticky header\n";
