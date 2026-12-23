@@ -1,12 +1,37 @@
 <?php
 /**
- * Integration tests for optional auth dependency boundaries.
+ * Integration tests for the auth transports over the real extrachill-users and wp-native-auth services.
  *
  * @package ExtraChill\API\Tests
  */
 
-/** Verifies API auth adapters fail closed without extrachill-users. */
+require_once WP_PLUGIN_DIR . '/extrachill-users/tests/support/OAuthFlowFixtures.php';
+
+/** Verifies the API auth adapters validate input and return Users results unchanged. */
 class AuthRoutesTest extends WP_UnitTestCase {
+
+	use ExtraChill_Users_OAuth_Flow_Fixtures;
+
+	/** @var array<string,mixed> */
+	private $original_server;
+
+	/** Sign in as the native app does; web clients need a Turnstile answer. */
+	public function set_up() {
+		parent::set_up();
+		$this->original_server             = $_SERVER;
+		$_SERVER['HTTP_EXTRACHILL_CLIENT'] = 'app';
+		$this->set_up_oauth();
+		// Login counts failures; the default store needs an object cache.
+		add_filter( 'extrachill_rate_limit_store', static fn() => static fn() => 0 );
+	}
+
+	/** Drop the login state and the test challenge policy. */
+	public function tear_down() {
+		wp_native_auth_unregister_challenge_policy( 'two-factor-test' );
+		$this->tear_down_oauth();
+		$_SERVER = $this->original_server;
+		parent::tear_down();
+	}
 
 	/** Registration transports expose default-off newsletter consent. */
 	public function test_registration_routes_declare_default_off_newsletter_consent() {
@@ -124,102 +149,73 @@ class AuthRoutesTest extends WP_UnitTestCase {
 		}
 	}
 
-	/** Apple fails closed when the Users service is absent. */
-	public function test_apple_fails_closed_without_users_dependency() {
-		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/apple' );
-		$request->set_body_params( array(
-			'identity_token' => 'apple-token',
-			'nonce'          => 'raw-nonce',
-			'device_id'      => '550e8400-e29b-41d4-a716-446655440000',
-		) );
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 500, $response->get_status() );
-		$this->assertSame( 'extrachill_dependency_missing', $response->get_data()['code'] );
-	}
+	/** Apple validates the device through Users before it asks Apple for anything. */
+	public function test_apple_rejects_an_invalid_device_before_the_service() {
+		$response = rest_do_request( $this->apple_request( array( 'device_id' => 'not-a-uuid' ) ) );
 
-	/**
-	 * Apple validates UUIDs through Users and delegates successful requests unchanged.
-	 */
-	public function test_apple_service_boundary() {
-		require __DIR__ . '/fixtures/apple-service.php';
-		$this->set_apple_configured( true );
-
-		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/apple' );
-		$request->set_body_params( array(
-			'identity_token' => 'apple-token',
-			'nonce'          => 'raw-nonce',
-			'device_id'      => 'not-a-uuid',
-		) );
-		$response = rest_get_server()->dispatch( $request );
 		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'invalid_device_id', $response->get_data()['code'] );
-		$this->assertArrayNotHasKey( 'apple_service_call', $GLOBALS );
+		$this->assertSame( array(), $this->provider_requests );
+	}
 
-		$request->set_param( 'device_id', '550e8400-e29b-41d4-a716-446655440000' );
-		$response = rest_get_server()->dispatch( $request );
+	/** A verified identity token signs the member in with the submitted device and profile. */
+	public function test_apple_returns_the_users_session() {
+		$response = rest_do_request( $this->apple_request() );
+		$data     = $response->get_data();
+
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( array( 'access_token' => 'service-token' ), $response->get_data() );
-		$this->assertSame( array( 'apple-token', '550e8400-e29b-41d4-a716-446655440000', extrachill_api_auth_apple_options( $request ) ), $GLOBALS['apple_service_call'] );
+		$this->assert_usable_tokens( $data, $data['user']['id'], 'iPhone' );
+		$consent = get_user_meta( $data['user']['id'], EXTRACHILL_USERS_NEWSLETTER_CONSENT_META_KEY, true );
+		$this->assertTrue( $consent['consented'] );
+		$this->assertSame( 'app', $consent['registration_source'] );
+	}
 
-		$GLOBALS['apple_service_result'] = new WP_Error( 'invalid_apple_token', 'Invalid token.', array( 'status' => 401 ) );
+	/** A Users error keeps its code and status. */
+	public function test_apple_returns_users_errors_unchanged() {
+		$response = rest_do_request( $this->apple_request( array( 'identity_token' => 'apple-token' ) ) );
 
-		$response = rest_get_server()->dispatch( $request );
 		$this->assertSame( 401, $response->get_status() );
 		$this->assertSame( 'invalid_apple_token', $response->get_data()['code'] );
+	}
 
-		$this->set_apple_configured( false );
-		unset( $GLOBALS['apple_service_call'] );
-		$response = rest_get_server()->dispatch( $request );
+	/** Without Apple configuration the service is never reached. */
+	public function test_apple_reports_missing_configuration() {
+		delete_site_option( 'extrachill_apple_bundle_id' );
+		delete_site_option( 'extrachill_apple_client_id' );
+
+		$response = rest_do_request( $this->apple_request() );
+
 		$this->assertSame( 503, $response->get_status() );
 		$this->assertSame( 'apple_not_configured', $response->get_data()['code'] );
-		$this->assertArrayNotHasKey( 'apple_service_call', $GLOBALS );
-		unset( $GLOBALS['apple_configured'], $GLOBALS['apple_service_result'] );
-		$this->set_apple_configured( false );
+		$this->assertSame( array(), $this->provider_requests );
 	}
 
-	/**
-	 * Toggle Apple configuration for both the test double and the real
-	 * extrachill-network helper, which reads network site options.
-	 *
-	 * @param bool $configured Whether Apple sign-in should be configured.
-	 */
-	private function set_apple_configured( bool $configured ): void {
-		$GLOBALS['apple_configured'] = $configured;
+	/** Login refuses empty credentials. */
+	public function test_login_requires_credentials() {
+		$response = rest_do_request( $this->login_request( '', '' ) );
 
-		$options = array(
-			'extrachill_apple_bundle_id'   => 'com.extrachill.app',
-			'extrachill_apple_client_id'   => 'com.extrachill.web',
-			'extrachill_apple_team_id'     => 'TEAMID1234',
-			'extrachill_apple_key_id'      => 'KEYID12345',
-			'extrachill_apple_private_key' => 'test-private-key',
-		);
-		foreach ( $options as $name => $value ) {
-			if ( $configured ) {
-				update_site_option( $name, $value );
-			} else {
-				delete_site_option( $name );
-			}
-		}
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'missing_credentials', $response->get_data()['code'] );
 	}
 
-	/** Login reports the missing optional dependency before processing credentials. */
-	public function test_login_fails_closed_without_users_dependency() {
-		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/login' );
-		$result  = extrachill_api_auth_login_handler( $request );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'extrachill_dependency_missing', $result->get_error_code() );
-		$this->assertSame( 500, $result->get_error_data()['status'] );
-	}
-
-	/** Registration reports the missing optional dependency before processing input. */
-	public function test_registration_fails_closed_without_users_dependency() {
+	/** Registration refuses an invalid device before it creates an account. */
+	public function test_registration_rejects_an_invalid_device() {
+		$users   = $this->count_users_on_network();
 		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/register' );
-		$result  = extrachill_api_auth_register_handler( $request );
+		$request->set_body_params(
+			array(
+				'email'            => 'new-member@example.com',
+				'password'         => 'long-password',
+				'password_confirm' => 'long-password',
+				'device_id'        => 'not-a-uuid',
+			)
+		);
+		$response = extrachill_api_auth_register_handler( $request );
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'extrachill_dependency_missing', $result->get_error_code() );
-		$this->assertSame( 500, $result->get_error_data()['status'] );
+		$this->assertWPError( $response );
+		$this->assertSame( 'invalid_device_id', $response->get_error_code() );
+		$this->assertSame( 400, $response->get_error_data()['status'] );
+		$this->assertSame( $users, $this->count_users_on_network() );
 	}
 
 	/** The login continuation is a public POST transport. */
@@ -251,151 +247,129 @@ class AuthRoutesTest extends WP_UnitTestCase {
 		}
 	}
 
-	/** The continuation reports the missing optional dependency before processing input. */
-	public function test_login_continue_fails_closed_without_users_dependency() {
-		if ( function_exists( 'extrachill_users_continue_login_with_tokens' ) ) {
-			$this->markTestSkipped( 'extrachill-users is loaded.' );
-		}
+	/**
+	 * A challenged login returns the challenge untouched; the continuation validates the device and
+	 * hands the response over unchanged, and re-challenges, errors and sessions come back unchanged.
+	 */
+	public function test_challenged_login_continues_through_users() {
+		$user      = $this->community_member( 'challenged@example.com' );
+		$challenge = array(
+			'type'      => 'two_factor',
+			'provider'  => 'Two_Factor_Totp',
+			'providers' => array(
+				array(
+					'key'    => 'Two_Factor_Totp',
+					'label'  => 'Authenticator app',
+					'resend' => false,
+				),
+			),
+		);
+		$responses = array();
+		$results   = array(
+			array( 'status' => 'code_sent' ) + $challenge,
+			new WP_Error(
+				'two_factor_too_fast',
+				'Slow down.',
+				array(
+					'status'      => 429,
+					'retry_after' => 30,
+				)
+			),
+			true,
+		);
+		wp_set_password( 'correct-password', $user->ID );
+		wp_native_auth_register_challenge_policy(
+			'two-factor-test',
+			static fn() => $challenge,
+			static function ( $challenged, $response ) use ( &$responses, &$results ) {
+				$responses[] = $response;
+				return array_shift( $results );
+			}
+		);
 
-		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/login/continue' );
-		$result  = extrachill_api_auth_login_continue_handler( $request );
+		$response = rest_do_request( $this->login_request( $user->user_login, 'correct-password' ) );
+		$login    = $response->get_data();
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertTrue( $login['challenge_required'] );
+		$this->assertSame( 'two-factor-test', $login['challenge_policy'] );
+		$this->assertSame( $challenge, $login['challenge'] );
+		$this->assertArrayNotHasKey( 'access_token', $login );
+		$this->assert_not_signed_in( $user->ID );
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'extrachill_dependency_missing', $result->get_error_code() );
-		$this->assertSame( 500, $result->get_error_data()['status'] );
+		$token    = $login['continuation_token'];
+		$response = rest_do_request( $this->continue_request( $token, 'not-a-uuid' ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'invalid_device_id', $response->get_data()['code'] );
+		$this->assertSame( array(), $responses );
+
+		$response = rest_do_request( $this->continue_request( $token, $this->device_id ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertTrue( $response->get_data()['challenge_required'] );
+		$this->assertSame( 'code_sent', $response->get_data()['challenge']['status'] );
+		$this->assertSame( $token, $response->get_data()['continuation_token'] );
+
+		$response = rest_do_request( $this->continue_request( $token, $this->device_id ) );
+		$this->assertSame( 429, $response->get_status() );
+		$this->assertSame( 'two_factor_too_fast', $response->get_data()['code'] );
+		$this->assertSame( 30, $response->get_data()['data']['retry_after'] );
+
+		$response = rest_do_request( $this->continue_request( $token, $this->device_id ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assert_usable_tokens( $response->get_data(), $user->ID, 'iPhone' );
+		$this->assertSame( array_fill( 0, 3, $this->code() ), $responses );
 	}
 
-	/**
-	 * The continuation validates the device and hands the response to Users
-	 * unchanged; Users-owned results and errors come back unchanged.
-	 */
-	public function test_login_continue_service_boundary() {
-		require_once __DIR__ . '/fixtures/login-continue-service.php';
-		if ( ! $this->continue_service_is_double() ) {
-			$this->markTestSkipped( 'The real extrachill-users continuation service is loaded.' );
-		}
+	/** The submitted code. */
+	private function code(): array {
+		return array(
+			'provider' => 'Two_Factor_Totp',
+			'code'     => '123456',
+		);
+	}
 
+	/** Build an Apple sign-in; the token is signed by the provider key Users fetches. */
+	private function apple_request( array $params = array() ): WP_REST_Request {
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/apple' );
+		$request->set_body_params(
+			$params + array(
+				'identity_token'      => $this->sign( $this->apple_claims() ),
+				'nonce'               => 'raw-nonce',
+				'device_id'           => $this->device_id,
+				'device_name'         => 'iPhone',
+				'registration_source' => 'app',
+				'newsletter_consent'  => true,
+			)
+		);
+		return $request;
+	}
+
+	/** Build a password login. */
+	private function login_request( string $identifier, string $password ): WP_REST_Request {
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/login' );
+		$request->set_body_params(
+			array(
+				'identifier'  => $identifier,
+				'password'    => $password,
+				'device_id'   => $this->device_id,
+				'device_name' => 'iPhone',
+			)
+		);
+		return $request;
+	}
+
+	/** Build a JSON continuation. */
+	private function continue_request( string $token, string $device_id ): WP_REST_Request {
 		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/login/continue' );
 		$request->set_header( 'Content-Type', 'application/json' );
 		$request->set_body(
 			wp_json_encode(
 				array(
-					'continuation_token' => 'continuation-token',
-					'device_id'          => 'not-a-uuid',
-					'challenge_response' => array(
-						'provider' => 'Two_Factor_Totp',
-						'code'     => '123456',
-					),
+					'continuation_token' => $token,
+					'device_id'          => $device_id,
+					'challenge_response' => $this->code(),
 				)
 			)
 		);
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'invalid_device_id', $response->get_data()['code'] );
-		$this->assertArrayNotHasKey( 'login_continue_service_call', $GLOBALS );
-
-		$request->set_body(
-			wp_json_encode(
-				array(
-					'continuation_token' => 'continuation-token',
-					'device_id'          => '550e8400-e29b-41d4-a716-446655440000',
-					'challenge_response' => array(
-						'provider' => 'Two_Factor_Totp',
-						'code'     => '123456',
-					),
-				)
-			)
-		);
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( array( 'access_token' => 'service-token' ), $response->get_data() );
-		$this->assertSame(
-			array(
-				'continuation-token',
-				'550e8400-e29b-41d4-a716-446655440000',
-				array(
-					'provider' => 'Two_Factor_Totp',
-					'code'     => '123456',
-				),
-			),
-			$GLOBALS['login_continue_service_call']
-		);
-
-		$rechallenge = $this->challenge_response();
-
-		$rechallenge['challenge']['status']       = 'code_sent';
-		$GLOBALS['login_continue_service_result'] = $rechallenge;
-
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( $rechallenge, $response->get_data() );
-
-		$GLOBALS['login_continue_service_result'] = new WP_Error(
-			'two_factor_too_fast',
-			'Slow down.',
-			array(
-				'status'      => 429,
-				'retry_after' => 30,
-			)
-		);
-
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 429, $response->get_status() );
-		$this->assertSame( 'two_factor_too_fast', $response->get_data()['code'] );
-		$this->assertSame( 30, $response->get_data()['data']['retry_after'] );
-
-		unset( $GLOBALS['login_continue_service_call'], $GLOBALS['login_continue_service_result'] );
-	}
-
-	/** /auth/login returns a challenge from Users untouched. */
-	public function test_login_returns_the_challenge_untouched() {
-		require_once __DIR__ . '/fixtures/login-continue-service.php';
-		if ( ! $this->continue_service_is_double() ) {
-			$this->markTestSkipped( 'The real extrachill-users login service is loaded.' );
-		}
-
-		$GLOBALS['login_service_result'] = $this->challenge_response();
-
-		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/login' );
-		$request->set_param( 'identifier', 'chubes' );
-		$request->set_param( 'password', 'password' );
-		$request->set_param( 'device_id', '550e8400-e29b-41d4-a716-446655440000' );
-		$response = extrachill_api_auth_login_handler( $request );
-
-		$this->assertInstanceOf( WP_REST_Response::class, $response );
-		$this->assertSame( $this->challenge_response(), $response->get_data() );
-		unset( $GLOBALS['login_service_result'] );
-	}
-
-	/** Whether the Users continuation service is this suite's double. */
-	private function continue_service_is_double(): bool {
-		$function = new ReflectionFunction( 'extrachill_users_continue_login_with_tokens' );
-
-		return str_contains( (string) $function->getFileName(), '/fixtures/' );
-	}
-
-	/**
-	 * A two-factor challenge as returned by Users.
-	 *
-	 * @return array<string,mixed>
-	 */
-	private function challenge_response(): array {
-		return array(
-			'challenge_required'      => true,
-			'challenge_policy'        => 'two-factor',
-			'challenge'               => array(
-				'type'      => 'two_factor',
-				'provider'  => 'Two_Factor_Totp',
-				'providers' => array(
-					array(
-						'key'    => 'Two_Factor_Totp',
-						'label'  => 'Authenticator app',
-						'resend' => false,
-					),
-				),
-			),
-			'continuation_token'      => 'continuation-token',
-			'continuation_expires_at' => '2030-01-01T00:00:00+00:00',
-		);
+		return $request;
 	}
 }

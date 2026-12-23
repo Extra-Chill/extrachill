@@ -4,13 +4,25 @@
   "php_version": "8.5",
   "extensions": {
     "wordpress": {
+      "database_type": "mysql",
       "settings": {
-        "validation_dependencies": ["../extrachill-network"],
+        "validation_dependencies": [
+          { "source_type": "github", "repo": "Extra-Chill/data-machine", "slug": "data-machine-events", "package_path": "plugins/data-machine-events" },
+          { "source_type": "github", "repo": "Extra-Chill/wp-native", "slug": "wp-native-auth", "package_path": "plugins/wp-native-auth" },
+          "../extrachill-network",
+          "../extrachill-users",
+          "../extrachill-link-pages",
+          "../extrachill-artist-platform",
+          "../extrachill-events"
+        ],
+        "wp_codebox_database_service": {
+          "provider": "docker",
+          "engine": "mysql"
+        },
         "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,
         "wp_codebox_extra_plugins": [
-          { "source": "../extrachill-artist-platform", "slug": "extrachill-artist-platform", "pluginFile": "extrachill-artist-platform/contract.php", "activate": false },
-          { "source": "../extrachill-events", "slug": "extrachill-events", "pluginFile": "extrachill-events/contract.php", "activate": false }
+          { "source": "../extrachill-link-pages/tests/support/harness-topology", "slug": "ec-link-pages-harness-topology", "loadAs": "mu-plugin" }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed"
       }

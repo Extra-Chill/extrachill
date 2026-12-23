@@ -248,6 +248,7 @@ function extrachill_api_media_upload_handler( WP_REST_Request $request ) {
 	$attachment_id  = wp_insert_attachment( $attachment, $upload_result['file'], $parent_post_id, true );
 
 	if ( is_wp_error( $attachment_id ) ) {
+		wp_delete_file( $upload_result['file'] );
 		return $attachment_id;
 	}
 
@@ -261,7 +262,12 @@ function extrachill_api_media_upload_handler( WP_REST_Request $request ) {
 	}
 
 	// Assign to target based on context
-	$old_attachment_id = extrachill_api_media_assign( $context, $target_id, $attachment_id );
+	try {
+		$old_attachment_id = extrachill_api_media_assign( $context, $target_id, $attachment_id );
+	} catch ( Throwable $error ) {
+		wp_delete_attachment( $attachment_id, true );
+		throw $error;
+	}
 	if ( is_wp_error( $old_attachment_id ) ) {
 		wp_delete_attachment( $attachment_id, true );
 		return $old_attachment_id;

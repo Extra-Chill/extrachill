@@ -5,8 +5,12 @@
  * @package ExtraChill\API\Tests
  */
 
+require_once dirname( __DIR__, 3 ) . '/support/RestoresAbilities.php';
+
 /** Exercises the current ability-backed event submission contract. */
 class Event_SubmissionsTest extends WP_UnitTestCase {
+
+	use ExtraChill_API_Restores_Abilities;
 
 	/** @var array */
 	private $ability_inputs = array();
@@ -28,6 +32,7 @@ class Event_SubmissionsTest extends WP_UnitTestCase {
 			);
 		}
 
+		$this->remove_ability( 'extrachill/submit-event' );
 		WP_Abilities_Registry::get_instance()->register(
 			'extrachill/submit-event',
 			array(

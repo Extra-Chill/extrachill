@@ -2,18 +2,22 @@
 /**
  * REST transport tests for the artist claims bridge (extrachill#2334).
  *
- * The managed API runtime does not load extrachill-artist-platform, exactly
- * like the Events site, so `extrachill/submit-artist-claim` is not registered
- * here and the real extrachill-network helper forwards over the HTTP
- * loopback. The loopback is intercepted with `pre_http_request`.
+ * Sites other than the artist site do not run extrachill-artist-platform, so
+ * each test removes `extrachill/submit-artist-claim` and the real
+ * extrachill-network helper forwards over the HTTP loopback. The loopback is
+ * intercepted with `pre_http_request`.
  *
  * @package ExtraChill\API\Tests
  */
+
+require_once dirname( __DIR__, 3 ) . '/support/RestoresAbilities.php';
 
 /**
  * Exercises registration, the logged-in gate, input mapping and owner-site forwarding.
  */
 class Artist_Claims_RouteTest extends WP_UnitTestCase {
+
+	use ExtraChill_API_Restores_Abilities;
 
 	/** @var array<int, array{url: string, args: array}> Loopback requests seen. */
 	private $requests = array();
@@ -26,6 +30,7 @@ class Artist_Claims_RouteTest extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
+		$this->remove_ability( 'extrachill/submit-artist-claim' );
 		do_action( 'rest_api_init' );
 		$this->requests = array();
 		$this->reply    = $this->http_response(
@@ -91,7 +96,7 @@ class Artist_Claims_RouteTest extends WP_UnitTestCase {
 	}
 
 	public function test_claims_forward_to_the_artist_site_as_the_current_user() {
-		$this->assertFalse( wp_has_ability( 'extrachill/submit-artist-claim' ), 'Like Events, this runtime has no artist-platform.' );
+		$this->assertFalse( wp_has_ability( 'extrachill/submit-artist-claim' ), 'Like Events, this site has no artist-platform.' );
 		$user = self::factory()->user->create();
 		wp_set_current_user( $user );
 

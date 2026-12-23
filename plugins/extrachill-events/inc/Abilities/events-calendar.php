@@ -362,7 +362,11 @@ function extrachill_events_transform_calendar_response( array $result ): array {
 
 		$events = array();
 		foreach ( $group['events'] ?? array() as $event ) {
-			$events[] = extrachill_events_transform_calendar_event( $serializer->serialize_contract_occurrence( $event ) );
+			$occurrence = $serializer->serialize_contract_occurrence( $event );
+			// The portable contract omits the original listing; only the full occurrence carries it.
+			$source                        = $serializer->serialize_occurrence( $event )['event']['source'] ?? null;
+			$occurrence['event']['source'] = empty( $source['url'] ) ? null : $source;
+			$events[]                      = extrachill_events_transform_calendar_event( $occurrence );
 		}
 
 		$dates[] = array(

@@ -5,8 +5,12 @@
  * @package ExtraChill\API\Tests
  */
 
+require_once dirname( __DIR__, 3 ) . '/support/RestoresAbilities.php';
+
 /** Exercises extrachill_api_gate_calendar_ticket_urls() in isolation, without the calendar ability. */
 class Calendar_TicketUrlTest extends WP_UnitTestCase {
+
+	use ExtraChill_API_Restores_Abilities;
 
 	/** @var array<int, array<string, mixed>> */
 	private $resolution_inputs = array();
@@ -17,6 +21,7 @@ class Calendar_TicketUrlTest extends WP_UnitTestCase {
 	/** Reset controlled state. */
 	public function set_up() {
 		parent::set_up();
+		$this->remove_ability( EXTRACHILL_API_TICKET_REDIRECT_ABILITY );
 		$this->resolution_inputs = array();
 		$this->resolution_queue  = array();
 	}

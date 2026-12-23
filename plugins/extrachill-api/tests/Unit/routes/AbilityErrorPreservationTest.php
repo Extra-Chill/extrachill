@@ -5,8 +5,12 @@
  * @package ExtraChill\API\Tests
  */
 
+require_once dirname( __DIR__, 2 ) . '/support/RestoresAbilities.php';
+
 /** Verifies canonical ability errors and successful response envelopes. */
 final class AbilityErrorPreservationTest extends WP_UnitTestCase {
+
+	use ExtraChill_API_Restores_Abilities;
 
 	/** @var array<string, mixed> */
 	private $ability_results = array();

@@ -5,10 +5,14 @@
  * @package ExtraChill\API\Tests
  */
 
+require_once dirname( __DIR__, 3 ) . '/support/RestoresAbilities.php';
+
 /**
  * Exercises the registered Extra Chill transport, including REST validation.
  */
 class Concert_Tracking_RoutesTest extends WP_UnitTestCase {
+
+	use ExtraChill_API_Restores_Abilities;
 
 	/**
 	 * History ability inputs.
@@ -458,9 +462,7 @@ class Concert_Tracking_RoutesTest extends WP_UnitTestCase {
 	 * @param callable $callback Execute callback.
 	 */
 	private function register_test_ability( $name, array $properties, $callback ) {
-		if ( wp_has_ability( $name ) ) {
-			$this->fail( 'Unexpected ability dependency already registered: ' . $name );
-		}
+		$this->remove_ability( $name );
 
 		$ability = WP_Abilities_Registry::get_instance()->register(
 			$name,
