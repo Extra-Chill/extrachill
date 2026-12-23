@@ -184,6 +184,7 @@ function extrachill_shop_setup_product_variations( $product_id, $sizes, $price =
 	if ( is_wp_error( $type_result ) ) {
 		return $type_result;
 	}
+	extrachill_shop_forget_product_type( $product_id );
 
 	$size_slugs = array();
 	foreach ( $sizes as $size_data ) {
@@ -316,6 +317,22 @@ function extrachill_shop_setup_product_variations( $product_id, $sizes, $price =
 }
 
 /**
+ * Drop WooCommerce's cached product type after writing the type term directly.
+ *
+ * WooCommerce only clears it when a product object is saved, so a product that
+ * just got sizes would still load as a simple product and could not be bought
+ * by size.
+ *
+ * @param int $product_id Product ID.
+ * @return void
+ */
+function extrachill_shop_forget_product_type( $product_id ): void {
+	if ( class_exists( 'WC_Cache_Helper' ) ) {
+		WC_Cache_Helper::invalidate_cache_group( 'product_' . $product_id );
+	}
+}
+
+/**
  * Convert a variable product back to a simple product.
  *
  * Deletes all variations and resets the product type and attributes.
@@ -339,6 +356,7 @@ function extrachill_shop_convert_to_simple_product( $product_id ): void {
 	}
 
 	wp_set_object_terms( $product_id, 'simple', 'product_type' );
+	extrachill_shop_forget_product_type( $product_id );
 	delete_post_meta( $product_id, '_product_attributes' );
 
 	if ( taxonomy_exists( 'pa_size' ) ) {

@@ -9,7 +9,7 @@ namespace {
 	use PHPUnit\Framework\TestCase;
 
 	require_once __DIR__ . '/ShippingRecoveryTest.php';
-	require_once __DIR__ . '/CheckoutRobustnessTest.php';
+	require_once __DIR__ . '/fixtures/ticket-wc-orders.php';
 	require_once __DIR__ . '/fixtures/class-stripe-refund.php';
 	require_once dirname( __DIR__ ) . '/inc/core/seller-storefront.php';
 	if ( ! class_exists( 'WC_Product' ) ) {
