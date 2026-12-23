@@ -391,7 +391,8 @@ class ExperimentsCommand {
 		}
 		$flattened = array();
 		foreach ( $rows as $row ) {
-			$row = (array) $row;
+			// WP-CLI refuses a field the first row lacks.
+			$row = array_merge( array_fill_keys( $fields, '' ), (array) $row );
 			foreach ( $row as $key => $value ) {
 				if ( is_array( $value ) || is_object( $value ) ) {
 					$row[ $key ] = wp_json_encode( $value );
