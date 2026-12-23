@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.101.1] - 2026-12-23
+
+### Changed
+- use the Agents API approval store and resolver
+
 ## [0.101.0] - 2026-12-23
 
 ### Added
