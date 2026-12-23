@@ -84,7 +84,7 @@
           "EC_LINK_PAGE_STORAGE_BLOG_ID": 1
         },
         "validation_dependencies": [
-          "/tmp/aa/data-machine/plugins/data-machine",
+          "data-machine",
           {
             "source_type": "github",
             "repo": "Extra-Chill/data-machine",
