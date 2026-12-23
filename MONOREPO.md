@@ -24,9 +24,9 @@ The [documentation map](docs/README.md) defines where user help, developer refer
 
 ## CI
 
-`homeboy.yml` runs each changed component's own lint and tests (homeboy-action `components: changed`), reported as one `homeboy / Components` check, plus a `Site infrastructure` job for `deploy/` and the rig. `journeys.yml` boots the network from this checkout and runs the user journeys.
+`homeboy.yml` runs each changed component's own lint and tests on PRs, and also those of the components that depend on it on `main` (homeboy-action `components: changed`), reported as one `homeboy / Components` check, plus a `Site infrastructure` job for `deploy/` and the rig. `journeys.yml` boots the network from this checkout and runs the user journeys.
 
-PRs squash-merge directly into `main` once the three required checks pass: `homeboy / Components`, `Site infrastructure` and `Journeys on the network rig`. A PR does not have to be up to date with `main`, so two PRs can pass separately and break together. The `homeboy.yml` run on `main` is there to catch that. Each merge gets its own run, which checks what that merge changed and is never cancelled by a newer push. Release commits skip it, because they only change versions and changelogs.
+PRs squash-merge directly into `main` once the three required checks pass: `homeboy / Components`, `Site infrastructure` and `Journeys on the network rig`. A PR does not have to be up to date with `main`, so two PRs can pass separately and break together. A PR can also break a component that depends on the one it changes, which its own checks do not test. The `homeboy.yml` run on `main` is there to catch both. It fails only for problems the merge introduced, and a failure alerts #alerts, because the next merge can pass while `main` is still broken. Each merge gets its own run, which checks what that merge changed and is never cancelled by a newer push. Release commits skip it, because they only change versions and changelogs.
 
 Journeys run on `main` after the merge, not on PRs, where `Journeys on the network rig` passes without running any. **A broken journey is therefore found after the merge and can already have been released.** For a change that could break one, run them before merging: `gh workflow run journeys.yml --ref <branch>`.
 
