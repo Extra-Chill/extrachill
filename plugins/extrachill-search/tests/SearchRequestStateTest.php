@@ -377,7 +377,7 @@ class SearchRequestStateTest extends SearchNetworkTestCase {
 		$first = $this->request( 's=AI+music&search_scope=network' )['results'][0];
 		$this->assertSame( self::$ids['thread'], $first['ID'] );
 		$this->assertSame( 2, $first['matching_replies'], 'The topic does not count as a reply.' );
-		$this->assertSame( get_blog_permalink( self::$community, self::$ids['thread'] ), $first['permalink'], 'A topic card links to the topic, not to a reply.' );
+		$this->assertSame( get_home_url( self::$community, '/t/a-i-in-music/' ), $first['permalink'], 'A topic card links straight to the topic, not to a reply or a redirect.' );
 
 		$raw = extrachill_network_search( 'AI music', array( self::COMMUNITY_HOST ) );
 		$this->assertCount( 5, $raw, 'Callers that do not group still get every hit.' );
