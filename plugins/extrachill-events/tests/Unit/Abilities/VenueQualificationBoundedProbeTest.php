@@ -500,6 +500,13 @@ class VenueQualificationBoundedProbeTest extends TestCase {
 			),
 			QualifyFingerprinter::probe_inputs( $advertised, null )
 		);
+		$this->assertSame(
+			array(
+				'max_pages'          => 1,
+				'max_detail_follows' => 8,
+			),
+			QualifyFingerprinter::probe_inputs( $advertised, null, 8 )
+		);
 	}
 }
 
@@ -589,8 +596,8 @@ class BoundedProbeTestQualifier extends VenueQualificationAbilities {
 		);
 	}
 
-	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null ): array {
-		unset( $handler_config );
+	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null, int $max_detail_follows = 0 ): array {
+		unset( $handler_config, $max_detail_follows );
 		$this->fetches[]  = $url;
 		$started          = $this->test_clock->now;
 		$this->attempts[] = array(

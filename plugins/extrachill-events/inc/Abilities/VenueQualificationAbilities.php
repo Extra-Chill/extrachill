@@ -11,6 +11,8 @@
  * 2. Crawl the homepage for event page links and test each
  * 3. Probe common URL patterns (/events, /calendar, /shows) and test each
  * 4. Check for WordPress Tribe Events API
+ * 5. When none of those qualified, let the best raw-HTML listings follow a
+ *    few of their links to per-show pages (extrachill#2992)
  *
  * Guessed paths (3, 4) get one status fetch first; a 404/410/403 ends the
  * candidate without a scraper run. Single-event detail links walk last and
@@ -136,9 +138,10 @@ class VenueQualificationAbilities {
 
 	/**
 	 * Most scraper attempts one qualification may make, across the candidate
-	 * walk (including the tiered-fetch bypass) and the rendered-candidate
-	 * walk. MAX_RENDERED_CANDIDATES of these are reserved for the headless
-	 * pass, so the plain walk stops at the difference (extrachill#2353).
+	 * walk (including the tiered-fetch bypass), the detail-follow pass and
+	 * the rendered-candidate walk. MAX_RENDERED_CANDIDATES of these are
+	 * reserved for the latter two, so the plain walk stops at the difference
+	 * (extrachill#2353).
 	 */
 	public const MAX_SCRAPER_ATTEMPTS = 20;
 
@@ -173,6 +176,11 @@ class VenueQualificationAbilities {
 	 * also ranked behind every listing-like candidate (extrachill#2357).
 	 */
 	public const MAX_DETAIL_LINK_CANDIDATES = 2;
+
+	/**
+	 * Most listing candidates the detail-follow pass probes again.
+	 */
+	public const MAX_DETAIL_FOLLOW_CANDIDATES = 2;
 
 	/**
 	 * Candidate methods that are blind guesses at a URL and therefore get a
@@ -619,6 +627,17 @@ class VenueQualificationAbilities {
 			}
 		}
 
+		// ---- Detail-follow pass over the raw-HTML listings just walked. ----
+		if ( '' === $short_circuit_method ) {
+			$followed = $this->followListingDetailPages( $url, $fingerprint, $scrapes, $deadline, $flow_context );
+			if ( 'timeout' === $followed ) {
+				return $this->deadline_result( $url, $name, $fingerprint, $started_at, 'detail_follow', $home, $scrapes, $persist_verdict );
+			}
+			if ( 'blocked' === $followed ) {
+				$short_circuit_method = 'fetch_blocked';
+			}
+		}
+
 		/*
 		 * ---- Headless render retry for unsupported_source / bot_blocked. ----
 		 * The plain walk read the server HTML. JS-built sites ship an empty
@@ -652,6 +671,178 @@ class VenueQualificationAbilities {
 	}
 
 	/**
+	 * Probe the best raw-HTML listings again, this time following a few of
+	 * their links to per-show pages (extrachill#2992).
+	 *
+	 * The candidate walk makes no detail-page follows, so a listing whose
+	 * Event data lives only on the linked pages reads as raw HTML there. This
+	 * pass runs once, only when the walk did not qualify the source, over at
+	 * most MAX_DETAIL_FOLLOW_CANDIDATES listings (within MAX_SCRAPER_ATTEMPTS)
+	 * and FOLLOW_UP_MAX_DETAIL_FOLLOWS follows each.
+	 *
+	 * Only a qualifying attempt joins `extractor_attempts`. Anything less is
+	 * kept in fingerprint['detail_follow_pass'], so a stray linked event
+	 * cannot displace the verdict the walk already supports (e.g. a flyer).
+	 *
+	 * @param string     $url          Submitted URL.
+	 * @param array      $fingerprint  Fingerprint, updated in place.
+	 * @param array      $scrapes      Raw scrapes keyed by URL, updated in place.
+	 * @param float|null $deadline     Absolute deadline, or null.
+	 * @param array|null $flow_context Persisted flow context, when supplied.
+	 * @return string skipped|qualified|unqualified|blocked|timeout
+	 */
+	private function followListingDetailPages( string $url, array &$fingerprint, array &$scrapes, ?float $deadline, ?array $flow_context ): string {
+		$candidates = $this->detailFollowCandidates( $fingerprint['extractor_attempts'] );
+		$candidates = array_slice( $candidates, 0, max( 0, self::MAX_SCRAPER_ATTEMPTS - self::scraper_attempts_made( $fingerprint ) ) );
+		if ( empty( $candidates ) ) {
+			return 'skipped';
+		}
+
+		$trigger = $this->provisionalVerdict( $fingerprint );
+		if ( QualifyVerdict::QUALIFIED_STRUCTURED === $trigger ) {
+			return 'skipped';
+		}
+
+		$record  = array(
+			'trigger'            => $trigger,
+			'max_detail_follows' => QualifyFingerprinter::FOLLOW_UP_MAX_DETAIL_FOLLOWS,
+			'events_found'       => 0,
+			'attempts'           => array(),
+		);
+		$outcome = 'unqualified';
+		$total   = count( $candidates );
+		foreach ( $candidates as $index => $candidate ) {
+			if ( $this->deadlinePassed( $deadline ) ) {
+				break;
+			}
+
+			// One extra slot keeps a share of the budget for the headless retry.
+			$listing_url = $candidate['url'];
+			$attempt     = $this->runExtractorAttempt(
+				$listing_url,
+				null !== $flow_context ? $flow_context['handler_config'] : null,
+				$this->attemptDeadline( $deadline, $total - $index + 1 ),
+				QualifyFingerprinter::FOLLOW_UP_MAX_DETAIL_FOLLOWS
+			);
+			$events      = QualifyVerdictResolver::structured_event_count( $attempt );
+
+			$record['events_found'] = max( $record['events_found'], $events );
+			$record['attempts'][]   = array_merge(
+				array(
+					'url'    => $listing_url,
+					'method' => $candidate['method'],
+					'name'   => (string) ( $attempt['name'] ?? '' ),
+					'events' => $events,
+				),
+				array_intersect_key( $attempt, array_flip( array( 'error', 'error_message', 'fetch_block' ) ) )
+			);
+
+			if ( self::record_fetch_block( $fingerprint, $attempt, $listing_url, 'scraper' ) ) {
+				$outcome = 'blocked';
+				break;
+			}
+
+			if ( $events >= QualifyVerdict::MIN_EVENTS_FOR_STRUCTURED_QUALIFICATION ) {
+				if ( null !== $flow_context && $listing_url === $url ) {
+					$attempt                           = QualifyFingerprinter::add_production_eligibility( $attempt, $flow_context );
+					$fingerprint['production_context'] = $attempt['production_context'];
+				}
+				if ( isset( $attempt['_scrape'] ) ) {
+					$scrapes[ $listing_url ] = $attempt['_scrape'];
+				}
+				unset( $attempt['_diagnostic_identifiers'], $attempt['_scrape'] );
+				$attempt['method']                   = 'detail_follow';
+				$attempt['link_text']                = $candidate['link_text'];
+				$fingerprint['extractor_attempts'][] = $attempt;
+
+				$outcome = 'qualified';
+				break;
+			}
+		}
+
+		// A pass the deadline cut short is inconclusive, not a negative.
+		if ( 'unqualified' === $outcome && $this->deadlinePassed( $deadline ) ) {
+			$outcome = 'timeout';
+		}
+
+		$record['outcome']                 = $outcome;
+		$fingerprint['detail_follow_pass'] = $record;
+
+		return $outcome;
+	}
+
+	/**
+	 * Listings worth a detail-follow probe, best first.
+	 *
+	 * Takes walked candidates that came back as raw HTML with follows capped
+	 * at zero; when the scraper accepts no follow cap, the walk already ran
+	 * its full fetch cycle. Event-like navigation links (and a submitted URL
+	 * that is one) come first, then the homepage and other navigation links,
+	 * then guessed paths. URL variants of the same page count once.
+	 *
+	 * @param array $attempts Extractor attempts from the candidate walk.
+	 * @return array<int, array{url: string, method: string, link_text: string}>
+	 */
+	private function detailFollowCandidates( array $attempts ): array {
+		$ranked = array( array(), array(), array() );
+		foreach ( $attempts as $attempt ) {
+			$listing_url = (string) ( $attempt['url'] ?? '' );
+			$method      = (string) ( $attempt['method'] ?? '' );
+			if ( 'raw_html' !== ( $attempt['payload_type'] ?? '' )
+				|| QualifyFingerprinter::PROBE_MAX_DETAIL_FOLLOWS !== ( $attempt['max_detail_follows'] ?? null )
+				|| 'tribe_api' === $method
+				|| QualifyFingerprinter::is_event_detail_url( $listing_url ) ) {
+				continue;
+			}
+
+			$rank = 2;
+			if ( in_array( $method, array( 'nav_link', 'direct' ), true ) ) {
+				$rank = QualifyFingerprinter::is_event_listing_url( $listing_url ) ? 0 : 1;
+			}
+			$ranked[ $rank ][] = array(
+				'url'       => $listing_url,
+				'method'    => $method,
+				'link_text' => (string) ( $attempt['link_text'] ?? '' ),
+			);
+		}
+
+		$unique = array();
+		foreach ( array_merge( ...$ranked ) as $candidate ) {
+			$parts = (array) wp_parse_url( $candidate['url'] );
+			$key   = strtolower( (string) ( $parts['host'] ?? '' ) )
+				. rtrim( (string) ( $parts['path'] ?? '' ), '/' )
+				. '?' . (string) ( $parts['query'] ?? '' );
+			if ( ! isset( $unique[ $key ] ) ) {
+				$unique[ $key ] = $candidate;
+			}
+		}
+
+		return array_slice( array_values( $unique ), 0, self::MAX_DETAIL_FOLLOW_CANDIDATES );
+	}
+
+	/**
+	 * Verdict the evidence collected so far would resolve to.
+	 *
+	 * @param array $fingerprint Fingerprint gathered so far.
+	 */
+	private function provisionalVerdict( array $fingerprint ): string {
+		$fingerprint['extractor_attempts'] = QualifyFingerprinter::add_platform_existence_attempts(
+			$fingerprint['platforms_detected'],
+			$fingerprint['extractor_attempts']
+		);
+		return QualifyVerdictResolver::resolve( $fingerprint )['verdict'];
+	}
+
+	/**
+	 * Scraper attempts spent so far, unqualified detail-follow probes included.
+	 *
+	 * @param array $fingerprint Fingerprint gathered so far.
+	 */
+	private static function scraper_attempts_made( array $fingerprint ): int {
+		return count( (array) $fingerprint['extractor_attempts'] ) + count( (array) ( $fingerprint['detail_follow_pass']['attempts'] ?? array() ) );
+	}
+
+	/**
 	 * Retry a would-be unsupported_source or bot_blocked verdict through
 	 * one headless render of the submitted URL.
 	 *
@@ -675,12 +866,7 @@ class VenueQualificationAbilities {
 	 * @return string skipped|budget_skipped|unavailable|failed|walked|timeout
 	 */
 	private function retryThroughHeadlessRender( string $url, string $origin, array &$fingerprint, array &$scrapes, ?float $deadline, ?array $flow_context ): string {
-		$probe                       = $fingerprint;
-		$probe['extractor_attempts'] = QualifyFingerprinter::add_platform_existence_attempts(
-			$fingerprint['platforms_detected'],
-			$fingerprint['extractor_attempts']
-		);
-		$trigger                     = QualifyVerdictResolver::resolve( $probe )['verdict'];
+		$trigger = $this->provisionalVerdict( $fingerprint );
 		if ( QualifyVerdict::UNSUPPORTED_SOURCE !== $trigger && QualifyVerdict::BOT_BLOCKED !== $trigger ) {
 			return 'skipped';
 		}
@@ -689,7 +875,7 @@ class VenueQualificationAbilities {
 			return 'timeout';
 		}
 
-		$attempt_slots = min( self::MAX_RENDERED_CANDIDATES, self::MAX_SCRAPER_ATTEMPTS - count( (array) $fingerprint['extractor_attempts'] ) );
+		$attempt_slots = min( self::MAX_RENDERED_CANDIDATES, self::MAX_SCRAPER_ATTEMPTS - self::scraper_attempts_made( $fingerprint ) );
 		$skip_reason   = '';
 		$timeout       = (float) self::HEADLESS_RENDER_TIMEOUT_SECONDS;
 		$remaining     = null;
@@ -919,14 +1105,15 @@ class VenueQualificationAbilities {
 	/**
 	 * Run one candidate URL through the scraper. Seam for tests.
 	 *
-	 * @param string     $url            Candidate URL.
-	 * @param array|null $handler_config Persisted handler configuration, when available.
-	 * @param float|null $deadline       Absolute deadline for this attempt (its share of
-	 *                                   the per-venue budget), or null when uncapped.
+	 * @param string     $url                Candidate URL.
+	 * @param array|null $handler_config     Persisted handler configuration, when available.
+	 * @param float|null $deadline           Absolute deadline for this attempt (its share of
+	 *                                       the per-venue budget), or null when uncapped.
+	 * @param int        $max_detail_follows Detail-page follows the attempt may make.
 	 * @return array Attempt record.
 	 */
-	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null ): array {
-		return QualifyFingerprinter::run_extractor_attempt( $url, $handler_config, $deadline );
+	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null, int $max_detail_follows = QualifyFingerprinter::PROBE_MAX_DETAIL_FOLLOWS ): array {
+		return QualifyFingerprinter::run_extractor_attempt( $url, $handler_config, $deadline, $max_detail_follows );
 	}
 
 	/**

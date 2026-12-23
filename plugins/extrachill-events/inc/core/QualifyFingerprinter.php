@@ -160,6 +160,12 @@ class QualifyFingerprinter {
 	/** Detail-page follows a qualification probe may make per candidate. */
 	public const PROBE_MAX_DETAIL_FOLLOWS = 0;
 
+	/**
+	 * Detail-page follows per listing in the follow-up pass: enough to reach
+	 * two linked events past a few non-event links (extrachill#2992).
+	 */
+	public const FOLLOW_UP_MAX_DETAIL_FOLLOWS = 8;
+
 	/** Longest scraper error message kept on an attempt record. */
 	public const MAX_ERROR_MESSAGE_LENGTH = 300;
 
@@ -374,16 +380,19 @@ class QualifyFingerprinter {
 	 *
 	 * When the scraper ability advertises bounded-probe inputs in its
 	 * input_schema (data-machine#4345), the attempt runs as a probe: one
-	 * listing page, no detail-page follows, and the caller's deadline. Each
-	 * input is feature-detected independently; without them the scraper
-	 * runs its full fetch cycle as before.
+	 * listing page, the caller's detail-page follow count (none by default),
+	 * and the caller's deadline. Each input is feature-detected
+	 * independently; without them the scraper runs its full fetch cycle as
+	 * before. The follow cap actually sent is kept on the attempt as
+	 * `max_detail_follows` (null when the scraper does not accept one).
 	 *
-	 * @param string     $url            URL to test.
-	 * @param array|null $handler_config Persisted handler configuration, when available.
-	 * @param float|null $deadline       Absolute Unix deadline for this attempt, or null.
+	 * @param string     $url                URL to test.
+	 * @param array|null $handler_config     Persisted handler configuration, when available.
+	 * @param float|null $deadline           Absolute Unix deadline for this attempt, or null.
+	 * @param int        $max_detail_follows Detail-page follows the attempt may make.
 	 * @return array Attempt record.
 	 */
-	public static function run_extractor_attempt( string $url, ?array $handler_config = null, ?float $deadline = null ): array {
+	public static function run_extractor_attempt( string $url, ?array $handler_config = null, ?float $deadline = null, int $max_detail_follows = self::PROBE_MAX_DETAIL_FOLLOWS ): array {
 		$attempt = array(
 			'url'                     => $url,
 			'events_url'              => $url,
@@ -398,6 +407,7 @@ class QualifyFingerprinter {
 			'exists'                  => true,
 			'matched'                 => false,
 			'source_type'             => '',
+			'max_detail_follows'      => null,
 		);
 
 		$ability = function_exists( 'wp_get_ability' )
@@ -424,7 +434,9 @@ class QualifyFingerprinter {
 			$config_properties               = (array) ( $properties['handler_config']['properties'] ?? array() );
 			$ability_input['handler_config'] = array_intersect_key( $handler_config, $config_properties );
 		}
-		$ability_input = array_merge( $ability_input, self::probe_inputs( $properties, $deadline ) );
+		$ability_input = array_merge( $ability_input, self::probe_inputs( $properties, $deadline, $max_detail_follows ) );
+
+		$attempt['max_detail_follows'] = $ability_input['max_detail_follows'] ?? null;
 
 		$result = self::execute_scraper_ability( $ability, $ability_input );
 
@@ -519,19 +531,31 @@ class QualifyFingerprinter {
 	}
 
 	/**
+	 * Whether a URL path ends in a known event-listing segment (`/events`,
+	 * `/calendar`, ...). A bare host is not event-like.
+	 *
+	 * @param string $url Absolute URL.
+	 */
+	public static function is_event_listing_url( string $url ): bool {
+		$path = self::url_path( $url );
+		return '' !== $path && '/' !== $path && self::path_is_listing_root( $path );
+	}
+
+	/**
 	 * Bounded-probe inputs the scraper ability advertises (data-machine#4345).
 	 *
-	 * @param array      $properties Scraper ability input_schema properties.
-	 * @param float|null $deadline   Absolute Unix deadline, or null.
+	 * @param array      $properties         Scraper ability input_schema properties.
+	 * @param float|null $deadline           Absolute Unix deadline, or null.
+	 * @param int        $max_detail_follows Detail-page follows the probe may make.
 	 * @return array<string, int|float> Probe inputs to merge into the ability input.
 	 */
-	public static function probe_inputs( array $properties, ?float $deadline ): array {
+	public static function probe_inputs( array $properties, ?float $deadline, int $max_detail_follows = self::PROBE_MAX_DETAIL_FOLLOWS ): array {
 		$inputs = array();
 		if ( isset( $properties['max_pages'] ) ) {
 			$inputs['max_pages'] = self::PROBE_MAX_PAGES;
 		}
 		if ( isset( $properties['max_detail_follows'] ) ) {
-			$inputs['max_detail_follows'] = self::PROBE_MAX_DETAIL_FOLLOWS;
+			$inputs['max_detail_follows'] = $max_detail_follows;
 		}
 		if ( null !== $deadline && isset( $properties['deadline'] ) ) {
 			$inputs['deadline'] = $deadline;
