@@ -140,7 +140,7 @@ class Test_Artist_Identity_Consumers extends WP_UnitTestCase {
 					'id'                => $this->broken_image,
 					'name'              => 'Broken Image',
 					'slug'              => 'broken-image',
-					'profile_image_url' => false,
+					'profile_image_url' => null,
 				),
 				array(
 					'id'                => $this->no_image,
@@ -152,7 +152,7 @@ class Test_Artist_Identity_Consumers extends WP_UnitTestCase {
 			$artists
 		);
 		$images = array_column( $artists, 'profile_image_url', 'id' );
-		$this->assertFalse( $images[ $this->broken_image ], 'An image that no longer resolves is false.' );
+		$this->assertNull( $images[ $this->broken_image ], 'A deleted image reads as no image.' );
 		$this->assertNull( $images[ $this->no_image ], 'No featured image is null.' );
 
 		$denied = $ability->execute( array( 'user_id' => $this->draft_member ) );
