@@ -66,14 +66,15 @@ final class TicketTypes {
 						'type'    => 'string',
 						'pattern' => self::TYPE_ID_PATTERN,
 					),
+					// validate_types() refuses a blank name or a zero price and says
+					// how to fix it; refusing here would show a raw schema error.
 					'name'        => array(
 						'type'      => 'string',
-						'minLength' => 1,
 						'maxLength' => 60,
 					),
 					'price_minor' => array(
 						'type'    => 'integer',
-						'minimum' => 1,
+						'minimum' => 0,
 					),
 					// 0 means no separate cap: the show's ticket quantity and capacity still apply.
 					'quantity'    => array(

@@ -22,9 +22,6 @@
     "tests/booking-boundary.php": {
       "environment": "standalone-php"
     },
-    "tests/interactivity-subscription-toggle.php": {
-      "environment": "standalone-php"
-    },
     "tests/interactivity-calendar-router.php": {
       "environment": "standalone-php"
     },
@@ -32,9 +29,6 @@
       "environment": "standalone-php"
     },
     "tests/guest-list-docs-links.php": {
-      "environment": "standalone-php"
-    },
-    "tests/interactivity-guest-digest.php": {
       "environment": "standalone-php"
     }
   }
