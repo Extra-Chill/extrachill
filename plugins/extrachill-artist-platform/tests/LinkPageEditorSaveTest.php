@@ -215,6 +215,29 @@ final class LinkPageEditorSaveTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( $stored, $this->stored_styles() );
 	}
 
+	/** Guards #1170. */
+	public function test_button_finish_saves_only_the_sent_style_and_refuses_unknown_values(): void {
+		$saved_pages = array();
+		$this->ec_inject_filter(
+			'ec_link_page_persistence_saved',
+			static function ( $page_id, $meta_keys ) use ( &$saved_pages ) {
+				if ( in_array( '_link_page_custom_css_vars', $meta_keys, true ) ) {
+					$saved_pages[] = (int) $page_id;
+				}
+			}
+		);
+		$gloss  = array( '--link-page-button-finish' => 'gloss' );
+		$result = $this->save_styles( $gloss );
+		$this->assertNotWPError( $result );
+		$this->assertSame( 'gloss', $result['css_vars']['--link-page-button-finish'] );
+		$this->assertSame( $gloss, $this->stored_styles() );
+		$this->assertSame( $this->link_page_id, $result['link_page_id'] );
+
+		$this->assertWPError( $this->save_styles( array( '--link-page-button-finish' => 'shiny' ) ) );
+		$this->assertSame( $gloss, $this->stored_styles() );
+		$this->assertSame( array( $this->link_page_id ), $saved_pages, 'An unknown finish never reaches storage.' );
+	}
+
 	/** Link Page meta belongs to the storage site, so no handler may read it directly. */
 	public function test_no_ability_handler_touches_link_page_meta_on_the_caller_site(): void {
 		$handlers = glob( dirname( __DIR__ ) . '/inc/abilities/handlers/*.php' );

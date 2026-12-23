@@ -82,4 +82,42 @@ final class SocialLinksPrimitiveTest extends LinkPagesTestCase {
 		$this->assertStringContainsString( 'extrch-socials-below', ec_render_stored_link_page_social_links( $links, 'below' ) );
 		$this->assertStringNotContainsString( 'extrch-socials-below', ec_render_stored_link_page_social_links( $links ) );
 	}
+
+	/** Sanitize one social link. */
+	private function sanitize_one( string $type, string $url ) {
+		return ec_sanitize_social_links(
+			array(
+				array(
+					'type' => $type,
+					'url'  => $url,
+				),
+			)
+		);
+	}
+
+	public function test_email_links_store_and_render_a_mailto_address(): void {
+		$this->assertSame( 'fas fa-envelope', ec_social_link_types()['email']['icon'] );
+		$mailto = 'mailto:chrisgardner@extrachill.com';
+		$bare   = $this->sanitize_one( 'email', 'chrisgardner@extrachill.com' );
+		$this->assertSame( $mailto, $bare[0]['url'] );
+		$this->assertSame( $mailto, $this->sanitize_one( 'email', $mailto )[0]['url'] );
+
+		$html = ec_render_social_links( $bare );
+		$this->assertStringContainsString( 'href="' . $mailto . '"', $html );
+		$this->assertStringContainsString( 'fas fa-envelope', $html );
+	}
+
+	public function test_email_links_take_only_addresses_and_other_types_never_do(): void {
+		$this->assertSame( 'invalid_social_url', $this->error_code( $this->sanitize_one( 'email', 'not-an-email' ) ) );
+		$this->assertWPError( $this->sanitize_one( 'email', 'https://example.com' ) );
+		$this->assertWPError( $this->sanitize_one( 'website', 'mailto:a@b.com' ) );
+	}
+
+	public function test_an_unknown_type_error_lists_the_valid_types(): void {
+		$unknown = $this->sanitize_one( 'myspace', 'https://myspace.com/x' );
+		$this->assertSame( 'invalid_social_type', $this->error_code( $unknown ) );
+		$this->assertStringContainsString( 'email', $unknown->get_error_message() );
+		$this->assertStringContainsString( 'instagram', $unknown->get_error_message() );
+		$this->assertContains( 'email', $unknown->get_error_data()['valid_types'] );
+	}
 }
