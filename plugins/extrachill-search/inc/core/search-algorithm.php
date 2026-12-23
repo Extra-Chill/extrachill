@@ -688,10 +688,9 @@ function extrachill_word_level_search_fallback( $search_term, $blog_ids, $args )
  * @return string Reply URL.
  */
 function extrachill_get_search_reply_url_fallback( $reply, $topic ) {
-	global $wpdb, $wp_rewrite;
+	global $wpdb;
 
-	$anchor = '#post-' . $reply->ID;
-	$page   = 1;
+	$page = 1;
 
 	// Community forces a flat reply loop even if the bbPress option is on.
 	// Elsewhere, bbPress renders threaded replies without pagination.
@@ -720,14 +719,29 @@ function extrachill_get_search_reply_url_fallback( $reply, $topic ) {
 		$page     = (int) ceil( $position / ( $per_page > 0 ? $per_page : 15 ) );
 	}
 
+	return extrachill_get_search_topic_url_fallback( $topic, $page ) . '#post-' . $reply->ID;
+}
+
+/**
+ * Build a topic URL when bbPress is not loaded on the requesting site.
+ *
+ * Call in the topic's blog context.
+ *
+ * @param WP_Post $topic Topic post.
+ * @param int     $page  Reply page to link to.
+ * @return string Topic URL.
+ */
+function extrachill_get_search_topic_url_fallback( $topic, $page = 1 ) {
+	global $wp_rewrite;
+
 	$structure = (string) get_option( 'permalink_structure' );
 	$has_slug  = '' !== $topic->post_name && in_array( $topic->post_status, array( 'publish', 'closed' ), true );
 	if ( '' === $structure || ! $has_slug ) {
 		$url = home_url( $has_slug ? '?topic=' . $topic->post_name : '?post_type=topic&p=' . $topic->ID );
-		return ( $page > 1 ? add_query_arg( 'paged', $page, $url ) : $url ) . $anchor;
+		return $page > 1 ? add_query_arg( 'paged', $page, $url ) : $url;
 	}
 
-	// Without the topic CPT, get_permalink() uses the regular post base.
+	// Without the topic CPT, get_permalink() cannot build the pretty URL.
 	$base = trim( (string) get_option( '_bbp_topic_slug', 't' ), '/' );
 	if ( get_option( '_bbp_include_root', false ) ) {
 		$base = trim( (string) get_option( '_bbp_root_slug', 'forums' ), '/' ) . '/' . $base;
@@ -742,7 +756,7 @@ function extrachill_get_search_reply_url_fallback( $reply, $topic ) {
 
 	// user_trailingslashit() normally uses the unswitched WP_Rewrite object.
 	$url = home_url( $path . ( str_ends_with( $structure, '/' ) ? '/' : '' ) );
-	return apply_filters( 'user_trailingslashit', $url, '' ) . $anchor;
+	return apply_filters( 'user_trailingslashit', $url, '' );
 }
 
 /**
@@ -778,6 +792,8 @@ function extrachill_hydrate_search_result( $post, $blog_id, $blog_details, $full
 				? bbp_get_reply_url( $post->ID )
 				: extrachill_get_search_reply_url_fallback( $post, $topic );
 		}
+	} elseif ( 'topic' === $post->post_type && ! function_exists( 'bbp_get_topic_permalink' ) ) {
+		$permalink = extrachill_get_search_topic_url_fallback( $post );
 	}
 
 	$taxonomies        = array();
