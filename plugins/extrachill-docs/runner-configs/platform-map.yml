@@ -163,8 +163,8 @@ plugins:
   plugins/extrachill-blog:
     platform_name: "Editorial"
     parent_slug: "blog"
-    description: "Find music stories to read, join the conversation, or pitch a story of your own."
-    audience: "readers of the Extra Chill blog and contributors pitching stories or commenting on articles"
+    description: "Find music stories to read, comment on them, or learn how to share your own music news."
+    audience: "readers of the Extra Chill blog, people commenting on articles, and artists with news to share"
     docs_subpath: "docs/user"
     runner:
       audience: "user"
