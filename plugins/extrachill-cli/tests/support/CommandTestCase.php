@@ -30,6 +30,9 @@ abstract class CommandTestCase extends \WP_UnitTestCase {
 	/** @var array<string,array[]> Inputs each ability ran with, by ability name. */
 	private array $ability_inputs = array();
 
+	/** @var array<string,array[]> Results each ability returned, by ability name. */
+	private array $ability_results = array();
+
 	/** Site keys the class needs, besides main. */
 	protected static function network_site_keys(): array {
 		return array( 'events' );
@@ -54,8 +57,9 @@ abstract class CommandTestCase extends \WP_UnitTestCase {
 
 	public function set_up() {
 		parent::set_up();
-		$this->cli            = new CliRecorder();
-		$this->ability_inputs = array();
+		$this->cli             = new CliRecorder();
+		$this->ability_inputs  = array();
+		$this->ability_results = array();
 		add_action(
 			'wp_before_execute_ability',
 			function ( $name, $input ): void {
@@ -63,6 +67,14 @@ abstract class CommandTestCase extends \WP_UnitTestCase {
 			},
 			10,
 			2
+		);
+		add_action(
+			'wp_after_execute_ability',
+			function ( $name, $input, $result ): void {
+				$this->ability_results[ $name ][] = $result;
+			},
+			10,
+			3
 		);
 	}
 
@@ -124,6 +136,11 @@ abstract class CommandTestCase extends \WP_UnitTestCase {
 	/** Inputs an ability ran with, oldest first. Calls refused before running are absent. */
 	protected function ability_inputs( string $name ): array {
 		return $this->ability_inputs[ $name ] ?? array();
+	}
+
+	/** Results an ability returned, oldest first. */
+	protected function ability_results( string $name ): array {
+		return $this->ability_results[ $name ] ?? array();
 	}
 
 	/** Run a command that must finish. */
