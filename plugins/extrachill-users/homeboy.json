@@ -11,6 +11,7 @@
         ],
         "validation_dependencies": [
           { "source_type": "wp.org", "slug": "two-factor" },
+          { "source_type": "github", "repo": "Extra-Chill/wp-native", "slug": "wp-native-auth", "package_path": "plugins/wp-native-auth" },
           "../extrachill-network",
           { "source_type": "github", "repo": "Extra-Chill/data-machine", "slug": "data-machine-events", "package_path": "plugins/data-machine-events" },
           "../extrachill-analytics"
@@ -39,6 +40,12 @@
             "source": "../extrachill-shop",
             "slug": "extrachill-shop",
             "pluginFile": "extrachill-shop/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-search",
+            "slug": "extrachill-search",
+            "pluginFile": "extrachill-search/inc/core/term-suggestions.php",
             "activate": false
           },
           {

@@ -41,7 +41,8 @@ function extrachill_users_register_get_user_artists_ability(): void {
 						'id'                => array( 'type' => 'integer' ),
 						'name'              => array( 'type' => 'string' ),
 						'slug'              => array( 'type' => 'string' ),
-						'profile_image_url' => array( 'type' => array( 'string', 'null' ) ),
+						// False when the featured image no longer resolves.
+						'profile_image_url' => array( 'type' => array( 'string', 'boolean', 'null' ) ),
 					),
 				),
 			),
