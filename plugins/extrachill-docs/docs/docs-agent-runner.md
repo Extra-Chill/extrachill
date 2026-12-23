@@ -151,6 +151,7 @@ A green run means the agent finished, its edits applied, and the drift checks pa
 3. For each component separately, deleted lines are no more than added lines, and no more than 10. The thresholds (`MAX_DELETIONS`, `REQUIRED_CHECKS`) sit at the top of the script.
 4. `homeboy / Components`, `Site infrastructure` and `User docs voice` are green on the head commit.
 5. It does not conflict with `main`.
+6. A second agent found every changed claim supported. See [Claim check](#claim-check).
 
 The partner guides are outside `docs/user/`, so a nightly PR that changes them is always held, along with the other components in it. Review it by hand.
 
@@ -158,13 +159,48 @@ The nightly PR lands as one commit, `docs: nightly user docs maintenance (#N)`. 
 
 Per-component PRs opened before the nightly PR (`docs-agent/<component>-user-docs[-<12hex>]`) still merge under the same gates, limited to the component named by the branch or title. When several open PRs touch one component, the oldest merges first and the others wait for a later pass. If a newer one then conflicts, it is held with a comment; later runs do not rebuild it.
 
-A PR that fails a gate stays open with one comment, `Docs Agent auto-merge: held for human review`, listing each component that failed and why. One failing component holds the whole nightly PR. The comment is updated in place when the PR is re-evaluated. A PR only waiting on checks gets no comment.
+A PR that fails a gate stays open with one comment, `Docs Agent auto-merge: held for human review`, listing each component that failed and why. One failing component holds the whole nightly PR. The comment is updated in place when the PR is re-evaluated. A PR only waiting on checks, or on its claim check, gets no comment.
 
 A held PR needs a human review. Before merging it:
 
 1. Read the whole diff, especially the removed lines. Maintenance must keep accurate content. Every deletion or rewrite should be backed by the source in the component's reading scope or by `live-facts.md`: the feature is gone, a value changed, or new text replaced it.
 2. Check that concrete examples and numbers were kept, such as fees, limits, notice periods, and worked examples. Replacing a correct value with "check the tab" is a regression. For example, shop PR #1493 removed the Lifetime Membership and Event Boost sections and the $25 fee example.
-3. Spot-check new claims, and who the article says can use the feature, against the source in the component's reading scope.
+3. If the claim check held it, work through the listed claims as described in [Claim check](#claim-check). If another gate held it, the claims were probably never checked: spot-check new claims, and who the article says can use the feature, against the source in the component's reading scope.
 4. Run `php plugins/extrachill-docs/scripts/check-user-docs-voice.php plugins/<component>/docs/user` (`docs/partner` for extrachill-api).
 
 If a run strips content, close the PR without merging (this drops every component's changes in it, so dispatch the others again) and file the problem against `Automattic/docs-agent`. Its maintenance packages own the content-preservation rule. For component-specific facts, tighten the prompt in `platform-map.yml`; for facts about the live site, add a line to `live-facts.md`.
+
+### Claim check
+
+The other gates cannot tell whether an article is true. `scripts/docs-agent-claims.py` has a second agent compare every factual claim the diff adds, changes or removes with the source on `main` and `live-facts.md`. A live fact wins over source.
+
+| Verdict | Added text | Removed text |
+| --- | --- | --- |
+| supported | Source or a live fact shows it is true. | It was wrong or out of date, or the new text still says it. |
+| contradicted | Source or a live fact shows it is false. | It is still true and was dropped. |
+| unconfirmed | No proof either way. | Unclear whether it is still true. |
+
+Any contradicted or unconfirmed claim holds the PR. The hold comment lists each one with the article file and line, the claim and the evidence, contradicted claims first. Removed text uses the old file's line number.
+
+- **When it runs:** only on a PR that passes gates 1–5, so a PR that is already held costs nothing. The result is a `Docs claims` check run on the head commit. Each commit is checked once, and a new push needs a new check.
+- **When it fails:** a missing result means wait. An error, a timeout, or output with the wrong shape is a hold with the reason. It never merges unchecked.
+- **What Python verifies without the model:** the diff is complete, every changed article has claims, every changed line with text is accounted for, and every cited line exists. Files in a plugin's `docs/` directory are not accepted as evidence.
+- **Safety:** code runs from `main` only, and the PR reaches the checker as a JSON file. The agent can only list, search and read files inside the checkout. Its job holds the model key and no GitHub token beyond the read-only one used for checkout, which is not kept. A separate job records the result and merges.
+- **Settings:** the model, turn limit and time limits are at the top of the script. Keep `MODEL` stronger than the writer's `model` in `platform-map.yml`.
+
+What to do with a hold:
+
+- **Contradicted:** open the cited line. If the claim is wrong, fix the article on the PR branch, or restore the removed text. If the evidence is a live fact that is out of date, correct `live-facts.md` on `main` and check again.
+- **Unconfirmed:** find the proof yourself. If only the live site shows it, add a dated line to `live-facts.md` on `main` and check again. If you cannot prove it, remove the claim.
+- **Check failed:** read the reason and the workflow log, then check again.
+- **The checker is wrong:** merge by hand after the review above.
+
+A push to the PR branch starts a new check once its other checks are green. To check the same commit again, for example after changing `live-facts.md`:
+
+```sh
+# Replace the stored result, then merge or hold as usual.
+gh workflow run docs-agent-automerge.yml -R Extra-Chill/extrachill -f dry_run=false -f pr=1234
+
+# Only print the verdicts in the workflow log. Works on any PR that changes help articles, held or not.
+gh workflow run docs-agent-automerge.yml -R Extra-Chill/extrachill -f pr=1234
+```
