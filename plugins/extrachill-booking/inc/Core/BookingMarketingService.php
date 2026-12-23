@@ -299,7 +299,7 @@ class BookingMarketingService {
 		if ( is_wp_error( $activity ) ) {
 			return $activity;
 		}
-		$status = is_object( $stored ) && method_exists( $stored, 'get_status' ) ? (string) $stored->get_status() : 'pending';
+		$status = method_exists( $stored, 'get_status' ) ? (string) $stored->get_status() : 'pending';
 		if ( 'accepted' === $status ) {
 			return $this->submit( $context, $operation, $actor_id, $action_id );
 		}
