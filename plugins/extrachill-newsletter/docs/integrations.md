@@ -45,11 +45,7 @@ Credentials come only from Data Machine Business. Subscription and status use it
 existing Sendy primitive/client; unsubscribe follows the same form-encoded HTTP
 contract against `/unsubscribe`. Admin settings abilities are unchanged.
 
-Smoke coverage (requires the installed Data Machine Business source):
-
-```sh
-php tests/member-subscriptions-smoke.php /path/to/data-machine-business/inc/Sendy/SendyClient.php
-```
+`tests/Integration/MemberSubscriptionsTest.php` covers both abilities in the managed test suite.
 
 ## Registering New Integrations
 
