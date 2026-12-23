@@ -93,6 +93,17 @@ trait EventsSiteFixtures {
 		return $nested[ $query ] ?? $query;
 	}
 
+	/**
+	 * Answer Data Machine Events' open-transaction probe as a normal request would.
+	 *
+	 * It refuses to edit a venue inside a transaction, and every test runs in one.
+	 *
+	 * @param string $query SQL about to run.
+	 */
+	public function hide_test_transaction( $query ) {
+		return str_starts_with( $query, 'RELEASE SAVEPOINT dme_venue_probe_' ) ? 'RELEASE SAVEPOINT ec_no_transaction' : $query;
+	}
+
 	/** Leave the Events site and undo the taxonomy attachments. */
 	public function tear_down(): void {
 		remove_filter( 'query', array( $this, 'nest_transaction' ) );

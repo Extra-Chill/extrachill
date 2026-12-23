@@ -44,17 +44,6 @@ final class VenueProfileTest extends WP_UnitTestCase {
 		$this->tear_down_guest_list();
 	}
 
-	/**
-	 * Answer Data Machine Events' open-transaction probe as a normal request would.
-	 *
-	 * It refuses to edit a venue inside a transaction, and every test runs in one.
-	 *
-	 * @param string $query SQL about to run.
-	 */
-	public function hide_test_transaction( $query ) {
-		return str_starts_with( $query, 'RELEASE SAVEPOINT dme_venue_probe_' ) ? 'RELEASE SAVEPOINT ec_no_transaction' : $query;
-	}
-
 	/** Store one venue relationship and return its account. */
 	private function member( int $venue, bool $is_owner, string $status = 'active', bool $staff = false ): int {
 		$user_id = $staff ? $this->create_staff_user() : $this->create_user();
