@@ -99,7 +99,8 @@ class ExtraChill_Search_Plugin {
 			return;
 		}
 
-		$ability = wp_get_ability( 'extrachill/track-analytics-event' );
+		// Looking up an unregistered ability is a "doing it wrong" notice.
+		$ability = wp_has_ability( 'extrachill/track-analytics-event' ) ? wp_get_ability( 'extrachill/track-analytics-event' ) : null;
 		if ( ! $ability ) {
 			return;
 		}
