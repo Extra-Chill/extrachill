@@ -14,6 +14,14 @@
           "../extrachill-network",
           "../extrachill-users"
         ],
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../../themes/extrachill",
+            "slug": "extrachill",
+            "pluginFile": "extrachill/inc/core/templates/breadcrumbs.php",
+            "activate": false
+          }
+        ],
         "wp_codebox_multisite": true,
         "wp_codebox_phpunit_bootstrap_mode": "managed"
       }
