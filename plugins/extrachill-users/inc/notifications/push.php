@@ -242,7 +242,7 @@ function ec_users_notification_push_on_insert( $notification_id, $user_id, $noti
 
 	// Optional dependency: without wp-native-auth this channel does nothing.
 	$push_primitive = EC_NOTIFICATIONS_PUSH_PRIMITIVE;
-	if ( ! is_callable( $push_primitive ) ) {
+	if ( ! function_exists( $push_primitive ) ) {
 		return null;
 	}
 
