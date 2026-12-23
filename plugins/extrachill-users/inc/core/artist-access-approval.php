@@ -6,44 +6,38 @@
  */
 
 use DataMachine\Engine\AI\Actions\PendingActionHelper;
-use DataMachine\Engine\AI\Actions\PendingActionAuthorizationReceipt;
 use DataMachine\Engine\AI\Actions\SignPendingActionResolutionAbility;
 
 defined( 'ABSPATH' ) || exit;
 
-add_filter( 'datamachine_pending_action_handlers', 'extrachill_users_artist_access_action_handlers' );
+add_filter( 'wp_agent_pending_action_handlers', 'extrachill_users_artist_access_action_handlers' );
+add_filter( 'agents_pending_action_can_resolve', 'extrachill_users_can_resolve_artist_access_action', PHP_INT_MAX, 4 );
 
-/** Register only when the receipt authority is available. */
+/** Register the handler that grants approved artist access. */
 function extrachill_users_artist_access_action_handlers( $handlers ) {
-	if ( class_exists( PendingActionAuthorizationReceipt::class ) ) {
-		$handlers['extrachill_artist_access'] = array(
-			'apply'       => 'extrachill_users_apply_artist_access_action',
-			'can_resolve' => 'extrachill_users_can_resolve_artist_access_action',
-		);
-	}
+	require_once __DIR__ . '/class-artist-access-approval-handler.php';
+	$handlers['extrachill_artist_access'] = new ExtraChill_Users_Artist_Access_Approval_Handler();
 	return $handlers;
 }
 
-/** Signed links authorize anonymous humans; otherwise require a network admin. */
-function extrachill_users_can_resolve_artist_access_action( $payload, $decision, $user_id, $context = array() ) {
-	if ( is_array( $context ) && 'signed_url' === ( $context['resolution_transport'] ?? '' ) ) {
-		return true;
+/**
+ * Require a network administrator to decide artist access.
+ *
+ * By default the person who asked for access and site administrators may decide.
+ * This only narrows that. An actor with no WordPress user, such as the bearer of
+ * a signed link, keeps whatever earlier callbacks decided.
+ *
+ * @param mixed                                            $allowed  Whether the actor may decide so far.
+ * @param \AgentsAPI\AI\Approvals\WP_Agent_Pending_Action   $action   Stored action.
+ * @param \AgentsAPI\AI\Approvals\WP_Agent_Approval_Decision $decision Decision.
+ * @param \AgentsAPI\AI\Approvals\WP_Agent_Resolution_Actor $actor    Authenticated actor.
+ * @return mixed
+ */
+function extrachill_users_can_resolve_artist_access_action( $allowed, $action, $decision, $actor ) {
+	if ( true !== $allowed || 'extrachill_artist_access' !== $action->get_kind() || $actor->acting_user_id <= 0 ) {
+		return $allowed;
 	}
-	if ( $user_id > 0 && user_can( $user_id, 'manage_network_options' ) ) {
-		return true;
-	}
-	return new WP_Error( 'artist_access_forbidden', 'Only a network administrator can approve artist access.', array( 'status' => 403 ) );
-}
-
-/** Consume the one-time authorization before invoking the internal grant. */
-function extrachill_users_apply_artist_access_action( array $input, array $payload, array $receipt ) {
-	$subject    = (string) ( $payload['agent'] ?? $payload['creator'] ?? '' );
-	$workspace  = isset( $payload['workspace'] ) && is_array( $payload['workspace'] ) ? $payload['workspace'] : array();
-	$authorized = PendingActionAuthorizationReceipt::consume( $receipt, 'extrachill_artist_access', 'extrachill_artist_access', $input, $input, $subject, $workspace );
-	if ( is_wp_error( $authorized ) ) {
-		return $authorized;
-	}
-	return extrachill_users_grant_artist_access( absint( $input['user_id'] ?? 0 ), sanitize_text_field( $input['type'] ?? '' ) );
+	return user_can( $actor->acting_user_id, 'manage_network_options' );
 }
 
 /**
@@ -53,7 +47,7 @@ function extrachill_users_apply_artist_access_action( array $input, array $paylo
  * @return string Approve URL, or empty string for manage-only email fallback.
  */
 function extrachill_users_stage_artist_access_approval( $user_id, $user, $type ) {
-	if ( ! class_exists( PendingActionHelper::class ) || ! class_exists( SignPendingActionResolutionAbility::class ) || ! class_exists( PendingActionAuthorizationReceipt::class ) ) {
+	if ( ! class_exists( PendingActionHelper::class ) || ! class_exists( SignPendingActionResolutionAbility::class ) ) {
 		return '';
 	}
 	$input   = array(

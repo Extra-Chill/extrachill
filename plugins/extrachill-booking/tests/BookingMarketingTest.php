@@ -213,11 +213,6 @@ final class BookingMarketingPendingActionFake {
 		return (array) ( $this->data['preview'] ?? array() ); }
 }
 
-final class BookingMarketingDecisionFake {
-	public function is_rejected(): bool {
-		return true; }
-}
-
 if ( ! class_exists( '\AgentsAPI\AI\Approvals\WP_Agent_Pending_Action' ) ) {
 	class_alias( BookingMarketingPendingActionFake::class, '\AgentsAPI\AI\Approvals\WP_Agent_Pending_Action' );
 }
@@ -1192,7 +1187,17 @@ final class BookingMarketingTest extends BookingTestCase {
 		$this->configure( array( $this->newsletter() ) );
 		$pending = $this->service()->trigger( $booking['id'], 12 )['channels']['newsletter'];
 		$input   = BookingMarketingPendingStoreFake::$rows[ $pending['approval_id'] ]->get_apply_input();
-		BookingMarketingService::on_pending_action_resolved( new BookingMarketingPendingActionFake( $pending['approval_id'], $input ), new BookingMarketingDecisionFake(), 'user:12' );
+		foreach ( array( 'accepted', 'failed', 'rejected' ) as $status ) {
+			$action = BookingMarketingPendingActionFake::from_array(
+				array(
+					'action_id'   => $pending['approval_id'],
+					'kind'        => 'extrachill_run_booking_marketing',
+					'status'      => $status,
+					'apply_input' => $input,
+				)
+			);
+			BookingMarketingService::on_pending_action_resolved( $action, null, 'user:12' );
+		}
 		$activities = ( new BookingActivityRepository() )->list_for_booking( $booking['id'] );
 		$denied     = array_values( array_filter( $activities, static fn( array $activity ): bool => 'marketing_operation_denied' === $activity['kind'] ) );
 		$this->assertCount( 1, $denied );

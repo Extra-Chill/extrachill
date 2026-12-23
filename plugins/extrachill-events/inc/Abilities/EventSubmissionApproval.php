@@ -3,8 +3,8 @@
 
 namespace ExtraChillEvents\Abilities;
 
+use AgentsAPI\AI\Approvals\WP_Agent_Pending_Action_Receipt;
 use DataMachine\Engine\AI\Actions\PendingActionHelper;
-use DataMachine\Engine\AI\Actions\PendingActionAuthorizationReceipt;
 use DataMachine\Engine\AI\Actions\SignPendingActionResolutionAbility;
 
 defined( 'ABSPATH' ) || exit;
@@ -26,70 +26,80 @@ final class EventSubmissionApproval {
 			return;
 		}
 		self::$registered = true;
-		add_filter( 'datamachine_pending_action_handlers', array( self::class, 'handlers' ) );
-		add_action( 'datamachine_pending_action_resolved', array( self::class, 'onResolved' ), 10, 3 );
+		add_filter( 'wp_agent_pending_action_handlers', array( self::class, 'handlers' ) );
+		// Last, so it can only narrow what Agents API and Data Machine allow.
+		add_filter( 'agents_pending_action_can_resolve', array( self::class, 'canResolve' ), PHP_INT_MAX, 4 );
+		add_action( 'wp_agent_pending_action_resolved', array( self::class, 'onResolved' ), 10, 3 );
 		// Unlike rejection, expiry deliberately leaves the event pending for wp-admin review.
 		add_action( 'datamachine_events_after_event_upsert_persistence', array( self::class, 'afterUpsert' ), 10, 3 );
 		EventSubmissionAutoReview::register();
 	}
 
 	public static function handlers( $handlers ): array {
+		require_once __DIR__ . '/EventSubmissionApprovalHandler.php';
 		$handlers               = is_array( $handlers ) ? $handlers : array();
-		$handlers[ self::KIND ] = array(
-			'apply'       => array( self::class, 'approve' ),
-			'can_resolve' => array( self::class, 'canResolve' ),
-		);
+		$handlers[ self::KIND ] = new EventSubmissionApprovalHandler();
 		return $handlers;
 	}
 
-	public static function canResolve( $payload, $decision, $user_id, $context = array() ) {
-		if ( 'signed_url' === ( $context['resolution_transport'] ?? '' ) ) {
-			return true;
+	/**
+	 * Narrow who may decide a submission; never allows anyone who was refused.
+	 *
+	 * People need event edit and publish capabilities, even for a submission they
+	 * sent themselves. Data Machine has already checked signed links and the
+	 * Events Bot's grant, with its evidence.
+	 *
+	 * @param mixed                                              $allowed  Whether the actor may decide so far.
+	 * @param \AgentsAPI\AI\Approvals\WP_Agent_Pending_Action    $action   Stored action.
+	 * @param \AgentsAPI\AI\Approvals\WP_Agent_Approval_Decision $decision Decision.
+	 * @param \AgentsAPI\AI\Approvals\WP_Agent_Resolution_Actor  $actor    Authenticated actor.
+	 * @return mixed
+	 */
+	public static function canResolve( $allowed, $action, $decision, $actor ) {
+		if ( true !== $allowed || self::KIND !== $action->get_kind() ) {
+			return $allowed;
 		}
-		// Data Machine sets `resolver` from the authenticated principal; its grant check already enforced evidence.
-		if ( is_string( $context['resolver'] ?? null ) && EventSubmissionAutoReview::isBotResolver( $context['resolver'] ) ) {
+		if ( EventSubmissionAutoReview::isBotResolver( $actor->actor_type . ':' . $actor->actor_key ) ) {
 			// Kill switch, enforced on the grant path too: off means the bot may only escalate.
-			return EventSubmissionAutoReview::autoDecisionsEnabled() ? true : new \WP_Error( 'events_bot_auto_decisions_off', 'Events Bot auto-decisions are off.', array( 'status' => 403 ) );
+			return EventSubmissionAutoReview::autoDecisionsEnabled();
 		}
-		$id   = (int) ( $payload['apply_input']['post_id'] ?? 0 );
-		$type = get_post_type_object( 'data_machine_events' );
-		if ( $user_id > 0 && $type && user_can( $user_id, 'edit_post', $id ) && user_can( $user_id, $type->cap->publish_posts ) ) {
-			return true;
+		if ( $actor->acting_user_id <= 0 ) {
+			return $allowed;
 		}
-		return new \WP_Error( 'event_review_forbidden', 'Only an event reviewer or a signed review link can resolve this submission.', array( 'status' => 403 ) );
+		$input = (array) $action->get_apply_input();
+		$type  = get_post_type_object( 'data_machine_events' );
+		return $type && user_can( $actor->acting_user_id, 'edit_post', (int) ( $input['post_id'] ?? 0 ) ) && user_can( $actor->acting_user_id, $type->cap->publish_posts );
 	}
 
-	public static function approve( array $input, array $payload, array $receipt ) {
-		$authorized = PendingActionAuthorizationReceipt::consume(
-			$receipt,
-			self::KIND,
-			self::KIND,
-			$input,
-			$input,
-			(string) ( $payload['agent'] ?? $payload['creator'] ?? '' ),
-			is_array( $payload['workspace'] ?? null ) ? $payload['workspace'] : array()
-		);
-		if ( is_wp_error( $authorized ) ) {
-			return $authorized;
+	/**
+	 * Publish a submission, using up the one-time receipt for its approval.
+	 *
+	 * @param array $input   Approved input.
+	 * @param mixed $receipt Receipt from the resolver.
+	 */
+	public static function approve( array $input, $receipt ) {
+		if ( ! $receipt instanceof WP_Agent_Pending_Action_Receipt || ! $receipt->consume( self::KIND, $input ) ) {
+			return new \WP_Error( 'event_review_not_approved', 'Publishing this submission was not approved.', array( 'status' => 403 ) );
 		}
 		return self::resolvePost( (int) ( $input['post_id'] ?? 0 ), 'publish' );
 	}
 
-	/** Observe committed acceptance; rejection still needs to apply the trash transition. */
+	/** Observe saved outcomes: acceptance is already applied, rejection still needs the trash transition. */
 	public static function onResolved( $action, $decision, string $resolver = '' ): void {
-		if ( ! is_object( $action ) || ! method_exists( $action, 'get_kind' ) || ! method_exists( $action, 'get_apply_input' ) || self::KIND !== $action->get_kind()
-			|| ! is_object( $decision ) || ! method_exists( $decision, 'is_rejected' ) ) {
+		if ( self::KIND !== $action->get_kind() ) {
 			return;
 		}
 		$input   = (array) $action->get_apply_input();
 		$post_id = (int) ( $input['post_id'] ?? 0 );
-		if ( ! $decision->is_rejected() ) {
-			if ( method_exists( $decision, 'is_accepted' ) && $decision->is_accepted() && method_exists( $action, 'get_resolution_result' ) ) {
-				$result = $action->get_resolution_result();
-				if ( 'publish' === ( $result['status'] ?? null ) && ! empty( $result['success'] ) ) {
-					EventSubmissionReviewTelemetry::resolved( $post_id, 'accepted', $resolver );
-				}
+		// An approval that could not be applied is announced too, with the status `failed`.
+		if ( 'accepted' === $action->get_status() ) {
+			$result = $action->get_resolution_result();
+			if ( 'publish' === ( $result['status'] ?? null ) && ! empty( $result['success'] ) ) {
+				EventSubmissionReviewTelemetry::resolved( $post_id, 'accepted', $resolver );
 			}
+			return;
+		}
+		if ( 'rejected' !== $action->get_status() ) {
 			return;
 		}
 		SubmissionTrustPolicy::recordRejection( $post_id );

@@ -7,20 +7,23 @@
 
 namespace ExtraChillEvents\Tests\Support;
 
+use AgentsAPI\AI\Approvals\WP_Agent_Pending_Action;
 use AgentsAPI\AI\Approvals\WP_Agent_Resolution_Actor;
+use AgentsAPI\AI\Approvals\WP_Agent_Table_Pending_Action_Store;
 use AgentsAPI\AI\WP_Agent_Execution_Principal;
 use ArrayObject;
 use DataMachine\Abilities\PermissionHelper;
 use DataMachine\Core\Auth\UserSessionAgentContext;
 use DataMachine\Core\Database\Agents\Agents;
-use DataMachine\Engine\AI\Actions\PendingActionStore;
-use DataMachine\Engine\AI\Actions\ResolvePendingActionAbility;
 use ExtraChillEvents\Abilities\EventSubmissionApproval;
 use ExtraChillEvents\Abilities\EventSubmissionAutoReview;
 
+use function AgentsAPI\AI\Approvals\agents_get_pending_action_store;
+use function AgentsAPI\AI\Approvals\agents_resolve_pending_action;
+
 require_once __DIR__ . '/EventsSiteFixtures.php';
 
-/** Stages real Data Machine pending actions; only mail, HTTP and the analytics ability are intercepted. */
+/** Stages real pending actions; only mail, HTTP and the analytics ability are intercepted. */
 trait EventSubmissionReviewFixtures {
 	use EventsSiteFixtures {
 		set_up as private enter_events_site;
@@ -29,6 +32,10 @@ trait EventSubmissionReviewFixtures {
 
 	public static function wpSetUpBeforeClass(): void {
 		self::install_booking_tables();
+		// Agents API creates its table on the first write, which fails once a test turns new tables into temporary ones.
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		( new WP_Agent_Table_Pending_Action_Store() )->maybe_install_schema();
+		restore_current_blog();
 	}
 
 	public static function wpTearDownAfterClass(): void {
@@ -123,29 +130,42 @@ trait EventSubmissionReviewFixtures {
 		do_action( 'datamachine_events_after_event_upsert_persistence', $event ? array( 'event' => $event ) : array(), $event_id, $result );
 	}
 
-	/** Resolve a submission's pending action with Data Machine's resolver. */
-	private function resolve_submission( int $event_id, string $decision, array $payload = array(), array $context = array() ) {
-		return ResolvePendingActionAbility::execute(
+	/** The Agents API store, which Data Machine must stage into for these tests to mean anything. */
+	private function approvals(): WP_Agent_Table_Pending_Action_Store {
+		$store = agents_get_pending_action_store();
+		if ( ! $store instanceof WP_Agent_Table_Pending_Action_Store ) {
+			$this->markTestSkipped( 'Needs a Data Machine release that keeps approvals in the Agents API store (Extra-Chill/data-machine#4567).' );
+		}
+		return $store;
+	}
+
+	/** Resolve a submission's pending action as the current caller. */
+	private function resolve_submission( int $event_id, string $decision, array $payload = array() ) {
+		$this->approvals();
+		return agents_resolve_pending_action(
 			array(
 				'action_id' => (string) get_post_meta( $event_id, EventSubmissionApproval::ACTION_META, true ),
 				'decision'  => $decision,
 				'payload'   => $payload,
-				'context'   => $context,
 			)
 		);
 	}
 
-	/** Resolve a submission as the logged-in Data Machine operator. */
-	private function resolve_as_operator( int $event_id, string $decision ) {
+	/** Resolve a submission as the logged-in person. */
+	private function resolve_as_person( int $event_id, string $decision ) {
 		return UserSessionAgentContext::with_principal(
 			WP_Agent_Execution_Principal::user_session( get_current_user_id(), WP_Agent_Resolution_Actor::WORDPRESS_USER_AGENT_ID, WP_Agent_Execution_Principal::REQUEST_CONTEXT_REST ),
-			fn() => $this->resolve_submission( $event_id, $decision, array(), array( 'operator_wide' => true ) )
+			fn() => $this->resolve_submission( $event_id, $decision )
 		);
 	}
 
-	/** Every staged submission review, resolved or not. */
+	/**
+	 * Every staged submission review, resolved or not.
+	 *
+	 * @return WP_Agent_Pending_Action[]
+	 */
 	private function staged_actions(): array {
-		return PendingActionStore::list( array( 'kind' => EventSubmissionApproval::KIND ) );
+		return $this->approvals()->list( array( 'kind' => EventSubmissionApproval::KIND ) );
 	}
 
 	/** Telemetry recorded for one review stage. */

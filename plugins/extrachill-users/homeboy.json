@@ -13,7 +13,8 @@
           { "source_type": "wp.org", "slug": "two-factor" },
           "../extrachill-network",
           { "source_type": "github", "repo": "Extra-Chill/data-machine", "slug": "data-machine-events", "package_path": "plugins/data-machine-events" },
-          "../extrachill-analytics"
+          "../extrachill-analytics",
+          "agents-api"
         ],
         "wp_codebox_database_service": {
           "provider": "docker",

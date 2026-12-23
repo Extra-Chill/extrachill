@@ -33,7 +33,7 @@ The Socials tab provides capability-aware access to shared brand accounts.
 - Reads, filters, and replies to supported platform comments.
 - Supports a review path for team members who cannot publish directly.
 
-The remaining Socials roadmap centers on migrating approvals to Data Machine PendingActionStore, adding reviewer actions, platform-aware previews, and finishing the unified inbox.
+The remaining Socials roadmap centers on migrating approvals to the Agents API pending-action store, adding reviewer actions, platform-aware previews, and finishing the unified inbox.
 
 ### Transcribe
 
@@ -153,7 +153,7 @@ inc/team-experience/     Team adoption instrumentation
 
 The current roadmap is tracked in GitHub issues. Primary areas are:
 
-1. Migrate Socials approval to Data Machine PendingActionStore.
+1. Migrate Socials approval to the Agents API pending-action store.
 2. Add signed reviewer actions and a pending Socials queue.
 3. Add platform-aware previews and finish Socials inbox state.
 4. Build a contributor and intern operating flow around existing WordPress content primitives.
