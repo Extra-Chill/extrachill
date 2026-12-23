@@ -105,7 +105,8 @@
           "../extrachill-api",
           "../extrachill-network",
           "../extrachill-artist-platform",
-          "../extrachill-events"
+          "../extrachill-events",
+          "agents-api"
         ],
         "local_workspace_dependencies": [
           {
