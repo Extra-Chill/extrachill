@@ -29,6 +29,7 @@
 			     runs in phpunit-qualify-v2-unit.xml.dist. -->
 			<exclude>tests/Unit/Core/FlowOpsResumeTest.php</exclude>
 			<file>tests/Unit/Providers/LifecycleProviderSchemaLockTest.php</file>
+			<file>tests/Unit/Abilities/ArtistCoverageAbilitiesTest.php</file>
 			<file>tests/Unit/Abilities/EventsByArtistAbilityTest.php</file>
 			<file>tests/Unit/Abilities/ArtistUrlImportConfigurationContractTest.php</file>
 			<file>tests/Integration/PersistedQualificationContextTest.php</file>
