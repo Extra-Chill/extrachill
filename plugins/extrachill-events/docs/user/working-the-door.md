@@ -2,7 +2,9 @@
 
 Check guests in fast from your phone. Scan a pass, or find the name on the list and tap once.
 
-Anyone on the venue's team can work the door, and so can whoever made the show. An artist selling the show's tickets can too, if they have finance access. Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
+Anyone on the venue's team can work the door. An artist selling the show's tickets can too, if they have finance access. So can members of the show's promoter organization, if it has promoter tools. Promoter tools are open to a small number of organizations right now.
+
+Submitting a show doesn't give you access to its door. If you don't see **Guest / Attendee Check-In** on your show, ask the venue owner to add you to the team, or [contact Extra Chill](https://extrachill.com/contact-us/).
 
 ## Before Doors
 
@@ -60,7 +62,7 @@ When one name holds several passes, you'll see it once with a count, like "2 of 
 
 If a search says **Not on the list**, try their first name, their last name, and other spellings. You may see a close name with a different spelling. Check who they are before you search for that name and check them in.
 
-Still not there? Get the venue owner or whoever made the show. Only people who can open **Setup** can add a walk-up:
+Still not there? Get the venue owner. Only people who can open **Setup** can add a walk-up:
 
 1. Search for the person's name in **Find a name**.
 2. Tap the green **Add "Their Name" and check in** button.

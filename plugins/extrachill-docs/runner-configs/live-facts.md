@@ -9,3 +9,4 @@ Keep the list short. Date each fact, change it when the site changes, and delete
 - **2026-12-22:** Forum reply subscriptions are on, and people who reply to a topic are subscribed to it by default.
 - **2026-12-22:** Venue team members who are not owners get only the Door tab, unless they are Extra Chill staff.
 - **2026-12-22:** Promoter workspaces open only for Extra Chill staff today.
+- **2026-12-23:** Submitting a show does not give door or guest list access, even when the submitter is its author. Tell submitters who are not on the venue's team to ask the venue owner or contact Extra Chill. Ticket setup is separate and does check the submitter.
