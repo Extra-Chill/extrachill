@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.35.0] - 2026-12-23
+
+### Added
+- keep the masthead pinned on phones and slide only the secondary header
+
 ## [2.34.0] - 2026-12-22
 
 ### Added
