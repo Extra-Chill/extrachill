@@ -23,6 +23,7 @@ import {
 	trackingIdError,
 	validateDraft,
 } from './index';
+import { expirationFromInput, expirationToInput } from './expiration';
 
 describe( 'card background controls', () => {
 	it( 'preserves color and opacity including zero across reloads', () => {
@@ -987,6 +988,54 @@ describe( 'portable editor behavior', () => {
 		await act( async () => root.unmount() );
 	} );
 
+	it( 'round-trips a link end time through the browser time zone', async () => {
+		let stored = documentFor( 'a', {
+			settings: { link_expiration_enabled: true },
+		} );
+		const read = jest.fn( async () => stored );
+		const save = jest.fn( async ( id, draft ) => {
+			stored = documentFor( id, {
+				settings: draft.page.settings,
+				link_sections: draft.page.links,
+			} );
+			return stored;
+		} );
+		registerAdapter( 'test-adapter', { read, save } );
+		const field = ( container ) =>
+			container.querySelector( '[aria-label="Expiration date"]' );
+		const openLinks = async ( container ) => {
+			const tab = [
+				...container.querySelectorAll( '[role="tab"]' ),
+			].find( ( item ) => item.textContent === 'Links' );
+			await act( async () => tab.click() );
+		};
+
+		const first = await renderEditor();
+		await openLinks( first.container );
+		expect(
+			document.getElementById(
+				field( first.container ).getAttribute( 'aria-describedby' )
+			).textContent
+		).toContain( 'America/New York' );
+		await input( field( first.container ), '2026-12-24T20:00' );
+		expect( field( first.container ).value ).toBe( '2026-12-24T20:00' );
+		await act( async () =>
+			first.container.querySelector( '[type="submit"]' ).click()
+		);
+		await flush();
+		expect( save.mock.calls[ 0 ][ 1 ].page.links[ 0 ].links[ 0 ] ).toEqual(
+			expect.objectContaining( {
+				expires_at: '2026-12-25T01:00:00.000Z',
+			} )
+		);
+		await act( async () => first.root.unmount() );
+
+		const reopened = await renderEditor();
+		await openLinks( reopened.container );
+		expect( field( reopened.container ).value ).toBe( '2026-12-24T20:00' );
+		await act( async () => reopened.root.unmount() );
+	} );
+
 	it( 'shows a server-side tracking ID rejection as an error notice', async () => {
 		const save = jest.fn( async () => {
 			throw new Error(
@@ -1015,6 +1064,36 @@ describe( 'portable editor behavior', () => {
 			)
 		).toBe( true );
 		await act( async () => root.unmount() );
+	} );
+} );
+
+describe( 'link expiration values', () => {
+	it( 'keeps the entered local time in winter and in summer', () => {
+		for ( const [ local, instant ] of [
+			[ '2026-12-24T20:00', '2026-12-25T01:00:00.000Z' ],
+			[ '2026-07-04T20:00', '2026-07-05T00:00:00.000Z' ],
+		] ) {
+			expect( expirationFromInput( local ) ).toBe( instant );
+			expect( expirationToInput( instant ) ).toBe( local );
+		}
+	} );
+
+	it( 'reads the offset form the server returns', () => {
+		expect( expirationToInput( '2026-12-24T20:00:00-05:00' ) ).toBe(
+			'2026-12-24T20:00'
+		);
+		expect( expirationToInput( '2026-12-25T01:00:00+00:00' ) ).toBe(
+			'2026-12-24T20:00'
+		);
+	} );
+
+	it( 'survives a partially typed year and shows unusable values as empty', () => {
+		expect(
+			expirationToInput( expirationFromInput( '0002-12-24T20:00' ) )
+		).toBe( '0002-12-24T20:00' );
+		expect( expirationFromInput( '' ) ).toBe( '' );
+		expect( expirationToInput( 'not-a-date' ) ).toBe( '' );
+		expect( expirationToInput( undefined ) ).toBe( '' );
 	} );
 } );
 

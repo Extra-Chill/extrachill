@@ -24,7 +24,7 @@ Use this for ticket sales or offers that shouldn't stay on your page.
 2. In **Links**, set the end date and time beside the link.
 3. Save your changes.
 
-**End times are not in your local time.** They use Coordinated Universal Time (UTC), which is 5 hours ahead of Eastern time in winter and 4 in summer. To end a link at 8:00 PM Eastern in winter, enter 1:00 AM the next day.
+End times are in your own time zone, which is shown under the date and time.
 
 The link is removed within about an hour after the end time. It's gone for good, so keep a copy of the address.
 

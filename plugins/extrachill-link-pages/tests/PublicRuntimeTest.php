@@ -916,7 +916,7 @@ final class PublicRuntimeTest extends LinkPagesTestCase {
 		$this->assertSame( array( 0, 0, 0 ), array_map( 'count', $hooks ) );
 	}
 
-	public function test_expiration_removes_malformed_and_expired_flat_links(): void {
+	public function test_expiration_keeps_malformed_and_removes_expired_flat_links(): void {
 		$this->assignPostOwner();
 		update_post_meta( 40, '_link_expiration_enabled', '1' );
 		update_post_meta(
@@ -925,11 +925,12 @@ final class PublicRuntimeTest extends LinkPagesTestCase {
 			array(
 				array( 'id' => '40-link-1', 'link_text' => 'Malformed', 'link_url' => 'https://bad.example', 'expires_at' => 'not-a-date' ),
 				array( 'id' => '40-link-2', 'link_text' => 'Future', 'link_url' => 'https://future.example', 'expires_at' => gmdate( 'Y-m-d', time() + 2 * DAY_IN_SECONDS ) ),
+				array( 'id' => '40-link-3', 'link_text' => 'Expired', 'link_url' => 'https://expired.example', 'expires_at' => gmdate( 'Y-m-d', time() - 2 * DAY_IN_SECONDS ) ),
 			)
 		);
 		$this->assertTrue( ec_cleanup_expired_link_page_links() );
 		$links = get_post_meta( 40, '_link_page_links', true );
-		$this->assertSame( array( '40-link-2' ), array_column( $links, 'id' ) );
+		$this->assertSame( array( '40-link-1', '40-link-2' ), array_column( $links, 'id' ) );
 	}
 
 	public function test_compensation_failure_is_explicit_and_preserves_primary_cause(): void {
