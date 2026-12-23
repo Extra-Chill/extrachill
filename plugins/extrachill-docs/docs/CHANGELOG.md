@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.20.0] - 2026-12-23
+
+### Added
+- check changed docs claims against source before auto-merge
+
 ## [0.19.2] - 2026-12-23
 
 ### Fixed

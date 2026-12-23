@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.38.4] - 2026-12-23
+
+### Fixed
+- say what can stay public before account deletion
+
 ## [1.38.3] - 2026-12-23
 
 ### Fixed

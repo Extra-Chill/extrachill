@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.4] - 2026-12-23
+
+### Fixed
+- stop unknown input crashing two abilities with empty schemas
+
 ## [2.62.3] - 2026-12-23
 
 ### Fixed

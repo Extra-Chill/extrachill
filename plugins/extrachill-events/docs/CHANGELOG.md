@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.194.0] - 2026-12-23
+
+### Added
+- send claim and event submission review notices to the team channel
+
+### Fixed
+- stop unknown input crashing two abilities with empty schemas
+
 ## [0.193.3] - 2026-12-23
 
 ### Fixed

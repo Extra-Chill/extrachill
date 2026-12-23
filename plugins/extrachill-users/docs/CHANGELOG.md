@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.101.0] - 2026-12-23
+
+### Added
+- send claim and event submission review notices to the team channel
+
+### Fixed
+- say what can stay public before account deletion
+
 ## [0.100.2] - 2026-12-22
 
 ### Fixed
