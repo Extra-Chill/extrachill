@@ -179,6 +179,11 @@ final class QualifyFingerprinterScraperPermissionTest extends \WP_UnitTestCase {
 		$this->assertSame( 0, $this->inputs[0]['max_detail_follows'] );
 		$this->assertSame( 1234.5, $this->inputs[0]['deadline'] );
 		$this->assertSame( 'https://venue.test/shows', $this->inputs[0]['target_url'] );
+
+		$attempt = QualifyFingerprinter::run_extractor_attempt( 'https://venue.test/shows', null, 1234.5, 8 );
+
+		$this->assertSame( 8, $this->inputs[1]['max_detail_follows'] );
+		$this->assertSame( 8, $attempt['max_detail_follows'] );
 	}
 
 	public function test_extractor_attempt_has_no_scrape_without_raw_output(): void {

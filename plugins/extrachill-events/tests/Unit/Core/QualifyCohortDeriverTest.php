@@ -184,6 +184,30 @@ class QualifyCohortDeriverTest extends TestCase {
 		$this->assertSame( 'unsupported_source', $structured['reason'] );
 	}
 
+	/** Test linked Event pages below the threshold are extractor work, on any negative verdict. */
+	public function test_linked_events_below_threshold_are_extractor_cohort(): void {
+		$fingerprint = array(
+			'http_status'        => 200,
+			'final_url'          => 'https://venue.example/',
+			'platforms_detected' => array( 'opentable' ),
+			'detail_follow_pass' => array( 'events_found' => 1 ),
+		);
+
+		foreach ( array( QualifyVerdict::UNSUPPORTED_SOURCE, QualifyVerdict::EXTRACTION_GAP, QualifyVerdict::RESERVATION_ONLY ) as $verdict ) {
+			$cohort = QualifyCohortDeriver::derive( $fingerprint, $verdict, 'https://venue.example/' );
+			$this->assertSame( 'extractor', $cohort['category'] );
+			$this->assertSame( 'LinkedEventPages', $cohort['extractor'] );
+			$this->assertSame( 'linked_events_below_threshold', $cohort['reason'] );
+		}
+
+		$blocked = QualifyCohortDeriver::derive( $fingerprint, QualifyVerdict::BOT_BLOCKED, 'https://venue.example/' );
+		$this->assertSame( 'operational', $blocked['category'] );
+
+		$fingerprint['detail_follow_pass']['events_found'] = 0;
+		$empty = QualifyCohortDeriver::derive( $fingerprint, QualifyVerdict::RESERVATION_ONLY, 'https://venue.example/' );
+		$this->assertSame( 'reservation_only', $empty['reason'] );
+	}
+
 	/** Test stable ranking, URL ordering, URL caps, and output safety. */
 	public function test_grouping_has_stable_order_and_bounded_urls(): void {
 		$rows = array();

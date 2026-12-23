@@ -127,13 +127,16 @@ final class QualifyCohortDeriver {
 			$platforms,
 			is_array( $fingerprint['extractor_attempts'] ?? null ) ? $fingerprint['extractor_attempts'] : array()
 		);
+		// The follow-up pass read Event data on pages the listing links to,
+		// but too little of it to qualify: extractor work (extrachill#2992).
+		$linked_events = (int) ( $fingerprint['detail_follow_pass']['events_found'] ?? 0 ) > 0;
 
 		if ( QualifyVerdict::COVERED_ELSEWHERE === $verdict || ! empty( $fingerprint['ticketmaster_precheck']['disqualified'] ) ) {
 			return self::cohort( 'non_actionable', $platform, $signal, $shape, $attempt['extractor'], 'covered_elsewhere' );
 		}
 
 		$reservation = array_intersect( $platforms, array( 'opentable', 'resy', 'tock' ) );
-		if ( QualifyVerdict::RESERVATION_ONLY === $verdict || ( ! empty( $reservation ) && count( $reservation ) === count( $platforms ) ) ) {
+		if ( ! $linked_events && ( QualifyVerdict::RESERVATION_ONLY === $verdict || ( ! empty( $reservation ) && count( $reservation ) === count( $platforms ) ) ) ) {
 			return self::cohort( 'non_actionable', $platform, $signal, $shape, $attempt['extractor'], 'reservation_only' );
 		}
 
@@ -153,8 +156,9 @@ final class QualifyCohortDeriver {
 				return self::cohort( 'non_actionable', $source_host, $signal, $shape, $attempt['extractor'], 'unsupported_social_source' );
 			}
 			// An event-listing platform with an existing extractor is extractor
-			// work even when the row was persisted as unsupported_source.
-			if ( null === $gap ) {
+			// work even when the row was persisted as unsupported_source, and
+			// so is a listing whose linked pages carried some Event data.
+			if ( null === $gap && ! $linked_events ) {
 				return self::cohort( 'non_actionable', $platform, $signal, $shape, $attempt['extractor'], 'unsupported_source' );
 			}
 		}
@@ -186,6 +190,10 @@ final class QualifyCohortDeriver {
 
 		if ( null !== $gap && 'none' === $signal ) {
 			return self::cohort( 'extractor', $platform, $signal, $shape, $gap['extractor'], 'platform_extractor_empty' );
+		}
+
+		if ( $linked_events ) {
+			return self::cohort( 'extractor', $platform, $signal, $shape, 'LinkedEventPages', 'linked_events_below_threshold' );
 		}
 
 		if ( 'none' !== $signal ) {
