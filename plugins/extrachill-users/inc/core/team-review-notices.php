@@ -51,9 +51,10 @@ function ec_users_team_review_url( string $url ): string {
 /**
  * Render ec_send_email() arguments as the wp_mail() arguments a notice carries.
  *
- * Team notices are delivered from the main site, so the sender is that site's.
+ * Sets no sender: notices are delivered from the main site, whose mail
+ * configuration supplies it.
  *
- * @param array $args to, subject, template, context and optional from_name.
+ * @param array $args to, subject, template and context.
  * @return array to, subject, message and headers. Empty when the template can't be rendered.
  */
 function ec_users_team_review_email( array $args ): array {
@@ -64,25 +65,10 @@ function ec_users_team_review_email( array $args ): array {
 		return array();
 	}
 
-	$sender  = ec_with_blog(
-		(int) ec_get_blog_id( 'main' ),
-		static function () {
-			return class_exists( '\DataMachine\Abilities\Publish\SendEmailAbility' )
-				? \DataMachine\Abilities\Publish\SendEmailAbility::siteSender()
-				: array();
-		}
-	);
-	$name    = (string) ( $args['from_name'] ?? $sender['name'] ?? '' );
-	$address = (string) ( $sender['email'] ?? '' );
-	$headers = array( 'Content-Type: text/html; charset=UTF-8' );
-	if ( '' !== $address ) {
-		$headers[] = '' !== $name ? sprintf( 'From: %s <%s>', $name, $address ) : 'From: ' . $address;
-	}
-
 	return array(
 		'to'      => $args['to'],
 		'subject' => $args['subject'],
 		'message' => $message,
-		'headers' => $headers,
+		'headers' => array( 'Content-Type: text/html; charset=UTF-8' ),
 	);
 }
