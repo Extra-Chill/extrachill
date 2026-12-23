@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.3] - 2026-12-23
+
+### Changed
+- retire festival_wire after migration (Release 2)
+
 ## [0.78.2] - 2026-12-22
 
 ### Changed

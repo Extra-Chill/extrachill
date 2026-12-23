@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.35.1] - 2026-12-23
+
+### Changed
+- retire festival_wire after migration (Release 2)
+
 ## [2.35.0] - 2026-12-23
 
 ### Added

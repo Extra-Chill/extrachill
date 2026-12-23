@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.101.3] - 2026-12-23
+
+### Changed
+- retire festival_wire after migration (Release 2)
+
 ## [0.101.2] - 2026-12-23
 
 ### Fixed
