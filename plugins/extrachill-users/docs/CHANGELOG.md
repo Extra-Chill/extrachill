@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.101.2] - 2026-12-23
+
+### Fixed
+- find linked Google and Apple accounts network-wide; run their tests on real WordPress
+
 ## [0.101.1] - 2026-12-23
 
 ### Changed
