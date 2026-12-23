@@ -6,13 +6,13 @@ Find it on the [Extra Chill News Wire](https://wire.extrachill.com/), or go stra
 
 ## Where the News Comes From
 
-Festival Wire stories are short news updates put together automatically from festival announcements and public fan discussions. New stories arrive throughout the day. The top of the Festival Wire shows when it was last updated.
+Festival Wire stories are short news updates put together automatically from festival announcements and public fan discussions. New stories are added most days. The top of the Festival Wire shows when it was last updated.
 
 Each story says where the news came from, and most end with a **Source** link so you can read the original announcement or discussion yourself. If a story matters to your plans, like set times or ticket details, check the source or the festival's own site before you act on it.
 
 ## Reading a Story
 
-Each story shows the festival and location it's about. Select either one to see more news for that festival or that place.
+Most stories show the festival and location they're about. Select either one to see more news for that festival or that place.
 
 Under the story you'll find:
 

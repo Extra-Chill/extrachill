@@ -1,6 +1,6 @@
 # Community ranks and points
 
-Your rank is a quick way to see how much you have contributed around Extra Chill. You earn points by joining conversations, writing, and going to shows, and your rank grows with your total. Approved comments you leave on Extra Chill articles and events earn 1 point each and count in your **My Contribution Activity** calendar. You can find your rank and points on your profile and on the [community leaderboard](https://community.extrachill.com/all-users). Special role badges, when shown, are separate from your rank.
+You earn points for posting, commenting, and going to shows. More points means a higher rank. You move up automatically, so there is nothing to apply for.
 
 ## How points add up
 
@@ -14,9 +14,13 @@ Your rank is a quick way to see how much you have contributed around Extra Chill
 
 Removing an upvote also removes its half point from the author's total. New points can take up to an hour to show up in your total.
 
+## See where you stand
+
+Your rank and points are on your profile. To compare with other members, open the [leaderboard](https://community.extrachill.com/all-users). Special role badges, when shown, are separate from your rank.
+
 ## Rank levels
 
-Your rank changes as your point total grows. Each rank starts at the number of points shown:
+Each rank starts at the number of points shown:
 
 - Dew: 0
 - Droplet: 15
@@ -47,9 +51,3 @@ Your rank changes as your point total grows. Each rank starts at the number of p
 - Ice Age: 229,442
 - Upper Atmosphere: 344,164
 - Frozen Deep Space: 516,246
-
-You move up automatically. You do not need to apply for a new rank.
-
-## See where you stand
-
-Open the [leaderboard](https://community.extrachill.com/all-users) to compare totals with other members, or open your profile to see your current rank. If a new topic, reply, or show does not change your total right away, check again later.

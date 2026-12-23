@@ -7,7 +7,7 @@ Extra Chill photo contests let you show off your best shot, like a Halloween cos
 1. Open the contest page and select the upload button, such as **Upload your costume photo**.
 2. Choose a photo. You can use a JPG, PNG, GIF, WebP, or HEIC photo up to 10 MB. Big phone photos are resized automatically so they upload faster.
 3. Enter a **Name**. This is the name voters see on your entry.
-4. Enter your **Email**. This is how Extra Chill reaches you if you win. It is never shown on your entry.
+4. Enter your **Email**. This is how Extra Chill reaches you if you win. It is never shown on your entry. If this email doesn't have an Extra Chill account, we'll also set up a free one for it.
 5. Add your **Instagram** handle if you want. It appears on your entry as a link to your profile.
 6. Complete the quick check that you're a person, if one appears.
 7. Select the button to enter, such as **Enter my costume**.
@@ -36,7 +36,7 @@ Lost your link on a new phone? Enter the contest again with the same email. Inst
 ## Vote for your favorites
 
 1. Find an entry you like and select **Vote**.
-2. Enter your email the first time you vote.
+2. Enter your email the first time you vote. If this email doesn't have an Extra Chill account, we'll also set up a free one for it.
 3. Select **Vote** to confirm.
 
 Your vote counts right away and the button changes to **Voted ✓**.

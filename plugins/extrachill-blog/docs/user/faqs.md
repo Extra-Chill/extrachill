@@ -18,4 +18,4 @@ It can show recent forum topics and replies, along with comments on articles and
 
 ## What if I cannot comment?
 
-Check the article for a comment form and follow its on-screen instructions. If no form is shown, comments are not available on that article right now.
+Sign in first. The comment form only shows when you're signed in. If you're signed in and there's still no form, or you see **Comments are closed.**, that article isn't taking new comments. See [Join the conversation](commenting.md).

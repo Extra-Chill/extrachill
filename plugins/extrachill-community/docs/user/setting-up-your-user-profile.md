@@ -19,6 +19,7 @@ Your profile shows a **Contribution Activity** calendar below your **About** sec
 These count as contributions:
 
 - Starting a forum topic or posting a reply.
+- Commenting on an article or event.
 - Publishing an article on the main Extra Chill site.
 - Adding a show to [My Shows](https://events.extrachill.com/my-shows). Each show counts on the day you added it.
 
