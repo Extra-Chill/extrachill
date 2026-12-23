@@ -666,10 +666,12 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 		$this->assertTrue( $jobs->complete_job( $other, 'failed' ) );
 		$this->assertSame( array(), $this->emails );
 
-		// A failed review job reaches the reviewer email.
+		// A failed review job reaches the team, or the reviewer email without a channel.
 		$this->assertTrue( Bot::queue( $this->event_id ) );
 		$job_id = (int) get_post_meta( $this->event_id, Bot::JOB_META, true );
 		$this->assertTrue( $jobs->complete_job( $job_id, 'failed' ) );
+		$this->assertSame( array( 'event-submission' ), array_column( $this->team_notices(), 'kind' ) );
+		$this->deliver_team_notices();
 		$this->assertCount( 1, $this->emails );
 		$this->assertSame( array( get_option( 'admin_email' ) ), (array) $this->emails[0]['to'] );
 		$verdicts = $this->telemetry( 'bot_verdict' );

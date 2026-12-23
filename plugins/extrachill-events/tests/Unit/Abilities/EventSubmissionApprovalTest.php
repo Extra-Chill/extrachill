@@ -71,6 +71,9 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		add_filter( 'extrachill_pending_event_submissions_recipient', static fn() => 'founder@example.test' );
 		$this->finish_upsert( $this->event_id );
 		$this->finish_upsert( $this->event_id );
+		$this->assertCount( 1, $this->team_notices() );
+		$this->assertSame( array(), $this->emails, 'The email is only the fallback.' );
+		$this->deliver_team_notices();
 
 		$actions = $this->staged_actions();
 		$this->assertCount( 1, $actions );
@@ -291,6 +294,7 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		PendingActionStore::expire_due_actions( gmdate( 'Y-m-d H:i:s', time() + 2 * WEEK_IN_SECONDS ) );
 
 		$this->finish_upsert( $this->event_id );
+		$this->deliver_team_notices();
 
 		$this->assertCount( 1, $this->emails );
 		$this->assertStringContainsString( 'Signed review links are unavailable', $this->emails[0]['message'] );
@@ -357,11 +361,69 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 				),
 			)
 		);
+		$notice = array_values( $this->team_notices() )[0];
+		$this->assert_notify_only_and_private( $notice );
+		foreach ( array( 'Events Bot escalated this submission. Needs a human: venue_city did not pass.', 'venue_city (fail): Submitted city', 'Athens, GA' ) as $text ) {
+			$this->assertStringContainsString( $text, $notice['notice_message'] );
+		}
+		$this->assertStringNotContainsString( 'future_date', $notice['notice_message'] );
+
+		$this->deliver_team_notices();
 		$body = $this->emails[0]['message'];
 		$this->assertStringContainsString( '<p><strong>Events Bot escalated', $body );
 		$this->assertLessThan( strpos( $body, 'A public event submission is ready for review.' ), strpos( $body, 'Events Bot escalated' ) );
 		$this->assertStringContainsString( 'Athens, GA', $body );
 		$this->assertStringNotContainsString( 'future_date', $body );
 		$this->assertStringContainsString( '>Approve<', $body );
+	}
+
+	public function test_team_notice_has_the_event_and_leaves_out_private_details(): void {
+		update_site_option( 'extrachill_team_review_recipient', 'review-room' );
+		update_post_meta( $this->event_id, '_datamachine_submitter_name', 'Fan @everyone fan@example.test' );
+		$this->finish_upsert( $this->event_id );
+
+		$notice = array_values( $this->team_notices() )[0];
+		$this->assertSame( 'event-submission', $notice['kind'] );
+		$this->assertSame( 'review-room', $notice['recipient'] );
+		$this->assert_notify_only_and_private( $notice );
+		$text = $notice['notice_message'];
+		foreach ( array( 'Event: A & B', 'Date: ' . $this->date . ' 19:00:00', 'Venue: Test Venue', 'Submitter: Fan', 'View event: ' . get_permalink( $this->event_id ), 'Edit event: ' . admin_url( 'post.php?post=' . $this->event_id . '&action=edit' ) ) as $expected ) {
+			$this->assertStringContainsString( $expected, $text );
+		}
+		$this->assertStringNotContainsString( '@everyone', $text );
+
+		// The signed links are only in the fallback email.
+		$this->assertSame( 2, preg_match_all( '/href="([^"]+)"[^>]*>(?:Approve|Reject)</', $notice['email']['message'], $signed ) );
+		foreach ( $signed[1] as $link ) {
+			$this->assertStringNotContainsString( html_entity_decode( $link ), $text );
+		}
+		$this->assertStringNotContainsString( (string) get_post_meta( $this->event_id, Review::ACTION_META, true ), $text );
+		$this->assertStringNotContainsString( 'Approve', $text );
+	}
+
+	public function test_submission_is_emailed_when_the_notice_cannot_be_queued(): void {
+		add_filter( 'pre_schedule_event', '__return_false' );
+		Review::notifyReviewer( $this->event_id );
+		Review::notifyReviewer( $this->event_id );
+
+		$this->assertSame( array(), $this->team_notices() );
+		$this->assertCount( 1, $this->emails );
+		$this->assertStringContainsString( '>Approve<', $this->emails[0]['message'] );
+		$this->assertStringContainsString( 'fan@example.test', $this->emails[0]['message'] );
+	}
+
+	public function test_submission_is_not_marked_notified_until_something_is_sent(): void {
+		add_filter( 'pre_schedule_event', '__return_false' );
+		$fail = static fn() => false;
+		add_filter( 'pre_wp_mail', $fail, 99 );
+		Review::notifyReviewer( $this->event_id );
+		$this->assertSame( '', get_post_meta( $this->event_id, '_extrachill_submission_review_notified', true ) );
+		$this->assertSame( '', get_post_meta( $this->event_id, '_extrachill_submission_review_lock', true ) );
+
+		remove_filter( 'pre_wp_mail', $fail, 99 );
+		remove_filter( 'pre_schedule_event', '__return_false' );
+		Review::notifyReviewer( $this->event_id );
+		$this->assertCount( 1, $this->team_notices() );
+		$this->assertNotSame( '', get_post_meta( $this->event_id, '_extrachill_submission_review_notified', true ) );
 	}
 }

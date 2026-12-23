@@ -30,9 +30,11 @@ clicking or submitting grants nothing.
    form and the confirmation tell an artist without a website to DM @extrachill
    on Instagram from the band's account; the confirmation includes the claim
    number. Emits
-   `artist_claim_submitted`. The team review address is emailed a Studio
+   `artist_claim_submitted`. The team channel gets a Studio
    deep link (`?tab=review&claim=<id>`), the claim number and the signals that
-   matched. The evidence
+   matched, and an agent session checks the claim and recommends a decision. The
+   team review address is emailed instead when the channel is unconfigured or
+   fails (`extrachill-users/docs/team-dispatch.md`). The evidence
    page is fetched once here (`wp_safe_remote_get()`, 4 seconds per request, two
    redirects, 1 MB) to look for the claimant's email address.
 3. **Review** — a reviewer holding `review_team_claims` (the team role carries
@@ -61,7 +63,8 @@ clicking or submitting grants nothing.
 
 ## Verifying an artist
 
-Any one of these is enough. A person makes every decision.
+Any one of these is enough. A person makes every decision. The agent session gets
+a copy of this list from `ec_artist_claim_verification_text()`; keep them in step.
 
 - **An Instagram DM from the band's account**, once that account is confirmed as
   real (below). This is the standard way for an artist without a website.
@@ -82,7 +85,7 @@ A handle supplied only by the claimant, or a new account with little history,
 needs one of these checks before it counts.
 
 The DM mentions the claim. Match it to the claim by hand, using the claim number
-in the Studio Review tab, the claim notice email or
+in the Studio Review tab, the claim notice or
 `wp extrachill users claims list`.
 
 "Instagram we have on file" is the Instagram account on the artist's Events page

@@ -31,7 +31,7 @@ final class PendingEventSubmissionsAbilityTest extends WP_UnitTestCase {
 		return $event_id;
 	}
 
-	/** Send the digest and return the emails WordPress was asked to deliver. */
+	/** Send the digest, deliver its notice, and return the emails WordPress was asked to deliver. */
 	private function send_digest(): array {
 		$emails  = array();
 		$capture = static function ( $sent, array $atts ) use ( &$emails ) {
@@ -40,6 +40,7 @@ final class PendingEventSubmissionsAbilityTest extends WP_UnitTestCase {
 		};
 		add_filter( 'pre_wp_mail', $capture, 10, 2 );
 		( new PendingEventSubmissionsAbility() )->sendDigest();
+		$this->deliver_team_notices();
 		remove_filter( 'pre_wp_mail', $capture, 10 );
 		return $emails;
 	}
@@ -75,6 +76,56 @@ final class PendingEventSubmissionsAbilityTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'reviewer@example.test' ), (array) $emails[0]['to'] );
 		$this->assertStringContainsString( '[URGENT] Soon — Three; waiting 3 days; event 2 days', $emails[0]['message'] );
 		$this->assertStringContainsString( esc_url( admin_url( 'post.php?post=' . $event_id . '&action=edit' ) ), $emails[0]['message'], 'The digest runs without a user and must still link to the editor.' );
+	}
+
+	public function test_digest_is_one_notify_only_team_notice(): void {
+		update_option( 'admin_email', 'reviewer@example.test' );
+		$event_id = $this->submit( 'Soon @everyone [free](https://bad.example)', '-3 days', '+2 days', 'Three' );
+		update_post_meta( $event_id, '_datamachine_submitter_name', 'Three three@example.test' );
+
+		$result = ( new PendingEventSubmissionsAbility() )->sendDigest();
+
+		$this->assertSame(
+			array(
+				'sent'          => true,
+				'count'         => 1,
+				'bot_decisions' => 0,
+				'recipient'     => 'reviewer@example.test',
+			),
+			$result
+		);
+		$notices = array_values( $this->team_notices() );
+		$this->assertCount( 1, $notices );
+		$this->assertSame( 'event-submissions-digest', $notices[0]['kind'] );
+		$this->assert_notify_only_and_private( $notices[0] );
+		$text = $notices[0]['notice_message'];
+		$this->assertStringContainsString( '[URGENT] Soon', $text );
+		$this->assertStringContainsString( 'waiting 3 days; event 2 days', $text );
+		$this->assertStringContainsString( 'Edit: ' . admin_url( 'post.php?post=' . $event_id . '&action=edit' ), $text );
+		$this->assertStringNotContainsString( '@everyone', $text );
+		$this->assertStringNotContainsString( '](', $text );
+	}
+
+	public function test_empty_queue_queues_no_notice(): void {
+		$this->assertSame(
+			array(
+				'sent'  => false,
+				'count' => 0,
+			),
+			( new PendingEventSubmissionsAbility() )->sendDigest()
+		);
+		$this->assertSame( array(), $this->team_notices() );
+	}
+
+	public function test_digest_is_emailed_when_the_notice_cannot_be_queued(): void {
+		$this->submit( 'Soon', '-3 days', '+2 days', 'Three' );
+		add_filter( 'pre_schedule_event', '__return_false' );
+
+		$emails = $this->send_digest();
+
+		$this->assertSame( array(), $this->team_notices() );
+		$this->assertCount( 1, $emails );
+		$this->assertStringContainsString( '[URGENT] Soon', $emails[0]['message'] );
 	}
 
 	public function test_ability_requires_reviewer_capability(): void {

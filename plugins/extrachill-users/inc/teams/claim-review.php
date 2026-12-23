@@ -82,7 +82,7 @@ function ec_users_team_claim_review_url( int $claim_id ): string {
 }
 
 /**
- * Address that receives new-claim notifications.
+ * Address that receives new-claim notices when the team channel can't.
  *
  * @return string Email address, or '' when none is configured.
  */
@@ -90,7 +90,7 @@ function ec_users_team_claims_review_email(): string {
 	$default = (string) get_site_option( 'admin_email', (string) get_option( 'admin_email' ) );
 
 	/**
-	 * Filters the team review address that is told about new claims.
+	 * Filters the address new-claim notices fall back to.
 	 *
 	 * @param string $email Default: the network admin email.
 	 */

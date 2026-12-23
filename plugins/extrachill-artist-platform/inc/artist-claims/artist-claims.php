@@ -84,6 +84,7 @@ function ec_artist_claim_submit( int $user_id, int $events_term_id, string $evid
 			},
 			'unverified_text'     => ec_artist_claim_unverified_text(),
 			'known_instagram_url' => ec_artist_claim_known_instagram_url( $events_term_id, $user_id ),
+			'verification'        => ec_artist_claim_verification_text(),
 		)
 	);
 	if ( is_wp_error( $claim ) ) {

@@ -130,6 +130,22 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 			$registry->unregister( 'datamachine/send-email-queued' );
 		}
 		parent::tearDown();
+
+		// A review commits the notice its claim queued, so remove it after the rollback and commit that.
+		wp_cache_flush();
+		switch_to_blog( $this->main_blog_id() );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name LIKE %s', $wpdb->options, $wpdb->esc_like( EC_USERS_TEAM_DISPATCH_JOB_PREFIX ) . '%' ) );
+		wp_unschedule_hook( EC_USERS_TEAM_DISPATCH_HOOK );
+		restore_current_blog();
+		self::commit_transaction();
+	}
+
+	/** Claim notices queued for the team, oldest first. */
+	private function claim_notices(): array {
+		global $wpdb;
+		$options = $wpdb->get_blog_prefix( $this->main_blog_id() ) . 'options';
+		$jobs    = $wpdb->get_col( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name LIKE %s ORDER BY option_id', $options, $wpdb->esc_like( EC_USERS_TEAM_DISPATCH_JOB_PREFIX ) . '%' ) );
+		return array_map( static fn( string $job ): array => json_decode( $job, true ), $jobs );
 	}
 
 	private function events_term( string $name ): int {
@@ -663,8 +679,16 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$this->assertMatchesRegularExpression( '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $record['checked_at'] );
 		$this->assertArrayNotHasKey( 'check_error', $record );
 
-		$this->assertCount( 1, $this->mail );
-		$body = $this->mail[0]['context']['body_html'];
+		$notices = $this->claim_notices();
+		$this->assertCount( 1, $notices );
+		foreach ( array( $notices[0]['agent_message'], $notices[0]['notice_message'] ) as $message ) {
+			$this->assertStringContainsString( 'artist claim #' . $claim['id'], $message );
+			$this->assertStringContainsString( 'Evidence: ' . $url, $message );
+			$this->assertStringContainsString( 'Claimant email appears on evidence page', $message );
+			$this->assertStringNotContainsStringIgnoringCase( 'pageartist@gmail.com', $message );
+		}
+		$this->assertStringContainsString( ec_artist_claim_verification_text(), $notices[0]['agent_message'] );
+		$body = $this->claim_notices()[0]['email']['message'];
 		$this->assertStringContainsString( 'Claimant email appears on evidence page', $body );
 		$this->assertStringContainsString( 'Claim #' . $claim['id'], $body );
 		$this->assertStringNotContainsString( 'Email domain matches URL', $body, 'Signals that did not match are not listed.' );
@@ -696,12 +720,12 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$bare     = ec_artist_claim_submit( $claimant, $this->events_term( 'Bare Artist' ) );
 		$this->assertSame( array(), $this->fetched );
 		$this->assertArrayNotHasKey( 'checked_at', $this->evidence_record( $claimant, $bare['id'] ) );
-		$this->assertStringContainsString( esc_html( self::UNVERIFIED ), $this->mail[0]['context']['body_html'] );
-		$this->assertStringNotContainsString( 'Instagram we have on file', $this->mail[0]['context']['body_html'] );
+		$this->assertStringContainsString( esc_html( self::UNVERIFIED ), $this->claim_notices()[0]['email']['message'] );
+		$this->assertStringNotContainsString( 'Instagram we have on file', $this->claim_notices()[0]['email']['message'] );
 
 		$claim = ec_artist_claim_submit( $claimant, $this->events_term( 'Absent Artist' ), 'https://elsewhere.example/' );
-		$this->assertStringContainsString( esc_html( self::UNVERIFIED ), $this->mail[1]['context']['body_html'] );
-		$this->assertStringNotContainsString( 'Signals', $this->mail[1]['context']['body_html'] );
+		$this->assertStringContainsString( esc_html( self::UNVERIFIED ), $this->claim_notices()[1]['email']['message'] );
+		$this->assertStringNotContainsString( 'Signals', $this->claim_notices()[1]['email']['message'] );
 		$record = $this->evidence_record( $claimant, $claim['id'] );
 		$this->assertFalse( $record['email_on_page'] );
 		$this->assertArrayNotHasKey( 'check_error', $record );
@@ -730,7 +754,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$this->assertIsInt( $row );
 
 		$claim = ec_artist_claim_submit( $claimant, $term, $url );
-		$this->assertStringContainsString( 'Instagram we have on file: <a href="' . $url . '">', $this->mail[0]['context']['body_html'] );
+		$this->assertStringContainsString( 'Instagram we have on file: <a href="' . $url . '">', $this->claim_notices()[0]['email']['message'] );
 		$listed = array_column( ec_artist_claim_list( $reviewer, 'pending' ), null, 'id' )[ $claim['id'] ];
 		$this->assertSame( $url, $listed['known_instagram_url'] );
 		foreach ( $listed['evidence_signals'] as $signal ) {
