@@ -188,6 +188,46 @@ final class VenueCalendarFeedSyncTest extends WP_UnitTestCase {
 		$this->assertSame( 'Susto Album Release Party', get_post( $event_id )->post_title );
 	}
 
+	public function test_a_show_renamed_only_in_the_feed_is_renamed_here(): void {
+		$this->sync( $this->show( 'uid-1' ) );
+		$event_id = $this->event_ids()[0];
+		wp_publish_post( $event_id );
+
+		$result = $this->sync( $this->show( 'uid-1', array( 'SUMMARY' => 'Susto Album Release Party' ) ) );
+
+		$this->assertSame( 1, $result['updated'] );
+		$this->assertSame( array( $event_id ), $this->event_ids() );
+		$this->assertSame( 'publish', get_post_status( $event_id ) );
+		$this->assertSame( 'Susto Album Release Party', get_post( $event_id )->post_title );
+	}
+
+	public function test_a_corrected_title_is_kept_until_the_feed_renames_the_show(): void {
+		$this->sync( $this->show( 'uid-1' ) );
+		$event_id = $this->event_ids()[0];
+		wp_update_post(
+			array(
+				'ID'          => $event_id,
+				'post_status' => 'publish',
+				'post_title'  => 'SUSTO: Album Release',
+			)
+		);
+
+		$this->sync( $this->show( 'uid-1', array( 'DESCRIPTION' => 'Doors at 8.' ) ) );
+		$this->assertStringContainsString( 'Doors at 8.', get_post( $event_id )->post_content );
+		$this->assertSame( 'SUSTO: Album Release', get_post( $event_id )->post_title );
+
+		$this->sync(
+			$this->show(
+				'uid-1',
+				array(
+					'SUMMARY'     => 'Susto and Friends',
+					'DESCRIPTION' => 'Doors at 8.',
+				)
+			)
+		);
+		$this->assertSame( 'Susto and Friends', get_post( $event_id )->post_title );
+	}
+
 	public function test_blank_feed_fields_are_not_sent_as_values(): void {
 		$sent = array();
 		add_action(
