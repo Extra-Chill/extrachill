@@ -1577,12 +1577,33 @@ export function DeleteAccountSection( {
 						<ul>
 							<li>Your profile</li>
 							<li>Your sign-in on every Extra Chill site</li>
-							<li>Your posts, forum topics and replies</li>
+							<li>
+								Your forum topics and replies. Topics you
+								started go along with everyone&apos;s replies in
+								them.
+							</li>
+							<li>Any articles you wrote</li>
 							<li>Your concert history and ratings</li>
 						</ul>
 						<p style={ styles.mutedText }>
 							You&apos;ll also stop getting the Extra Chill
 							newsletter.
+						</p>
+						<p>These can stay public:</p>
+						<ul>
+							<li>Your comments on articles and events</li>
+							<li>
+								Some artist profiles or events you added. Others
+								are deleted with your account.
+							</li>
+						</ul>
+						<p>
+							Want those removed, or need to hand over an artist
+							profile, venue or shop?{ ' ' }
+							<a href="https://extrachill.com/contact-us/">
+								Contact the Extra Chill team
+							</a>{ ' ' }
+							before you delete your account.
 						</p>
 						{ error && <Notice type="error" message={ error } /> }
 						{ deleted ? (
