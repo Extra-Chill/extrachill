@@ -9,7 +9,7 @@
 
 use PHPUnit\Framework\TestCase;
 
-require_once __DIR__ . '/SellerCommerceTest.php';
+require_once __DIR__ . '/fixtures/seller-commerce.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/product-write-helpers.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-create-product.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-update-product.php';

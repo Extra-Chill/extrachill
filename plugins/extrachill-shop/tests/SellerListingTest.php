@@ -3,7 +3,7 @@
 /** Order seller record and seller-scoped listing contract tests. */
 use PHPUnit\Framework\TestCase;
 
-require_once __DIR__ . '/SellerCommerceTest.php';
+require_once __DIR__ . '/fixtures/seller-commerce.php';
 require_once __DIR__ . '/fixtures/OrderUtil.php';
 require_once dirname( __DIR__ ) . '/inc/core/shop-manager.php';
 require_once dirname( __DIR__ ) . '/inc/core/artist-taxonomy.php';
