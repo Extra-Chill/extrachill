@@ -17,7 +17,7 @@ namespace {
 	}; }
 	require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform/contract.php';
 	// Reuse existing suite WordPress doubles when this file runs alone.
-	require_once __DIR__ . '/SellerCommerceTest.php';
+	require_once __DIR__ . '/fixtures/seller-commerce.php';
 	require_once __DIR__ . '/TicketTest.php';
 	require_once dirname( __DIR__ ) . '/inc/core/marketplace-settings.php';
 	require_once dirname( __DIR__ ) . '/inc/core/artist-product-meta.php';

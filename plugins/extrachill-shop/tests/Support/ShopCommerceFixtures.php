@@ -8,6 +8,7 @@
 namespace ExtraChillShop\Tests\Support;
 
 use ExtraChill\Users\Teams\TeamMembershipRepository;
+use ExtraChillNetwork\Commerce\Auth\ShippoAuthProvider;
 use ExtraChillNetwork\Commerce\Auth\StripeAuthProvider;
 
 /**
@@ -111,6 +112,9 @@ trait ShopCommerceFixtures {
 		\Stripe\ApiRequestor::setHttpClient( null );
 		extrachill_shop_reset_seller_permission_cache();
 		unset( $GLOBALS['extrachill_shop_pending_refund_id'] );
+		if ( taxonomy_exists( 'promoter' ) ) {
+			unregister_taxonomy( 'promoter' );
+		}
 		if ( function_exists( 'WC' ) && WC()->session ) {
 			WC()->session->set( 'wc_notices', array() );
 			WC()->cart->empty_cart();
@@ -120,6 +124,9 @@ trait ShopCommerceFixtures {
 
 	/** Answer requests to owner sites; record and refuse everything else. */
 	public function answer_http( $pre, $args, $url ) {
+		if ( false !== $pre ) {
+			return $pre; // Another double answered.
+		}
 		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
 		if ( ! preg_match( '#/wp-json/wp-abilities/v1/abilities/(.+)/run$#', $path, $match ) || ! isset( $this->owner_abilities[ $match[1] ] ) ) {
 			$this->unexpected_http[] = $args['method'] . ' ' . $url;
@@ -155,6 +162,15 @@ trait ShopCommerceFixtures {
 			'cookies'  => array(),
 			'filename' => null,
 		);
+	}
+
+	/** Configure Shippo and answer its API. */
+	private function connect_shippo(): ShippoHttpDouble {
+		require_once __DIR__ . '/ShippoHttpDouble.php';
+		( new ShippoAuthProvider() )->save_config( array( 'api_key' => 'shippo_test_shop' ) );
+		$shippo = new ShippoHttpDouble();
+		add_filter( 'pre_http_request', array( $shippo, 'answer' ), 0, 3 );
+		return $shippo;
 	}
 
 	/** Keep mail instead of sending it. */
@@ -198,19 +214,44 @@ trait ShopCommerceFixtures {
 		return array_values( array_filter( $this->owner_requests, static fn( $request ) => 'extrachill/' . $ability === $request['ability'] ) );
 	}
 
+	/** Give Shop its production address. Here it is the main site, so it would answer as extrachill.com. */
+	private function use_shop_domain(): void {
+		add_filter( 'ec_site_url_override', static fn( $url, $key ) => 'shop' === $key ? 'https://shop.extrachill.com' : $url, 10, 2 );
+	}
+
 	/** Create a venue seller on the Events site. */
 	private function create_venue( string $name ): array {
-		return array(
-			'type' => 'venue',
-			'id'   => ec_with_blog(
-				EC_BLOG_ID_EVENTS,
-				static fn(): int => self::factory()->term->create(
-					array(
-						'taxonomy' => 'venue',
-						'name'     => $name,
-					)
+		return $this->create_events_seller( 'venue', $name );
+	}
+
+	/** Create an active promoter seller on the Events site. Only Events registers the taxonomy. */
+	private function create_promoter( string $name ): array {
+		if ( ! taxonomy_exists( 'promoter' ) ) {
+			register_taxonomy( 'promoter', 'data_machine_events' );
+		}
+		$promoter = $this->create_events_seller( 'promoter', $name );
+		ec_with_blog( EC_BLOG_ID_EVENTS, static fn() => update_term_meta( $promoter['id'], '_ec_promoter_status', 'active' ) );
+		return $promoter;
+	}
+
+	/** Create a seller's term on the Events site. */
+	private function create_events_seller( string $taxonomy, string $name ): array {
+		// Rolled-back IDs are handed out again, and Shop remembers sellers by ID for the whole request.
+		$unique_id = static fn( array $data ): array => $data + array( 'term_id' => 100000 + (int) wp_unique_id() );
+		add_filter( 'wp_insert_term_data', $unique_id );
+		$id = ec_with_blog(
+			EC_BLOG_ID_EVENTS,
+			static fn(): int => self::factory()->term->create(
+				array(
+					'taxonomy' => $taxonomy,
+					'name'     => $name,
 				)
-			),
+			)
+		);
+		remove_filter( 'wp_insert_term_data', $unique_id );
+		return array(
+			'type' => $taxonomy,
+			'id'   => $id,
 		);
 	}
 

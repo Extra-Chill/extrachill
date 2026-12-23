@@ -194,6 +194,12 @@ final class StripeHttpDouble implements \Stripe\HttpClient\ClientInterface {
 				'object' => 'account',
 			) );
 		}
+		if ( 'POST account_links' === $call ) {
+			return $this->ok( array(
+				'object' => 'account_link',
+				'url'    => 'https://connect.stripe.com/setup/e/' . $params['account'],
+			) );
+		}
 		$this->unexpected[] = $call;
 		return $this->error( 404, 'Unexpected test request: ' . $call );
 	}
