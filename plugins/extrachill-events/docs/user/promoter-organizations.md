@@ -7,8 +7,7 @@ Promoter tools are open to a small number of organizations right now. If you don
 ## What You Can Do Today
 
 - **Ask us to set up your organization.** We verify every one by hand. [Contact Extra Chill](https://extrachill.com/contact-us/) and tell us who should be the first owner.
-- **Run the door for shows you added.** Whoever made the show can open its page and tap **Guest / Attendee Check-In**, even without promoter tools.
-- **Work with the venue.** Anyone on the venue's team can check people in at that venue's shows.
+- **Work with the venue.** Anyone on the venue's team can check people in at that venue's shows. Submitting a show doesn't give you access to its door or guest list. If you aren't on the team, ask the venue owner to add you, or [contact Extra Chill](https://extrachill.com/contact-us/).
 
 The rest of this article is for organizations that have promoter tools.
 

@@ -6,7 +6,9 @@ Playing the show? Skip to **For Bands: Add Your Guests** below.
 
 ## For Hosts: Invite a Band
 
-Venue owners and whoever made the show can invite bands. The guest list must be on and set to **Host list** or **Password**, not **Going**. See [Hosting a Guest List](hosting-a-guest-list.md).
+Venue owners can invite bands. Owners of the show's promoter organization can too, if it has promoter tools. Submitting a show doesn't give you access. If you aren't on the venue's team, ask the venue owner to invite the band, or [contact Extra Chill](https://extrachill.com/contact-us/).
+
+The guest list must be on and set to **Host list** or **Password**, not **Going**. See [Hosting a Guest List](hosting-a-guest-list.md).
 
 1. Open the show's page, tap **Guest / Attendee Check-In**, then tap **Setup**.
 2. Open **Bands** and find **Invite a band**.

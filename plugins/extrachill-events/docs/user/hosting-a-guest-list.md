@@ -2,7 +2,9 @@
 
 Put friends, press, and the band's people on the list for your show. Every guest gets their own pass that scans at the door.
 
-Venue owners and whoever made the show can set up the guest list. The rest of the venue's team can check people in. Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
+Venue owners can set up the guest list. Owners of the show's promoter organization can too, if it has promoter tools. Promoter tools are open to a small number of organizations right now. The rest of the venue's team can check people in.
+
+Submitting a show doesn't give you access to its guest list. If you aren't on the venue's team, ask the venue owner to set it up or add you as an owner, or [contact Extra Chill](https://extrachill.com/contact-us/).
 
 ## Turn It On
 
@@ -14,7 +16,7 @@ Venue owners and whoever made the show can set up the guest list. The rest of th
 6. Set **Guest list spots**. Enter 0 for unlimited spots.
 7. Tap **Save and enable guest list**.
 
-Made the show but aren't on the venue's team? Open the show's page, tap **Guest / Attendee Check-In**, then tap **Setup**.
+Own the show's promoter organization? Open the show's page, tap **Guest / Attendee Check-In**, then tap **Setup**.
 
 ## Who Gets on the List
 

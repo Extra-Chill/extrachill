@@ -2,7 +2,9 @@
 
 Sold tickets on Eventbrite? Invite buyers who said yes to organizer emails to get show updates from your venue on Extra Chill.
 
-Venue owners and whoever made the show can do this. It doesn't add anyone to the door list. For that, see [Hosting a Guest List](hosting-a-guest-list.md).
+Venue owners can do this. Owners of the show's promoter organization can too, if it has promoter tools. Submitting a show doesn't give you access. If you aren't on the venue's team, ask the venue owner to import the buyers, or [contact Extra Chill](https://extrachill.com/contact-us/).
+
+This import doesn't add anyone to the door list. For that, see [Hosting a Guest List](hosting-a-guest-list.md).
 
 ## Export the Right Report
 
