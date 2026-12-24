@@ -2,6 +2,8 @@
 
 WordPress filters the plugin hooks into from the data-machine-events plugin.
 
+The festival filters are described in [Festival Rules](../integration/festival-rules.md).
+
 ## Badge Filters
 
 ### data_machine_events_badge_wrapper_classes

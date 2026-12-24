@@ -67,6 +67,16 @@ namespace {
 		return add_filter( $hook, $callback, $priority, $accepted_args );
 	}
 
+	function remove_filter( $hook, $callback, $priority = 10 ) {
+		foreach ( $GLOBALS['bootstrap_matrix_hooks'] as $index => $registered ) {
+			if ( array( $hook, $callback, $priority ) === array_slice( $registered, 0, 3 ) ) {
+				unset( $GLOBALS['bootstrap_matrix_hooks'][ $index ] );
+				return true;
+			}
+		}
+		return false;
+	}
+
 	function apply_filters( $hook, $value ) {
 		// Execute the ability registry contribution; other filters are only recorded.
 		if ( 'extrachill_events_ability_classes' === $hook ) {
@@ -122,6 +132,11 @@ namespace {
 	// class declarations only, no extrachill-users runtime functions.
 	foreach ( array( 'TeamMembershipRepository', 'TeamInvitationToken', 'TeamOnboardingAdapter', 'TeamClaimMessages', 'TeamOnboardingAdapters', 'TeamOnboardingRepository', 'TeamOnboardingService' ) as $users_team_class ) {
 		require_once dirname( __DIR__, 3 ) . '/extrachill-users/inc/teams/' . $users_team_class . '.php';
+	}
+
+	// A scenario may load another plugin's doubles ahead of Events.
+	if ( isset( $GLOBALS['bootstrap_matrix_before_events'] ) ) {
+		$GLOBALS['bootstrap_matrix_before_events']();
 	}
 
 	require dirname( __DIR__, 2 ) . '/extrachill-events.php';
