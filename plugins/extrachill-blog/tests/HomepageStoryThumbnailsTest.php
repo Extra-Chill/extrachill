@@ -97,6 +97,7 @@ final class HomepageStoryThumbnailsTest extends WP_UnitTestCase {
 		$desktop = $this->render_grid();
 		$this->assertSame( 1, substr_count( $desktop, '<img ' ) );
 		$this->assert_lead_thumbnail( $desktop );
+		$this->assertStringContainsString( '<span class="home-3x3-label">News Wire</span>', $desktop );
 		$this->assertStringNotContainsString( 'compact', $desktop );
 		$this->assertSame( 4, substr_count( $desktop, 'class="home-3x3-card home-3x3-card-link" aria-label="Story ' ) );
 		$this->assertSame( $desktop, $fallback, 'Without the cache helper every device gets the desktop markup.' );

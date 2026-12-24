@@ -153,6 +153,8 @@ final class HomepageTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-ec-track="power-open-source"', $power );
 		$this->assertSame( 6, substr_count( $power, 'data-ec-track-placement="power-network-map"' ) );
 		$this->assertStringContainsString( 'utm_source=power', $power );
+		$this->assertStringContainsString( 'News Wire', $power );
+		$this->assertStringNotContainsString( 'Festival Wire', $power );
 		$this->assertStringNotContainsString( 'What we stand for', $power );
 		$this->assertStringNotContainsString( 'Claim your free artist profile', $power );
 	}

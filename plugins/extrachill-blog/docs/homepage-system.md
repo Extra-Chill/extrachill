@@ -32,7 +32,7 @@ The homepage is built from discrete template sections that can be independently 
 3. **3x3 Grid** - Featured content display
 4. **Network Discovery Grid** - Dynamic cards linking to network sites:
    - **Events** - Location-based event discovery
-   - **Festival Wire** - Automated festival news
+   - **News Wire** - Automated music news
    - **Community** - Forum engagement
    - **Artist Platform** - Artist profile/link page marketing
 5. **Search Section** - Universal search entry point

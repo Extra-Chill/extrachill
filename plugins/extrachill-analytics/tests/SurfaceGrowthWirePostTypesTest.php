@@ -81,12 +81,13 @@ final class SurfaceGrowthWirePostTypesTest extends TestCase {
 	}
 
 	/**
-	 * The wire surface map lists only News Wire.
+	 * The wire surface is reported as News Wire and counts only its post type.
 	 */
 	public function test_wire_surface_map_lists_only_news_wire(): void {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local source contract independent of the network plugin.
 		$source = (string) file_get_contents( dirname( __DIR__ ) . '/inc/core/abilities/get-surface-growth.php' );
 		$this->assertStringContainsString( "'post_type'   => array( 'news_wire' ),", $source );
+		$this->assertStringContainsString( "'label'       => 'News Wire',", $source );
 	}
 
 	/**

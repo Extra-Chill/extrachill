@@ -78,7 +78,7 @@ function extrachill_blog_render_festival_network_routes() {
 	$navigation_label = sprintf( __( '%s across Extra Chill', 'extrachill-blog' ), $term->name );
 	/* translators: %s: festival name. */
 	$wire_title = sprintf( __( 'Latest %s updates', 'extrachill-blog' ), $term->name );
-	/* translators: %s: number of Festival Wire stories. */
+	/* translators: %s: number of News Wire stories. */
 	$wire_count = ! empty( $links['wire'] ) ? sprintf( _n( '%s report, rumor, and announcement', '%s reports, rumors, and announcements', (int) $links['wire']['count'], 'extrachill-blog' ), number_format_i18n( (int) $links['wire']['count'] ) ) : '';
 	/* translators: %s: festival name. */
 	$events_title = sprintf( __( 'Upcoming %s dates', 'extrachill-blog' ), $term->name );
@@ -92,7 +92,7 @@ function extrachill_blog_render_festival_network_routes() {
 	<nav class="entity-pillar-routes" aria-label="<?php echo esc_attr( $navigation_label ); ?>">
 		<?php if ( ! empty( $links['wire'] ) ) : ?>
 			<a class="entity-pillar-route entity-pillar-route-wire" href="<?php echo esc_url( $links['wire']['url'] ); ?>">
-				<span class="entity-pillar-route-kicker"><?php esc_html_e( 'Festival Wire', 'extrachill-blog' ); ?></span>
+				<span class="entity-pillar-route-kicker"><?php esc_html_e( 'News Wire', 'extrachill-blog' ); ?></span>
 				<strong><?php echo esc_html( $wire_title ); ?></strong>
 				<span><?php echo esc_html( $wire_count ); ?></span>
 			</a>
