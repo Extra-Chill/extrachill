@@ -25,7 +25,7 @@ You can also mark a show from its own page. The button there says **Going**, **C
 
 New accounts start private. **Had an account before the privacy settings existed?** Your past shows are public until you turn off **Show my concert history publicly**. Your Upcoming list is never shown to other people.
 
-See [Concert History Privacy](concert-history-privacy.md) to change your settings.
+See [Concert History Privacy](concert-history-privacy.md) to change your settings, and learn what to expect before deleting your account.
 
 ## Next Steps
 
