@@ -60,7 +60,8 @@ class QualifyVerdictResolver {
 	private const PLATFORMS_WITHOUT_EXTRACTOR = array();
 
 	/**
-	 * Event-listing platforms mapped to their dedicated extractor class.
+	 * Event-listing platforms mapped to their dedicated extractor class (or
+	 * universal scraper extraction method).
 	 *
 	 * Unlike site builders (squarespace, wix, wordpress_generic), whose
 	 * presence says nothing about whether the site publishes events, these
@@ -72,6 +73,7 @@ class QualifyVerdictResolver {
 	 */
 	public const EVENT_LISTING_PLATFORM_EXTRACTORS = array(
 		'ticketweb_plugin' => 'TicketWebPluginExtractor',
+		'dice_widget'      => 'dice_widget',
 	);
 
 	/**

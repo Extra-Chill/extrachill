@@ -474,6 +474,36 @@ class QualifyVerdictResolverTest extends TestCase {
 		$this->assertStringContainsString( 'ticketweb_plugin platform detected', $verdict['improvement_hint'] );
 	}
 
+	public function test_dice_widget_zero_yield_resolves_extraction_gap(): void {
+		$fingerprint = self::ticketweb_zero_yield_fingerprint( array( 'dice_fm', 'dice_widget' ) );
+		$this->assertSame( QualifyVerdict::EXTRACTION_GAP, QualifyVerdictResolver::resolve( $fingerprint )['verdict'] );
+
+		// A flyer fallback does not hide the widget.
+		$fingerprint['extractor_attempts'][] = array(
+			'name'        => 'VisionExtractor',
+			'events'      => 1,
+			'source_type' => 'vision_flyer',
+		);
+		$this->assertSame( QualifyVerdict::EXTRACTION_GAP, QualifyVerdictResolver::resolve( $fingerprint )['verdict'] );
+	}
+
+	public function test_dice_widget_with_events_qualifies(): void {
+		$fingerprint                          = self::ticketweb_zero_yield_fingerprint( array( 'dice_fm', 'dice_widget' ) );
+		$fingerprint['extractor_attempts'][0] = array(
+			'name'   => 'dice_widget',
+			'exists' => true,
+			'ran'    => true,
+			'events' => 18,
+		);
+		$this->assertSame( QualifyVerdict::QUALIFIED_STRUCTURED, QualifyVerdictResolver::resolve( $fingerprint )['verdict'] );
+	}
+
+	public function test_plain_dice_links_zero_yield_stay_unsupported_source(): void {
+		$verdict = QualifyVerdictResolver::resolve( self::ticketweb_zero_yield_fingerprint( array( 'dice_fm' ) ) );
+
+		$this->assertSame( QualifyVerdict::UNSUPPORTED_SOURCE, $verdict['verdict'] );
+	}
+
 	public function test_plain_wordpress_zero_yield_stays_unsupported_source(): void {
 		$verdict = QualifyVerdictResolver::resolve( self::ticketweb_zero_yield_fingerprint( array( 'wordpress_generic' ) ) );
 

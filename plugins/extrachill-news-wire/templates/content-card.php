@@ -3,8 +3,8 @@
  * News Wire Content Card Template
  *
  * Displays News Wire posts in card format with:
- * - Featured image with permalink
- * - Taxonomy badges (categories, festivals, locations)
+ * - Featured image with permalink, only when the story has one
+ * - Up to 3 taxonomy badges (see ec_news_wire_card_badges())
  * - Smart date display (relative for recent, absolute for older)
  * - Trimmed excerpt
  *
@@ -15,26 +15,22 @@
  */
 ?>
 
-<?php $has_featured_image = has_post_thumbnail(); ?>
 <article id="post-<?php the_ID(); ?>" <?php post_class('news-wire-card'); ?>>
-	<div class="news-wire-card-image<?php echo $has_featured_image ? '' : ' news-wire-card-image--fallback'; ?>">
-		<?php if ( $has_featured_image ) : ?>
+	<?php if ( has_post_thumbnail() ) : ?>
+		<div class="news-wire-card-image">
 			<a href="<?php the_permalink(); ?>" title="<?php the_title_attribute(); ?>">
 				<?php the_post_thumbnail( 'medium' ); ?>
 			</a>
-		<?php else : ?>
-			<a href="<?php the_permalink(); ?>" title="<?php the_title_attribute(); ?>" aria-label="<?php the_title_attribute(); ?>">
-				<span>News Wire</span>
-			</a>
-		<?php endif; ?>
-	</div>
-	
+		</div>
+	<?php endif; ?>
+
 	<div class="news-wire-card-content">
 		<?php
 		// Display taxonomy badges using theme function with custom styling
 		if ( function_exists('extrachill_display_taxonomy_badges') ) {
 			extrachill_display_taxonomy_badges( (int) get_the_ID(), array(
 				'wrapper_style' => 'position: relative; z-index: 2;',
+				'badges'        => ec_news_wire_card_badges( (int) get_the_ID() ),
 			) );
 		}
 		?>

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.10.4] - 2026-12-24
+
+### Fixed
+- drop card photo placeholder and lead with what the story is about
+
 ## [0.10.3] - 2026-12-24
 
 ### Fixed

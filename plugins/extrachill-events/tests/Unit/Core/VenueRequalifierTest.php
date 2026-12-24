@@ -80,7 +80,10 @@ class VenueRequalifierTest extends TestCase {
 		$this->assertSame( 'extrachill/qualify-venue ability not available.', $error->get_error_message() );
 	}
 
-	public function test_pending_candidates_filters_on_ticketweb_plugin_platform(): void {
+	/**
+	 * @dataProvider pendingPlatformProvider
+	 */
+	public function test_pending_candidates_filters_on_platform( string $platform, array $expected_urls ): void {
 		global $wpdb;
 		$previous = $wpdb ?? null;
 		$wpdb     = new class() { // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test double, restored below.
@@ -101,6 +104,18 @@ class VenueRequalifierTest extends TestCase {
 						'qualified_at' => '2025-01-02 00:00:00',
 					),
 					array(
+						'url'          => 'https://dice-widget.example/',
+						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
+						'fingerprint'  => '{"platforms_detected":["dice_fm","dice_widget"]}',
+						'qualified_at' => '2025-01-01 12:00:00',
+					),
+					array(
+						'url'          => 'https://dice-links.example/',
+						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
+						'fingerprint'  => '{"platforms_detected":["dice_fm"]}',
+						'qualified_at' => '2025-01-01 06:00:00',
+					),
+					array(
 						'url'          => 'https://plain-wp.example/',
 						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
 						'fingerprint'  => '{"platforms_detected":["wordpress_generic"]}',
@@ -111,11 +126,19 @@ class VenueRequalifierTest extends TestCase {
 		};
 
 		try {
-			$rows = ( new VenueRequalifier() )->pending_candidates( QualifyVerdict::UNSUPPORTED_SOURCE, 'ticketweb_plugin', 10 );
+			$rows = ( new VenueRequalifier() )->pending_candidates( QualifyVerdict::UNSUPPORTED_SOURCE, $platform, 10 );
 		} finally {
 			$wpdb = $previous; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restore the real global.
 		}
 
-		$this->assertSame( array( 'https://www.moesalley.com/' ), array_column( $rows, 'url' ) );
+		$this->assertSame( $expected_urls, array_column( $rows, 'url' ) );
+	}
+
+	public function pendingPlatformProvider(): array {
+		return array(
+			'ticketweb plugin' => array( 'ticketweb_plugin', array( 'https://www.moesalley.com/' ) ),
+			'dice widget'      => array( 'dice_widget', array( 'https://dice-widget.example/' ) ),
+			'any dice'         => array( 'dice_fm', array( 'https://dice-widget.example/', 'https://dice-links.example/' ) ),
+		);
 	}
 }

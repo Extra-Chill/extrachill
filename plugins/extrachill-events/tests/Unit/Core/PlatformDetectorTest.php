@@ -87,6 +87,27 @@ class PlatformDetectorTest extends TestCase {
 		$this->assertContains( 'dice_fm', PlatformDetector::detect_platforms( $html ) );
 	}
 
+	/**
+	 * @dataProvider diceWidgetProvider
+	 */
+	public function test_detects_dice_widget_config( string $html ): void {
+		$this->assertSame( array( 'dice_fm', 'dice_widget' ), PlatformDetector::detect_platforms( $html ) );
+	}
+
+	public function diceWidgetProvider(): array {
+		$call = "\nDiceEventListWidget.create({\"partnerId\":\"p1\",\"apiKey\":\"k1\",\"venues\":[\"Example Room\"]});";
+		return array(
+			'plain config'   => array( '<script>' . $call . '</script>' ),
+			'escaped config' => array( '<script type="application/json">' . json_encode( array( 'html' => $call ) ) . '</script>' ),
+		);
+	}
+
+	public function test_dice_links_without_widget_call_are_not_dice_widget(): void {
+		$html = '<a href="https://dice.fm/event/abc123-show">Tickets</a>'
+			. '<p>DiceEventListWidget</p>';
+		$this->assertSame( array( 'dice_fm' ), PlatformDetector::detect_platforms( $html ) );
+	}
+
 	public function test_detects_ticketmaster_widget(): void {
 		$html = '<a href="https://www.ticketmaster.com/event/0F005E0A">Tickets</a>';
 		$this->assertContains( 'ticketmaster_widget', PlatformDetector::detect_platforms( $html ) );
