@@ -18,6 +18,7 @@ import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import { codeboxEnv } from './codebox-env.mjs';
 import { watchBrowserSteps, writeJourneyEvidence } from './journey-evidence.mjs';
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -1919,7 +1920,7 @@ async function listFiles(directory) {
 export async function runCodebox(args) {
   const executable = process.env.HOMEBOY_WP_CODEBOX_BIN || process.env.WP_CODEBOX_BIN || 'wp-codebox';
   const maxBuffer = codeboxMaxBuffer();
-  const env = { ...DEFAULT_DOWNLOAD_ENV, ...process.env };
+  const env = codeboxEnv({ ...DEFAULT_DOWNLOAD_ENV, ...process.env });
   const { error, stdout, stderr } = await new Promise((resolve) => {
     const child = execFile(executable, args, { encoding: 'utf8', maxBuffer, env }, (failure, out, err) => resolve({ error: failure, stdout: out, stderr: err }));
     child.stdin?.on('error', () => {}).end();

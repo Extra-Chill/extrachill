@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { assembleDemoArgs, buildRecipe, demoEncodeArgs, demoClickLeadMs, demoLoadCuts, demoTrimmedTime, journeyMarkers, paceDemoSteps, domainIdsMuPluginSource, DOMAIN_IDS_MU_PLUGIN_FILENAME, SANDBOX_COMPAT_MU_PLUGIN_FILENAME, journeySeedSetting, journeySelection, latestPrefixedReleaseTag, pinMonorepoReleases, recipeRunArgs, recipeRunTimeout, setReleaseLookup, validateJourneyDocument, wporgZipUrl } from '../run.mjs';
+import { codeboxEnv } from '../codebox-env.mjs';
 import { watchBrowserSteps, writeJourneyEvidence } from '../journey-evidence.mjs';
 import { refreshPins } from '../refresh-pins.mjs';
 
@@ -348,6 +349,62 @@ try {
     assert.notEqual(run.status, 0, 'the boot still fails');
     assert.deepEqual(JSON.parse(await readFile(resultFile, 'utf8')), envelope);
     assert.equal(await readFile(path.join(artifactRoot, 'php-errors-gardner-event-rsvp.log'), 'utf8'), 'logged\n');
+  }
+
+  // 6d. #2958: WP Codebox runs with the process-id preload, so loopback
+  // children never share SQLite's lock identity with a request worker.
+  {
+    assert.match(codeboxEnv({}).NODE_OPTIONS, /^--import=file:.*\/compat\/unique-process-ids\.mjs$/);
+    assert.match(codeboxEnv({ NODE_OPTIONS: '--max-old-space-size=4096', KEEP: '1' }).NODE_OPTIONS, /^--max-old-space-size=4096 --import=/);
+    assert.equal(codeboxEnv({ KEEP: '1' }).KEEP, '1');
+
+    const bin = path.join(temporary, 'env-wp-codebox');
+    await writeFile(bin, '#!/usr/bin/env node\nconsole.log(JSON.stringify({ options: process.env.NODE_OPTIONS }));\n', { mode: 0o755 });
+    const launched = spawnSync(process.execPath, ['--input-type=module', '-e', `import { runCodebox } from ${JSON.stringify(path.join(packageRoot, 'run.mjs'))}; console.log(JSON.stringify(await runCodebox([])));`], {
+      encoding: 'utf8',
+      env: { ...process.env, HOMEBOY_WP_CODEBOX_BIN: bin },
+    });
+    assert.equal(launched.status, 0, launched.stderr);
+    assert.match(launched.stdout, /unique-process-ids\.mjs/, 'run.mjs starts WP Codebox with the preload');
+
+    // A stand-in with Playground's allocator: main and worker threads each own one.
+    const universal = path.join(temporary, 'node_modules/@php-wasm/universal');
+    await mkdir(universal, { recursive: true });
+    await writeFile(path.join(universal, 'package.json'), '{"type":"module"}');
+    const allocator = `class ProcessIdAllocator {
+  constructor(e = 1, r = 2 ** 31 - 1) {
+    this.claimed = new Set(), this.initialId = e, this.maxId = r, this.nextId = e;
+  }
+  claim() {
+    while (this.claimed.has(this.nextId)) this.nextId++;
+    this.claimed.add(this.nextId);
+    return this.nextId;
+  }
+}
+export { ProcessIdAllocator };
+`;
+    const script = path.join(temporary, 'claim.mjs');
+    await writeFile(script, `import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { ProcessIdAllocator } from '@php-wasm/universal/index.js';
+const pids = new ProcessIdAllocator();
+const claimed = [pids.claim(), pids.claim()];
+if (isMainThread) {
+  for (let i = 0; i < 2; i++) claimed.push(...await new Promise((resolve) => new Worker(new URL(import.meta.url)).once('message', resolve)));
+  console.log(JSON.stringify(claimed));
+} else {
+  parentPort.postMessage(claimed);
+}
+`);
+    const claim = (env) => spawnSync(process.execPath, [script], { encoding: 'utf8', env });
+    await writeFile(path.join(universal, 'index.js'), allocator);
+    assert.deepEqual(JSON.parse(claim(process.env).stdout), [1, 2, 1, 2, 1, 2], 'without the preload, threads reuse ids');
+    const claimed = JSON.parse(claim(codeboxEnv()).stdout);
+    assert.deepEqual(claimed.slice(0, 2), [1, 2], 'request workers keep their ids');
+    assert.equal(new Set(claimed).size, 6, 'every thread claims distinct ids');
+    await writeFile(path.join(universal, 'index.js'), allocator.replaceAll('ProcessIdAllocator', 'Renamed'));
+    const changed = claim(codeboxEnv());
+    assert.notEqual(changed.status, 0);
+    assert.match(changed.stderr, /review .*unique-process-ids\.mjs/, 'an unknown allocator stops the run');
   }
 
   // 7. Every browser-probe step targets a real declared site domain and

@@ -10,7 +10,7 @@
       {
         "kind": "requirement",
         "executable": "node",
-        "remediation": "Install Node.js 18 or newer"
+        "remediation": "Install Node.js 22.15 or newer"
       },
       {
         "kind": "requirement",

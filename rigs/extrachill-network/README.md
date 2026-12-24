@@ -94,6 +94,14 @@ multisite topology, release-zip mounting, and the theme-remote-sourcing gap).
   redirects from the worker and is not a general PHP network firewall.
   To exercise it in a disposable two-site sandbox with WP Codebox, run
   `node rigs/extrachill-network/tests/loopback-smoke.mjs` from the repo root.
+- **Unique PHP process ids** (#2958): Playground locks SQLite by process id,
+  but numbers loopback children per worker thread, so they shared id 1 with a
+  request worker and wrote at the same time as it ("disk I/O error").
+  `run.mjs` starts WP Codebox with `compat/unique-process-ids.mjs` preloaded,
+  which gives each thread its own id range. It needs Node.js 22.15 or newer
+  and stops the run if Playground's allocator changes shape. The loopback
+  smoke test covers concurrent and nested writes; set `EC_RIG_TEST_UNFIXED=1`
+  to reproduce the error without the preload.
 - **Journeys** (optional): full user journeys -- seeded personas, real
   browser interactions, persona-oracle grading -- that run after the baseline
   when selected via `extrachill_journeys`. See "The journey contract" below.
