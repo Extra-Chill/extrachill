@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.35.2] - 2026-12-24
+
+### Fixed
+- drop card photo placeholder and lead with what the story is about
+
 ## [2.35.1] - 2026-12-23
 
 ### Changed
