@@ -53,7 +53,7 @@ class NewsWireCardTest extends WP_UnitTestCase {
 	}
 
 	private function badge_labels( string $html ): array {
-		preg_match_all( '/<a href="[^"]+" class="taxonomy-badge [^"]+">([^<]*)<\/a>/', $html, $matches );
+		preg_match_all( '/<a [^>]*class="taxonomy-badge [^"]+"[^>]*>([^<]*)<\/a>/', $html, $matches );
 		return $matches[1];
 	}
 
@@ -78,7 +78,7 @@ class NewsWireCardTest extends WP_UnitTestCase {
 
 	public function test_a_story_with_a_photo_keeps_it(): void {
 		$story = $this->festival_story();
-		$photo = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg', $story );
+		$photo = wp_insert_attachment( array( 'post_mime_type' => 'image/jpeg' ), '2026/12/main-stage.jpg', $story );
 		update_post_meta( $photo, '_wp_attachment_image_alt', 'Crowd at the main stage' );
 		set_post_thumbnail( $story, $photo );
 		$card = $this->render_card( $story );
