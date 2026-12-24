@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<ruleset name="Extra Chill Socials">
+	<description>WordPress coding standards for the Socials runtime.</description>
+	<rule ref="WordPress">
+		<exclude name="Squiz.Commenting.FunctionComment.Missing"/>
+		<exclude name="Squiz.Commenting.FunctionComment.MissingParamTag"/>
+		<exclude name="Squiz.Commenting.VariableComment.Missing"/>
+	</rule>
+	<arg name="colors"/>
+</ruleset>
