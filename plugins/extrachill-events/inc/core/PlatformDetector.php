@@ -56,6 +56,13 @@ class PlatformDetector {
 	private const TICKETWEB_PLUGIN_PATTERN = '#wp-content/plugins/(?:event-discovery|ticketweb)/|\bid\s*=\s*["\']tw-responsive["\']|class\s*=\s*["\'][^"\']*\btw-plugin-(?:upcoming-event-list|calendar)\b#i';
 
 	/**
+	 * Inline call that boots the Dice event list widget. Escaping a config as
+	 * JSON only touches its quotes and slashes, so the same text appears in
+	 * both the plain and the JSON-escaped form.
+	 */
+	private const DICE_WIDGET_CALL = 'DiceEventListWidget.create(';
+
+	/**
 	 * Detect platforms from raw HTML.
 	 *
 	 * @param string $html Raw page HTML.
@@ -137,10 +144,17 @@ class PlatformDetector {
 			$detected[] = 'eventbrite';
 		}
 
-		// dice_fm: HTML contains dice.fm/event/ widgets.
-		if ( false !== stripos( $html, 'dice.fm/event/' )
+		// dice_fm: any Dice presence. dice_widget is added only when the page
+		// boots the event list widget, whose config the scraper can read;
+		// plain dice.fm/event/ links have no extractor.
+		$has_dice_widget = false !== strpos( $html, self::DICE_WIDGET_CALL );
+		if ( $has_dice_widget
+			|| false !== stripos( $html, 'dice.fm/event/' )
 			|| false !== stripos( $html, 'dice.fm/widget' ) ) {
 			$detected[] = 'dice_fm';
+		}
+		if ( $has_dice_widget ) {
+			$detected[] = 'dice_widget';
 		}
 
 		// patronmanager: the PatronManager ticket page itself (remoting config

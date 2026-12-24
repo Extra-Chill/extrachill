@@ -252,6 +252,21 @@ class QualifyFingerprinterTest extends TestCase {
 		$this->assertSame( 'GenericHtmlEventsExtractor', $attempts[1]['name'] ?? null );
 	}
 
+	public function test_dice_widget_maps_to_extraction_method(): void {
+		$attempts = QualifyFingerprinter::add_platform_existence_attempts( array( 'dice_fm', 'dice_widget' ), array() );
+		$this->assertSame( array( 'dice_widget' ), array_column( $attempts, 'name' ) );
+		$this->assertTrue( $attempts[0]['exists'] );
+
+		// A scraper attempt that used the method is the same extractor, so no second record is added.
+		$label = new \ReflectionMethod( QualifyFingerprinter::class, 'extractor_class_from_method' );
+		$ran   = array( array( 'name' => $label->invoke( null, 'dice_widget', '', 'universal_web_scraper' ) ) );
+		$this->assertSame( $ran, QualifyFingerprinter::add_platform_existence_attempts( array( 'dice_fm', 'dice_widget' ), $ran ) );
+	}
+
+	public function test_plain_dice_links_have_no_extractor(): void {
+		$this->assertSame( array(), QualifyFingerprinter::add_platform_existence_attempts( array( 'dice_fm' ), array() ) );
+	}
+
 	// ---- Browser fetch profile ----
 
 	public function test_browser_profile_retry_triggers_on_block_signals(): void {

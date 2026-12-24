@@ -157,6 +157,38 @@ class QualifyCohortDeriverTest extends TestCase {
 		$this->assertSame( 'unsupported_source', $plain['reason'] );
 	}
 
+	/** Test an unqualified Dice widget page is extractor work; plain dice.fm links are not. */
+	public function test_dice_widget_zero_yield_is_extractor_cohort(): void {
+		$fingerprint = array(
+			'http_status'        => 200,
+			'final_url'          => 'https://venue.example/shows/',
+			'platforms_detected' => array( 'dice_fm', 'dice_widget' ),
+			'structured_data'    => array( 'event_page_shape' => 'listing' ),
+			'extractor_attempts' => array(
+				array(
+					'name'   => 'TestEventScraper',
+					'exists' => true,
+					'ran'    => true,
+					'events' => 0,
+				),
+			),
+		);
+
+		foreach ( array( QualifyVerdict::EXTRACTION_GAP, QualifyVerdict::UNSUPPORTED_SOURCE ) as $verdict ) {
+			$cohort = QualifyCohortDeriver::derive( $fingerprint, $verdict, 'https://venue.example/' );
+
+			$this->assertSame( 'extractor', $cohort['category'] );
+			$this->assertSame( 'dice_fm+dice_widget', $cohort['platform'] );
+			$this->assertSame( 'dice_widget', $cohort['extractor'] );
+			$this->assertSame( 'platform_extractor_empty', $cohort['reason'] );
+		}
+
+		$fingerprint['platforms_detected'] = array( 'dice_fm' );
+		$links                             = QualifyCohortDeriver::derive( $fingerprint, QualifyVerdict::UNSUPPORTED_SOURCE, 'https://venue.example/' );
+		$this->assertSame( 'non_actionable', $links['category'] );
+		$this->assertSame( 'unsupported_source', $links['reason'] );
+	}
+
 	public function test_brick_by_brick_fallbacks_land_in_platform_extractor_cohort(): void {
 		$fingerprint = json_decode( file_get_contents( __DIR__ . '/../../fixtures/ticketweb/brick-by-brick-fingerprint.json' ), true );
 		$source_url  = 'http://www.brickbybrick.com';

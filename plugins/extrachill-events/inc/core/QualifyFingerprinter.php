@@ -78,11 +78,13 @@ class QualifyFingerprinter {
 		'WeeblyExtractor',
 		'WixEventsExtractor',
 		'WordPressExtractor',
+		// Extraction method of the universal scraper, not an extractor class.
+		'dice_widget',
 	);
 
 	/**
 	 * Map a platform slug (from PlatformDetector) to the extractor class
-	 * we expect to handle it. Used to populate extractor_attempts with the
+	 * (or universal scraper extraction method) we expect to handle it. Used to populate extractor_attempts with the
 	 * `exists` flag the resolver checks.
 	 *
 	 * @var array<string,string>
@@ -97,10 +99,12 @@ class QualifyFingerprinter {
 		'wordpress_generic'   => 'GenericHtmlEventsExtractor',
 		'patronmanager'       => 'PatronManagerExtractor',
 		'ticketweb_plugin'    => 'TicketWebPluginExtractor',
+		'dice_widget'         => 'dice_widget',
 		// reservation-only platforms have no extractor by design
 		'opentable'           => '',
 		'resy'                => '',
 		'tock'                => '',
+		// plain dice.fm links; widget pages also carry dice_widget above
 		'dice_fm'             => '',
 		'ticketmaster_widget' => '',
 	);
@@ -1108,6 +1112,9 @@ class QualifyFingerprinter {
 			}
 			if ( false !== strpos( $candidate, 'ticketweb' ) ) {
 				return 'TicketWebPluginExtractor';
+			}
+			if ( 'dice_widget' === $candidate ) {
+				return 'dice_widget';
 			}
 			if ( false !== strpos( $candidate, 'wix' ) ) {
 				return 'WixEventsExtractor';
