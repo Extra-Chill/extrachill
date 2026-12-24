@@ -11,7 +11,7 @@ scenario, runner, persona fixture, or journey workflow of its own.
 
 ## Canonical persona
 
-This journey pins `extra-chill-users/chris-gardner@1.0.0`, the same
+This journey pins `extra-chill-users/chris-gardner@2.0.0`, the same
 canonical identity contract `gardner-event-rsvp` uses -- both journeys force
 the SAME user ID (201) for Gardner, since multisite users are global and
 this is the same conceptual person, not a coincidence. See

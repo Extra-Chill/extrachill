@@ -15,7 +15,7 @@
  * run-php executes against the primary site and per-site plugins never load
  * there.
  *
- * Consumed oracles from `extra-chill-users/chris-gardner` v1.0.0:
+ * Consumed oracles from `extra-chill-users/chris-gardner` v2.0.0:
  * task-completion, obvious-state, reload-persistence, safe-retry,
  * duplicate-prevention, attribution, actionable-errors, jargon-avoidance,
  * server-authorization.
@@ -866,7 +866,7 @@ restore_current_blog();
 
 $result = array(
 	'schema'         => 'extrachill-network/journey-result/gardner-venue-booking/v1',
-	'persona'        => 'extra-chill-users/chris-gardner@1.0.0',
+	'persona'        => 'extra-chill-users/chris-gardner@2.0.0',
 	'scenario'       => 'venue-booking-operations',
 	'events_blog_id' => $events_blog_id,
 	'assertions'     => count( $cases ),

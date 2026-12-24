@@ -444,7 +444,7 @@ try {
     schema: 'extrachill-network/journey/v1',
     id: 'gardner-event-rsvp',
     sites: ['events.extrachill.com'],
-    persona: { file: 'gardner.v1.json' },
+    persona: { file: 'gardner.v2.json' },
     steps: [{ command: 'wordpress.browser-actions', args: ['url=http://events.extrachill.com/', 'route-host=events.extrachill.com'] }],
     ...overrides,
   });

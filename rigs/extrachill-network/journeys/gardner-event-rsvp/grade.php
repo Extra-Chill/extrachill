@@ -18,8 +18,8 @@
  * rendered-page checks read the REAL anonymous front-end render over
  * wp_remote_get instead of simulating rendering in this request.
  *
- * Consumed oracles from personas/gardner.v1.json (pinned copy of
- * extra-chill-users/chris-gardner@1.0.0): task-completion, obvious-state,
+ * Consumed oracles from personas/gardner.v2.json (pinned copy of
+ * extra-chill-users/chris-gardner@2.0.0): task-completion, obvious-state,
  * reload-persistence, safe-retry, duplicate-prevention, attribution,
  * actionable-errors, jargon-avoidance, server-authorization.
  *
@@ -479,7 +479,7 @@ ec_rig_grade_case(
 
 $result = array(
 	'schema'         => 'extrachill-network/journey-result/gardner-event-rsvp/v1',
-	'persona'        => 'extra-chill-users/chris-gardner@1.0.0',
+	'persona'        => 'extra-chill-users/chris-gardner@2.0.0',
 	'scenario'       => 'gardner-event-rsvp',
 	'event_id'       => $event_id,
 	'event_url'      => $event_url,

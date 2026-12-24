@@ -6,7 +6,7 @@ signup with a custom message. Then a fan subscribes. The journey also maps
 every place in the network that should lead the musician back to the Link
 Page editor.
 
-No persona is pinned. The Gardner contract (`personas/gardner.v1.json`) is a
+No persona is pinned. The Gardner contract (`personas/gardner.v2.json`) is a
 network team member with elevated capabilities, which is the opposite of a
 first-time musician. The musician here is a single-scenario fixture user
 (`porch_lights_fixture`, ID 601), created in `seed.php`, per

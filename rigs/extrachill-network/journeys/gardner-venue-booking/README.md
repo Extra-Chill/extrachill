@@ -13,9 +13,8 @@ extrachill-events#771/c85d235) onto the full 11-site network rig.
 - **Chris Gardner** (`auth-user-id=201` — this journey has no browser steps,
   so the ID is only used inside `wp_set_current_user()` in seed/grade, not
   via `auth-user-id` browser args) — the pinned canonical persona
-  `extra-chill-users/chris-gardner@1.0.0` (`../../personas/gardner.v1.json`),
-  forced with the contract's real `extra_chill_team` role and baseline
-  capabilities.
+  `extra-chill-users/chris-gardner@2.0.0` (`../../personas/gardner.v2.json`),
+  forced with the roles, capabilities and grants the contract declares.
 - **Outsider** (dynamic ID) — a second team member with no membership at
   this venue, proving server-side venue-scoped denial rather than UI hiding.
   A single-scenario fixture, not a persona contract.
