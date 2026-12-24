@@ -104,6 +104,7 @@ final class AbilitiesProvider {
 				'VenueContactAbilities',
 				'EventSourceRampAbilities',
 				'EventTimeAuditAbilities',
+				'FestivalTermRepairAbilities',
 				'QualifyDigestAbilities',
 				'ArtistUrlImportAbilities',
 				'ArtistCoverageAbilities',

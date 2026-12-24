@@ -89,6 +89,7 @@ class CommandRegistry {
 			'extrachill events flows repair-locations'    => Commands\Events\RepairFlowLocationsCommand::class,
 			'extrachill events locations audit-integrity' => Commands\Events\AuditLocationIntegrityCommand::class,
 			'extrachill events locations reconcile-roots' => Commands\Events\ReconcileRootLocationsCommand::class,
+			'extrachill events repair-festival-terms'     => Commands\Events\RepairFestivalTermsCommand::class,
 			'extrachill events sync-genres'               => Commands\Events\SyncGenresCommand::class,
 			'extrachill venues qualify-stats'             => Commands\Events\QualifyStatsCommand::class,
 			'extrachill venues requalify-pending'         => Commands\Events\RequalifyPendingCommand::class,

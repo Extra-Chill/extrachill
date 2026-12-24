@@ -74,6 +74,7 @@
 			<file>tests/Unit/MusicEventPolicyTest.php</file>
 			<file>tests/Unit/FestivalRulesTest.php</file>
 			<file>tests/Unit/FestivalTermCheckTest.php</file>
+			<file>tests/Unit/Abilities/FestivalTermRepairAbilitiesTest.php</file>
 			<file>tests/Unit/ConcertStatsPublicProfileRenderTest.php</file>
 			<file>tests/Integration/GuestListPassRoutingTest.php</file>
 			<file>tests/Integration/ArtistClaimCtaCrossSiteTest.php</file>
