@@ -1,14 +1,15 @@
 /**
- * Runs the real news-wire.js against a small DOM built like the archive filter form.
+ * Runs the real filter-bar-picker.js against a small DOM built like a filter bar
+ * with two searchable dropdowns and a plain sort dropdown.
  *
- * Run: node tests/NewsWireFiltersJsTest.js
+ * Run: node tests/filter-bar-picker.js
  */
 const assert = require( 'node:assert/strict' );
 const fs = require( 'node:fs' );
 const path = require( 'node:path' );
 const vm = require( 'node:vm' );
 
-const script = fs.readFileSync( path.join( __dirname, '../assets/news-wire.js' ), 'utf8' );
+const script = fs.readFileSync( path.join( __dirname, '../assets/js/filter-bar-picker.js' ), 'utf8' );
 
 const FILTERS = {
 	festival: {
@@ -91,34 +92,38 @@ class Select extends Element {
 	}
 }
 
+const descend = ( element ) => element.children.flatMap( ( child ) => [ child, ...descend( child ) ] );
+
 /** Render the form with server-selected values and run the script. */
-function load( selected = {}, extra = {} ) {
+function load( selected = {}, extra = {}, searchable = Object.keys( FILTERS ) ) {
 	focused = null;
-	const elements = {};
 	const form = new Element( 'form' );
-	const page = { form, selects: {} };
+	const sort = new Select( [ { value: 'recent', text: 'Recent' }, { value: 'oldest', text: 'Oldest' } ], 'recent' );
+	const page = { form, sort, selects: {}, sent: [] };
+	sort.onchange = 'native';
+	form.requestSubmit = () => page.sent.push( submit( page ) );
 	Object.entries( FILTERS ).forEach( ( [ name, { all, names } ] ) => {
 		const options = [ { value: '', text: all } ].concat(
 			Object.entries( names ).map( ( [ value, text ] ) => ( { value, text } ) ),
 			extra[ name ] || []
 		);
 		const select = new Select( options, selected[ name ] );
-		const label = new Element( 'label' );
-		label.textContent = name;
-		label.htmlFor = select.id = name + '-filter';
+		select.id = 'filter-bar-' + name;
+		select.setAttribute( 'aria-label', name );
 		select.form = form;
-		select.labels = [ label ];
 		new Element( 'div' ).appendChild( select );
-		elements[ select.id ] = select;
 		page.selects[ name ] = select;
 	} );
+
+	form.querySelectorAll = ( selector ) => ( selector === '.filter-bar-picker select'
+		? searchable.map( ( name ) => page.selects[ name ] )
+		: Object.values( page.selects ).concat( sort ) );
 
 	let ready;
 	vm.runInNewContext( script, {
 		document: {
 			addEventListener: ( type, listener ) => ( ready = listener ),
-			getElementById: ( id ) => elements[ id ] || null,
-			querySelector: () => null,
+			querySelectorAll: () => [ form ],
 			createElement: ( tagName ) => new Element( tagName ),
 		},
 	} );
@@ -128,7 +133,7 @@ function load( selected = {}, extra = {} ) {
 			const find = ( role ) => select.parentNode.children.find( ( el ) => el.getAttribute( 'role' ) === role );
 			page[ name ] = {
 				select,
-				input: find( 'combobox' ),
+				input: descend( select.parentNode ).find( ( el ) => el.getAttribute( 'role' ) === 'combobox' ),
 				message: find( 'alert' ),
 				status: find( 'status' ),
 				list: find( 'listbox' ),
@@ -158,7 +163,7 @@ function submit( page ) {
 const submitters = {
 	/** Enter submits only when the field leaves the key alone. */
 	Enter: ( page, field ) => ( field.input.fire( 'keydown', { key: 'Enter' } ) ? submit( page ) : null ),
-	Apply: ( page, field ) => {
+	Button: ( page, field ) => {
 		field.input.fire( 'blur' );
 		focused = null;
 		return submit( page );
@@ -191,7 +196,7 @@ Object.entries( cases ).forEach( ( [ name, { exact, partial } ] ) => {
 		let field = page[ name ];
 		type( field, 'o' );
 		assert.equal( send( page, field ), null, label + 'several matches hold the submit' );
-		assert.match( field.message.textContent, new RegExp( `^“o” matches \\d ${ name }s\\. Pick one from the list\\.$` ) );
+		assert.match( field.message.textContent, /^“o” matches \d names\. Pick one from the list\.$/ );
 		assert.equal( field.input.getAttribute( 'aria-invalid' ), 'true' );
 		assert.equal( field.input.getAttribute( 'aria-describedby' ), field.message.id );
 		assert.equal( focused, field.input, label + 'focus returns to the field' );
@@ -200,14 +205,15 @@ Object.entries( cases ).forEach( ( [ name, { exact, partial } ] ) => {
 		field.list.children[ 0 ].fire( 'click' );
 		assert.equal( field.message.textContent, '', label + 'picking clears the message' );
 		assert.equal( field.input.getAttribute( 'aria-invalid' ), null );
-		assert.notEqual( submit( page ), null );
+		assert.equal( page.sent.length, 1, label + 'picking applies the filter' );
+		assert.notEqual( page.sent[ 0 ], null );
 
 		// No match never falls back to the filter that was active on load.
 		page = open( { [ name ]: exact[ 1 ] } );
 		field = page[ name ];
 		type( field, 'zzz' );
 		assert.equal( send( page, field ), null, label + 'no match holds the submit' );
-		assert.match( field.message.textContent, new RegExp( `^No ${ name } matches “zzz”\\.` ) );
+		assert.match( field.message.textContent, /^No match for “zzz”\./ );
 		assert.equal( field.list.hidden, true );
 
 		// An empty field means "All", with or without an earlier selection.
@@ -224,7 +230,7 @@ Object.entries( cases ).forEach( ( [ name, { exact, partial } ] ) => {
 		assert.equal( send( page, page[ name ] ), query( partial[ 1 ] ), label + 'preselected submits' );
 	} );
 } );
-console.log( 'PASS: Enter and Apply resolve typed text in both filters' );
+console.log( 'PASS: Enter and the submit button resolve typed text in both filters' );
 
 // Both filters resolve together, and each problem gets its own message.
 let page = open();
@@ -241,12 +247,11 @@ console.log( 'PASS: both filters together' );
 
 // One visible, labeled field replaces the select, which stays the submitted control.
 page = load();
-const label = page.selects.festival.labels[ 0 ];
 assert.equal( page.selects.festival.hidden, false, 'the dropdown shows without the script' );
 page.start();
 let { input, list, select, status } = page.festival;
 assert.equal( select.hidden, true );
-assert.equal( label.htmlFor, input.id );
+assert.equal( input.getAttribute( 'aria-label' ), 'festival' );
 assert.equal( input.name, undefined, 'the text field adds no query parameter' );
 assert.equal( input.placeholder, 'All Festivals' );
 assert.equal( input.getAttribute( 'aria-controls' ), list.id );
@@ -256,13 +261,13 @@ input.fire( 'click' );
 assert.deepEqual( listed( page.festival ), [ 'All Festivals', 'Bonnaroo', 'Lost Lands', 'Lost Weekend', 'Lost' ] );
 assert.equal( list.fire( 'mousedown' ), false, 'pressing the list keeps focus in the field' );
 list.children[ 1 ].fire( 'click' );
-assert.equal( submit( page ), 'festival=bonnaroo&location=' );
+assert.deepEqual( page.sent, [ 'festival=bonnaroo&location=' ] );
 
-// Keyboard: arrows move, Enter picks without submitting, Escape closes.
+// Keyboard: arrows move, Enter picks and applies, Escape closes.
 const press = ( key ) => input.fire( 'keydown', { key } );
 type( page.festival, 'LOST' );
 assert.deepEqual( listed( page.festival ), [ 'Lost Lands', 'Lost Weekend', 'Lost' ] );
-assert.equal( status.textContent, '3 festivals found.' );
+assert.equal( status.textContent, '3 names found.' );
 assert.equal( input.getAttribute( 'aria-expanded' ), 'true' );
 press( 'ArrowDown' );
 press( 'ArrowDown' );
@@ -270,6 +275,7 @@ assert.equal( input.getAttribute( 'aria-activedescendant' ), list.children[ 1 ].
 assert.equal( list.children[ 1 ].getAttribute( 'aria-selected' ), 'true' );
 assert.equal( list.children[ 0 ].getAttribute( 'aria-selected' ), 'false' );
 assert.equal( press( 'Enter' ), false, 'Enter on a highlighted name picks it' );
+assert.deepEqual( page.sent.slice( 1 ), [ 'festival=lost-weekend&location=' ], 'and submits once' );
 assert.equal( input.value, 'Lost Weekend' );
 assert.equal( input.getAttribute( 'aria-expanded' ), 'false' );
 assert.equal( input.getAttribute( 'aria-activedescendant' ), null );
@@ -287,14 +293,24 @@ page = open( {}, { location: [ { value: 'ohio-2', text: 'Ohio' } ] } );
 type( page.location, 'ohio' );
 assert.equal( submit( page ), null );
 page.location.list.children[ 1 ].fire( 'click' );
-assert.equal( submit( page ), 'festival=&location=ohio-2' );
+assert.deepEqual( page.sent, [ 'festival=&location=ohio-2' ] );
 
-// A list with no names stays a plain disabled dropdown; the other filter still works.
-page = load();
-page.selects.location.disabled = true;
-page.start();
+// Other dropdowns in the bar go through the same check instead of skipping it.
+page = open();
+type( page.festival, 'zzz' );
+page.sort.onchange();
+assert.deepEqual( page.sent, [ null ], 'unresolved text holds a sort change' );
+type( page.festival, 'bonn' );
+page.sort.onchange();
+assert.equal( page.sent[ 1 ], 'festival=bonnaroo&location=' );
+console.log( 'PASS: shared names and other dropdowns' );
+
+// Only opted-in dropdowns change; a bar without any keeps its own handlers.
+page = load( {}, {}, [ 'festival' ] ).start();
 assert.equal( page.selects.location.hidden, false );
 assert.equal( page.location.input, undefined );
-type( page.festival, 'bonn' );
-assert.match( submit( page ), /^festival=bonnaroo&/ );
-console.log( 'PASS: shared names and unavailable lists' );
+page = load( {}, {}, [] ).start();
+assert.equal( page.selects.festival.hidden, false );
+assert.equal( page.sort.onchange, 'native' );
+assert.deepEqual( page.form.listeners, {} );
+console.log( 'PASS: opt-in only' );

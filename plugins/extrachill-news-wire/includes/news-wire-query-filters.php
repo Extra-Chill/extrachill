@@ -87,11 +87,54 @@ function news_wire_modify_archive_query( $query ) {
 
 			$query->set( 'tax_query', $final_tax_query );
 		}
+
+		// WordPress orders a search by relevance unless told otherwise.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only public sort selection.
+		if ( $query->is_search() && isset( $_GET['sort'] ) && 'recent' === $_GET['sort'] ) {
+			$query->set( 'orderby', 'date' );
+			$query->set( 'order', 'DESC' );
+		}
 	}
 
 	return $query;
 }
 add_action( 'pre_get_posts', 'news_wire_modify_archive_query' );
+
+/**
+ * Drop an empty search from News Wire archive requests.
+ *
+ * The filter bar submits its search field even when it is blank, and WordPress
+ * treats any `s` parameter as a search results page.
+ *
+ * @param array $query_vars Parsed request.
+ * @return array
+ */
+function news_wire_drop_empty_search( $query_vars ) {
+	if (
+		isset( $query_vars['s'] ) && is_string( $query_vars['s'] ) && '' === trim( $query_vars['s'] )
+		&& ec_news_wire_is_wire_post_type( $query_vars['post_type'] ?? '' )
+	) {
+		unset( $query_vars['s'] );
+	}
+	return $query_vars;
+}
+add_filter( 'request', 'news_wire_drop_empty_search' );
+
+/**
+ * Let the News Wire archive run its own search.
+ *
+ * The search plugin (priority 20) empties the main query of every front-end
+ * search, because its results template queries the network itself. The News
+ * Wire archive lists the main query, so a search there would find nothing.
+ *
+ * @param WP_Query $query Query being prepared.
+ */
+function news_wire_keep_archive_search( $query ) {
+	if ( ! is_admin() && $query->is_main_query() && $query->is_search() && $query->is_post_type_archive( ec_news_wire_post_types() ) ) {
+		$query->set( 'extrachill_template_owned_search', false );
+	}
+}
+add_action( 'pre_get_posts', 'news_wire_keep_archive_search', 30 );
 
 
 /**

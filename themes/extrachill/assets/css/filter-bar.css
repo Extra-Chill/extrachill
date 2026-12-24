@@ -101,6 +101,91 @@
 	fill: var(--accent);
 }
 
+/* Type-to-find dropdown (assets/js/filter-bar-picker.js) */
+.filter-bar-picker {
+	position: relative;
+}
+
+.filter-bar-picker input[type="text"] {
+	width: 13rem;
+	padding-right: 2rem;
+	border-radius: var(--border-radius-md);
+	line-height: 1.4;
+	text-overflow: ellipsis;
+}
+
+.filter-bar-picker input[type="text"]::placeholder {
+	color: var(--text-color);
+	opacity: 1;
+}
+
+.filter-bar-picker input[type="text"]:focus {
+	outline: none;
+	border-color: var(--accent);
+	box-shadow: var(--focus-box-shadow);
+}
+
+.filter-bar-picker input[aria-invalid="true"] {
+	border-color: var(--error-color);
+}
+
+/* Arrow, so the field reads as a list to choose from. */
+.filter-bar-picker-field {
+	position: relative;
+}
+
+.filter-bar-picker-field::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	right: 0.85rem;
+	width: 0.4rem;
+	height: 0.4rem;
+	border: solid var(--text-color);
+	border-width: 0 2px 2px 0;
+	transform: translateY(-75%) rotate(45deg);
+	pointer-events: none;
+}
+
+.filter-bar-picker-message {
+	margin: var(--spacing-xs) 0 0;
+	color: var(--error-color);
+	font-size: var(--font-size-sm);
+}
+
+.filter-bar-picker-message:empty {
+	display: none;
+}
+
+.filter-bar-picker-options {
+	position: absolute;
+	z-index: 20;
+	top: calc(100% + var(--spacing-xs));
+	left: 0;
+	right: 0;
+	max-height: 260px;
+	overflow-y: auto;
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-sm);
+	background: var(--card-background);
+	box-shadow: var(--card-shadow);
+}
+
+.filter-bar-picker-option {
+	padding: var(--spacing-sm) var(--spacing-md);
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.filter-bar-picker-option[aria-selected="true"],
+.filter-bar-picker-option:hover {
+	background: var(--interactive-active-bg);
+}
+
+.filter-bar-reset {
+	font-size: var(--font-size-sm);
+}
+
 /* Responsive */
 @media (max-width: 767px) {
 	.extrachill-filter-bar {
@@ -136,5 +221,39 @@
 		width: 100%;
 		padding: var(--spacing-sm);
 		font-size: var(--font-size-sm);
+	}
+
+	/* Three or more dropdowns: two equal columns, search in the next free cell. */
+	.extrachill-filter-bar--grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+		margin: var(--spacing-md) 0;
+	}
+
+	.extrachill-filter-bar--grid .filter-bar-dropdowns {
+		display: contents;
+	}
+
+	.extrachill-filter-bar--grid select,
+	.extrachill-filter-bar--grid .filter-bar-picker input[type="text"] {
+		width: 100%;
+		height: 38px;
+	}
+
+	.filter-bar-picker {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.filter-bar-picker input[type="text"] {
+		width: 100%;
+		padding: var(--spacing-sm) 1.75rem var(--spacing-sm) var(--spacing-sm);
+		font-size: var(--font-size-sm);
+	}
+
+	.extrachill-filter-bar--grid .filter-bar-dropdowns:has(> :nth-child(even):last-child) ~ .filter-bar-search,
+	.extrachill-filter-bar--grid .filter-bar-reset {
+		grid-column: 1 / -1;
 	}
 }

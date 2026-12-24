@@ -494,12 +494,39 @@ Universal filter bar component providing consistent sorting and filtering UI acr
 `extrachill_filter_bar()` does not accept arguments. Items are registered via filters.
 
 - **Register items**: `extrachill_filter_bar_items` (filter)
-  - Each item is an associative array with `type` (`dropdown` or `search`) and the configuration consumed by the renderer.
+  - Each item is an associative array with `type` (`dropdown`, `search` or `reset`) and the configuration consumed by the renderer.
 - **Override output**: `extrachill_filter_bar_override` (filter)
   - Return non-empty HTML to short-circuit the default rendering.
+- **Form action**: `extrachill_filter_bar_form_action` (filter)
+  - Defaults to the site search on search results and to the current path elsewhere.
 - **Inline extension points**:
   - `extrachill_filter_bar_start` (action)
   - `extrachill_filter_bar_end` (action)
+
+### Type-to-find dropdowns
+
+Set `searchable` on a dropdown with a long list to let readers type part of a name:
+
+```php
+$items[] = array(
+    'type'       => 'dropdown',
+    'name'       => 'festival',
+    'label'      => 'Festival',               // Accessible name.
+    'options'    => array( '' => 'All Festivals' ) + $festivals, // "All" first, with an empty value.
+    'current'    => $current_slug,
+    'searchable' => true,
+);
+```
+
+The `<select>` stays in the form, so the parameter is the same and readers without JavaScript get the plain dropdown. `assets/js/filter-bar-picker.js` loads only when a bar uses the option. It has no effect on `redirect` dropdowns.
+
+### Reset link
+
+Add `array( 'type' => 'reset', 'url' => $url )` while filters are active. `label` defaults to "Reset filters".
+
+### Phone layout
+
+With one or two dropdowns, the bar is one row. With three or more, it gets the `extrachill-filter-bar--grid` class, which lays the controls out in two columns below 768px.
 
 ### Theme default items
 

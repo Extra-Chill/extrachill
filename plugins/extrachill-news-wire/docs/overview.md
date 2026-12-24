@@ -51,3 +51,5 @@ See [provenance.md](provenance.md) for the required publication evidence, source
 ## Frontend Integration
 
 The plugin enqueues `news-wire.css` and `news-wire.js` for the News Wire archive and wire site homepage, and only the stylesheet on single stories. It integrates with the theme's breadcrumb and pagination systems.
+
+The archive uses the theme's filter bar. `includes/core/filter-bar.php` registers Festival and Location as type-to-find dropdowns beside the theme's sort and search, and adds a reset link while a festival, location, or search is active. The `festival`, `location`, `sort`, and `s` parameters can be combined, and a search stays on the archive.
