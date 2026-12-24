@@ -56,8 +56,8 @@ namespace {
 	/** @return array{token:string,expires_at:int} */
 	function wp_native_auth_generate_access_token( int $user_id, string $device_id ): array {}
 
-	/** @return array{token:string,expires_at:int} */
-	function wp_native_auth_issue_refresh_token( int $user_id, string $device_id, string $device_name = '' ): array {}
+	/** @return array{token:string,expires_at:int}|\WP_Error */
+	function wp_native_auth_issue_refresh_token( int $user_id, string $device_id, string $device_name = '' ): array|\WP_Error {}
 
 	/** @return array<string,mixed>|\WP_Error */
 	function wp_native_auth_refresh_tokens( string $refresh_token, string $device_id ): array|\WP_Error {}

@@ -402,6 +402,17 @@ function ec_oauth_complete_token_login( $result, $device_id, $options, $registra
 		return $challenge;
 	}
 
+	// Mint before any sign-in side effect, so a failed mint leaves no session.
+	$tokens = extrachill_users_mint_token_pair( (int) $user_id, $device_id, $device_name );
+	if ( is_wp_error( $tokens ) ) {
+		return $is_new
+			? extrachill_users_new_account_mint_error(
+				$tokens,
+				__( 'Your account was created, but we could not sign you in. Please try signing in again.', 'extrachill-users' )
+			)
+			: $tokens;
+	}
+
 	// Set cookies if requested.
 	if ( $set_cookie ) {
 		wp_set_current_user( $user_id, $user->user_login );
@@ -409,17 +420,13 @@ function ec_oauth_complete_token_login( $result, $device_id, $options, $registra
 		do_action( 'wp_login', $user->user_login, $user );
 	}
 
-	// Generate tokens via the single wp-native-auth token stack (eu#76).
-	$access  = wp_native_auth_generate_access_token( (int) $user_id, $device_id );
-	$refresh = wp_native_auth_issue_refresh_token( (int) $user_id, $device_id, $device_name );
-
 	return ec_oauth_token_login_response(
 		$user,
 		array(
-			'access_token'       => $access['token'],
-			'access_expires_at'  => gmdate( 'c', (int) $access['expires_at'] ),
-			'refresh_token'      => $refresh['token'],
-			'refresh_expires_at' => gmdate( 'c', (int) $refresh['expires_at'] ),
+			'access_token'       => $tokens['access']['token'],
+			'access_expires_at'  => gmdate( 'c', (int) $tokens['access']['expires_at'] ),
+			'refresh_token'      => $tokens['refresh']['token'],
+			'refresh_expires_at' => gmdate( 'c', (int) $tokens['refresh']['expires_at'] ),
 		),
 		array(
 			'is_new'               => (bool) $is_new,

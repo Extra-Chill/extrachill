@@ -72,6 +72,14 @@ stored so account deletion can revoke it.
 the browser-bound state, the login-block return URL, and the two-step sign-in
 handoff (`POST /auth/oauth/challenge`, same-origin only).
 
+### Failed token writes
+
+Password login, registration, and every OAuth login mint tokens through
+`extrachill_users_mint_token_pair()` before they set an auth cookie or fire
+`wp_login`. If the refresh token can't be stored, the client gets
+`refresh_token_storage_failed` (500) and nobody is signed in. An account created
+by that request is kept, and the error message tells the person to sign in.
+
 ### Two-Factor Authentication
 
 Members who use the Two Factor plugin enter their code in the app or in the
