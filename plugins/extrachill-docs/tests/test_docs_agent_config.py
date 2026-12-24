@@ -76,6 +76,12 @@ class DocsAgentConfigTest(unittest.TestCase):
         for topic in ("Google sign-in", "Two-step sign-in", "reply subscriptions", "Door tab", "Promoter workspaces"):
             self.assertIn(topic, facts)
 
+    def test_writing_rules_batch_edits_and_name_only_real_features(self):
+        rules = (MAP.parent / "writing-rules.md").read_text()
+        self.assertIn("Change text only when source or the live facts show it is wrong, missing or out of date.", rules)
+        self.assertIn("make all your edits to that article together", rules)
+        self.assertNotIn("Following an artist", rules)
+
     def test_rejects_unscoped_source_refs(self):
         import tempfile
 
@@ -141,7 +147,8 @@ class DocsAgentConfigTest(unittest.TestCase):
         import tempfile
 
         self.assertEqual(config.resolve("extrachill-newsletter", MAP)["max_turns"], 40)
-        self.assertEqual(config.resolve("extrachill-shop", MAP)["max_turns"], 80)
+        self.assertEqual(config.resolve("extrachill-shop", MAP)["max_turns"], 120)
+        self.assertEqual(config.resolve("extrachill-news-wire", MAP)["max_turns"], 80)
         workflow = (ROOT / ".github/workflows/docs-agent.yml").read_text()
         self.assertIn("max_turns: ${{ matrix.config.max_turns }}", workflow)
         for bad in (0, 121, "80", True):
@@ -231,6 +238,8 @@ class DocsAgentConfigTest(unittest.TestCase):
             ("plugins/extrachill-community/src/blocks/user-settings/view.tsx",
              ["extrachill-docs", "extrachill-community", "extrachill-events", "extrachill-users"]),
             ("plugins/extrachill-api/inc/routes/partner/events.php", ["extrachill-api"]),
+            # Holds the sign-up messages readers see.
+            ("plugins/extrachill-api/inc/routes/newsletter/subscription.php", ["extrachill-newsletter"]),
             ("themes/extrachill/inc/core/templates/searchform.php", ["extrachill-search"]),
         ):
             matrix = config.build_matrix("schedule", MAP, changed_paths=[changed])
