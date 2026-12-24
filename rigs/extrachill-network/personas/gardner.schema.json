@@ -1,6 +1,6 @@
 {
 	"$schema": "http://json-schema.org/draft-07/schema#",
-	"$id": "https://github.com/Extra-Chill/extrachill-users/tests/personas/gardner.schema.json",
+	"$id": "https://github.com/Extra-Chill/extrachill/rigs/extrachill-network/personas/gardner.schema.json",
 	"title": "Extra Chill Users Persona Contract",
 	"type": "object",
 	"additionalProperties": false,
@@ -15,13 +15,8 @@
 		"safety"
 	],
 	"properties": {
-		"persona_id": {
-			"const": "extra-chill-users/chris-gardner"
-		},
-		"contract_version": {
-			"type": "string",
-			"pattern": "^[1-9][0-9]*\\.[0-9]+\\.[0-9]+$"
-		},
+		"persona_id": { "const": "extra-chill-users/chris-gardner" },
+		"contract_version": { "const": "2.0.0" },
 		"reference_persona": {
 			"type": "object",
 			"additionalProperties": false,
@@ -36,15 +31,9 @@
 			"additionalProperties": false,
 			"required": ["username", "display_name", "email", "non_production"],
 			"properties": {
-				"username": {
-					"type": "string",
-					"pattern": "^[a-z0-9_-]+$"
-				},
+				"username": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
 				"display_name": { "const": "Chris Gardner (Test Persona)" },
-				"email": {
-					"type": "string",
-					"pattern": "^[^@]+@example\\.invalid$"
-				},
+				"email": { "type": "string", "pattern": "^[^@]+@example\\.invalid$" },
 				"non_production": { "const": true }
 			}
 		},
@@ -55,6 +44,8 @@
 				"team_role",
 				"site_membership",
 				"baseline_capabilities",
+				"editor_capabilities",
+				"withheld_capabilities",
 				"explicit_user_grants"
 			],
 			"properties": {
@@ -62,15 +53,54 @@
 				"site_membership": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["scope", "role"],
+					"required": ["scope", "roles", "exceptions"],
 					"properties": {
 						"scope": { "const": "every-active-network-site" },
-						"role": { "const": "extra_chill_team" }
+						"roles": {
+							"type": "array",
+							"minItems": 1,
+							"uniqueItems": true,
+							"items": {
+								"enum": ["editor", "extra_chill_team"]
+							}
+						},
+						"exceptions": {
+							"type": "array",
+							"uniqueItems": true,
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"required": ["site", "roles"],
+								"properties": {
+									"site": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" },
+									"roles": {
+										"type": "array",
+										"minItems": 1,
+										"uniqueItems": true,
+										"items": {
+											"enum": ["editor", "extra_chill_team"]
+										}
+									}
+								}
+							}
+						}
 					}
 				},
 				"baseline_capabilities": {
 					"type": "array",
 					"minItems": 10,
+					"uniqueItems": true,
+					"items": { "type": "string", "minLength": 1 }
+				},
+				"editor_capabilities": {
+					"type": "array",
+					"minItems": 4,
+					"uniqueItems": true,
+					"items": { "type": "string", "minLength": 1 }
+				},
+				"withheld_capabilities": {
+					"type": "array",
+					"minItems": 1,
 					"uniqueItems": true,
 					"items": { "type": "string", "minLength": 1 }
 				},
@@ -81,10 +111,15 @@
 					"items": {
 						"type": "object",
 						"additionalProperties": false,
-						"required": ["capability", "scope"],
+						"required": ["capability", "scope", "except_sites"],
 						"properties": {
 							"capability": { "type": "string", "minLength": 1 },
-							"scope": { "const": "every-active-network-site" }
+							"scope": { "const": "every-active-network-site" },
+							"except_sites": {
+								"type": "array",
+								"uniqueItems": true,
+								"items": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" }
+							}
 						}
 					}
 				}
@@ -92,7 +127,7 @@
 		},
 		"behavioral_traits": {
 			"type": "array",
-			"minItems": 11,
+			"minItems": 14,
 			"uniqueItems": true,
 			"items": {
 				"enum": [
@@ -106,13 +141,16 @@
 					"double-submits",
 					"reloads",
 					"backtracks",
-					"changes-mind"
+					"changes-mind",
+					"phone-first",
+					"skims",
+					"expects-consistency"
 				]
 			}
 		},
 		"oracles": {
 			"type": "array",
-			"minItems": 9,
+			"minItems": 13,
 			"uniqueItems": true,
 			"items": {
 				"type": "object",
@@ -129,7 +167,11 @@
 							"attribution",
 							"actionable-errors",
 							"jargon-avoidance",
-							"server-authorization"
+							"server-authorization",
+							"first-screen-content",
+							"self-describing-items",
+							"search-responds",
+							"consistent-controls"
 						]
 					},
 					"expectation": { "type": "string", "minLength": 1 }

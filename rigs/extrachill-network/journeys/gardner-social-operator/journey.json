@@ -21,8 +21,8 @@
   },
   "persona": {
     "id": "extra-chill-users/chris-gardner",
-    "version": "1.0.0",
-    "file": "gardner.v1.json"
+    "version": "2.0.0",
+    "file": "gardner.v2.json"
   },
   "sites": ["studio.extrachill.com"],
   "runtimeEnv": {

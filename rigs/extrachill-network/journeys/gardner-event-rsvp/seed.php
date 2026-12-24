@@ -181,7 +181,7 @@ $main_blog_id   = ec_rig_journey_site_id( 'extrachill.com' );
 
 $evidence = array(
 	'schema'         => 'extrachill-network/journey-fixture/gardner-event-rsvp/v1',
-	'persona'        => 'extra-chill-users/chris-gardner@1.0.0',
+	'persona'        => 'extra-chill-users/chris-gardner@2.0.0',
 	'events_blog_id' => $events_blog_id,
 	'main_blog_id'   => $main_blog_id,
 	'steps'          => array(),
@@ -191,36 +191,17 @@ $evidence = array(
  * ---------------------------------------------------------------------------
  * Fixture users. Forced IDs so the recipe's browser steps can authenticate
  * statically (auth-user-id). Fields for Gardner match the pinned
- * personas/gardner.v1.json fixture_identity exactly. No plugin context
+ * personas/gardner.v2.json fixture_identity exactly. No plugin context
  * needed: users, roles, and site membership are core multisite.
  * ---------------------------------------------------------------------------
  */
 const GARDNER_USER_ID              = 201;
 const RETURNING_SUBSCRIBER_USER_ID = 202;
 
-$gardner = ec_rig_journey_force_user( GARDNER_USER_ID, 'gardner_persona_fixture', 'gardner-persona@example.invalid', 'Chris Gardner (Test Persona)' );
+ec_rig_journey_force_user( GARDNER_USER_ID, 'gardner_persona_fixture', 'gardner-persona@example.invalid', 'Chris Gardner (Test Persona)' );
 
-if ( function_exists( 'ec_users_register_team_role' ) ) {
-	ec_users_register_team_role();
-}
-foreach ( array( $events_blog_id, $main_blog_id ) as $member_blog_id ) {
-	if ( ! is_user_member_of_blog( GARDNER_USER_ID, $member_blog_id ) ) {
-		add_user_to_blog( $member_blog_id, GARDNER_USER_ID, 'extra_chill_team' );
-	}
-}
-if ( get_role( 'extra_chill_team' ) ) {
-	$gardner->set_role( 'extra_chill_team' );
-} else {
-	// Defensive fallback if Users' role registration did not run in this
-	// runtime. Recorded as evidence rather than silently substituted.
-	$gardner->set_role( 'administrator' );
-	$evidence['steps']['team_role_fallback'] = true;
-}
-foreach ( array( 'access_events_admin', 'submit_for_review' ) as $capability ) {
-	$gardner->add_cap( $capability );
-}
-// Explicit per-user grant from the canonical contract's explicit_user_grants.
-$gardner->add_cap( 'manage_brand_socials' );
+// Roles, capabilities and grants on every site come from the pinned contract.
+ec_rig_seed_persona_access( GARDNER_USER_ID, 'gardner.v2.json' );
 
 // Scenario-owned decision (mirrors the events-repo seed): Gardner has opted
 // into public event-attendance visibility. Absent meta would be the

@@ -162,8 +162,10 @@ Contract rules enforced by `run.mjs` and `tests/contract.test.mjs`:
   `url`, `route-host`, and `allow-host` hosts must be inside the journey's
   declared `sites` (with `network-policy=block`, journey steps block all
   other egress).
-- `persona.file` must exist in `personas/` (pinned canonical copies; see
-  `personas/README.md`). Single-scenario fixture users are not personas and
+- `persona.file` must exist in `personas/`, and `persona.id` and
+  `persona.version` must match it (see `personas/README.md`). The rig mounts
+  the pinned contract, and a seed calls `ec_rig_seed_persona_access()` to give
+  the persona's user the roles and grants it declares. Single-scenario fixture users are not personas and
   stay inside the journey's seed.
 - `seed`/`grade` are `wordpress.run-php` `code-file` steps read from the
   journey directory at boot time; no mount of the journey directory is

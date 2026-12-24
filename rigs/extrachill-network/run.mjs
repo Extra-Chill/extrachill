@@ -364,6 +364,14 @@ export async function availableJourneys() {
   }
 }
 
+/** A journey runs only against the persona contract version it pins. */
+export function assertPersonaPin(journey, contract) {
+  const { id, version, file } = journey.persona;
+  if (id !== contract.persona_id || version !== contract.contract_version) {
+    throw new Error(`Journey '${journey.id}' pins persona '${id}@${version}', but personas/${file} is '${contract.persona_id}@${contract.contract_version}'.`);
+  }
+}
+
 async function loadJourney(id, topology) {
   const dir = path.join(packageRoot, 'journeys', id);
   const journeyPath = path.join(dir, 'journey.json');
@@ -390,6 +398,9 @@ async function loadJourney(id, topology) {
     }
   };
   await validateJourneyDocument(journey, id, topology, personaExists, codeFileExists);
+  if (journey.persona?.file) {
+    assertPersonaPin(journey, JSON.parse(await readFile(path.join(packageRoot, 'personas', journey.persona.file), 'utf8')));
+  }
   return { journey, dir };
 }
 
@@ -810,6 +821,17 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
     }
   }
 
+  // Each pinned persona contract, and the function a seed calls to give the
+  // fixture user the access that contract declares.
+  const personaFiles = [...new Set(journeys.map(({ journey }) => journey.persona?.file).filter(Boolean))];
+  const personaMounts = (personaFiles.length > 0 ? ['seed-access.php', ...personaFiles] : []).map((file) => ({
+    type: 'file',
+    source: path.join(packageRoot, 'personas', file),
+    target: `/wordpress/wp-content/mu-plugins/rig-persona-${file}`,
+    mode: 'readonly',
+    metadata: { kind: 'journey-persona', file },
+  }));
+
   // extrachill_journey_seed: one optional, generic deterministic seed string
   // any journey's own seed.php may read (get_site_option('ec_rig_journey_seed', ...))
   // to build a replayable, seeded case plan (e.g. a fuzz campaign's generated
@@ -910,6 +932,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
         ...(theme.mounts ? theme.mounts : []),
         ...(journeys.length > 0 ? [phpErrorLogMount()] : gateMounts()),
         ...journeyFixtureMuPluginMounts,
+        ...personaMounts,
       ],
       siteSeeds: [{
         type: 'parent_site',
