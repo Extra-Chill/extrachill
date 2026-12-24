@@ -54,7 +54,7 @@ If an article mentions any of the following by name, the article failed and must
 - **"When you submit an event, our team reviews it before it appears on the calendar."**
 - **"Your link page has its own web address you can share anywhere — on social media, in your email signature, or printed on a flyer."**
 - **"If you stop seeing the newsletter in your inbox, check your spam folder first, then make sure your email address is still correct in your account settings."**
-- **"Following an artist means you'll see their new posts and shows on your home feed."**
+- **"Mark a show Going and we'll remind you before it starts."**
 
 Notice what these have in common:
 
@@ -68,6 +68,12 @@ Notice what these have in common:
 When only some people can use a feature, say who, before the steps. Check it against the code that grants or refuses access, not against the screen's labels or an older article. For example: "Only venue owners can invite people." If the live facts list says access is limited today, say that instead.
 
 Never promise a tool to a reader who will not see it.
+
+## Change only what is wrong
+
+Change text only when source or the live facts show it is wrong, missing or out of date. Leave accurate text alone, even if you would word it differently. An article that is already right needs no edit.
+
+Read the whole article and check its claims before you edit it. Then make all your edits to that article together: in one call, or as several calls in the same turn. Never spend a turn on each small edit. A run that uses up its turns loses all its work.
 
 ## Replace before you add
 
