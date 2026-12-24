@@ -12,7 +12,7 @@ You can search Extra Chill, Extra Chill Community, Extra Chill Events, Extra Chi
 
 ## Can I search the forums?
 
-Yes. Search from the community site with **This site** picked, or pick **Entire network** from anywhere. Replies are grouped by topic. If the topic itself matches, the result opens the topic. If only replies match, it starts with **Re:** and opens the best matching reply.
+Yes. Search from the community site with **This site** picked, or pick **Entire network** from anywhere. Replies are grouped by topic. When a topic result is shown, selecting it opens the topic itself, even when matching replies are included. If only replies match and there is no topic result, the result starts with **Re:** and opens the best matching reply.
 
 ## Can I find shows and concerts?
 

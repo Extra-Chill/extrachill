@@ -36,7 +36,7 @@ Only published content shows up. Drafts and other unpublished work never appear 
 
 The results page says **Search Results for:** followed by what you typed. Each result shows the title, a short excerpt with your words highlighted, the site it came from, the date, and the author. Tap a result to open it.
 
-Matching forum replies are grouped into one result per topic, with a count like **2 matching replies**. If the topic itself matches, the result opens the topic. If only replies match, the result starts with **Re:** and opens the best matching reply.
+Matching forum replies are grouped into one result per topic, with a count like **2 matching replies**. When a topic result is shown, selecting it opens the topic itself, even when matching replies are included. If only replies match and there is no topic result, the result starts with **Re:** and opens the best matching reply.
 
 If there are more results than fit on one page, use the page numbers at the bottom to see more. Your choice of this site or every site stays the same as you move between pages.
 
