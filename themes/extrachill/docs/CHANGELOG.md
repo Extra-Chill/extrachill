@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.36.0] - 2026-12-24
+
+### Added
+- use the theme's filter bar and fix page navigation
+
 ## [2.35.2] - 2026-12-24
 
 ### Fixed

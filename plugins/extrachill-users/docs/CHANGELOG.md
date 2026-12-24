@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.101.4] - 2026-12-24
+
+### Fixed
+- return an error when the refresh token [REDACTED] be stored
+
 ## [0.101.3] - 2026-12-23
 
 ### Changed

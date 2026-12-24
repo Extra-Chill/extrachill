@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.0] - 2026-12-24
+
+### Added
+- use the theme's filter bar and fix page navigation
+
+### Fixed
+- call the wire News Wire in every reader-facing label
+
 ## [0.10.4] - 2026-12-24
 
 ### Fixed

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.6] - 2026-12-24
+
+### Fixed
+- call the wire News Wire in every reader-facing label
+
 ## [2.62.5] - 2026-12-23
 
 ### Changed

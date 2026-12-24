@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.20.1] - 2026-12-24
+
+### Fixed
+- call the wire News Wire in every reader-facing label
+
 ## [0.20.0] - 2026-12-23
 
 ### Added
