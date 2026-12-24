@@ -22,6 +22,8 @@ class NewsWireArchiveTemplateTest extends WP_UnitTestCase {
 		// The test case removes hooks added while a test runs, and files load only once.
 		add_filter( 'extrachill_filter_bar_items', 'extrachill_filter_bar_archive_items' );
 		add_action( 'extrachill_archive_above_posts', 'extrachill_filter_bar' );
+		// Looks up the other network sites, which do not exist here, and later term lookups then come back empty.
+		remove_action( 'extrachill_archive_below_description', 'extrachill_render_cross_site_taxonomy_links' );
 
 		$this->theme_paths              = array( $GLOBALS['wp_stylesheet_path'] ?? null, $GLOBALS['wp_template_path'] ?? null );
 		$GLOBALS['wp_stylesheet_path'] = __DIR__ . '/fixtures/theme';
