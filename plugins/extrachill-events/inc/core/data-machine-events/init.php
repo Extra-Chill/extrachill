@@ -18,6 +18,11 @@ require_once __DIR__ . '/ability-capabilities.php';
 require_once __DIR__ . '/event-type-vocabulary.php';
 require_once __DIR__ . '/music-ingestion.php';
 require_once __DIR__ . '/music-prose.php';
+require_once __DIR__ . '/festival-names.php';
+require_once __DIR__ . '/festival-duplicate-strategy.php';
+require_once __DIR__ . '/festival-term-repair.php';
+require_once __DIR__ . '/festival-series-check.php';
+require_once __DIR__ . '/festivals.php';
 require_once __DIR__ . '/venue-tier-vocabulary.php';
 require_once __DIR__ . '/import-lockout.php';
 require_once __DIR__ . '/badge-styling.php';
@@ -47,4 +52,13 @@ function extrachill_events_init_data_machine_integration() {
 	extrachill_events_init_assets();
 	extrachill_events_init_promoter_badges();
 	extrachill_events_init_venue_promos();
+}
+
+/**
+ * Initialize the festival rules, whichever plugin loads first.
+ *
+ * Runs even when Data Machine Events has not loaded yet.
+ */
+function extrachill_events_init_festival_rules(): void {
+	ExtraChill_Events_Festivals::register();
 }

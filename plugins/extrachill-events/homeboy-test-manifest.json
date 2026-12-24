@@ -7,6 +7,9 @@
     "tests/bootstrap-optional-plugins-absent-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/festival-rules-ownership-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/ticket-checkout.php": {
       "environment": "standalone-php"
     },
