@@ -15,7 +15,10 @@ import { strict as assert } from 'node:assert';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertPersonaPin, buildRecipe } from '../run.mjs';
+import { assertPersonaPin, buildRecipe, setReleaseLookup } from '../run.mjs';
+
+// Pin a fixed release: building a recipe must not call the live GitHub API.
+setReleaseLookup(async (_repo, prefix) => `${prefix}9.9.9`);
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const VERSION = '2.0.0';
