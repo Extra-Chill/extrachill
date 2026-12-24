@@ -112,6 +112,7 @@ $args = array(
     'wrapper_class' => 'taxonomy-badges',
     'show_wrapper'  => true,
     'wrapper_style' => '',
+    'badges'        => null,
 );
 ```
 
@@ -119,7 +120,7 @@ $args = array(
 
 - Any taxonomy attached to the post type
 - Skips the `author` taxonomy
-- Limits to 3 terms per taxonomy (highest `count`, then alphabetical)
+- Limits to 3 terms per taxonomy (stored term order for sort-enabled taxonomies such as `artist`, then highest `count`, then alphabetical)
 - Supports cross-site search results by switching to the origin blog when needed
 
 ### Usage
@@ -136,6 +137,13 @@ extrachill_display_taxonomy_badges( null, array(
 extrachill_display_taxonomy_badges( null, array(
     'show_wrapper' => false,
 ) );
+```
+
+To show a chosen subset, pass rows from `extrachill_collect_taxonomy_badges()` as `badges`. Its `$term_limit` argument sets the maximum terms per taxonomy, so `1` returns the lead term of each:
+
+```php
+$badges = extrachill_collect_taxonomy_badges( $post_id, array(), 0, 1 );
+extrachill_display_taxonomy_badges( $post_id, array( 'badges' => array_slice( $badges, 0, 2 ) ) );
 ```
 
 ### Badge Styling

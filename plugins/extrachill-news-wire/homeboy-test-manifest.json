@@ -4,9 +4,6 @@
     "tests/smoke-classification.php": {
       "environment": "standalone-php"
     },
-    "tests/smoke-content-card.php": {
-      "environment": "standalone-php"
-    },
     "tests/smoke-news-wire-assets.php": {
       "environment": "standalone-php"
     },

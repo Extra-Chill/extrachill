@@ -64,3 +64,22 @@ if ( '<a href="https://events.example/venue/london/" class="taxonomy-badge venue
 	throw new RuntimeException( 'Search badges must render the prepared origin URL and escaped label.' );
 }
 echo "ok - prepared cross-site badges render without a blog or term lookup\n";
+
+// A caller can render a chosen subset; an empty one renders nothing.
+ob_start();
+extrachill_display_taxonomy_badges( 42, array( 'badges' => array() ) );
+if ( '' !== ob_get_clean() ) {
+	throw new RuntimeException( 'An empty badge selection must not fall back to the full set.' );
+}
+ob_start();
+extrachill_display_taxonomy_badges(
+	42,
+	array(
+		'show_wrapper' => false,
+		'badges'       => $badges,
+	)
+);
+if ( ob_get_clean() !== $badge_html ) {
+	throw new RuntimeException( 'Chosen badges must render with the standard markup.' );
+}
+echo "ok - a chosen badge subset keeps the standard markup\n";
