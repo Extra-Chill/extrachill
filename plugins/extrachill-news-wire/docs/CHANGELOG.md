@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.10.3] - 2026-12-24
+
+### Fixed
+- make archive filters act on typed text and survive empty results
+
 ## [0.10.2] - 2026-12-23
 
 ### Changed
