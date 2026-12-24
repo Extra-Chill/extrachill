@@ -31,6 +31,9 @@ function extrachill_display_back_to_home_link() {
 		$label = '← Back to ' . $site_title;
 	}
 
+	// Allow plugins to send readers somewhere other than the current site's homepage.
+	$url = apply_filters( 'extrachill_back_to_home_url', $url );
+
 	// Allow plugins to override the label (e.g., "Back to Community", "Back to Merch Store")
 	$label = apply_filters( 'extrachill_back_to_home_label', $label, $url );
 

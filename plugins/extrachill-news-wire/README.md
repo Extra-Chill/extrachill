@@ -70,12 +70,13 @@ Templates automatically override theme templates when present.
 extrachill-news-wire/
 ├── assets/                      # CSS and JavaScript files
 │   ├── news-wire.css           # Plugin styles
-│   └── news-wire.js            # Filter and FAQ accordion functionality
+│   └── news-wire.js            # FAQ accordion
 ├── includes/                    # Core functionality
 │   ├── news-wire-post-type.php     # Custom post type registration
 │   ├── news-wire-query-filters.php # Query modifications
 │   └── core/
-│       ├── breadcrumbs.php             # Breadcrumb integration
+│       ├── breadcrumbs.php             # Breadcrumb and back button integration
+│       ├── filter-bar.php              # Festival and Location items for the theme's filter bar
 │       └── post-meta.php               # Post meta handling
 ├── templates/                   # Template files
 │   ├── archive-news_wire.php           # Archive template
@@ -128,8 +129,6 @@ Run `composer lint:php` to check test registration and PHP syntax in tests and t
 
 Each `tests/smoke-*.php` file must be registered as `standalone-php` in
 `homeboy-test-manifest.json` and executed by the Composer `test` script.
-`tests/smoke-news-wire-filters-js.php` runs `tests/NewsWireFiltersJsTest.js`, so
-the suite needs `node`.
 `tools/check-test-registration.php` checks both registrations and rejects stale
 manifest entries. The `standalone_php_test_paths` setting in `homeboy.json`
 also routes `tests/smoke-*.php` for Homeboy versions using path-based selection.

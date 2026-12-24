@@ -5,15 +5,14 @@ Only care about one festival, or festivals near you? Narrow the News Wire down t
 ## Filter the News Wire
 
 1. Open the [News Wire](https://wire.extrachill.com/news/).
-2. Start typing in **Festival** and pick a name from the list.
-3. Do the same in **Location**, if you like.
-4. Press Enter or select **Apply Filters**.
+2. Start typing in **All Festivals** and pick a name from the list. The page shows only that festival's news.
+3. Do the same in **All Locations**, if you like.
 
-If what you typed fits more than one name, or none, a message by the field tells you what to do next. Leave a field empty to include everything.
+If what you typed fits more than one name, or none, a message by the field tells you what to do next. To turn off one filter, clear its field and press Enter.
 
-To see everything again, select **Reset Filters**.
+To see everything again, select **Reset filters**.
 
-You can use one filter or both. Only festivals and locations that have news show up in the lists.
+You can use one filter or both, change the order, and search for a word in the stories. Only festivals and locations that have news show up in the lists.
 
 ## Festival Pages
 

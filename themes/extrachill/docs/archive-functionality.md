@@ -44,6 +44,9 @@ The theme uses a universal filter bar component for archives and search results.
 **Item types**:
 - `dropdown`: renders a `<select>` and submits the form, or redirects when `redirect => true`
 - `search`: renders the text input + submit button
+- `reset`: renders a link that clears the filters
+
+See [template-components.md](template-components.md#filter-bar-component) for type-to-find dropdowns and the phone layout.
 
 **Default theme behavior** (see `/inc/components/filter-bar-defaults.php`):
 - **Search results**: sort dropdown + search input only

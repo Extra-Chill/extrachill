@@ -17,7 +17,8 @@ require_once __DIR__ . '/post-types.php';
 /**
  * Customize breadcrumb root for wire site
  *
- * Produces "Extra Chill" root on homepage, "Extra Chill → News Wire" on other pages.
+ * Produces "Extra Chill" root on the homepage and the News Wire archive, whose
+ * trail is already "News Wire", and "Extra Chill → News Wire" on other pages.
  * Only applies on blog ID 11 (wire.extrachill.com).
  *
  * @hook extrachill_breadcrumbs_root
@@ -30,7 +31,7 @@ function ec_wire_breadcrumb_root( $root_link ) {
 		return $root_link;
 	}
 
-	if ( is_front_page() ) {
+	if ( is_front_page() || is_post_type_archive( ec_news_wire_post_types() ) ) {
 		$main_site_url = ec_get_site_url( 'main' );
 		return '<a href="' . esc_url( $main_site_url ) . '">Extra Chill</a>';
 	}
@@ -63,8 +64,8 @@ add_filter( 'extrachill_breadcrumbs_override_trail', 'ec_wire_breadcrumb_trail_h
 /**
  * Override breadcrumb trail for archive pages
  *
- * Produces taxonomy-specific or post type archive trails. Root function provides
- * "Extra Chill → News Wire" prefix. Only applies on blog ID 11 (wire.extrachill.com).
+ * Produces taxonomy-specific or post type archive trails after the root above.
+ * Only applies on blog ID 11 (wire.extrachill.com).
  *
  * Output patterns:
  * - Taxonomy: "Extra Chill → News Wire → [Term Name]"
@@ -80,15 +81,16 @@ function ec_wire_breadcrumb_trail_archives( $custom_trail ) {
 		return $custom_trail;
 	}
 
+	// First, because ?festival= and ?location= also make the archive a taxonomy query.
+	if ( is_post_type_archive( ec_news_wire_post_types() ) ) {
+		return '<span>News Wire</span>';
+	}
+
 	if ( is_tax() ) {
 		$term = get_queried_object();
 		if ( $term && isset( $term->name ) ) {
 			return '<span>' . esc_html( $term->name ) . '</span>';
 		}
-	}
-
-	if ( is_post_type_archive( ec_news_wire_post_types() ) ) {
-		return '<span>News Wire</span>';
 	}
 
 	return $custom_trail;
@@ -120,8 +122,8 @@ add_filter( 'extrachill_breadcrumbs_override_trail', 'ec_wire_breadcrumb_trail_s
 /**
  * Override back-to-home link label for wire pages
  *
- * Produces "Back to News Wire" on non-homepage pages. Homepage retains default
- * "Back to Extra Chill" label pointing to main site.
+ * Produces "Back to News Wire" on stories and term archives. The homepage keeps
+ * the theme's label, and the News Wire archive links to the main site.
  * Only applies on blog ID 11 (wire.extrachill.com).
  *
  * @hook extrachill_back_to_home_label
@@ -134,9 +136,31 @@ function ec_wire_back_to_home_label( $label ) {
 		return $label;
 	}
 
+	if ( is_post_type_archive( ec_news_wire_post_types() ) ) {
+		return '← Back to Extra Chill';
+	}
+
 	return '← Back to News Wire';
 }
 add_filter( 'extrachill_back_to_home_label', 'ec_wire_back_to_home_label', 10, 1 );
+
+/**
+ * Send the News Wire archive's back link to the main site
+ *
+ * The default is the wire homepage, which is the News Wire again.
+ *
+ * @hook extrachill_back_to_home_url
+ * @param string $url Default back-to-home URL from theme
+ * @return string Main site URL on the archive, unchanged elsewhere
+ */
+function ec_wire_back_to_home_url( $url ) {
+	if ( get_current_blog_id() !== EC_BLOG_ID_WIRE || ! is_post_type_archive( ec_news_wire_post_types() ) ) {
+		return $url;
+	}
+
+	return ec_get_site_url( 'main' );
+}
+add_filter( 'extrachill_back_to_home_url', 'ec_wire_back_to_home_url' );
 
 /**
  * Override schema breadcrumb items for news wire site
@@ -194,6 +218,20 @@ function ec_wire_schema_breadcrumb_items( $items ) {
 		);
 	}
 
+	// Post type archive: Extra Chill → News Wire, filtered or not
+	if ( is_post_type_archive( ec_news_wire_post_types() ) ) {
+		return array(
+			array(
+				'name' => 'Extra Chill',
+				'url'  => $main_site_url,
+			),
+			array(
+				'name' => 'News Wire',
+				'url'  => '',
+			),
+		);
+	}
+
 	// Taxonomy archive: Extra Chill → News Wire → Term Name
 	if ( is_tax() ) {
 		$term = get_queried_object();
@@ -213,20 +251,6 @@ function ec_wire_schema_breadcrumb_items( $items ) {
 				),
 			);
 		}
-	}
-
-	// Post type archive: Extra Chill → News Wire
-	if ( is_post_type_archive( ec_news_wire_post_types() ) ) {
-		return array(
-			array(
-				'name' => 'Extra Chill',
-				'url'  => $main_site_url,
-			),
-			array(
-				'name' => 'News Wire',
-				'url'  => '',
-			),
-		);
 	}
 
 	return $items;

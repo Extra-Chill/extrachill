@@ -13,7 +13,7 @@
     "tests/smoke-news-wire-filters.php": {
       "environment": "standalone-php"
     },
-    "tests/smoke-news-wire-filters-js.php": {
+    "tests/smoke-news-wire-navigation.php": {
       "environment": "standalone-php"
     },
     "tests/smoke-entity-notifications.php": {

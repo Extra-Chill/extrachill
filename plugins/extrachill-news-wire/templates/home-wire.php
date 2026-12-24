@@ -29,15 +29,12 @@ $latest_posts = get_posts(
 <div class="news-wire-page">
 	<div class="ec-edge-gutter">
 		<header class="page-header">
-			<h1 class="page-title">Extra Chill News Wire</h1>
-			<div class="archive-description">Automated news feeds across the Extra Chill network.</div>
+			<h1 class="page-title">News Wire</h1>
 		</header>
+		<div class="taxonomy-description">Music news across festivals, releases, tours, the industry, and local scenes.</div>
 	</div>
 
 	<section class="ec-wire-hub-card">
-		<h2>News Wire</h2>
-		<p>Music news covering festivals, releases, tours, the industry, and local scenes.</p>
-
 		<?php if ( $news_wire_archive_url ) : ?>
 			<p><a class="button-primary button-medium" href="<?php echo esc_url( $news_wire_archive_url ); ?>">View all News Wire</a></p>
 		<?php endif; ?>

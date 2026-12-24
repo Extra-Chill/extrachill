@@ -155,6 +155,7 @@ Many theme behaviors can be customized via filters:
 | `extrachill_sidebar_style_post_types` | Post types that load sidebar.css |
 | `extrachill_sidebar_recent_posts_content` | Custom sidebar recent posts content |
 | `extrachill_filter_bar_category_items` | Category-specific filter bar dropdowns |
+| `extrachill_filter_bar_form_action` | URL the filter bar submits to |
 | `extrachill_related_posts_allowed_taxonomies` | Taxonomies for related posts |
 | `extrachill_footer_bottom_menu_items` | Footer bottom menu links |
 

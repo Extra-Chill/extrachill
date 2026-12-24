@@ -33,6 +33,7 @@ require_once EC_NEWS_WIRE_INCLUDE_DIR . 'recent-activity-ability.php';
 require_once EC_NEWS_WIRE_INCLUDE_DIR . 'stories-abilities.php';
 require_once EC_NEWS_WIRE_INCLUDE_DIR . 'theme-integration.php';
 require_once EC_NEWS_WIRE_INCLUDE_DIR . 'core/breadcrumbs.php';
+require_once EC_NEWS_WIRE_INCLUDE_DIR . 'core/filter-bar.php';
 require_once EC_NEWS_WIRE_INCLUDE_DIR . 'core/post-meta.php';
 require_once EC_NEWS_WIRE_INCLUDE_DIR . 'core/festival-term-meta.php';
 require_once EC_NEWS_WIRE_INCLUDE_DIR . 'core/festival-hub-header.php';
@@ -57,7 +58,7 @@ function enqueue_news_wire_assets() {
 			);
 		}
 
-		// News Wire JavaScript (filters and FAQ accordion).
+		// News Wire JavaScript (FAQ accordion).
 		// Distinct handle from the stylesheet; the script is a self-contained
 		// IIFE with no JavaScript dependencies, so it declares none. The theme
 		// handles extrachill-root / extrachill-style are stylesheet handles and

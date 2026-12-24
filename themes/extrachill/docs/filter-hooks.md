@@ -107,6 +107,12 @@ add_filter( 'extrachill_footer_bottom_menu_items', function( $items ) {
 } );
 ```
 
+### `extrachill_back_to_home_url`
+Change where the smart navigation button in `inc/footer/back-to-home-link.php` goes. Runs before the label filter, which receives the result.
+
+**Parameters**: `$url` (string) – Main site home on subsite homepages, otherwise the current site home.
+**Returns**: URL string.
+
 ### `extrachill_back_to_home_label`
 Replace the “Back to Extra Chill” copy used by `inc/footer/back-to-home-link.php`’s smart navigation button.
 

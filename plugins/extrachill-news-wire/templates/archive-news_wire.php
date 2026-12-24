@@ -8,8 +8,6 @@
  * @since 0.1.0
  */
 
-$wire_archive_url = (string) get_post_type_archive_link( EC_NEWS_WIRE_POST_TYPE );
-
 get_header();
 do_action( 'extrachill_before_body_content' );
 ?>
@@ -21,85 +19,21 @@ do_action( 'extrachill_before_body_content' );
 			extrachill_breadcrumbs(); // @phpstan-ignore function.notFound (Provided by the required Extra Chill theme.)
 			?>
 
-				<header class="page-header ec-edge-gutter">
+				<header class="page-header">
 					<div class="archive-header-row">
 						<h1 class="page-title">News Wire</h1>
 						<div class="archive-header-actions"><?php do_action( 'extrachill_archive_header_actions' ); ?></div>
 					</div>
-					<div class="archive-description">Music news across festivals, releases, tours, the industry, and local scenes.</div>
-					
-					<form class="festival-filter-controls" action="<?php echo esc_url( $wire_archive_url ); ?>" method="get">
-						<div class="festival-filter-inner">
-							<div class="filter-dropdowns">
-								<div class="filter-group">
-									<label class="filter-label" for="festival-filter">Festival</label>
-									<div class="filter-input">
-										<select id="festival-filter" name="festival" class="festival-dropdown" autocomplete="off">
-											<option value="">All Festivals</option>
-											<?php
-											$current_festival = get_query_var( 'festival' );
-											// Get festival filter options
-											$festivals     = get_terms(array(
-												'taxonomy' => 'festival',
-												'hide_empty' => true,
-											));
-											$festival_data = array();
-											if ( ! is_wp_error($festivals) ) {
-												foreach ( $festivals as $festival ) {
-													$festival_data[] = array(
-														'slug' => $festival->slug,
-														'name' => $festival->name,
-													);
-												}
-											}
-
-											if ( ! empty($festival_data) ) {
-												foreach ( $festival_data as $festival ) {
-													echo '<option value="' . esc_attr($festival['slug']) . '"' . selected( $current_festival, $festival['slug'], false ) . '>' . esc_html($festival['name']) . '</option>';
-												}
-											}
-											?>
-										</select>
-									</div>
-								</div>
-								
-								<div class="filter-group">
-									<label class="filter-label" for="location-filter">Location</label>
-									<div class="filter-input">
-										<?php
-										$current_location = get_query_var( 'location' );
-										// Get location filter options
-										$locations = get_terms(array(
-											'taxonomy'   => 'location',
-											'hide_empty' => true,
-										));
-										if ( ! is_wp_error($locations) && ! empty($locations) ) {
-											echo '<select id="location-filter" name="location" class="location-dropdown" autocomplete="off">';
-											echo '<option value="">All Locations</option>';
-											foreach ( $locations as $location ) {
-												echo '<option value="' . esc_attr($location->slug) . '"' . selected( $current_location, $location->slug, false ) . '>' . esc_html($location->name) . '</option>';
-											}
-											echo '</select>';
-										} else {
-											echo '<select id="location-filter" name="location" class="location-dropdown" disabled><option value="">No Locations Found</option></select>';
-										}
-										?>
-									</div>
-								</div>
-							</div>
-							<div class="filter-actions">
-								<button id="festival-filter-button" class="filter-button button-primary button-medium" type="submit">Apply Filters</button>
-								<a href="<?php echo esc_url( $wire_archive_url ); ?>" class="filter-reset">Reset Filters</a>
-							</div>
-						</div>
-					</form>
 				</header><!-- .page-header -->
+				<div class="taxonomy-description">Music news across festivals, releases, tours, the industry, and local scenes.</div>
 
 				<?php
 				do_action( 'extrachill_archive_below_description' );
 
+				// Outside the loop check, so filters that match nothing can still be changed.
+				do_action( 'extrachill_archive_above_posts' );
+
 				if ( have_posts() ) :
-					do_action( 'extrachill_archive_above_posts' );
 					?>
 
 					<?php
@@ -146,18 +80,18 @@ do_action( 'extrachill_before_body_content' );
 
 				<div class="ec-edge-gutter"><?php extrachill_pagination( null, 'news-wire', 'post' ); // @phpstan-ignore function.notFound (Provided by the required Extra Chill theme.) ?></div>
 
-				<?php elseif ( get_query_var( 'festival' ) || get_query_var( 'location' ) ) : ?>
+				<?php elseif ( ec_news_wire_archive_is_filtered() ) : ?>
 					<div class="notice notice-info">
-						<p>No stories match these filters. Try another festival or location, or reset the filters to see everything.</p>
+						<p>No stories match these filters. Try a different search, festival, or location, or <a href="<?php echo esc_url( ec_news_wire_archive_url() ); ?>">see all stories</a>.</p>
 					</div>
 				<?php else : ?>
 					<?php extrachill_no_results(); // @phpstan-ignore function.notFound (Provided by the required Extra Chill theme.) ?>
 				<?php endif; ?>
 
-				<!-- Music Festivals Forum CTA -->
+				<!-- Community CTA -->
 				<div class="forum-cta-container">
 					<h2 class="forum-cta-title">Join our Community!</h2>
-					<p class="forum-cta-description">Discuss with fellow festival fans and share your experiences in our community forum.</p>
+					<p class="forum-cta-description">Talk about new releases, tours, festivals, and your local scene with other music fans in our community forum.</p>
 					<?php $community_url = ec_get_site_url( 'community' ); ?>
 					<a href="<?php echo esc_url( trailingslashit( $community_url ) . 'r/music-discussion' ); ?>" class="forum-cta-link button-secondary button-medium" target="_blank" rel="noopener noreferrer">Visit the Forum</a>
 				</div>
@@ -211,7 +145,7 @@ do_action( 'extrachill_before_body_content' );
 						<div class="faq-item">
 							<button id="faq-question-6" class="faq-question" aria-expanded="false" aria-controls="faq-answer-6">How do the filters work?</button>
 							<div id="faq-answer-6" class="faq-answer" role="region" aria-labelledby="faq-question-6" hidden>
-								<p>Start typing a festival or location at the top of the page and pick a name from the list. Then press Enter or select "Apply Filters" to see only those stories. You can use one filter or both. If what you typed fits more than one name, or none, a message by the field tells you what to do next. Leave a field empty to include everything, or select "Reset Filters" to start over.</p>
+								<p>Start typing a festival or location at the top of the page and pick a name from the list to see only those stories. You can use one filter or both, change the order, and search for a word. If what you typed fits more than one name, or none, a message by the field tells you what to do next. Select "Reset filters" to start over.</p>
 							</div>
 						</div>
 						
@@ -224,7 +158,7 @@ do_action( 'extrachill_before_body_content' );
 
 
 						<div class="faq-item">
-							<button id="faq-question-8" class="faq-question" aria-expanded="false" aria-controls="faq-answer-8">Why isn't [Specific Festival] listed?</button>
+							<button id="faq-question-8" class="faq-question" aria-expanded="false" aria-controls="faq-answer-8">Why isn't my festival listed?</button>
 							<div id="faq-answer-8" class="faq-answer" role="region" aria-labelledby="faq-question-8" hidden>
 								<p>The festivals included depend on the sources our automated system monitors (official sites, news outlets, online discussions). We're continuously working to expand coverage. If a festival isn't listed, it might be because we haven't integrated a reliable source for it yet, or they simply haven't had recent relevant news or announcements detected by our system.</p>
 							</div>
