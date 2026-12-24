@@ -16,6 +16,7 @@ $load .= 'require ' . var_export( $events . '/extrachill-events.php', true ) . "
 $load .= 'require ' . var_export( $booking . '/extrachill-booking.php', true ) . ";\n";
 $load .= 'foreach ( $GLOBALS["bootstrap_matrix_hooks"] as $hook ) { if ( "plugins_loaded" === $hook[0] && 5 === $hook[2] ) { call_user_func( $hook[1] ); } }';
 $fixture = str_replace( "require dirname( __DIR__, 2 ) . '/extrachill-events.php';", $load, $fixture );
+$fixture = str_replace( "dirname( __DIR__, 3 )", var_export( dirname( $events ), true ), $fixture );
 $fixture = str_replace( "__DIR__ . '/'", var_export( $events . '/tests/fixtures/', true ), $fixture );
 file_put_contents( $legacy . '/runtime.php', $fixture );
 exec( PHP_BINARY . ' ' . escapeshellarg( $legacy . '/runtime.php' ) . ' normal', $output, $status );
