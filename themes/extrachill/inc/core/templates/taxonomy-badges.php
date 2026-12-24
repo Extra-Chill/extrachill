@@ -41,7 +41,9 @@ function extrachill_taxonomy_badge_palette_class( $taxonomy, $slug ) {
  * Keeps the existing per-term CSS classes for curated overrides.
  *
  * @param int|null $post_id Post ID. Defaults to current post.
- * @param array    $args Configuration arguments.
+ * @param array    $args Configuration arguments. Pass `badges` (rows from
+ *                       extrachill_collect_taxonomy_badges()) to render a
+ *                       chosen subset instead of the post's full set.
  */
 function extrachill_display_taxonomy_badges( $post_id = null, $args = array() ) {
 	if ( ! $post_id ) {
@@ -57,13 +59,18 @@ function extrachill_display_taxonomy_badges( $post_id = null, $args = array() ) 
 		'wrapper_class' => 'taxonomy-badges',
 		'show_wrapper'  => true,
 		'wrapper_style' => '',
+		'badges'        => null,
 	);
 
 	$args = wp_parse_args( $args, $defaults );
 
-	$badges = isset( $GLOBALS['post']->_origin_site_id )
-		? ( $GLOBALS['post']->taxonomy_badges ?? array() )
-		: extrachill_collect_taxonomy_badges( (int) $post_id );
+	if ( is_array( $args['badges'] ) ) {
+		$badges = $args['badges'];
+	} else {
+		$badges = isset( $GLOBALS['post']->_origin_site_id )
+			? ( $GLOBALS['post']->taxonomy_badges ?? array() )
+			: extrachill_collect_taxonomy_badges( (int) $post_id );
+	}
 
 	$badges_html = '';
 	foreach ( $badges as $badge ) {
@@ -112,9 +119,10 @@ function extrachill_display_taxonomy_badges( $post_id = null, $args = array() ) 
  * @param int                              $post_id        Post ID on the current blog.
  * @param array<string, array<string,int>> $stored_terms   Search term IDs keyed by name.
  * @param int                              $origin_site_id Cross-site search origin, or zero for local links.
+ * @param int                              $term_limit     Maximum terms per taxonomy. With 1, a sort-enabled taxonomy yields its lead term.
  * @return list<array{taxonomy:string,slug:string,name:string,url:string}>
  */
-function extrachill_collect_taxonomy_badges( int $post_id, array $stored_terms = array(), int $origin_site_id = 0 ): array {
+function extrachill_collect_taxonomy_badges( int $post_id, array $stored_terms = array(), int $origin_site_id = 0, int $term_limit = 3 ): array {
 	$badges = array();
 	// Use the same registered taxonomy order for local and search cards.
 	$post_type  = get_post_type( $post_id );
@@ -188,12 +196,12 @@ function extrachill_collect_taxonomy_badges( int $post_id, array $stored_terms =
 			continue;
 		}
 
-		// Limit to maximum 3 terms per taxonomy. Sort-enabled taxonomies
+		// Limit the terms per taxonomy (3 by default). Sort-enabled taxonomies
 		// lead with their stored per-object order (core term_order).
-		if ( count( $terms ) > 3 ) {
+		if ( count( $terms ) > $term_limit ) {
 			$tax_object  = get_taxonomy( $taxonomy );
 			$term_orders = ( $tax_object && ! empty( $tax_object->sort ) ) ? extrachill_get_object_term_orders( $post_id, $taxonomy ) : array();
-			$terms       = extrachill_select_badge_terms( $terms, $term_orders, 3 );
+			$terms       = extrachill_select_badge_terms( $terms, $term_orders, $term_limit );
 		}
 
 		foreach ( $terms as $term ) {

@@ -40,7 +40,7 @@ The plugin implements a robust template override system:
 -   `archive-news_wire.php`: Grid-based archive with native pagination.
 -   `single-news_wire.php`: Clean single post view with metadata.
 -   `home-wire.php`: The homepage for the wire domain, showcasing latest updates.
--   `content-card.php`: Modular component used across archives and homepage.
+-   `content-card.php`: Modular component used across archives, homepage, and related stories. A story without a featured image has no media region. Cards show at most 3 badges, chosen by `ec_news_wire_card_badges()`: festival, lead artist, and location for festival stories; wire topic and lead artist otherwise; or the first available badge. The story page shows the full set.
 
 ## Provenance
 
