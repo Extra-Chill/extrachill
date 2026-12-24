@@ -33,19 +33,38 @@ require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/auth-tokens/tokens.php';
  * flows all mint tokens the same way. Returns the raw token pair the EC
  * response shapes wrap.
  *
+ * Mint before setting an auth cookie or firing `wp_login`: a failed refresh
+ * token write returns an error, which must not leave the browser signed in.
+ *
  * @param int    $user_id     User ID.
  * @param string $device_id   Device ID (UUID v4).
  * @param string $device_name Optional device name.
- * @return array{access:array{token:string,expires_at:int}, refresh:array{token:string,expires_at:int}}
+ * @return array{access:array{token:string,expires_at:int}, refresh:array{token:string,expires_at:int}}|WP_Error
  */
-function extrachill_users_mint_token_pair( int $user_id, string $device_id, string $device_name = '' ): array {
+function extrachill_users_mint_token_pair( int $user_id, string $device_id, string $device_name = '' ): array|WP_Error {
 	$access  = wp_native_auth_generate_access_token( $user_id, $device_id );
 	$refresh = wp_native_auth_issue_refresh_token( $user_id, $device_id, $device_name );
+	if ( is_wp_error( $refresh ) ) {
+		return $refresh;
+	}
 
 	return array(
 		'access'  => $access,
 		'refresh' => $refresh,
 	);
+}
+
+/**
+ * Explain a failed token mint to someone whose account was just created.
+ *
+ * The account stays, so the message must send the person to sign in rather
+ * than register again. The original code and status are kept.
+ *
+ * @param WP_Error $error   Error from extrachill_users_mint_token_pair().
+ * @param string   $message What happened and how to sign in.
+ */
+function extrachill_users_new_account_mint_error( WP_Error $error, string $message ): WP_Error {
+	return new WP_Error( $error->get_error_code(), $message, $error->get_error_data() );
 }
 
 /**
@@ -350,13 +369,16 @@ function extrachill_users_login_with_tokens( string $identifier, string $passwor
 		return $challenge;
 	}
 
+	$tokens = extrachill_users_mint_token_pair( (int) $user->ID, $device_id, $device_name );
+	if ( is_wp_error( $tokens ) ) {
+		return $tokens;
+	}
+
 	if ( $set_cookie ) {
 		wp_set_current_user( $user->ID, $user->user_login );
 		wp_set_auth_cookie( $user->ID, $remember );
 		do_action( 'wp_login', $user->user_login, $user );
 	}
-
-	$tokens = extrachill_users_mint_token_pair( (int) $user->ID, $device_id, $device_name );
 
 	return extrachill_users_password_login_response(
 		$user,
@@ -634,13 +656,19 @@ function extrachill_users_register_with_tokens( array $payload ) {
 		);
 	}
 
+	$tokens = extrachill_users_mint_token_pair( (int) $user_id, $device_id, $device_name );
+	if ( is_wp_error( $tokens ) ) {
+		return extrachill_users_new_account_mint_error(
+			$tokens,
+			__( 'Your account was created, but we could not sign you in. Please log in with your email and password.', 'extrachill-users' )
+		);
+	}
+
 	if ( $set_cookie ) {
 		wp_set_current_user( (int) $user_id, $user->user_login );
 		wp_set_auth_cookie( (int) $user_id, $remember );
 		do_action( 'wp_login', $user->user_login, $user );
 	}
-
-	$tokens = extrachill_users_mint_token_pair( (int) $user_id, $device_id, $device_name );
 
 	$account_created_token = $set_cookie ? ec_users_create_account_created_token( (int) $user_id ) : '';
 	$redirect_url          = ec_users_post_registration_redirect_url( $from_join, false, $success_redirect_url, $account_created_token );
