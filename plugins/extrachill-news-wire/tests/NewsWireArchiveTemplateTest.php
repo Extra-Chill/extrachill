@@ -34,8 +34,8 @@ class NewsWireArchiveTemplateTest extends WP_UnitTestCase {
 			)
 		);
 		$other = self::factory()->post->create( array( 'post_type' => 'news_wire' ) );
-		wp_set_object_terms( $story, 'Coachella', 'festival' );
-		wp_set_object_terms( $other, 'Ohio', 'location' );
+		$this->assertNotWPError( wp_set_object_terms( $story, 'Coachella', 'festival' ) );
+		$this->assertNotWPError( wp_set_object_terms( $other, 'Ohio', 'location' ) );
 	}
 
 	public function tear_down() {
@@ -131,5 +131,64 @@ class NewsWireArchiveTemplateTest extends WP_UnitTestCase {
 		$this->assertFalse( is_search() );
 		$this->assertSame( 2, $GLOBALS['wp_query']->post_count );
 		$this->assertStringNotContainsString( 'filter-bar-reset', $html );
+	}
+
+	public function test_archive_leaves_out_the_sub_location_dropdown_and_submits_to_page_one(): void {
+		$this->go_to( add_query_arg( 'post_type', 'news_wire', home_url( '/' ) ) );
+		$items = ec_news_wire_filter_bar_items(
+			array(
+				array( 'id' => 'filter-bar-child-terms' ),
+				array( 'id' => 'filter-bar-sort' ),
+			)
+		);
+		$this->assertSame( array( 'filter-bar-festival', 'filter-bar-location', 'filter-bar-sort' ), array_column( $items, 'id' ) );
+		$this->assertSame( get_post_type_archive_link( 'news_wire' ), ec_news_wire_filter_bar_form_action( '/news/page/3/' ) );
+	}
+
+	/** Shop, community and blog bars use the same theme component. */
+	public function test_bars_without_the_new_options_keep_their_markup(): void {
+		$this->go_to( home_url( '/' ) );
+		remove_all_filters( 'extrachill_filter_bar_items' );
+		add_filter( 'extrachill_filter_bar_items', 'ec_news_wire_filter_bar_items', 20 );
+		add_filter(
+			'extrachill_filter_bar_items',
+			static function () {
+				$sort = array(
+					'type'    => 'dropdown',
+					'id'      => 'filter-bar-sort',
+					'name'    => 'sort',
+					'options' => array(
+						'recent' => 'Recent',
+						'oldest' => 'Oldest',
+					),
+					'current' => 'oldest',
+				);
+				return array(
+					$sort,
+					array(
+						'id'       => 'filter-bar-category',
+						'options'  => array( '/vinyl/' => 'Vinyl' ),
+						'redirect' => true,
+					) + $sort,
+					array(
+						'type' => 'search',
+						'id'   => 'filter-bar-search',
+						'name' => 's',
+					),
+				);
+			}
+		);
+		wp_dequeue_script( 'extrachill-filter-bar-picker' );
+
+		ob_start();
+		extrachill_filter_bar();
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'class="extrachill-filter-bar">', $html );
+		$this->assertStringContainsString( '<select id="filter-bar-sort" name="sort" onchange="this.form.submit();"><option value="recent">Recent</option><option value="oldest" selected>Oldest</option></select>', $html );
+		$this->assertStringContainsString( '<select id="filter-bar-category" onchange="if(this.value)window.location.href=this.value;">', $html );
+		$this->assertStringNotContainsString( 'filter-bar-picker', $html );
+		$this->assertStringNotContainsString( 'filter-bar-reset', $html );
+		$this->assertFalse( wp_script_is( 'extrachill-filter-bar-picker', 'enqueued' ) );
 	}
 }
