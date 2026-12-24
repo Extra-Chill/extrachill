@@ -14,7 +14,7 @@
  * - No `ec_get_blog_id()` single-site stub: the real function
  *   (extrachill-network) is loaded network-wide.
  * - The canonical Gardner identity now comes from the pinned persona
- *   (personas/gardner.v1.json) at the SAME forced user ID
+ *   (personas/gardner.v2.json) at the SAME forced user ID
  *   (201) the gardner-event-rsvp journey uses -- multisite users are
  *   global, so this is the same conceptual person, not a coincidence.
  *
@@ -85,12 +85,10 @@ $users = array(
 	GARDNER_USER_ID  => array(
 		'login'   => 'gardner_persona_fixture',
 		'display' => 'Chris Gardner (Test Persona)',
-		'role'    => 'editor',
 	),
 	ORDINARY_USER_ID => array(
 		'login'   => 'ordinary_team_operator_fixture',
 		'display' => 'Ordinary Team User (Test Persona)',
-		'role'    => 'author',
 	),
 );
 foreach ( $users as $user_id => $spec ) {
@@ -115,26 +113,19 @@ foreach ( $users as $user_id => $spec ) {
 		}
 		clean_user_cache( $user_id );
 	}
-	if ( ! is_user_member_of_blog( $user_id, $studio_blog_id ) ) {
-		add_user_to_blog( $studio_blog_id, $user_id, $spec['role'] );
-	}
-	$user = new WP_User( $user_id );
-	$user->set_role( $spec['role'] );
 }
 
-// Canonical team identity and grants come from Extra Chill Users; Studio
-// only adds the scenario's own tool-use capability.
+// Gardner's roles and grants come from the pinned contract; this scenario only
+// adds its own tool-use capability.
+ec_rig_seed_persona_access( GARDNER_USER_ID, 'gardner.v2.json' );
 $gardner = new WP_User( GARDNER_USER_ID );
-if ( get_role( 'extra_chill_team' ) ) {
-	$gardner->add_role( 'extra_chill_team' );
-}
 $gardner->add_cap( 'datamachine_use_tools' );
+add_user_to_blog( $studio_blog_id, ORDINARY_USER_ID, 'author' );
 $ordinary = new WP_User( ORDINARY_USER_ID );
 if ( get_role( 'extra_chill_team' ) ) {
 	$ordinary->add_role( 'extra_chill_team' );
 }
 $ordinary->add_cap( 'datamachine_use_tools' );
-ec_grant_brand_socials( GARDNER_USER_ID );
 ec_revoke_brand_socials( ORDINARY_USER_ID );
 
 // phpcs:ignore WordPress.WP.Capabilities.Unknown -- manage_brand_socials/access_studio are extrachill-users/extrachill-studio capabilities, unknown to this repo's own ruleset.
@@ -318,7 +309,7 @@ $state = array(
 	'scenario'                    => 'studio-social-operations',
 	'canonical_identity_contract' => array(
 		'id'      => 'extra-chill-users/chris-gardner',
-		'version' => '1.0.0',
+		'version' => '2.0.0',
 	),
 	'studio_blog_id'              => $studio_blog_id,
 	'gardner_user_id'             => GARDNER_USER_ID,

@@ -396,7 +396,7 @@ restore_current_blog();
 
 $result = array(
 	'schema'          => 'extrachill-network/journey-result/gardner-social-operator/v1',
-	'persona'         => 'extra-chill-users/chris-gardner@1.0.0',
+	'persona'         => 'extra-chill-users/chris-gardner@2.0.0',
 	'scenario'        => 'gardner-social-operator',
 	'assertions'      => count( $cases ),
 	'passed'          => count(

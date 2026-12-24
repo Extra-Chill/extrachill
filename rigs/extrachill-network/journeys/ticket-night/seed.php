@@ -40,13 +40,10 @@ $fixture['owner'] = $owner->ID;
 global $wpdb;
 ticket_night_must( $wpdb->insert( $wpdb->users, array( 'ID' => 2574, 'user_login' => 'ticket_night_buyer', 'user_nicename' => 'ticket_night_buyer', 'user_email' => 'account-ticket-night@example.invalid', 'user_pass' => wp_hash_password( wp_generate_password() ), 'user_registered' => current_time( 'mysql', true ) ) ) );
 $fixture['buyer'] = 2574;
-ticket_night_must( add_user_to_blog( $fixture['events'], $owner->ID, 'extra_chill_team' ) );
-// ec_users_get_team_tier() reads the main-site role; venue_booking (and so venue finances) has a team ceiling.
-ticket_night_must( add_user_to_blog( get_main_site_id(), $owner->ID, 'extra_chill_team' ) );
+// Every site matters: ec_users_get_team_tier() reads the main-site role, and
+// venue_booking (and so venue finances) has a team ceiling.
+ec_rig_seed_persona_access( $owner->ID, 'gardner.v2.json' );
 $owner = get_userdata( $owner->ID );
-foreach ( array( 'read', 'upload_files', 'edit_posts', 'edit_published_posts', 'delete_posts', 'access_events_admin', 'submit_for_review', 'manage_brand_socials' ) as $cap ) {
-	$owner->add_cap( $cap );
-}
 $venue_name = 'Ticket Night Lo-Fi';
 $fixture['venue'] = $venue = (int) ticket_night_must( wp_insert_term( $venue_name, 'venue' ) )['term_id'];
 update_term_meta( $venue, '_venue_timezone', 'America/New_York' );
@@ -92,7 +89,6 @@ ticket_night_must( $repo->claim_event( $booking['id'], $fixture['shows']['main']
 restore_current_blog();
 
 switch_to_blog( $fixture['shop'] );
-ticket_night_must( add_user_to_blog( $fixture['shop'], $owner->ID, 'subscriber' ) );
 ticket_night_must( add_user_to_blog( $fixture['shop'], $fixture['buyer'], 'subscriber' ) );
 if ( ! get_option( 'woocommerce_myaccount_page_id' ) ) {
 	$account_page = get_page_by_path( 'my-account' );

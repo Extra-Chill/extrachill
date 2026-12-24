@@ -237,7 +237,7 @@ step('my-account-tickets', SHOP, [{'kind':'navigate','url':'http://shop.extrachi
 
 journey = dict(schema='extrachill-network/journey/v1', id='ticket-night', title='Ticket Night',
     description='Gardner sells, issues, checks in and refunds paid tickets with signed, local Stripe events.',
-    sites=[EVENTS, SHOP], persona=dict(id='extra-chill-users/chris-gardner', version='1.0.0', file='gardner.v1.json'),
+    sites=[EVENTS, SHOP], persona=dict(id='extra-chill-users/chris-gardner', version='2.0.0', file='gardner.v2.json'),
     runtimeEnv={'WP_AGENT_RUNTIME':'1'}, fixtureMuPlugins=['loopback.php','stripe.php','browser.php'],
     seed={'codeFile':'seed.php','timeoutMs':120000}, grade={'codeFile':'grade.php','timeoutMs':120000}, steps=steps)
 Path(__file__).with_name('journey.json').write_text(json.dumps(journey, indent=2, ensure_ascii=False) + '\n')

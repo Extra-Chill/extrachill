@@ -12,7 +12,7 @@ README).
 ## Who walks it
 
 - **Chris Gardner** (`auth-user-id=201`) -- the pinned canonical persona
-  `extra-chill-users/chris-gardner@1.0.0` (`../../personas/gardner.v1.json`).
+  `extra-chill-users/chris-gardner@2.0.0` (`../../personas/gardner.v2.json`).
   The seed layers scenario-owned state on top of the identity (public event
   attendance visibility, Local Scene = Charleston), exactly as the events
   repo's seed did.

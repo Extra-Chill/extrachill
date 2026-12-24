@@ -7,8 +7,8 @@
  * changed from the single-site fixture:
  *
  * - Gardner is force-created at the canonical rig persona ID (201) with the
- *   canonical extra_chill_team role and the exact capability set the pinned
- *   contract (personas/gardner.v1.json) declares, instead of a bespoke
+ *   roles and grants the pinned contract (personas/gardner.v2.json)
+ *   declares, extra_chill_team among them, instead of a bespoke
  *   administrator account. The `venue_booking` feature ceiling is `team`
  *   (extrachill-events LifecycleProvider::register_feature_ceilings()), so
  *   the canonical team role is what actually gates this feature in
@@ -139,7 +139,7 @@ function gardner_venue_booking_force_user( int $user_id, string $login, string $
 
 $evidence = array(
 	'schema'  => 'extrachill-network/journey-fixture/gardner-venue-booking/v1',
-	'persona' => 'extra-chill-users/chris-gardner@1.0.0',
+	'persona' => 'extra-chill-users/chris-gardner@2.0.0',
 	'steps'   => array(),
 );
 
@@ -252,27 +252,12 @@ if ( empty( $stored_config['enabled'] ) || count( (array) ( $stored_config['spac
 }
 
 /*
- * Gardner's identity: the canonical rig persona (personas/gardner.v1.json),
- * forced at the same ID journeys/gardner-event-rsvp uses, with the exact
- * baseline capabilities and extra_chill_team role the contract declares.
+ * Gardner's identity: the canonical rig persona (personas/gardner.v2.json),
+ * forced at the same ID journeys/gardner-event-rsvp uses, with the roles,
+ * capabilities and grants the contract declares.
  */
-$gardner = gardner_venue_booking_force_user( GARDNER_VENUE_BOOKING_USER_ID, 'gardner_persona_fixture', 'gardner-persona@example.invalid', 'Chris Gardner (Test Persona)' );
-if ( ! is_user_member_of_blog( GARDNER_VENUE_BOOKING_USER_ID, $events_blog_id ) ) {
-	add_user_to_blog( $events_blog_id, GARDNER_VENUE_BOOKING_USER_ID, 'extra_chill_team' );
-}
-if ( function_exists( 'ec_users_register_team_role' ) ) {
-	ec_users_register_team_role();
-}
-if ( get_role( 'extra_chill_team' ) ) {
-	$gardner->set_role( 'extra_chill_team' );
-} else {
-	$gardner->set_role( 'administrator' );
-	$evidence['steps']['team_role_fallback'] = true;
-}
-foreach ( array( 'read', 'upload_files', 'edit_posts', 'edit_published_posts', 'delete_posts', 'access_events_admin', 'submit_for_review' ) as $capability ) {
-	$gardner->add_cap( $capability );
-}
-$gardner->add_cap( 'manage_brand_socials' );
+gardner_venue_booking_force_user( GARDNER_VENUE_BOOKING_USER_ID, 'gardner_persona_fixture', 'gardner-persona@example.invalid', 'Chris Gardner (Test Persona)' );
+ec_rig_seed_persona_access( GARDNER_VENUE_BOOKING_USER_ID, 'gardner.v2.json' );
 
 /*
  * A second team member with no membership at this venue. Gardner should

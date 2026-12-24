@@ -12,12 +12,18 @@
  * warrants.
  */
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertPersonaPin, buildRecipe, setReleaseLookup } from '../run.mjs';
+
+// Pin a fixed release: building a recipe must not call the live GitHub API.
+setReleaseLookup(async (_repo, prefix) => `${prefix}9.9.9`);
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const personaPath = path.join(root, '../personas/gardner.v1.json');
+const VERSION = '2.0.0';
+const FILE = 'gardner.v2.json';
+const personaPath = path.join(root, '../personas', FILE);
 const schemaPath = path.join(root, '../personas/gardner.schema.json');
 const personaSource = readFileSync(personaPath, 'utf8');
 const persona = JSON.parse(personaSource);
@@ -86,7 +92,7 @@ validateAgainstSchema(persona, schema);
 console.log('gardner persona matches its versioned schema');
 
 assert.equal(persona.persona_id, 'extra-chill-users/chris-gardner');
-assert.equal(persona.contract_version, '1.0.0');
+assert.equal(persona.contract_version, VERSION);
 assert.equal(persona.reference_persona.name, 'Chris Gardner');
 assert.deepEqual(persona.fixture_identity, {
   username: 'gardner_persona_fixture',
@@ -94,18 +100,37 @@ assert.deepEqual(persona.fixture_identity, {
   email: 'gardner-persona@example.invalid',
   non_production: true,
 });
-assert.equal(persona.network_access.team_role, 'extra_chill_team');
-assert.deepEqual(persona.network_access.site_membership, {
+const access = persona.network_access;
+assert.equal(access.team_role, 'extra_chill_team');
+assert.deepEqual(access.site_membership, {
   scope: 'every-active-network-site',
-  role: 'extra_chill_team',
+  roles: ['editor', 'extra_chill_team'],
+  exceptions: [{ site: 'extrachill.link', roles: ['extra_chill_team'] }],
 });
-for (const capability of ['read', 'upload_files', 'edit_posts', 'access_studio', 'access_events_admin', 'submit_for_review']) {
-  assert.ok(persona.network_access.baseline_capabilities.includes(capability), `baseline_capabilities must include "${capability}"`);
+assert.deepEqual(access.editor_capabilities, ['edit_others_posts', 'publish_posts', 'delete_others_posts', 'manage_categories']);
+assert.deepEqual(access.withheld_capabilities, ['manage_options']);
+assert.deepEqual(access.explicit_user_grants, [{
+  capability: 'manage_brand_socials',
+  scope: 'every-active-network-site',
+  except_sites: ['extrachill.link', 'auth.extrachill.com'],
+}]);
+
+// A misspelled exception would silently seed the default access instead.
+const topology = JSON.parse(readFileSync(path.join(root, '../network-topology.json'), 'utf8'));
+const domains = topology.sites.map((site) => site.domain);
+for (const site of [
+  ...access.site_membership.exceptions.map((exception) => exception.site),
+  ...access.explicit_user_grants.flatMap((grant) => grant.except_sites),
+]) {
+  assert.ok(domains.includes(site), `${site} must be a site in network-topology.json`);
 }
-assert.ok(
-  persona.network_access.explicit_user_grants.some((grant) => grant.capability === 'manage_brand_socials' && grant.scope === 'every-active-network-site'),
-  'explicit_user_grants must include manage_brand_socials scoped to every-active-network-site',
-);
+
+// The team role is the source of the baseline. access_roadie stayed in 1.0.0
+// after the role dropped it because nothing compared the two.
+const roleSource = readFileSync(path.join(root, '../../../plugins/extrachill-users/inc/team-members/role.php'), 'utf8');
+const roleBody = roleSource.match(/function ec_users_get_team_role_caps\(\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+const roleCapabilities = [...roleBody.matchAll(/^\s*'([a-z_]+)'\s*=> true,/gm)].map((match) => match[1]);
+assert.deepEqual([...access.baseline_capabilities].sort(), roleCapabilities.sort(), 'baseline_capabilities must equal what ec_users_get_team_role_caps() grants');
 console.log('gardner persona keeps its stable identity and Users-owned access contract');
 
 const oracleIds = persona.oracles.map((oracle) => oracle.id);
@@ -120,7 +145,15 @@ assert.deepEqual(oracleIds, [
   'actionable-errors',
   'jargon-avoidance',
   'server-authorization',
+  'first-screen-content',
+  'self-describing-items',
+  'search-responds',
+  'consistent-controls',
 ]);
+const previous = JSON.parse(readFileSync(path.join(root, '../personas/gardner.v1.json'), 'utf8'));
+assert.equal(previous.contract_version, '1.0.0', 'gardner.v1.json stays frozen for the evidence recorded with it');
+assert.deepEqual(persona.oracles.slice(0, previous.oracles.length), previous.oracles, 'existing oracle IDs keep their meaning');
+assert.deepEqual(persona.behavioral_traits, [...previous.behavioral_traits, 'phone-first', 'skims', 'expects-consistency']);
 console.log('gardner persona publishes each stable cross-product oracle exactly once');
 
 assert.ok(persona.fixture_identity.email.endsWith('@example.invalid'));
@@ -136,5 +169,48 @@ assert.ok(
   'persona fixture must not contain a URL or a phone-number-shaped string',
 );
 console.log('gardner persona contains no live identity material or permitted external side effects');
+
+// Every consumer agrees on the version. Committed evidence is not a consumer:
+// it keeps the version it was recorded with.
+const journeysRoot = path.join(root, '../journeys');
+const pinned = [];
+for (const id of readdirSync(journeysRoot)) {
+  const journeyPath = path.join(journeysRoot, id, 'journey.json');
+  if (!existsSync(journeyPath)) continue;
+  const journey = JSON.parse(readFileSync(journeyPath, 'utf8'));
+  if (journey.persona?.id === persona.persona_id) {
+    pinned.push(id);
+    assert.deepEqual(journey.persona, { id: persona.persona_id, version: VERSION, file: FILE }, `${id} must pin the current contract`);
+  }
+  for (const name of readdirSync(path.join(journeysRoot, id)).filter((file) => /\.(?:php|py|md)$/.test(file))) {
+    const source = readFileSync(path.join(journeysRoot, id, name), 'utf8');
+    for (const [reference, version] of source.matchAll(/chris-gardner@(\d+\.\d+\.\d+)/g)) {
+      assert.equal(version, VERSION, `${id}/${name} refers to ${reference}`);
+    }
+    for (const [reference] of source.matchAll(/gardner\.v\d+\.json/g)) {
+      assert.equal(reference, FILE, `${id}/${name} refers to ${reference}`);
+    }
+    // Any seed that creates Gardner takes his access from the contract.
+    if (name === 'seed.php' && source.includes(persona.fixture_identity.username)) {
+      assert.match(source, /ec_rig_seed_persona_access\( [^,]+, 'gardner\.v2\.json' \);/, `${id} must seed Gardner's access from the contract`);
+    }
+  }
+}
+assert.ok(pinned.length > 0, 'at least one journey pins Gardner');
+const contractDoc = readFileSync(path.join(root, '../personas/gardner-persona.md'), 'utf8');
+assert.ok(contractDoc.includes(`current contract version is \`${VERSION}\``) && contractDoc.includes(`"version": "${VERSION}"`));
+assert.ok(readFileSync(path.join(root, '../personas/README.md'), 'utf8').includes(`| \`${FILE}\` | \`${persona.persona_id}@${VERSION}\` |`));
+console.log('every Gardner consumer agrees on the contract version');
+
+const pin = { id: 'example', persona: { id: persona.persona_id, version: VERSION, file: FILE } };
+assertPersonaPin(pin, persona);
+assert.throws(() => assertPersonaPin(pin, previous), /pins persona .*@2\.0\.0', but personas\/gardner\.v2\.json is .*@1\.0\.0'/);
+const recipe = await buildRecipe({ extrachill_journeys: pinned }, path.join(root, '..'));
+const mounts = recipe.inputs.mounts.filter((mount) => mount.metadata?.kind === 'journey-persona');
+assert.deepEqual(mounts.map((mount) => mount.target), [
+  '/wordpress/wp-content/mu-plugins/rig-persona-seed-access.php',
+  `/wordpress/wp-content/mu-plugins/rig-persona-${FILE}`,
+], 'the contract and its seeding function mount once for all journeys that pin it');
+console.log('journeys that pin Gardner boot with his contract mounted');
 
 console.log('gardner persona contract ok');
