@@ -81,7 +81,7 @@ function extrachill_get_site_content_type_labels() {
 			'main'      => __( 'Blog Posts', 'extrachill-network' ),
 			'events'    => __( 'Events', 'extrachill-network' ),
 			'shop'      => __( 'Shop', 'extrachill-network' ),
-			'wire'      => __( 'Festival Wire', 'extrachill-network' ),
+			'wire'      => __( 'News Wire', 'extrachill-network' ),
 			'artist'    => __( 'Artist Profile', 'extrachill-network' ),
 			'community' => __( 'Forum Discussions', 'extrachill-network' ),
 		)

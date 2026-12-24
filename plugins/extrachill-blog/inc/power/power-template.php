@@ -194,8 +194,8 @@ function extrachill_blog_power_network_map() {
 			),
 		),
 		array(
-			'title'    => __( 'Festival Wire', 'extrachill-blog' ),
-			'desc'     => __( 'Timely, no-nonsense coverage of festival news and lineups as it breaks.', 'extrachill-blog' ),
+			'title'    => __( 'News Wire', 'extrachill-blog' ),
+			'desc'     => __( 'Timely, no-nonsense music news as it breaks, from festival lineups to releases and tours.', 'extrachill-blog' ),
 			'url'      => extrachill_blog_power_site_url( 'wire' ),
 			'site_key' => 'wire',
 			'track'    => 'power-wire',

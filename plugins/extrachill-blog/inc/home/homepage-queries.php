@@ -164,7 +164,7 @@ function extrachill_blog_prioritize_event_market( $locations, $preferred ) {
 }
 
 /**
- * Get the latest Festival Wire posts from wire.extrachill.com.
+ * Get the latest News Wire posts from wire.extrachill.com.
  *
  * Maps the Wire-owned public activity projection into the established
  * homepage card shape. Each item carries a humanized age ("3 hours ago") to

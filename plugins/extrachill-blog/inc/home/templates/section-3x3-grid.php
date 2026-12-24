@@ -2,7 +2,7 @@
 /**
  * Homepage Live Network Grid
  *
- * Three columns ordered by freshness: Festival Wire dispatches (published
+ * Three columns ordered by freshness: News Wire dispatches (published
  * daily, timestamped), latest blog stories (any category), and the
  * newsletter subscribe form alongside live upcoming-event city counts.
  *
@@ -24,10 +24,10 @@ $story_device = function_exists( 'extrachill_cache_device_class' ) ? extrachill_
 ?>
 <div class="full-width-breakout ec-edge-shell">
 	<div class="home-3x3-grid">
-	<!-- Festival Wire Column: freshest surface on the network -->
+	<!-- News Wire Column: freshest surface on the network -->
 	<div class="home-3x3-col">
 		<div class="home-3x3-header">
-		<span class="home-3x3-label"><?php esc_html_e( 'Festival Wire', 'extrachill-blog' ); ?></span>
+		<span class="home-3x3-label"><?php esc_html_e( 'News Wire', 'extrachill-blog' ); ?></span>
 		<a class="home-3x3-archive-link button-tertiary button-small" href="<?php echo esc_url( $wire_url ); ?>"><?php esc_html_e( 'View All', 'extrachill-blog' ); ?></a>
 		</div>
 		<div class="home-3x3-list">
