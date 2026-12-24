@@ -8,7 +8,7 @@ One free account works on every Extra Chill site.
 2. Choose **Sign up with Google**, or enter your email address and a password of at least 8 characters, then confirm the password.
 3. Submit the form. Your account is ready to use.
 
-If you already have an account with the same email address, Google connects to it instead of making a new one.
+If you already have an account with the same email address, Google connects to it instead of making a new one—even if you first linked Google on another Extra Chill site.
 
 We make a username for you. If you joined to make a Link Page or an artist or industry profile, you choose your own on the next page. See [Set up your account](getting-started.md).
 
