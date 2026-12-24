@@ -128,6 +128,8 @@ Run `composer lint:php` to check test registration and PHP syntax in tests and t
 
 Each `tests/smoke-*.php` file must be registered as `standalone-php` in
 `homeboy-test-manifest.json` and executed by the Composer `test` script.
+`tests/smoke-news-wire-filters-js.php` runs `tests/NewsWireFiltersJsTest.js`, so
+the suite needs `node`.
 `tools/check-test-registration.php` checks both registrations and rejects stale
 manifest entries. The `standalone_php_test_paths` setting in `homeboy.json`
 also routes `tests/smoke-*.php` for Homeboy versions using path-based selection.

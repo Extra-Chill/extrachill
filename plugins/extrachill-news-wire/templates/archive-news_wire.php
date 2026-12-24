@@ -19,9 +19,7 @@ do_action( 'extrachill_before_body_content' );
 			<?php
 			// Display breadcrumbs
 			extrachill_breadcrumbs(); // @phpstan-ignore function.notFound (Provided by the required Extra Chill theme.)
-
-			if ( have_posts() ) :
-				?>
+			?>
 
 				<header class="page-header ec-edge-gutter">
 					<div class="archive-header-row">
@@ -34,12 +32,9 @@ do_action( 'extrachill_before_body_content' );
 						<div class="festival-filter-inner">
 							<div class="filter-dropdowns">
 								<div class="filter-group">
-									<label class="filter-label" for="festival-search" hidden>Search festivals</label>
-									<input id="festival-search" class="filter-search" type="search" autocomplete="off" aria-controls="festival-filter" hidden>
-									<div id="festival-search-status" class="screen-reader-text" aria-live="polite"></div>
 									<label class="filter-label" for="festival-filter">Festival</label>
 									<div class="filter-input">
-										<select id="festival-filter" name="festival" class="festival-dropdown">
+										<select id="festival-filter" name="festival" class="festival-dropdown" autocomplete="off">
 											<option value="">All Festivals</option>
 											<?php
 											$current_festival = get_query_var( 'festival' );
@@ -69,9 +64,6 @@ do_action( 'extrachill_before_body_content' );
 								</div>
 								
 								<div class="filter-group">
-									<label class="filter-label" for="location-search" hidden>Search locations</label>
-									<input id="location-search" class="filter-search" type="search" autocomplete="off" aria-controls="location-filter" hidden>
-									<div id="location-search-status" class="screen-reader-text" aria-live="polite"></div>
 									<label class="filter-label" for="location-filter">Location</label>
 									<div class="filter-input">
 										<?php
@@ -82,7 +74,7 @@ do_action( 'extrachill_before_body_content' );
 											'hide_empty' => true,
 										));
 										if ( ! is_wp_error($locations) && ! empty($locations) ) {
-											echo '<select id="location-filter" name="location" class="location-dropdown">';
+											echo '<select id="location-filter" name="location" class="location-dropdown" autocomplete="off">';
 											echo '<option value="">All Locations</option>';
 											foreach ( $locations as $location ) {
 												echo '<option value="' . esc_attr($location->slug) . '"' . selected( $current_location, $location->slug, false ) . '>' . esc_html($location->name) . '</option>';
@@ -105,31 +97,33 @@ do_action( 'extrachill_before_body_content' );
 
 				<?php
 				do_action( 'extrachill_archive_below_description' );
-				do_action( 'extrachill_archive_above_posts' );
-				?>
 
-				<?php
-				// --- Display Last Updated Time ---
-				$latest_post         = get_posts(array(
-					'numberposts' => 1,
-					'post_type'   => ec_news_wire_post_types(),
-					'orderby'     => 'modified',
-					'order'       => 'DESC',
-				));
-				$last_updated_string = '';
-
-				if ( ! empty($latest_post) ) {
-					$last_updated_string = 'Last updated: ' . get_the_modified_date('F j, Y \a\t g:i A', $latest_post[0]->ID);
-				}
-
-				// Output the string if it was generated
-				if ( ! empty($last_updated_string) ) :
+				if ( have_posts() ) :
+					do_action( 'extrachill_archive_above_posts' );
 					?>
+
+					<?php
+					// --- Display Last Updated Time ---
+					$latest_post         = get_posts(array(
+						'numberposts' => 1,
+						'post_type'   => ec_news_wire_post_types(),
+						'orderby'     => 'modified',
+						'order'       => 'DESC',
+					));
+					$last_updated_string = '';
+
+					if ( ! empty($latest_post) ) {
+						$last_updated_string = 'Last updated: ' . get_the_modified_date('F j, Y \a\t g:i A', $latest_post[0]->ID);
+					}
+
+					// Output the string if it was generated
+					if ( ! empty($last_updated_string) ) :
+						?>
 					<div class="news-wire-last-updated">
 						<?php echo esc_html($last_updated_string); ?>
 					</div>
-				<?php endif; ?>
-				<?php // --- End Display Last Updated Time --- ?>
+					<?php endif; ?>
+					<?php // --- End Display Last Updated Time --- ?>
 
 				<div class="news-wire-grid-container full-width-breakout ec-mobile-full-width-panel">
 					<div id="news-wire-posts-container" class="news-wire-grid">
@@ -151,6 +145,14 @@ do_action( 'extrachill_before_body_content' );
 					</div><!-- .news-wire-grid-container -->
 
 				<div class="ec-edge-gutter"><?php extrachill_pagination( null, 'news-wire', 'post' ); // @phpstan-ignore function.notFound (Provided by the required Extra Chill theme.) ?></div>
+
+				<?php elseif ( get_query_var( 'festival' ) || get_query_var( 'location' ) ) : ?>
+					<div class="notice notice-info">
+						<p>No stories match these filters. Try another festival or location, or reset the filters to see everything.</p>
+					</div>
+				<?php else : ?>
+					<?php extrachill_no_results(); // @phpstan-ignore function.notFound (Provided by the required Extra Chill theme.) ?>
+				<?php endif; ?>
 
 				<!-- Music Festivals Forum CTA -->
 				<div class="forum-cta-container">
@@ -209,7 +211,7 @@ do_action( 'extrachill_before_body_content' );
 						<div class="faq-item">
 							<button id="faq-question-6" class="faq-question" aria-expanded="false" aria-controls="faq-answer-6">How do the filters work?</button>
 							<div id="faq-answer-6" class="faq-answer" role="region" aria-labelledby="faq-question-6" hidden>
-								<p>You can use the dropdown menus at the top of the page to filter the news feed by specific festivals or locations. Select your desired options and click "Apply Filters" to see relevant updates.</p>
+								<p>Start typing a festival or location at the top of the page and pick a name from the list. Then press Enter or select "Apply Filters" to see only those stories. You can use one filter or both. If what you typed fits more than one name, or none, a message by the field tells you what to do next. Leave a field empty to include everything, or select "Reset Filters" to start over.</p>
 							</div>
 						</div>
 						
@@ -230,13 +232,6 @@ do_action( 'extrachill_before_body_content' );
 
 					</div><!-- .faq-accordion -->
 				</div><!-- .news-wire-faq-container -->
-
-				<?php
-			else :
-				// If no content, include the "No posts found" template.
-				extrachill_no_results(); // @phpstan-ignore function.notFound (Provided by the required Extra Chill theme.)
-				?>
-			<?php endif; ?>
 
 	</div><!-- .news-wire-page -->
 
