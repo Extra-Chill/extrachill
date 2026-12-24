@@ -1159,6 +1159,19 @@ Registration: [`EventLocationAlignmentAbilities.php`](../inc/Abilities/EventLoca
 - **Exposure:** `show_in_rest: true`; `wp extrachill events` adapter; `wp extrachill events flows repair-locations` adapter.
 - **Side effects:** With apply enabled, changes event location assignments; otherwise reports mismatches.
 
+## Festival Term Repair
+
+Registration: [`FestivalTermRepairAbilities.php`](../inc/Abilities/FestivalTermRepairAbilities.php). Registered only when the festival rules and Data Machine Events are loaded. See [Festival Rules](integration/festival-rules.md#operator-repair).
+
+### `extrachill/repair-festival-terms`
+
+- **Purpose:** List events whose festival term was derived from an ordinary word, remove the certain ones, or put removed terms back.
+- **Input:** `apply` (boolean, optional, default false); `restore` (boolean, optional, default false; needs `event_ids`, excludes `apply`); `festival_id` (integer, optional); `event_ids` (array<integer>, optional). A filter that is present but holds no ID is refused, as is any unknown field.
+- **Output:** `object {rows: array<object {event_id: integer, title: string, date: string, festival_id: integer, festival: string, venue: string, artists: string, reason: string, removable: boolean}>, removed: integer, failed: array<integer>, restored: array<object {event_id: integer, result: string}>}`. `rows` is empty for a restore. `result` is `restored`, `no_record` or `failed`.
+- **Permission:** `current_user_can('manage_options')`.
+- **Exposure:** `show_in_rest: false`; `wp extrachill events repair-festival-terms` adapter.
+- **Side effects:** With `apply`, removes the festival term from removable rows and records it in post meta. With `restore`, puts recorded terms back and marks them as kept.
+
 ## Event Submission
 
 Registration: [`EventSubmissionAbilities.php`](../inc/Abilities/EventSubmissionAbilities.php).

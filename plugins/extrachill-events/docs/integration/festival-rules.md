@@ -33,6 +33,24 @@ plugins have loaded in either order. It removes DME's `FestivalTermDefaults`
 callbacks and registers the ones above. If the installed DME lacks an extension
 point, its own rule stays in place. Without DME nothing is registered.
 
+## Operator repair
+
+`wp extrachill events repair-festival-terms` (extrachill-cli) lists the events
+whose festival term came from an ordinary word. It calls the administrator-only
+ability `extrachill/repair-festival-terms`, so every run needs `--user`:
+
+```bash
+wp --url=https://events.extrachill.com --user=admin extrachill events repair-festival-terms
+wp --url=https://events.extrachill.com --user=admin extrachill events repair-festival-terms --festival=123 --apply
+wp --url=https://events.extrachill.com --user=admin extrachill events repair-festival-terms --events=456 --restore
+```
+
+- The default is a dry run. `--apply` removes the term from `remove` rows only.
+- `--restore` also undoes removals made by the daily check and by the former
+  `wp data-machine-events repair-festival-terms`.
+- A `--festival` or `--events` value without an ID is an error, so a typo never
+  widens `--apply` to every event.
+
 ## Stored data
 
 Post meta on events, in the same format DME used:

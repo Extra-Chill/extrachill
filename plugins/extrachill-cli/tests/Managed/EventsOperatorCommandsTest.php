@@ -14,6 +14,7 @@ use ExtraChill\CLI\Commands\Events\ClassifyVenueTierCommand;
 use ExtraChill\CLI\Commands\Events\EventSourceRampCommand;
 use ExtraChill\CLI\Commands\Events\QualifyStatsCommand;
 use ExtraChill\CLI\Commands\Events\ReconcileRootLocationsCommand;
+use ExtraChill\CLI\Commands\Events\RepairFestivalTermsCommand;
 use ExtraChill\CLI\Commands\Events\RepairFlowLocationsCommand;
 use ExtraChill\CLI\Commands\Events\RequalifyFlowCommand;
 use ExtraChill\CLI\Commands\Events\RequalifyPendingCommand;
@@ -40,6 +41,7 @@ final class EventsOperatorCommandsTest extends CommandTestCase {
 		'extrachill events flows repair-locations'    => RepairFlowLocationsCommand::class,
 		'extrachill events locations audit-integrity' => AuditLocationIntegrityCommand::class,
 		'extrachill events locations reconcile-roots' => ReconcileRootLocationsCommand::class,
+		'extrachill events repair-festival-terms'     => RepairFestivalTermsCommand::class,
 		'extrachill events sync-genres'               => SyncGenresCommand::class,
 		'extrachill venues classify-tier'             => ClassifyVenueTierCommand::class,
 		'extrachill artists classify-genre'           => ClassifyGenreCommand::class,
@@ -255,5 +257,166 @@ final class EventsOperatorCommandsTest extends CommandTestCase {
 		);
 		$this->assertSame( array(), $this->cli->output, 'No candidate is reported.' );
 		$this->assertInstanceOf( \WP_Term::class, get_term( $duplicate_id, 'location' ) );
+	}
+
+	/** Create an undated or dated event tagged "Jazz" at a venue. */
+	private function create_jazz_event( string $title, string $venue, string $start = '' ): int {
+		$terms = array();
+		foreach ( array(
+			'venue'    => $venue,
+			'festival' => 'Jazz',
+		) as $taxonomy => $name ) {
+			$existing           = get_term_by( 'name', $name, $taxonomy );
+			$terms[ $taxonomy ] = $existing ? $existing->term_id : $this->create_term( $taxonomy, $name );
+		}
+		return $this->create_event(
+			array(
+				'post_title'  => $title,
+				'post_status' => 'draft', // Publishing at a venue needs the booking tables.
+			),
+			$start,
+			$terms
+		);
+	}
+
+	public function test_repair_festival_terms_lists_then_removes_then_restores(): void {
+		$derived  = $this->create_jazz_event( 'Cedar Foxes', 'Jazz at Cedar Hall', '+3 days' );
+		$unclear  = $this->create_jazz_event( 'Late Jazz Jam', 'The Royal American' );
+		$festival = (string) get_term_by( 'name', 'Jazz', 'festival' )->term_id;
+		wp_set_object_terms( $derived, 'Cedar Foxes', 'artist' );
+
+		$this->invoke( RepairFestivalTermsCommand::class );
+		$rows = array_column( $this->cli->tables()[0], null, 'event_id' );
+		$this->assertSame(
+			array(
+				'event_id'    => (string) $derived,
+				'date'        => substr( $this->event_start( '+3 days' ), 0, 10 ),
+				'title'       => 'Cedar Foxes',
+				'festival_id' => $festival,
+				'festival'    => 'Jazz',
+				'venue'       => 'Jazz at Cedar Hall',
+				'reason'      => 'venue_prefix',
+				'action'      => 'remove',
+				'artists'     => 'Cedar Foxes',
+			),
+			$rows[ $derived ]
+		);
+		$this->assertSame( array( 'title_word', 'review' ), array( $rows[ $unclear ]['reason'], $rows[ $unclear ]['action'] ) );
+		$this->assertSame( 'Success: Dry run: 1 removable, 1 for review. Pass --apply to remove.', end( $this->cli->output ) );
+		$this->assertTrue( has_term( 'Jazz', 'festival', $derived ) );
+
+		$this->invoke( RepairFestivalTermsCommand::class, array(), array( 'apply' => true ) );
+		$this->assertSame( 'Success: Removed 1 festival term(s); 1 event(s) left for review.', end( $this->cli->output ) );
+		$this->assertFalse( has_term( 'Jazz', 'festival', $derived ) );
+		$this->assertTrue( has_term( 'Jazz', 'festival', $unclear ) );
+
+		$this->invoke(
+			RepairFestivalTermsCommand::class,
+			array(),
+			array(
+				'events'  => "$derived,$unclear",
+				'restore' => true,
+			)
+		);
+		$this->assertSame(
+			array(
+				array(
+					array(
+						'event_id' => (string) $derived,
+						'result'   => 'restored',
+					),
+					array(
+						'event_id' => (string) $unclear,
+						'result'   => 'no_record',
+					),
+				),
+			),
+			$this->cli->tables()
+		);
+		$this->assertCount( 1, $this->cli->output, 'A restore prints no summary.' );
+		$this->assertTrue( has_term( 'Jazz', 'festival', $derived ) );
+	}
+
+	public function test_repair_festival_terms_json_holds_only_the_filtered_rows(): void {
+		$first = $this->create_jazz_event( 'Cedar Foxes', 'Jazz at Cedar Hall' );
+		$this->create_jazz_event( 'Maple Foxes', 'Jazz at Cedar Hall' );
+		$festival = get_term_by( 'name', 'Jazz', 'festival' )->term_id;
+
+		$this->invoke(
+			RepairFestivalTermsCommand::class,
+			array(),
+			array(
+				'festival' => (string) $festival,
+				'events'   => (string) $first,
+				'format'   => 'json',
+			)
+		);
+		$this->assertSame(
+			array(
+				array(
+					'event_id'    => $first,
+					'date'        => '',
+					'title'       => 'Cedar Foxes',
+					'festival_id' => $festival,
+					'festival'    => 'Jazz',
+					'venue'       => 'Jazz at Cedar Hall',
+					'reason'      => 'venue_prefix',
+					'action'      => 'remove',
+					'artists'     => '',
+				),
+			),
+			$this->cli->json()
+		);
+	}
+
+	public function test_repair_festival_terms_refuses_mistyped_filters_and_other_users(): void {
+		$event_id = $this->create_jazz_event( 'Cedar Foxes', 'Jazz at Cedar Hall' );
+		$apply    = array( 'apply' => true );
+		foreach ( array( array( 'festival' => 'jazz' ), array( 'festival' => '' ), array( 'events' => 'cedar,foxes' ), array( 'events' => '' ) ) as $filter ) {
+			$this->assertSame( '--festival needs a term ID and --events needs event IDs.', $this->invoke_error( RepairFestivalTermsCommand::class, array(), $filter + $apply ) );
+		}
+		$restore = array( 'restore' => true );
+		foreach ( array( $restore, $restore + $apply + array( 'events' => (string) $event_id ) ) as $options ) {
+			$this->assertSame( '--restore needs --events and cannot be used with --apply.', $this->invoke_error( RepairFestivalTermsCommand::class, array(), $options ) );
+		}
+
+		wp_set_current_user( $this->create_user( 'editor' ) );
+		$this->assertStringContainsString( 'permission', $this->invoke_error( RepairFestivalTermsCommand::class, array(), $apply ) );
+		$this->assertSame( array(), $this->cli->output );
+		$this->assertTrue( has_term( 'Jazz', 'festival', $event_id ) );
+	}
+
+	public function test_repair_festival_terms_names_the_events_that_failed(): void {
+		$event_id = $this->create_jazz_event( 'Cedar Foxes', 'Jazz at Cedar Hall' );
+		add_filter( 'update_post_metadata', static fn( $check, $id, $key ) => '_datamachine_event_festival_repair' === $key ? false : $check, 10, 3 );
+		$this->assertSame(
+			"Removed 0 festival term(s); failed for event(s): $event_id",
+			$this->invoke_error( RepairFestivalTermsCommand::class, array(), array( 'apply' => true ) )
+		);
+		$this->assertCount( 1, $this->cli->tables(), 'The rows are still listed.' );
+		$this->assertTrue( has_term( 'Jazz', 'festival', $event_id ) );
+
+		$this->replace_ability(
+			RepairFestivalTermsCommand::ABILITY,
+			static fn( $input ) => array(
+				'restored' => array(
+					array(
+						'event_id' => $input['event_ids'][0],
+						'result'   => 'failed',
+					),
+				),
+			)
+		);
+		$this->assertSame(
+			"Restore failed for event(s): $event_id",
+			$this->invoke_error(
+				RepairFestivalTermsCommand::class,
+				array(),
+				array(
+					'restore' => true,
+					'events'  => (string) $event_id,
+				)
+			)
+		);
 	}
 }

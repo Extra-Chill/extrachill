@@ -143,6 +143,20 @@ wp --url=https://events.extrachill.com --user=admin extrachill events digest-req
 wp --url=https://events.extrachill.com --user=admin extrachill events digest-requests --format=json
 ```
 
+### Festival term repair
+
+Thin adapter over the admin-only `extrachill/repair-festival-terms` Events
+ability. Lists events whose festival term was derived from an ordinary word, such
+as "Jazz" from "Jazz at Lincoln Center". Dry run by default; `--apply` removes the
+term from the rows marked `remove`, and `--restore` puts removed terms back. Every
+run, dry runs included, needs an administrator `--user`.
+
+```bash
+wp --url=https://events.extrachill.com --user=admin extrachill events repair-festival-terms --format=csv
+wp --url=https://events.extrachill.com --user=admin extrachill events repair-festival-terms --festival=123 --apply
+wp --url=https://events.extrachill.com --user=admin extrachill events repair-festival-terms --events=456 --restore
+```
+
 ### Shop
 
 Operator commands for the Shop site. Each one is a thin adapter over an
