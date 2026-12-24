@@ -48,7 +48,7 @@ namespace {
 	}
 
 	/** Load the doubles of one version and register its default callbacks. */
-	function ec_load_dme( string $scenario ): void {
+	$ec_load_dme = static function ( string $scenario ): void {
 		if ( 'absent' === $scenario ) {
 			return;
 		}
@@ -67,18 +67,17 @@ namespace {
 			add_filter( 'data_machine_events_multi_valued_taxonomies', array( $defaults, 'multiValuedTaxonomies' ) );
 			add_filter( 'data_machine_events_term_checks', array( $defaults, 'termChecks' ) );
 		}
-	}
+	};
 
-	// The fixture defines the WordPress functions and boots Events; hoisted
-	// functions of this file may call them once it is loading.
+	// The fixture defines the WordPress functions the doubles call, then boots Events.
 	if ( 'dme-loads-last' !== $ec_scenario ) {
-		$GLOBALS['bootstrap_matrix_before_events'] = static fn() => ec_load_dme( $ec_scenario );
+		$GLOBALS['bootstrap_matrix_before_events'] = static fn() => $ec_load_dme( $ec_scenario );
 	}
 	ob_start();
 	require __DIR__ . '/fixtures/bootstrap-matrix.php';
 	$ec_boot = json_decode( (string) ob_get_clean(), true, 512, JSON_THROW_ON_ERROR );
 	if ( 'dme-loads-last' === $ec_scenario ) {
-		ec_load_dme( $ec_scenario );
+		$ec_load_dme( $ec_scenario );
 	}
 
 	$ec_ran = 0;

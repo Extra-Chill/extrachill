@@ -31,13 +31,6 @@ namespace {
 
 	function wp_register_ability() {}
 
-	function get_option( $option, $default = false ) {
-		$values = array(
-			'extrachill_events_booking_schema_version'        => '16',
-		);
-		return $values[ $option ] ?? $default;
-	}
-
 	function plugin_dir_path( $file ) {
 		return trailingslashit( dirname( $file ) );
 	}
