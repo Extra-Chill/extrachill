@@ -13,9 +13,8 @@
  *
  * This suite cannot load the real Data Machine plugin (see
  * EventSubmissionAbilitiesTest.php's docblock — that WP_UnitTestCase suite
- * is blocked by the upstream DM-core bootstrap issue). Instead it follows
- * the plain-PHP harness convention already used by
- * ArtistUrlImportNotificationTest.php: declare minimal, behaviorally
+ * is blocked by the upstream DM-core bootstrap issue). Instead it is a
+ * plain-PHP harness: declare minimal, behaviorally
  * faithful stand-ins for the two Data Machine classes this method touches
  * (`DataMachine\Abilities\PermissionHelper`, `DataMachine\Core\PluginSettings`)
  * and load the real `EventSubmissionAbilities.php` source unmodified.

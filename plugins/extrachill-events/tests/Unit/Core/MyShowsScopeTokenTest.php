@@ -5,14 +5,8 @@
  * @package ExtraChillEvents\Tests
  */
 
-use PHPUnit\Framework\TestCase;
-
-require_once __DIR__ . '/Stubs/wp-stubs.php';
-require_once dirname( __DIR__, 4 ) . '/extrachill-network/inc/core/signed-token.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/my-shows-scope-token.php';
-
 /** Verifies scope token ownership and rejection boundaries. */
-final class MyShowsScopeTokenTest extends TestCase {
+final class MyShowsScopeTokenTest extends WP_UnitTestCase {
 	/** Valid owners round trip; non-positive owners cannot mint. */
 	public function test_round_trip_and_invalid_ids(): void {
 		$token = ec_events_my_shows_mint_scope_token( 42 );

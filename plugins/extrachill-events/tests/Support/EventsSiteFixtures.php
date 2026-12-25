@@ -313,6 +313,20 @@ trait EventsSiteFixtures {
 		}
 	}
 
+	/** Register the real extrachill-users settings abilities; the sandbox builds its registry before that plugin loads. */
+	private function install_user_settings(): void {
+		global $wp_current_filter;
+		foreach ( array( 'get-user-settings', 'update-user-settings', 'change-user-email', 'change-user-password' ) as $name ) {
+			$this->remove_ability( 'extrachill/' . $name );
+		}
+		$wp_current_filter[] = 'wp_abilities_api_categories_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
+		\extrachill_users_register_category();
+		array_pop( $wp_current_filter );
+		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
+		\extrachill_users_register_settings_abilities();
+		array_pop( $wp_current_filter );
+	}
+
 	/** Put the installed abilities back exactly as they were. */
 	private function restore_abilities(): void {
 		$registry  = \WP_Abilities_Registry::get_instance();
