@@ -391,16 +391,16 @@ jobs:
             }
           }
           const judged = out.length > 0;
-          // The boot stops when a plugin, theme or WordPress zip cannot be
-          // downloaded, so no journey ran. Do not let it read as a regression.
-          const download = String(envelope.error?.message ?? '').match(/(?:Failed to download recipe source|Unable to resolve Playground startup asset .+? from) (https:\S+): (?:(HTTP \d+)|(.+))/);
+          // The boot stops when a plugin, theme, WordPress zip or wp-cli.phar cannot
+          // be downloaded, so no journey ran. Do not let it read as a regression.
+          const download = String(envelope.error?.message ?? '').match(/(?:Failed to download (?:recipe source|wp-cli\.phar)|Unable to resolve Playground startup asset .+? from) (https:\S+): (?:(HTTP \d+)|(.+))|Could not download "(https:[^"\s]+)"/);
           if (download) {
             failed = true;
             out.unshift(
               '## Infrastructure failure: a source download failed', '',
               'This is not a journey regression: the network could not boot, so no journey was judged. Re-run the job.', '',
-              `- URL: ${download[1]}`,
-              `- HTTP status: ${download[2]?.slice(5) ?? `none (${download[3]})`}`, '',
+              `- URL: ${download[1] ?? download[4]}`,
+              `- HTTP status: ${download[2]?.slice(5) ?? `none (${download[3] ?? 'the error does not include one'})`}`, '',
             );
           }
           if (!judged || failed) out.push(...failureDiagnostics(envelope, path.join(path.dirname(process.argv[2]), 'artifacts/failed-browser-steps')));
