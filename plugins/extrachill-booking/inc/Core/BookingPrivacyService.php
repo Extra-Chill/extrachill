@@ -453,8 +453,11 @@ class BookingPrivacyService {
 		$status         = $request['status'];
 		$status_sql     = null === $status ? '' : $wpdb->prepare( ' AND b.status = %s', $status );
 		$stale_holds    = $wpdb->get_results( $wpdb->prepare( "SELECT b.public_id AS booking_ref, h.id AS hold_id, h.expires_at FROM {$holds} h INNER JOIN {$bookings} b ON b.id = h.booking_id WHERE b.venue_term_id = %d AND b.status <> 'admission_pending'{$status_sql} AND h.status = 'active' AND h.expires_at <= %s ORDER BY h.id ASC LIMIT %d", $venue, $before, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Authorized bounded non-sensitive diagnostic.
+		$failed         = '' !== (string) $wpdb->last_error; // Each query clears the previous error.
 		$communications = $wpdb->get_results( $wpdb->prepare( "SELECT b.public_id AS booking_ref, s.intent_id, s.status, s.updated_at FROM {$states} s INNER JOIN {$bookings} b ON b.id = s.booking_id WHERE b.venue_term_id = %d AND b.status <> 'admission_pending'{$status_sql} AND s.status IN ('failed', 'queued', 'reconciliation_required') AND s.updated_at <= %s ORDER BY s.intent_id ASC LIMIT %d", $venue, $before, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Authorized bounded non-sensitive diagnostic.
+		$failed         = $failed || '' !== (string) $wpdb->last_error;
 		$handoffs       = $wpdb->get_results( $wpdb->prepare( "SELECT b.public_id AS booking_ref, start.kind, start.id AS activity_id, start.occurred_at FROM {$activity} start INNER JOIN {$bookings} b ON b.id = start.booking_id WHERE b.venue_term_id = %d AND b.status <> 'admission_pending'{$status_sql} AND start.kind IN ('event_conversion_started', 'event_sync_started') AND start.occurred_at <= %s AND NOT EXISTS (SELECT 1 FROM {$activity} terminal WHERE terminal.booking_id = start.booking_id AND terminal.id > start.id AND ((start.kind = 'event_conversion_started' AND terminal.kind IN ('event_conversion_failed', 'event_converted')) OR (start.kind = 'event_sync_started' AND terminal.external_id = CAST(start.id AS CHAR) AND terminal.kind IN ('event_sync_succeeded', 'event_sync_noop', 'event_sync_conflict', 'event_sync_failed')))) ORDER BY start.id ASC LIMIT %d", $venue, $before, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Authorized bounded non-sensitive diagnostic.
+		$failed         = $failed || '' !== (string) $wpdb->last_error;
 		$overdue        = array();
 		if ( null !== $status ) {
 			$policy   = self::retention_policy();
@@ -462,7 +465,7 @@ class BookingPrivacyService {
 			$cutoff   = min( $before, gmdate( 'Y-m-d H:i:s', time() - ( (int) $policy['categories'][ $category ]['contact_intake_days'] * DAY_IN_SECONDS ) ) );
 			$overdue  = $wpdb->get_results( $wpdb->prepare( "SELECT public_id AS booking_ref, status, updated_at FROM {$bookings} WHERE venue_term_id = %d AND status = %s AND updated_at < %s AND (contact_name IS NOT NULL OR contact_email IS NOT NULL OR contact_phone IS NOT NULL OR submitter_user_id IS NOT NULL) ORDER BY id ASC LIMIT %d", $venue, $status, $cutoff, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Authorized bounded non-sensitive diagnostic.
 		}
-		if ( '' !== (string) $wpdb->last_error ) {
+		if ( $failed || '' !== (string) $wpdb->last_error ) {
 			return new \WP_Error( 'booking_diagnostics_read_failed', __( 'Booking diagnostics could not be read.', 'extrachill-booking' ) );
 		}
 		return array(

@@ -77,10 +77,6 @@ if ( ! function_exists( 'sanitize_email' ) ) {
 		$sanitized = filter_var( trim( (string) $value ), FILTER_VALIDATE_EMAIL );
 		return false === $sanitized ? '' : $sanitized; }
 }
-if ( ! function_exists( 'is_email' ) ) {
-	function is_email( $value ) {
-		return false !== filter_var( (string) $value, FILTER_VALIDATE_EMAIL ); }
-}
 if ( ! function_exists( 'sanitize_text_field' ) ) {
 	function sanitize_text_field( $value ) {
 		return trim( strip_tags( (string) $value ) ); }
@@ -145,14 +141,6 @@ if ( ! function_exists( 'wp_generate_uuid4' ) ) {
 if ( ! function_exists( 'wp_salt' ) ) {
 	function wp_salt( $scheme = 'auth' ) {
 		return 'booking-test-salt:' . $scheme; }
-}
-if ( ! function_exists( 'maybe_unserialize' ) ) {
-	function maybe_unserialize( $value ) {
-		if ( ! is_string( $value ) || ! preg_match( '/^[aObisdN]:/', $value ) ) {
-			return $value;
-		}
-		return unserialize( $value ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- Test double for trusted fixture values.
-	}
 }
 if ( ! function_exists( 'ec_get_blog_id' ) ) {
 	function ec_get_blog_id( $site ) {
@@ -382,64 +370,6 @@ if ( ! function_exists( 'wp_get_object_terms' ) ) {
 		return ( $args['fields'] ?? '' ) === 'ids' ? $ids : array();
 	}
 }
-if ( ! function_exists( 'extrachill_events_resolve_artist_term' ) ) {
-	function extrachill_events_resolve_artist_term( $artist_term_id ) {
-		if ( isset( $GLOBALS['ec_artist_test']['artist_mapping_errors'][ (int) $artist_term_id ] ) ) {
-			return $GLOBALS['ec_artist_test']['artist_mapping_errors'][ (int) $artist_term_id ];
-		}
-		$mapped = $GLOBALS['ec_artist_test']['artist_mappings'][ (int) $artist_term_id ] ?? 0;
-		return $mapped > 0 ? array(
-			'term_id'   => $mapped,
-			'term_slug' => 'artist-' . $mapped,
-		) : new WP_Error( 'artist_mapping_missing' );
-	}
-}
-if ( ! function_exists( 'extrachill_events_read_artist_mapping_claims' ) ) {
-	function extrachill_events_read_artist_mapping_claims( $events_term_id ) {
-		$GLOBALS['wpdb']->flush();
-		if ( ! empty( $GLOBALS['ec_artist_test']['artist_mapping_claims_error'] ) ) {
-			return new WP_Error( 'artist_mapping_claims_read_failed' );
-		}
-		if ( array_key_exists( (int) $events_term_id, $GLOBALS['ec_artist_test']['artist_mapping_claims'] ?? array() ) ) {
-			$claims = $GLOBALS['ec_artist_test']['artist_mapping_claims'][ (int) $events_term_id ];
-		} else {
-			$claims = array();
-			foreach ( (array) ( $GLOBALS['ec_artist_test']['artist_mappings'] ?? array() ) as $canonical_id => $mapped_id ) {
-				if ( (int) $mapped_id === (int) $events_term_id ) {
-					$claims[] = (int) $canonical_id;
-				}
-			}
-		}
-		if ( ! empty( $GLOBALS['ec_artist_test']['artist_mapping_claims_db_error'] ) ) {
-			$GLOBALS['wpdb']->last_error = 'simulated empty reverse mapping database failure';
-			$claims                      = array();
-		}
-		return '' !== (string) $GLOBALS['wpdb']->last_error ? new WP_Error( 'artist_mapping_claims_query_failed' ) : $claims;
-	}
-}
-if ( ! function_exists( 'ec_user_can' ) ) {
-	function ec_user_can( $capability, array $context = array() ) {
-		return 'manage_artist' === $capability && ! empty( $GLOBALS['ec_artist_test']['artist_managers'][ (int) ( $context['artist_id'] ?? 0 ) ][ (int) ( $context['user_id'] ?? 0 ) ] );
-	}
-}
-if ( ! function_exists( 'ec_get_artists_for_user' ) ) {
-	function ec_get_artists_for_user( $user_id = null ) {
-		$user_id = (int) $user_id;
-		return array_values(
-			array_map(
-				'intval',
-				array_keys(
-					array_filter(
-						(array) ( $GLOBALS['ec_artist_test']['artist_managers'] ?? array() ),
-						static function ( array $managers ) use ( $user_id ): bool {
-							return ! empty( $managers[ $user_id ] );
-						}
-					)
-				)
-			)
-		);
-	}
-}
 if ( ! function_exists( 'parse_blocks' ) ) {
 	function parse_blocks( $content ) {
 		return $GLOBALS['ec_artist_test']['parsed_blocks'][ $content ] ?? array();
@@ -484,11 +414,6 @@ if ( ! function_exists( 'get_userdata' ) ) {
 			'ID'           => (int) $user_id,
 			'display_name' => 'Test User',
 		) : false; }
-}
-if ( ! function_exists( 'current_user_can' ) ) {
-	function current_user_can( $capability, ...$args ) {
-		return user_can( get_current_user_id(), $capability, ...$args );
-	}
 }
 if ( ! function_exists( 'user_can' ) ) {
 	function user_can( $user_id, $capability, ...$args ) {
@@ -2449,10 +2374,6 @@ require_once dirname( __DIR__, 2 ) . '/inc/Abilities/VenueBookingCommunicationAb
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/VenueBookingMarketingAbilities.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/TicketSettlementAbilities.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/ShowSettlementAbilities.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingReportingService.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Abilities/BookingReportingAbilities.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingPrivacyService.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Abilities/BookingPrivacyAbilities.php';
 
 /**
  * Recording venue capability check injected in place of TeamCapabilities::authorize().
@@ -2618,37 +2539,5 @@ final class BookingTestPrivateFileProvider implements BookingPrivateFileProvider
 		}
 		unset( $this->objects[ $storage_reference ] );
 		return true;
-	}
-}
-
-final class BookingTestVenueTaxonomy {
-	public static function resolve_venue_identity( string $venue_name, array $venue_data = array() ): array {
-		unset( $venue_data );
-		foreach ( $GLOBALS['ec_artist_test']['terms'][ get_current_blog_id() ] ?? array() as $term ) {
-			if ( 'venue' === $term->taxonomy && 0 === strcasecmp( $term->name, $venue_name ) ) {
-				return array(
-					'term_id'      => (int) $term->term_id,
-					'match_status' => 'matched',
-				);
-			}
-		}
-		return array(
-			'term_id'      => null,
-			'match_status' => 'no_match',
-		);
-	}
-}
-
-if ( ! class_exists( '\\DataMachineEvents\\Core\\Venue_Taxonomy' ) ) {
-	class_alias( BookingTestVenueTaxonomy::class, '\\DataMachineEvents\\Core\\Venue_Taxonomy' );
-}
-
-final class BookingTestRestRequest {
-	private $params;
-	public function __construct( array $params ) {
-		$this->params = $params;
-	}
-	public function get_param( string $key ) {
-		return $this->params[ $key ] ?? null;
 	}
 }

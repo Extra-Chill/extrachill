@@ -1208,7 +1208,6 @@ class BookingHoldRepository {
 	 * @return array{events: int[], has_more: bool}|\WP_Error
 	 */
 	private function canonical_overlap_page( array $booking, \DateTimeZone $timezone, \DateTimeImmutable $start, \DateTimeImmutable $end, int $page ) {
-		global $wpdb;
 		$query  = array(
 			'venue_id' => (int) $booking['venue_term_id'],
 			'start'    => $start->format( 'Y-m-d\TH:i:s\Z' ),
@@ -1219,18 +1218,6 @@ class BookingHoldRepository {
 			'statuses' => array( 'publish' ),
 		);
 		$result = $this->query_canonical_overlaps( $query );
-		// A failed query reaches Data Machine Events as an empty result, which would read as an open date.
-		if ( ! is_wp_error( $result ) && '' !== (string) $wpdb->last_error ) {
-			return new \WP_Error(
-				'booking_conflict_check_failed',
-				__( 'Canonical event conflicts could not be checked.', 'extrachill-booking' ),
-				array(
-					'status'         => 503,
-					'retryable'      => true,
-					'database_error' => $wpdb->last_error,
-				)
-			);
-		}
 		if ( is_wp_error( $result ) ) {
 			return new \WP_Error(
 				'booking_conflict_check_failed',

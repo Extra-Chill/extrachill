@@ -955,7 +955,15 @@ final class BookingHoldTest extends BookingStateTestCase {
 		$create  = fn() => $holds->create( $booking['id'], 1, $this->actor_id );
 		$this->fail_query( '/' . preg_quote( EventDatesTable::table_name(), '/' ) . '/' );
 		$failed = $this->assertErrorCode( 'booking_conflict_check_failed', $create(), 'A failed event index query must not read as an open date.' );
-		$this->assertSame( 503, $failed->get_error_data()['status'] );
+		$this->assertSame(
+			array(
+				'status'        => 503,
+				'retryable'     => true,
+				'upstream_code' => 'venue_overlap_query_failed',
+				'upstream_data' => array( 'status' => 500 ),
+			),
+			$failed->get_error_data()
+		);
 		$this->clear_interceptors();
 
 		$holds->overlap_response = array(

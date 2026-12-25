@@ -91,7 +91,8 @@ env:
   # and the checked-out core PHPUnit test library stay version-matched.
   # Advance deliberately alongside the site's own WordPress upgrades.
   WP_PROOF_VERSION: '7.1.2'
-  DME_REF: efd7579fab38beb73f6961fc33da538a8f112d93
+  # data-machine-events v0.117.3, which reports a failed overlap query as an error.
+  DME_REF: c951d234b76cabb79b4f9d6fba085af8f7b45fbf
 
 defaults:
   run:
@@ -124,9 +125,9 @@ jobs:
       - name: Checkout Data Machine Events
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          repository: Extra-Chill/data-machine-events
+          repository: Extra-Chill/data-machine
           ref: ${{ env.DME_REF }}
-          path: .ci/data-machine-events
+          path: .ci/data-machine
 
       - name: Set up PHP 8.5 with pcntl and mysqli
         uses: shivammathur/setup-php@v2
@@ -174,5 +175,5 @@ jobs:
           WP_TESTS_DIR: /tmp/wp-tests-lib
           WP_CORE_DIR: /tmp/wordpress-core
           WP_TESTS_PHPUNIT_POLYFILLS_PATH: ${{ github.workspace }}/plugins/extrachill-booking/vendor/yoast/phpunit-polyfills
-          DME_PLUGIN_DIR: ${{ github.workspace }}/.ci/data-machine-events
+          DME_PLUGIN_DIR: ${{ github.workspace }}/.ci/data-machine/plugins/data-machine-events
         run: vendor/bin/phpunit --configuration phpunit-booking-alpha-concurrency.xml.dist --testdox
