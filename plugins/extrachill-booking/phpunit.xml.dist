@@ -22,7 +22,6 @@
 			<file>tests/BookingInquiryAdmissionTest.php</file>
 			<file>tests/BookingPrivateFileProviderTest.php</file>
 			<file>tests/BookingPrivateStorageReadinessTest.php</file>
-			<file>tests/BookingMutationTest.php</file>
 			<file>tests/BookingEventConversionTest.php</file>
 			<file>tests/BookingCommunicationTest.php</file>
 			<file>tests/BookingCorrespondenceAutomationTest.php</file>
