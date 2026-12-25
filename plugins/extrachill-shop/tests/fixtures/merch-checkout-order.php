@@ -9,8 +9,6 @@
 require_once __DIR__ . '/woo-refunds.php';
 require_once dirname( __DIR__, 2 ) . '/inc/stripe/checkout-handler.php';
 
-function wc_get_cart_url() { return 'https://shop.example/cart'; }
-
 final class MerchCheckoutItem {
 	public function get_product_id() { return 10; }
 	public function get_total() { return 20; }
