@@ -10,9 +10,6 @@
     "tests/festival-rules-ownership-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/ticket-checkout.php": {
-      "environment": "standalone-php"
-    },
     "tests/venue-settings-url.php": {
       "environment": "standalone-php"
     },
@@ -20,12 +17,6 @@
       "environment": "standalone-php"
     },
     "tests/booking-boundary.php": {
-      "environment": "standalone-php"
-    },
-    "tests/interactivity-calendar-router.php": {
-      "environment": "standalone-php"
-    },
-    "tests/interactivity-rsvp-pass.php": {
       "environment": "standalone-php"
     },
     "tests/guest-list-docs-links.php": {

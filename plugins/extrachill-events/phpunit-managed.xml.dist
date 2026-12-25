@@ -80,6 +80,9 @@
 			<file>tests/Integration/LocationResolutionTest.php</file>
 			<file>tests/Integration/EmailSignupControlsTest.php</file>
 			<file>tests/Integration/TicketSetupSaveTest.php</file>
+			<file>tests/Integration/RsvpPassInteractivityTest.php</file>
+			<file>tests/Integration/CalendarRouterTest.php</file>
+			<file>tests/Integration/TicketCheckoutTest.php</file>
 			<file>tests/Integration/ArtistClaimCtaCrossSiteTest.php</file>
 			<file>tests/Integration/ArtistManageLinkCrossSiteTest.php</file>
 			<file>tests/Unit/Abilities/EventsUpcomingCountsTest.php</file>

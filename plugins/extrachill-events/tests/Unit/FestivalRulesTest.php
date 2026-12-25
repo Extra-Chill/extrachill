@@ -362,7 +362,7 @@ final class FestivalRulesTest extends WP_UnitTestCase {
 				),
 				array_filter(
 					array(
-						'explicit_festival'           => $configured,
+						'explicit_terms'              => '' === $configured ? array() : array( 'festival' => array( $configured ) ),
 						'taxonomy_festival_selection' => 'ai_decides',
 					)
 				)
