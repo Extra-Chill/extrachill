@@ -12,7 +12,7 @@ If what you typed fits more than one name, or none, a message by the field tells
 
 To see everything again, select **Reset filters**.
 
-You can use one filter or both, change the order, and search for a word in the stories. Only festivals and locations that have news show up in the lists.
+You can use one filter or both, change the order, and search for a word in the stories. Only festivals and locations that have news show up in the lists. If your selected filters or search find no stories, use **Reset filters** or try a different festival, location, or word.
 
 ## Festival Pages
 
