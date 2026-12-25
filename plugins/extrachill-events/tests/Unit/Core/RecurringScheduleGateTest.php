@@ -7,136 +7,135 @@
 
 use ExtraChillEvents\Core\QualifyVerdictsTable;
 use ExtraChillEvents\Core\RecurringScheduleGate;
-use PHPUnit\Framework\TestCase;
 
-/** Load global WordPress and Action Scheduler doubles only inside this class's isolated process. */
-function extrachill_events_load_recurring_schedule_gate_test_environment(): void {
-	$GLOBALS['recurring_gate_test'] = array(
-		'transients' => array(),
-		'options'    => array(),
-		'scheduled'  => array(),
-		'lookups'    => 0,
-		'schedules'  => 0,
-		'tables'     => array(),
-	);
+/** Runs the gate against Data Machine's Action Scheduler, on the site that owns its tables. */
+class RecurringScheduleGateTest extends WP_UnitTestCase {
 
-	if ( ! function_exists( 'get_transient' ) ) {
-		function get_transient( $key ) {
-			return $GLOBALS['recurring_gate_test']['transients'][ $key ] ?? false;
-		}
-	}
-	if ( ! function_exists( 'set_transient' ) ) {
-		function set_transient( $key, $value, $expiration = 0 ) {
-			$GLOBALS['recurring_gate_test']['transients'][ $key ] = array( $value, $expiration );
-			return true;
-		}
-	}
-	if ( ! function_exists( 'as_has_scheduled_action' ) ) {
-		function as_has_scheduled_action( $hook, $args = array(), $group = '' ) {
-			unset( $args );
-			++$GLOBALS['recurring_gate_test']['lookups'];
-			return isset( $GLOBALS['recurring_gate_test']['scheduled'][ $group . '|' . $hook ] );
-		}
-	}
-	if ( ! function_exists( 'as_next_scheduled_action' ) ) {
-		function as_next_scheduled_action( $hook, $args = array(), $group = '' ) {
-			return as_has_scheduled_action( $hook, $args, $group ) ? time() : false;
-		}
-	}
-	if ( ! function_exists( 'get_option' ) ) {
-		function get_option( $name, $default_value = false ) {
-			return $GLOBALS['recurring_gate_test']['options'][ $name ] ?? $default_value;
-		}
-	}
-	if ( ! function_exists( 'delete_option' ) ) {
-		function delete_option( $name ) {
-			unset( $GLOBALS['recurring_gate_test']['options'][ $name ] );
-			return true;
-		}
-	}
+	/** @var int Action Scheduler lookups made by the gate itself. */
+	private int $lookups = 0;
 
-	if ( ! isset( $GLOBALS['wpdb'] ) ) {
-		$GLOBALS['wpdb'] = new class() {
-			public $prefix = 'wp_7_';
-			public function get_var( $query ) {
-				++$GLOBALS['recurring_gate_test']['lookups'];
-				preg_match( "/LIKE '([^']+)'/", (string) $query, $m );
-				return isset( $GLOBALS['recurring_gate_test']['tables'][ $m[1] ?? '' ] ) ? $m[1] : null;
+	/** @var int Times the gate asked for the action to be scheduled. */
+	private int $schedules = 0;
+
+	/** @var bool Whether the schedule callback is running, whose own queries are not lookups. */
+	private bool $scheduling = false;
+
+	/** @var int[] Lifetimes of the confirmations stored, in order. */
+	private array $ttls = array();
+
+	public function set_up(): void {
+		parent::set_up();
+		add_filter(
+			'query',
+			function ( $query ) {
+				if ( ! $this->scheduling && preg_match( '/^\s*\(?SELECT\b.*actionscheduler_actions/s', $query ) ) {
+					++$this->lookups;
+				}
+				return $query;
 			}
-		};
+		);
+		add_action(
+			'set_transient',
+			function ( $transient, $value, $expiration ): void {
+				if ( str_starts_with( $transient, 'ece_schedule_' ) ) {
+					$this->ttls[] = $expiration;
+				}
+			},
+			10,
+			3
+		);
 	}
 
-	require_once dirname( __DIR__, 3 ) . '/inc/core/RecurringScheduleGate.php';
-	require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyVerdictsTable.php';
-}
-
-/**
- * @runTestsInSeparateProcesses
- * @preserveGlobalState disabled
- */
-class RecurringScheduleGateTest extends TestCase {
-
-	protected function setUp(): void {
-		parent::setUp();
-		extrachill_events_load_recurring_schedule_gate_test_environment();
-	}
-
-	/** Schedule callback double; returns an action ID like as_schedule_recurring_action. */
-	private function scheduler( string $hook, string $group, int $action_id = 7 ): callable {
-		return static function () use ( $hook, $group, $action_id ): int {
-			++$GLOBALS['recurring_gate_test']['schedules'];
-			if ( $action_id > 0 ) {
-				$GLOBALS['recurring_gate_test']['scheduled'][ $group . '|' . $hook ] = true;
-			}
+	/** Schedule the action the way the production callers do. */
+	private function scheduler( string $hook ): callable {
+		return function () use ( $hook ): int {
+			++$this->schedules;
+			$this->scheduling = true;
+			$action_id        = as_schedule_recurring_action( time() + HOUR_IN_SECONDS, HOUR_IN_SECONDS, $hook, array(), 'ece' );
+			$this->scheduling = false;
 			return $action_id;
 		};
 	}
 
-	public function test_first_request_schedules_and_later_requests_skip_the_lookup(): void {
-		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep', 'ece' ) );
-		$this->assertSame( 1, $GLOBALS['recurring_gate_test']['lookups'] );
-		$this->assertSame( 1, $GLOBALS['recurring_gate_test']['schedules'] );
+	/** Pending actions stored for a hook. */
+	private function pending( string $hook ): int {
+		$this->scheduling = true;
+		$ids              = as_get_scheduled_actions(
+			array(
+				'hook'   => $hook,
+				'group'  => 'ece',
+				'status' => ActionScheduler_Store::STATUS_PENDING,
+			),
+			'ids'
+		);
+		$this->scheduling = false;
+		return count( $ids );
+	}
 
-		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep', 'ece' ) );
-		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep', 'ece' ) );
-		$this->assertSame( 1, $GLOBALS['recurring_gate_test']['lookups'], 'a confirmed schedule is not looked up again' );
-		$this->assertSame( 1, $GLOBALS['recurring_gate_test']['schedules'] );
+	public function test_first_request_schedules_and_later_requests_skip_the_lookup(): void {
+		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep' ) );
+		$this->assertSame( 1, $this->lookups );
+		$this->assertSame( 1, $this->schedules );
+		$this->assertSame( 1, $this->pending( 'ece_sweep' ) );
+
+		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep' ) );
+		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep' ) );
+		$this->assertSame( 1, $this->lookups, 'a confirmed schedule is not looked up again' );
+		$this->assertSame( 1, $this->schedules );
+		$this->assertSame( 1, $this->pending( 'ece_sweep' ) );
 	}
 
 	public function test_existing_schedule_is_confirmed_without_rescheduling(): void {
-		$GLOBALS['recurring_gate_test']['scheduled']['ece|ece_sweep'] = true;
-		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep', 'ece' ) );
-		$this->assertSame( 0, $GLOBALS['recurring_gate_test']['schedules'] );
-		$this->assertCount( 1, $GLOBALS['recurring_gate_test']['transients'] );
+		$this->assertGreaterThan( 0, $this->scheduler( 'ece_sweep' )() );
+		$this->schedules = 0;
+
+		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep' ) );
+		$this->assertSame( 0, $this->schedules );
+		$this->assertSame( 1, $this->pending( 'ece_sweep' ) );
+		$this->assertCount( 1, $this->ttls );
 	}
 
 	public function test_failed_schedule_is_retried_on_the_next_request(): void {
-		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep', 'ece', 0 ) );
-		$this->assertSame( array(), $GLOBALS['recurring_gate_test']['transients'] );
+		add_filter( 'pre_as_schedule_recurring_action', '__return_zero' );
+		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep' ) );
+		$this->assertSame( 0, $this->pending( 'ece_sweep' ) );
+		$this->assertSame( array(), $this->ttls );
 
-		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep', 'ece' ) );
-		$this->assertSame( 2, $GLOBALS['recurring_gate_test']['schedules'] );
-		$this->assertCount( 1, $GLOBALS['recurring_gate_test']['transients'] );
+		remove_filter( 'pre_as_schedule_recurring_action', '__return_zero' );
+		RecurringScheduleGate::ensure( 'ece_sweep', 'ece', $this->scheduler( 'ece_sweep' ) );
+		$this->assertSame( 2, $this->schedules );
+		$this->assertSame( 1, $this->pending( 'ece_sweep' ) );
+		$this->assertCount( 1, $this->ttls );
 	}
 
 	public function test_hooks_are_gated_independently_with_their_own_ttl(): void {
-		RecurringScheduleGate::ensure( 'ece_a', 'ece', $this->scheduler( 'ece_a', 'ece' ) );
-		RecurringScheduleGate::ensure( 'ece_b', 'ece', $this->scheduler( 'ece_b', 'ece' ), 300 );
-		$this->assertSame( 2, $GLOBALS['recurring_gate_test']['schedules'] );
-
-		$ttls = array_column( $GLOBALS['recurring_gate_test']['transients'], 1 );
-		sort( $ttls );
-		$this->assertSame( array( 300, RecurringScheduleGate::TTL ), $ttls );
+		RecurringScheduleGate::ensure( 'ece_a', 'ece', $this->scheduler( 'ece_a' ) );
+		RecurringScheduleGate::ensure( 'ece_b', 'ece', $this->scheduler( 'ece_b' ), 300 );
+		$this->assertSame( 2, $this->schedules );
+		$this->assertSame( array( RecurringScheduleGate::TTL, 300 ), $this->ttls );
 	}
 
 	public function test_qualify_verdicts_install_trusts_the_marker_and_heals_a_dropped_table(): void {
-		$option  = 'extrachill_events_qualify_verdicts_schema_version';
-		$version = ( new \ReflectionClassConstant( QualifyVerdictsTable::class, 'SCHEMA_VERSION' ) )->getValue();
-		$GLOBALS['recurring_gate_test']['options'][ $option ] = $version;
-		QualifyVerdictsTable::maybe_install();
-		$this->assertSame( 0, $GLOBALS['recurring_gate_test']['lookups'], 'a current marker skips the table probe' );
+		// A network site that never installed the table stands in for a dropped one.
+		switch_to_blog( (int) ec_get_blog_id( 'docs' ) );
+		try {
+			$probes = 0;
+			add_filter(
+				'query',
+				static function ( $query ) use ( &$probes ) {
+					$probes += (int) str_contains( $query, 'dme_qualify_verdicts' );
+					return $query;
+				}
+			);
+			update_option( QualifyVerdictsTable::SCHEMA_VERSION_OPTION, QualifyVerdictsTable::SCHEMA_VERSION );
+			QualifyVerdictsTable::maybe_install();
+			$this->assertSame( 0, $probes, 'a current marker skips the table probe' );
 
-		$this->assertFalse( QualifyVerdictsTable::table_exists() );
-		$this->assertArrayNotHasKey( $option, $GLOBALS['recurring_gate_test']['options'], 'a missing table clears the marker so the next request reinstalls' );
+			$this->assertFalse( QualifyVerdictsTable::table_exists() );
+			$this->assertSame( 1, $probes );
+			$this->assertFalse( get_option( QualifyVerdictsTable::SCHEMA_VERSION_OPTION ), 'a missing table clears the marker so the next request reinstalls' );
+		} finally {
+			restore_current_blog();
+		}
 	}
 }
