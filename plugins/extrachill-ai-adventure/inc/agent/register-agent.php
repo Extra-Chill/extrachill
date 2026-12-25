@@ -33,14 +33,13 @@ function extrachill_ai_adventure_soul_path(): string {
  * @return string
  */
 function extrachill_ai_adventure_get_soul(): string {
-	global $wp_filesystem;
 	static $soul = null;
 	if ( null !== $soul ) {
 		return $soul;
 	}
 
 	$path = extrachill_ai_adventure_soul_path();
-	$soul = is_readable( $path ) ? (string) $wp_filesystem->get_contents( $path ) : '';
+	$soul = is_readable( $path ) ? (string) file_get_contents( $path ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local plugin file; WP_Filesystem is not initialized on public requests.
 
 	return $soul;
 }
