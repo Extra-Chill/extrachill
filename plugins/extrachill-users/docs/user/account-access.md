@@ -23,7 +23,7 @@ Google sign-in may take you to another page. Finish there and you return to wher
 
 - **Forgot your password?** Choose **Forgot your password?** on the sign-in page and follow the email we send. Check your spam folder if it does not arrive. If the link has expired, request a new one.
 - **Too many failed attempts?** Wait 15 minutes, then try again.
-- **Your account was created, but you could not sign in?** Sign in with your email address and password. You do not need to register again.
+- **Your account was created, but you could not sign in?** You do not need to register again. If you signed up with a password, sign in with your email address and password. If you signed up with Google, choose **Continue with Google** again.
 - **Sign-in keeps failing?** Check your username or email address. If you signed up with Google, choose **Continue with Google**.
 
 Still stuck? [Contact the Extra Chill team](https://extrachill.com/contact-us/).
