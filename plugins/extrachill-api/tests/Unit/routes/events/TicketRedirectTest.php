@@ -5,8 +5,12 @@
  * @package ExtraChill\API\Tests
  */
 
+require_once dirname( __DIR__, 3 ) . '/support/RestoresAbilities.php';
+
 /** Exercises transport, the three-tier bot gate, and rate limiting through a controlled ability double. */
 class Ticket_RedirectTest extends WP_UnitTestCase {
+
+	use ExtraChill_API_Restores_Abilities;
 
 	/** @var array<int, array<string, mixed>> */
 	private $ability_inputs = array();
@@ -23,6 +27,7 @@ class Ticket_RedirectTest extends WP_UnitTestCase {
 	/** Reset controlled state and install the deterministic rate-limit store. */
 	public function set_up() {
 		parent::set_up();
+		$this->remove_ability( EXTRACHILL_API_TICKET_REDIRECT_ABILITY );
 		$this->ability_inputs   = array();
 		$this->rate_counts      = array();
 		$this->ability_result   = array(

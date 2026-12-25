@@ -5,11 +5,15 @@
  * @package ExtraChill\API\Tests
  */
 
+require_once dirname( __DIR__, 3 ) . '/support/RestoresAbilities.php';
+
 /**
  * Exercises the thin wp-native/auth-sessions and wp-native/auth-revoke-session
  * adapters: authentication, cross-user isolation, and canonical forwarding.
  */
 class Auth_Sessions_Routes_Test extends WP_UnitTestCase {
+
+	use ExtraChill_API_Restores_Abilities;
 
 	/**
 	 * Session rows keyed by user ID.
@@ -249,6 +253,7 @@ class Auth_Sessions_Routes_Test extends WP_UnitTestCase {
 	private function register_sessions_ability( $error = null ) {
 		$name = 'wp-native/auth-sessions';
 		$test = $this;
+		$this->remove_ability( $name );
 		WP_Abilities_Registry::get_instance()->register(
 			$name,
 			array(
@@ -283,6 +288,7 @@ class Auth_Sessions_Routes_Test extends WP_UnitTestCase {
 	private function register_revoke_ability() {
 		$name = 'wp-native/auth-revoke-session';
 		$test = $this;
+		$this->remove_ability( $name );
 		WP_Abilities_Registry::get_instance()->register(
 			$name,
 			array(
