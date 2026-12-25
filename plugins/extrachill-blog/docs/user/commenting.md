@@ -17,7 +17,7 @@ If an article says **Comments are closed.**, you can still read the comments alr
 ## Where your comments show up
 
 - **On the article.** Your comment shows your picture, your name, and the date you posted it.
-- **On your community profile.** Once you have commented, your profile shows how many blog comments you have left. Select that count to open your comments feed, which lists your approved comments on Extra Chill articles and events. Anyone who visits your profile can open it.
+- **On your community profile.** Once a comment you left on an article is approved, your profile shows how many blog comments you have left. Select that count to open your comments feed, which lists your approved comments on Extra Chill articles and events. Anyone who visits your profile can open it.
 
 ## If you cannot post
 
