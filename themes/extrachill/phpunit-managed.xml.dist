@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit
+	colors="true"
+	beStrictAboutOutputDuringTests="true"
+	beStrictAboutTestsThatDoNotTestAnything="true"
+	failOnRisky="true"
+	failOnWarning="true">
+	<testsuites>
+		<!-- Real WordPress (WP_UnitTestCase); WP Codebox activates the theme. The plain-PHP and Node scripts in tests/ run separately. -->
+		<testsuite name="managed-wordpress">
+			<directory suffix="Test.php">tests/Managed</directory>
+		</testsuite>
+	</testsuites>
+</phpunit>

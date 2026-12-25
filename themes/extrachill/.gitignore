@@ -27,3 +27,6 @@ docs/.docs-sync.json
 
 # Editor config
 .vscode/
+
+# Managed test run log, written by WP Codebox
+.pg-test-result.txt
