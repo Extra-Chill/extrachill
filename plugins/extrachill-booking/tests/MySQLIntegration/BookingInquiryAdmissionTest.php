@@ -36,8 +36,10 @@ final class BookingInquiryAdmissionTest extends BookingStateTestCase {
 	 */
 	private $temporary_files = array();
 
-	/** Open the venue for inquiries with files. */
+	/** Open an Events site venue for inquiries with files. */
 	public function set_up(): void {
+		// Admission refuses to run anywhere but the Events site. Core's tear_down() switches back.
+		switch_to_blog( 7 );
 		parent::set_up();
 		$this->temporary_files = array();
 		$config                = ( new VenueBookingConfig() )->defaults();
