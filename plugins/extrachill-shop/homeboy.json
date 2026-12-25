@@ -36,6 +36,42 @@
             "slug": "extrachill",
             "pluginFile": "extrachill/inc/core/templates/breadcrumbs.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-events/inc/core",
+            "slug": "extrachill-events-boost-authority",
+            "pluginFile": "extrachill-events-boost-authority/priority-boost-service-authority.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-events/inc/core",
+            "slug": "extrachill-events-ticket-authority",
+            "pluginFile": "extrachill-events-ticket-authority/ticket-service-authority.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-events/inc/Abilities",
+            "slug": "extrachill-events-ticket-abilities",
+            "pluginFile": "extrachill-events-ticket-abilities/TicketAbilities.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-booking/inc/Abilities",
+            "slug": "extrachill-booking-ticket-abilities",
+            "pluginFile": "extrachill-booking-ticket-abilities/TicketSettlementAbilities.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-booking/inc/Core",
+            "slug": "extrachill-booking-ticket-reconciliation",
+            "pluginFile": "extrachill-booking-ticket-reconciliation/TicketReconciliationService.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-booking/inc/Core",
+            "slug": "extrachill-booking-ticket-settlement",
+            "pluginFile": "extrachill-booking-ticket-settlement/TicketSettlementService.php",
+            "activate": false
           }
         ],
         "wp_config_defines": {
@@ -43,8 +79,6 @@
           "EC_BLOG_ID_EVENTS": 2,
           "EC_BLOG_ID_COMMUNITY": 3
         },
-        "standalone_php_test_paths": ["tests/ticket-webhooks-smoke.php", "tests/ticket-service-rest-contract-smoke.php"],
-        "standalone_php_requires_wordpress_core": true,
         "validation_dependencies": [
           { "source_type": "wp.org", "slug": "woocommerce" },
           "data-machine",

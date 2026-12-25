@@ -33,7 +33,7 @@ trait ShopCommerceFixtures {
 	/** @var array<string,callable> Answers for owner abilities, by ability name. */
 	private array $owner_abilities = array();
 
-	/** @var array<int,array{ability:string,method:string,input:array,user:int}> Owner requests made. */
+	/** @var array<int,array{ability:string,method:string,input:array,user:int,service:string}> Owner requests made. */
 	private array $owner_requests = array();
 
 	/** @var string[] HTTP requests nothing in the test answers. */
@@ -134,11 +134,14 @@ trait ShopCommerceFixtures {
 		}
 		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
 		$body    = json_decode( (string) ( $args['body'] ?? '' ), true );
-		$request = array(
+
+		$assertion = ec_cross_site_service_assertion_headers();
+		$request   = array(
 			'ability' => $match[1],
 			'method'  => $args['method'],
 			'input'   => $query['input'] ?? ( $body['input'] ?? array() ),
 			'user'    => (int) ( $args['headers']['X-EC-Internal-User'] ?? 0 ),
+			'service' => empty( $args['headers'][ $assertion['signature'] ] ) ? '' : $args['headers'][ $assertion['service_id'] ],
 		);
 
 		$this->owner_requests[] = $request;
