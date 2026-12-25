@@ -77,9 +77,9 @@ final class GetRetentionStatsBotFilterTest extends Extrachill_Analytics_TestCase
 
 		$this->assertCount( 7, $queries );
 		foreach ( $queries as $query ) {
-			$this->assertStringContainsString( "JSON_EXTRACT(event_data, '$.is_bot') IS NOT TRUE", $query );
+			$this->assertStringContainsString( "COALESCE(CAST(JSON_EXTRACT(event_data, '$.is_bot') AS CHAR), 'false') NOT IN ('true', '1')", $query );
 		}
-		$this->assertStringContainsString( "JSON_EXTRACT(activity.event_data, '$.is_bot') IS NOT TRUE", $queries[1] );
+		$this->assertStringContainsString( "COALESCE(CAST(JSON_EXTRACT(activity.event_data, '$.is_bot') AS CHAR), 'false') NOT IN ('true', '1')", $queries[1] );
 		$this->assertSame( 3, $report['return_rate']['total_visitors'] );
 		$this->assertSame( 2, $report['return_rate']['returning_visitors'] );
 		$this->assertSame( 0.6667, $report['return_rate']['rate'] );
