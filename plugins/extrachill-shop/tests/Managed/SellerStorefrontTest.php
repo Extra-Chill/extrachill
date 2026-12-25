@@ -85,7 +85,11 @@ final class SellerStorefrontTest extends WP_UnitTestCase {
 		$this->assertNull( extrachill_shop_resolve_storefront_slug( 'label', $this->slug ) );
 
 		$this->go_to( home_url( '/promoter/' . $nobody . '/' ) );
+		$level = ob_get_level();
 		do_action( 'template_redirect' );
+		while ( ob_get_level() > $level ) {
+			ob_end_clean(); // Network buffers front-end pages to serve WebP images.
+		}
 		$this->assertTrue( is_404() );
 	}
 

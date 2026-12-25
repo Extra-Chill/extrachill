@@ -39,21 +39,6 @@ function apply_filters( $hook, $value, ...$args ) {
 	}
 	return $value;
 }
-function is_product_taxonomy() {
-	return false;
-}
-function is_singular() {
-	return false;
-}
-function is_cart() {
-	return false;
-}
-function is_checkout() {
-	return false;
-}
-function is_account_page() {
-	return $GLOBALS['test_is_account_page'] ?? false;
-}
 function is_wp_error( $value ) {
 	return $value instanceof WP_Error;
 }
@@ -69,14 +54,8 @@ function sanitize_key( $value ) {
 function sanitize_text_field( $value ) {
 	return trim( (string) $value );
 }
-function sanitize_title( $value ) {
-	return trim( strtolower( preg_replace( '/[^a-z0-9]+/i', '-', (string) $value ) ), '-' );
-}
 function get_current_user_id() {
 	return $GLOBALS['test_user_id'] ?? 1;
-}
-function is_user_logged_in() {
-	return 0 < get_current_user_id();
 }
 function wp_register_ability( $name, $args ) {
 	$GLOBALS['test_abilities'][ $name ] = $args;
@@ -135,33 +114,7 @@ function update_site_option( $key, $value ) {
 	$GLOBALS['test_site_options'][ $key ] = $value;
 	return true;
 }
-function as_get_scheduled_actions( $query = array(), $return_format = 'OBJECT' ) {
-	$ids = array();
-	foreach ( $GLOBALS['test_scheduled_actions'] ?? array() as $id => $action ) {
-		if ( 'pending' === $query['status'] && $query['hook'] === $action['hook'] && $query['args'] === $action['args'] && $query['group'] === $action['group'] ) {
-			$ids[] = $id + 1;
-		}
-	}
-	return 'ids' === $return_format ? $ids : array();
-}
-function as_schedule_single_action( $timestamp, $hook, $args = array(), $group = '' ) {
-	$GLOBALS['test_scheduled_actions'][] = array(
-		'timestamp' => $timestamp,
-		'hook'      => $hook,
-		'args'      => $args,
-		'group'     => $group,
-	);
-	return count( $GLOBALS['test_scheduled_actions'] );
-}
 
-function get_site_transient( $key ) {
-	return $GLOBALS['test_site_transients'][ $key ] ?? false;
-}
-function set_site_transient( $key, $value, $expiration = 0 ) {
-	$GLOBALS['test_site_transients'][ $key ]            = $value;
-	$GLOBALS['test_site_transient_expirations'][ $key ] = $expiration;
-	return true;
-}
 function get_transient( $key ) {
 	return $GLOBALS['test_transients'][ $key ] ?? false;
 }
@@ -210,9 +163,6 @@ require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/signed-token.
 require_once dirname( __DIR__ ) . '/inc/core/commerce-fees.php';
 require_once dirname( __DIR__ ) . '/inc/shipping/shipping-recovery.php';
 require_once dirname( __DIR__ ) . '/inc/shipping/label-parcel.php';
-function extrachill_shop_get_priority_boost_product_id() {
-	return 99;
-}
 function wc_get_order( $order_id ) {
 	return $GLOBALS['test_orders'][ $order_id ] ?? null;
 }
@@ -225,24 +175,6 @@ function ec_cross_site_rest_request_http( $site, $method, $route, $args ) {
 		return $GLOBALS['test_owner_callback']( $site, $method, $route, $args );
 	}
 	return new WP_Error( 'rest_ability_not_found', 'Ability not found.' );
-}
-function priority_boost_owner_response( $replayed = false ) {
-	return array(
-		'success'                     => true,
-		'replayed'                    => (bool) $replayed,
-		'existing_priority_preserved' => false,
-		'event'                       => array(
-			'post_id'  => 101,
-			'title'    => 'Event title',
-			'slug'     => 'event-slug',
-			'priority' => true,
-		),
-		'receipt'                     => array(
-			'operation_id' => 'safe-receipt',
-			'actor_id'     => 0,
-			'granted_at'   => '2026-08-08T12:00:00+00:00',
-		),
-	);
 }
 function extrachill_shop_get_account_status( $account_id = '' ) {
 	$GLOBALS['test_stripe_status_calls'][] = $account_id;
@@ -270,9 +202,6 @@ require_once dirname( __DIR__ ) . '/inc/core/priority-boost-service-authority.ph
 require_once dirname( __DIR__ ) . '/inc/products/priority-boost.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-stripe-status.php';
 
-require_once __DIR__ . '/fixtures/class-priority-boost-test-item.php';
-require_once __DIR__ . '/fixtures/class-priority-boost-test-order.php';
-
 function switch_to_blog( $id ) {
 	$GLOBALS['test_blog_stack'][] = $id;
 }
@@ -285,10 +214,6 @@ function restore_current_blog() {
 if ( ! function_exists( 'get_post_meta' ) ) {
 	function get_post_meta( $post_id, $key, $single = false ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Mirrors the core signature.
 		return $GLOBALS['test_post_meta'][ $post_id ][ $key ] ?? '';
-	}
-	function update_post_meta( $post_id, $key, $value ) {
-		$GLOBALS['test_post_meta'][ $post_id ][ $key ] = $value;
-		return true;
 	}
 }
 
