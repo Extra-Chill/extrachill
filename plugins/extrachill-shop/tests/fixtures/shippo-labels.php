@@ -29,11 +29,6 @@ if ( ! function_exists( 'extrachill_shop_shippo_buy_label' ) ) {
 		return $GLOBALS['shippo_label_result'] ?? new WP_Error( 'shippo_test', 'Captured shipment.' );
 	}
 }
-if ( ! function_exists( 'current_user_can' ) ) {
-	function current_user_can( $capability ) {
-		return in_array( $capability, $GLOBALS['operator_caps'] ?? array(), true );
-	}
-}
 require_once dirname( __DIR__, 2 ) . '/inc/core/shop-manager.php';
 require_once dirname( __DIR__, 2 ) . '/inc/core/order-seller-index.php';
 require_once dirname( __DIR__, 2 ) . '/inc/abilities/shop-list-orders.php';

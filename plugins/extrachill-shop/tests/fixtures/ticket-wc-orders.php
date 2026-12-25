@@ -16,7 +16,15 @@
 // The trait first: woo-refunds.php may be mid-load when this file runs.
 require_once __DIR__ . '/woo-refund-tracking.php';
 require_once __DIR__ . '/woo-refunds.php';
-require_once dirname( __DIR__ ) . '/SellerListingTest.php';
+require_once __DIR__ . '/OrderUtil.php';
+require_once dirname( __DIR__, 2 ) . '/inc/core/shop-manager.php';
+require_once dirname( __DIR__, 2 ) . '/inc/core/artist-taxonomy.php';
+require_once dirname( __DIR__, 2 ) . '/inc/core/order-seller-index.php';
+require_once dirname( __DIR__, 2 ) . '/inc/abilities/shop-list-orders.php';
+
+function wc_get_orders( $args ) {
+	return ( $GLOBALS['test_wc_get_orders_callback'] ?? 'ticket_test_wc_get_orders' )( $args );
+}
 
 if ( ! class_exists( 'WC_Order_Item_Product' ) ) {
 	/** A line item; ticket lines have no product. */

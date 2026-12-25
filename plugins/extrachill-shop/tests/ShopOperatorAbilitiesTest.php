@@ -26,7 +26,6 @@ namespace Stripe {
 namespace {
 	use PHPUnit\Framework\TestCase;
 
-	require_once __DIR__ . '/SellerListingTest.php';
 	require_once __DIR__ . '/TicketTest.php';
 	require_once dirname( __DIR__ ) . '/inc/core/shop-manager.php';
 	require_once dirname( __DIR__ ) . '/inc/abilities/shop-operator.php';
@@ -154,7 +153,6 @@ namespace {
 			$GLOBALS['test_post_meta']          = array();
 			$GLOBALS['test_orders']             = array();
 			$GLOBALS['test_owner_calls']        = array();
-			$GLOBALS['listing_orders']          = array();
 			$GLOBALS['listing_queries']         = array();
 			$GLOBALS['operator_caps']           = array( 'manage_woocommerce' );
 			$GLOBALS['operator_event_requests'] = array();
@@ -207,7 +205,11 @@ namespace {
 			$a->meta['_extrachill_seller'] = 'artist:8121';
 			$b                             = new ShopOperatorTestOrder( 12 );
 			$b->meta['_extrachill_seller'] = 'venue:8122';
-			$GLOBALS['listing_orders'] = array( $a, $b );
+			$GLOBALS['test_wc_get_orders_callback'] = static function ( $args ) use ( $a, $b ) {
+				$GLOBALS['listing_queries'][] = $args;
+				$orders                       = array_values( array_filter( array( $a, $b ), static fn( $order ) => in_array( $args['extrachill_seller'] ?? null, array( null, $order->get_meta( '_extrachill_seller' ) ), true ) && in_array( 'wc-' . $order->get_status(), $args['status'], true ) ) );
+				return (object) array( 'orders' => $orders, 'total' => count( $orders ), 'max_num_pages' => 1 );
+			};
 
 			$all = extrachill_shop_ability_operator_list_orders( array() );
 			$this->assertSame( 2, $all['total'] );

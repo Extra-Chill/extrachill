@@ -105,9 +105,7 @@ function add_query_arg( $key, $value, $url = '' ) {
 	}
 	return $url . ( str_contains( $url, '?' ) ? '&' : '?' ) . $key . '=' . $value;
 }
-function trailingslashit( $value ) {
-	return rtrim( $value, '/\\' ) . '/';
-}
+
 // The network-wide manager URL builder lives in Users.
 require_once dirname( __DIR__, 2 ) . '/extrachill-users/inc/shop-sellers.php';
 function wp_parse_url( $url, $component = -1 ) {
@@ -115,11 +113,6 @@ function wp_parse_url( $url, $component = -1 ) {
 }
 if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
 	define( 'HOUR_IN_SECONDS', 3600 );
-}
-if ( ! function_exists( 'wp_unslash' ) ) {
-	function wp_unslash( $value ) {
-		return is_string( $value ) ? stripslashes( $value ) : $value;
-	}
 }
 if ( ! defined( 'MINUTE_IN_SECONDS' ) ) {
 	define( 'MINUTE_IN_SECONDS', 60 );
@@ -160,15 +153,7 @@ function as_schedule_single_action( $timestamp, $hook, $args = array(), $group =
 	);
 	return count( $GLOBALS['test_scheduled_actions'] );
 }
-function get_query_var( $key, $default_value = '' ) {
-	return $GLOBALS['test_query_vars'][ $key ] ?? $default_value;
-}
-function home_url( $path = '' ) {
-	return 'https://shop.extrachill.com' . $path;
-}
-function extrachill_get_artist_profile_by_slug( $slug ) {
-	return $GLOBALS['test_artist_slugs'][ $slug ] ?? false;
-}
+
 function get_site_transient( $key ) {
 	return $GLOBALS['test_site_transients'][ $key ] ?? false;
 }
@@ -209,25 +194,11 @@ function update_option( $key, $value ) {
 	$GLOBALS['test_options'][ $key ] = $value;
 	return true;
 }
-function add_option( $key, $value, $deprecated = '', $autoload = false ) {
-	return false === get_option( $key ) && update_option( $key, $value );
-}
-function delete_option( $key ) {
-	if ( ! isset( $GLOBALS['test_options'][ $key ] ) ) {
-		return false;
-	}
-	unset( $GLOBALS['test_options'][ $key ] );
-	return true;
-}
+
 function wp_json_encode( $value, $flags = 0 ) {
 	return json_encode( $value, $flags );
 }
-function is_multisite() {
-	return false;
-}
-function wp_schedule_single_event( $timestamp, $hook, $args = array() ) {
-	return true;
-}
+
 function get_blog_option( $blog_id, $key, $default_value = false ) {
 	return $GLOBALS['test_blog_options'][ $blog_id ][ $key ] ?? $default_value;
 }
@@ -278,28 +249,6 @@ function extrachill_shop_get_account_status( $account_id = '' ) {
 	return $GLOBALS['test_stripe_status'] ?? array( 'success' => false );
 }
 
-function get_post( $id ) {
-	if ( array_key_exists( $id, $GLOBALS['test_posts'] ?? array() ) ) {
-		return $GLOBALS['test_posts'][ $id ];
-	}
-	// Read through the artist contract (switched to the artist blog): an
-	// unregistered ID is a published artist profile, so roster doubles resolve.
-	$stack = $GLOBALS['test_blog_stack'] ?? array();
-	if ( 4 === (int) end( $stack ) ) {
-		return (object) array(
-			'ID'          => $id,
-			'post_title'  => 'Artist',
-			'post_name'   => 'artist-' . $id,
-			'post_type'   => 'artist_profile',
-			'post_status' => 'publish',
-		);
-	}
-	return (object) array(
-		'ID'         => $id,
-		'post_title' => 'Artist',
-		'post_type'  => 'product',
-	);
-}
 function user_can( $user_id, $capability ) {
 	if ( in_array( $capability, $GLOBALS['test_user_caps'][ (int) $user_id ] ?? array(), true ) ) {
 		return true;
@@ -309,17 +258,6 @@ function user_can( $user_id, $capability ) {
 function ec_feature_available( $feature, $user_id = null ) {
 	$GLOBALS['test_feature_checks'][] = array( $feature, $user_id );
 	return ! in_array( (int) $user_id, $GLOBALS['test_feature_denied'] ?? array(), true );
-}
-function ec_can_manage_artist( $user_id, $artist_id ) {
-	$GLOBALS['test_artist_checks'][] = array( (int) $user_id, (int) $artist_id );
-	return in_array( (int) $artist_id, $GLOBALS['test_artist_members'][ (int) $user_id ] ?? array(), true );
-}
-// Artist members own the artist's money unless the test lists them as a
-// bandmate without finance access (extrachill#2672).
-function ec_can_manage_artist_finances( $user_id, $artist_id ) {
-	$GLOBALS['test_artist_checks'][] = array( (int) $user_id, (int) $artist_id );
-	return in_array( (int) $artist_id, $GLOBALS['test_artist_members'][ (int) $user_id ] ?? array(), true )
-		&& ! in_array( (int) $artist_id, $GLOBALS['test_artist_bandmates'][ (int) $user_id ] ?? array(), true );
 }
 
 // Real Network keyring so grant resolution is exercised without constants.
@@ -332,21 +270,9 @@ require_once dirname( __DIR__ ) . '/inc/core/priority-boost-service-authority.ph
 require_once dirname( __DIR__ ) . '/inc/products/priority-boost.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-stripe-status.php';
 
-require_once __DIR__ . '/fixtures/class-team-membership-repository.php';
 require_once __DIR__ . '/fixtures/class-priority-boost-test-item.php';
 require_once __DIR__ . '/fixtures/class-priority-boost-test-order.php';
 
-function ec_with_blog( int $blog_id, callable $callback ) {
-	if ( get_current_blog_id() === $blog_id ) {
-		return $callback();
-	}
-	switch_to_blog( $blog_id );
-	try {
-		return $callback();
-	} finally {
-		restore_current_blog();
-	}
-}
 function switch_to_blog( $id ) {
 	$GLOBALS['test_blog_stack'][] = $id;
 }
@@ -364,24 +290,8 @@ if ( ! function_exists( 'get_post_meta' ) ) {
 		$GLOBALS['test_post_meta'][ $post_id ][ $key ] = $value;
 		return true;
 	}
-	function delete_post_meta( $post_id, $key ) {
-		unset( $GLOBALS['test_post_meta'][ $post_id ][ $key ] );
-		return true;
-	}
 }
-function get_post_type( $post_id ) {
-	$stack = $GLOBALS['test_blog_stack'] ?? array();
-	$blog  = $stack ? end( $stack ) : get_current_blog_id();
-	return $GLOBALS['test_post_types_by_blog'][ $blog ][ (int) $post_id ] ?? $GLOBALS['test_post_types'][ (int) $post_id ] ?? false;
-}
-function update_blog_option( $blog_id, $key, $value ) {
-	$GLOBALS['test_blog_options'][ $blog_id ][ $key ] = $value;
-	return true;
-}
-function delete_blog_option( $blog_id, $key ) {
-	unset( $GLOBALS['test_blog_options'][ $blog_id ][ $key ] );
-	return true;
-}
+
 if ( ! function_exists( 'extrachill_rate_limit_admit' ) ) {
 	// Mirrors extrachill-network's fixed-window limiter: true, retry seconds or WP_Error.
 	function extrachill_rate_limit_admit( $key, $limit, $window ) {
