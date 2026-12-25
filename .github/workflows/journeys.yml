@@ -393,7 +393,7 @@ jobs:
           const judged = out.length > 0;
           // The boot stops when a plugin, theme, WordPress zip or wp-cli.phar cannot
           // be downloaded, so no journey ran. Do not let it read as a regression.
-          const download = String(envelope.error?.message ?? '').match(/(?:Failed to download recipe source|Unable to resolve Playground startup asset .+? from) (https:\S+): (?:(HTTP \d+)|(.+))|Could not download "(https:[^"\s]+)"/);
+          const download = String(envelope.error?.message ?? '').match(/(?:Failed to download (?:recipe source|wp-cli\.phar)|Unable to resolve Playground startup asset .+? from) (https:\S+): (?:(HTTP \d+)|(.+))|Could not download "(https:[^"\s]+)"/);
           if (download) {
             failed = true;
             out.unshift(

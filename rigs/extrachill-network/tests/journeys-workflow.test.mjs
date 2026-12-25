@@ -401,6 +401,7 @@ test('the summary reports a failed source download as infrastructure', async () 
     [`Failed to download recipe source ${url}: HTTP 503 (after 4 attempts, final host downloads.wordpress.org)`, url, '503'],
     [`Failed to download recipe source ${url}: network error: fetch failed (ECONNRESET) (after 4 attempts, final host downloads.wordpress.org)`, url, 'none (network error: fetch failed (ECONNRESET) (after 4 attempts, final host downloads.wordpress.org))'],
     ['Unable to resolve Playground startup asset wordpress-archive-cache for WordPress 7.0 from https://wordpress.org/wordpress-7.0.zip: HTTP 502 Bad Gateway', 'https://wordpress.org/wordpress-7.0.zip', '502'],
+    [`Recipe phase materialize_runtime_inputs failed: Error when executing the blueprint step #2: Failed to download wp-cli.phar ${phar}: HTTP 503 (after 4 attempts, final host raw.githubusercontent.com)`, phar, '503'],
     [`Recipe phase materialize_runtime_inputs failed: Error when executing the blueprint step #2: Could not download "${phar}".
 
 Confirm that the URL is correct, the server is reachable, and the file is actually served at that URL. Original error:\x20
