@@ -12,6 +12,7 @@
 			<file>tests/MySQLIntegration/BookingEventSyncMySQLIntegrationTest.php</file>
 			<file>tests/MySQLIntegration/BookingSchemaMultisiteTest.php</file>
 			<file>tests/MySQLIntegration/BookingApprovalTest.php</file>
+			<file>tests/MySQLIntegration/BookingHoldTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

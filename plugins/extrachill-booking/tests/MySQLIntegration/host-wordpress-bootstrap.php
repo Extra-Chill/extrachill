@@ -34,6 +34,7 @@ if ( '' === $dme_directory ) {
 }
 foreach (
 	array(
+		'/inc/Core/DateTimeParser.php',
 		'/inc/Core/EventDatesTable.php',
 		'/inc/Core/Event_Post_Type.php',
 		'/inc/Core/Venue_Taxonomy.php',
