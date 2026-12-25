@@ -173,6 +173,63 @@ trait ShopCommerceFixtures {
 		return $shippo;
 	}
 
+	/** Let a seller print labels: Shippo sells one, and the seller has a ship-from address. */
+	private function connect_labels( array $seller ): ShippoHttpDouble {
+		$shippo        = $this->connect_shippo();
+		$shippo->label = array(
+			'object_id'             => 'tx_1',
+			'status'                => 'SUCCESS',
+			'tracking_number'       => '9400',
+			'label_url'             => 'https://labels.example/1.pdf',
+			'tracking_url_provider' => 'https://track.example/9400',
+		);
+		extrachill_shop_set_seller_shipping_address(
+			$seller,
+			array(
+				'name'    => 'Venue',
+				'street1' => '1 Main',
+				'street2' => '',
+				'city'    => 'Charleston',
+				'state'   => 'SC',
+				'zip'     => '29401',
+				'country' => 'US',
+			)
+		);
+		return $shippo;
+	}
+
+	/** Give an order the buyer's address. */
+	private function ship_to_buyer( \WC_Order $order ): \WC_Order {
+		foreach ( array( 'billing', 'shipping' ) as $type ) {
+			$order->set_address(
+				array(
+					'first_name' => 'Test',
+					'last_name'  => 'Buyer',
+					'address_1'  => '456 Destination',
+					'city'       => 'Austin',
+					'state'      => 'TX',
+					'postcode'   => '78701',
+					'country'    => 'US',
+				),
+				$type
+			);
+		}
+		$order->set_billing_email( 'buyer@example.com' );
+		$order->save();
+		return $order;
+	}
+
+	/** Charge a buyer something that is neither a product nor shipping. */
+	private function add_order_fee( \WC_Order $order, string $amount ): \WC_Order {
+		$fee = new \WC_Order_Item_Fee();
+		$fee->set_name( 'Handling' );
+		$fee->set_total( $amount );
+		$order->add_item( $fee );
+		$order->calculate_totals( false );
+		$order->save();
+		return $order;
+	}
+
 	/** Keep mail instead of sending it. */
 	public function capture_mail( $pre, $atts ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- Filter signature.
 		$this->mail[] = $atts;
@@ -194,11 +251,11 @@ trait ShopCommerceFixtures {
 	/** What Events answers for a seller, from its real term and finance policy. */
 	private function answer_commerce_seller( array $input, int $user_id ) {
 		$type = (string) $input['type'];
-		$id   = (int) $input['id'];
-		$term = ec_with_blog( EC_BLOG_ID_EVENTS, static fn() => get_term( $id, $type ) );
+		$term = ec_with_blog( EC_BLOG_ID_EVENTS, static fn() => isset( $input['slug'] ) ? get_term_by( 'slug', $input['slug'], $type ) : get_term( (int) $input['id'], $type ) );
 		if ( ! $term instanceof \WP_Term ) {
 			return new \WP_Error( 'commerce_seller_not_found', 'Seller not found.', array( 'status' => 404 ) );
 		}
+		$id = $term->term_id;
 		return array(
 			'type'                => $type,
 			'id'                  => $id,
