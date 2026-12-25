@@ -18,8 +18,8 @@ if ( ! function_exists( 'ec_feature_available' ) ) {
 }
 
 if ( ! function_exists( 'ec_get_blog_id' ) ) {
-	/** Map the isolated disposable site to the logical Events site. */
+	/** Map the isolated disposable site to the logical Events site, unless a test pins it elsewhere. */
 	function ec_get_blog_id( string $site ): ?int {
-		return 'events' === $site ? get_current_blog_id() : null;
+		return 'events' === $site ? (int) apply_filters( 'extrachill_booking_test_events_blog_id', get_current_blog_id() ) : null;
 	}
 }

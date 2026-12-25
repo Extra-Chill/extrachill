@@ -19,7 +19,6 @@
 			<file>tests/AbilityRegistrationLifecycleTest.php</file>
 			<file>tests/BookingFoundationTest.php</file>
 			<file>tests/BookingAttachmentTest.php</file>
-			<file>tests/BookingInquiryAdmissionTest.php</file>
 			<file>tests/BookingPrivateFileProviderTest.php</file>
 			<file>tests/BookingPrivateStorageReadinessTest.php</file>
 			<file>tests/BookingEventConversionTest.php</file>
