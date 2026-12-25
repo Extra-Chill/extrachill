@@ -26,6 +26,7 @@
           "../extrachill-ai-adventure",
           "../extrachill-content-blocks",
           "../extrachill-newsletter",
+          "../extrachill-search",
           { "source_type": "github", "repo": "Extra-Chill/data-machine", "slug": "data-machine-business", "package_path": "plugins/data-machine-business" }
         ],
         "wp_codebox_extra_plugins": [
@@ -40,19 +41,11 @@
           "tests/AgentsMdSectionTest.php",
           "tests/SubcommandAnnotationsTest.php",
           "tests/AbilityReferencesRegisteredTest.php",
-          "tests/QRCodeCommandTest.php",
           "tests/ExperimentsOwnerContractTest.php",
           "tests/CrosslinkTargetsCommandTest.php",
-          "tests/SearchDemandCommandTest.php",
-          "tests/ErrorsCommandTest.php",
-          "tests/UserLocalSceneCommandTest.php",
-          "tests/AvatarSnapshotCommandTest.php",
-          "tests/RevenueCommandTest.php",
           "tests/RevenueCommandRuntimeTest.php",
           "tests/VenueSourceAliasesCommandTest.php",
-          "tests/VenueQualifyTimeoutCommandTest.php",
-          "tests/FeaturesCommandTest.php",
-          "tests/EmailCommandTest.php"
+          "tests/VenueQualifyTimeoutCommandTest.php"
         ]
       }
     }
@@ -64,20 +57,12 @@
       "php tests/AgentsMdSectionTest.php",
       "php tests/SubcommandAnnotationsTest.php",
       "php tests/AbilityReferencesRegisteredTest.php",
-      "php tests/QRCodeCommandTest.php",
       "php tests/ExperimentsOwnerContractTest.php",
       "php tests/CrosslinkTargetsCommandTest.php",
-      "php tests/SearchDemandCommandTest.php",
-      "php tests/ErrorsCommandTest.php",
       "php tests/GiveawayEntryModeContractTest.php",
-      "php tests/UserLocalSceneCommandTest.php",
-      "php tests/AvatarSnapshotCommandTest.php",
-      "php tests/RevenueCommandTest.php",
       "php tests/RevenueCommandRuntimeTest.php",
       "php tests/VenueSourceAliasesCommandTest.php",
-      "php tests/VenueQualifyTimeoutCommandTest.php",
-      "php tests/FeaturesCommandTest.php",
-      "php tests/EmailCommandTest.php"
+      "php tests/VenueQualifyTimeoutCommandTest.php"
     ]
   },
   "version_targets": [

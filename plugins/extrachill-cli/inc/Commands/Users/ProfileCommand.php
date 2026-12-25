@@ -9,6 +9,7 @@
 
 namespace ExtraChill\CLI\Commands\Users;
 
+use ExtraChill\CLI\Traits\ExecutesAsUser;
 use WP_CLI;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -16,6 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class ProfileCommand {
+
+	use ExecutesAsUser;
 
 	/**
 	 * Get user profile data.
@@ -138,7 +141,7 @@ class ProfileCommand {
 			WP_CLI::error( 'User not found.' );
 		}
 
-		$input = array( 'user_id' => (int) $user->ID );
+		$input = array();
 
 		if ( isset( $assoc_args['custom-title'] ) ) {
 			$input['custom_title'] = (string) $assoc_args['custom-title'];
@@ -147,7 +150,7 @@ class ProfileCommand {
 			$input['bio'] = (string) $assoc_args['bio'];
 		}
 
-		$settings_input = array( 'user_id' => (int) $user->ID );
+		$settings_input = array();
 		if ( isset( $assoc_args['local-scene'] ) ) {
 			$settings_input['local_scene'] = (string) $assoc_args['local-scene'];
 		}
@@ -162,23 +165,23 @@ class ProfileCommand {
 		}
 
 		$results = array();
-		if ( count( $input ) > 1 ) {
+		if ( ! empty( $input ) ) {
 			$ability = wp_get_ability( 'extrachill/update-user-profile' );
 			if ( ! $ability ) {
 				WP_CLI::error( 'extrachill/update-user-profile ability not available.' );
 			}
-			$results['profile'] = $ability->execute( $input );
+			$results['profile'] = $this->execute_as( $user, $ability, $input );
 			if ( is_wp_error( $results['profile'] ) ) {
 				WP_CLI::error( $results['profile']->get_error_message() );
 			}
 		}
 
-		if ( count( $settings_input ) > 1 ) {
+		if ( ! empty( $settings_input ) ) {
 			$ability = wp_get_ability( 'extrachill/update-user-settings' );
 			if ( ! $ability ) {
 				WP_CLI::error( 'extrachill/update-user-settings ability not available.' );
 			}
-			$results['settings'] = $ability->execute( $settings_input );
+			$results['settings'] = $this->execute_as( $user, $ability, $settings_input );
 			if ( is_wp_error( $results['settings'] ) ) {
 				WP_CLI::error( $results['settings']->get_error_message() );
 			}
@@ -233,12 +236,7 @@ class ProfileCommand {
 			WP_CLI::error( 'extrachill/update-user-links ability not available.' );
 		}
 
-		$result = $ability->execute(
-			array(
-				'user_id' => (int) $user->ID,
-				'links'   => $links,
-			)
-		);
+		$result = $this->execute_as( $user, $ability, array( 'links' => $links ) );
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );

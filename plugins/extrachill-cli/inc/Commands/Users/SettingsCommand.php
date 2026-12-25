@@ -9,6 +9,7 @@
 
 namespace ExtraChill\CLI\Commands\Users;
 
+use ExtraChill\CLI\Traits\ExecutesAsUser;
 use WP_CLI;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -16,6 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class SettingsCommand {
+
+	use ExecutesAsUser;
 
 	/**
 	 * Get user account settings.
@@ -52,7 +55,7 @@ class SettingsCommand {
 			WP_CLI::error( 'extrachill/get-user-settings ability not available.' );
 		}
 
-		$result = $ability->execute( array( 'user_id' => (int) $user->ID ) );
+		$result = $this->execute_as( $user, $ability, array() );
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
@@ -150,7 +153,7 @@ class SettingsCommand {
 			WP_CLI::error( 'extrachill/update-user-settings ability not available.' );
 		}
 
-		$input = array( 'user_id' => (int) $user->ID );
+		$input = array();
 
 		if ( isset( $assoc_args['first-name'] ) ) {
 			$input['first_name'] = (string) $assoc_args['first-name'];
@@ -174,7 +177,7 @@ class SettingsCommand {
 			$input['local_scene_visibility'] = (string) $assoc_args['local-scene-visibility'];
 		}
 
-		$result = $ability->execute( $input );
+		$result = $this->execute_as( $user, $ability, $input );
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
@@ -224,12 +227,7 @@ class SettingsCommand {
 			WP_CLI::error( 'extrachill/change-user-email ability not available.' );
 		}
 
-		$result = $ability->execute(
-			array(
-				'user_id'   => (int) $user->ID,
-				'new_email' => (string) $new_email,
-			)
-		);
+		$result = $this->execute_as( $user, $ability, array( 'new_email' => (string) $new_email ) );
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
@@ -275,9 +273,10 @@ class SettingsCommand {
 			WP_CLI::error( 'extrachill/change-user-password ability not available.' );
 		}
 
-		$result = $ability->execute(
+		$result = $this->execute_as(
+			$user,
+			$ability,
 			array(
-				'user_id'          => (int) $user->ID,
 				'current_password' => (string) ( $assoc_args['current-password'] ?? '' ),
 				'new_password'     => (string) ( $assoc_args['new-password'] ?? '' ),
 				'confirm_password' => (string) ( $assoc_args['confirm-password'] ?? '' ),
