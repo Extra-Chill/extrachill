@@ -47,6 +47,11 @@
 			<exclude>tests/Unit/Core/EventbriteAttendeeImportTest.php</exclude>
 			<exclude>tests/Unit/Core/GuestCheckInTest.php</exclude>
 			<exclude>tests/Unit/Core/GuestListModeTest.php</exclude>
+			<exclude>tests/Unit/Core/HomeSearchTest.php</exclude>
+			<exclude>tests/Unit/Core/NotFoundLinksTest.php</exclude>
+			<exclude>tests/Unit/Core/MyShowsScopeTokenTest.php</exclude>
+			<exclude>tests/Unit/Core/DocsLinksTest.php</exclude>
+			<exclude>tests/Unit/Core/AccountMarketTest.php</exclude>
 			<exclude>tests/Unit/Core/GuestListPassImageUploadTest.php</exclude>
 			<exclude>tests/Unit/Core/GuestListSortTest.php</exclude>
 			<exclude>tests/Unit/Core/OwnerGuestListTest.php</exclude>
@@ -81,7 +86,6 @@
 			<file>tests/Unit/Abilities/VenueQualificationHeadlessRetryTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationBoundedProbeTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationDetailFollowTest.php</file>
-			<file>tests/Unit/Abilities/ArtistUrlImportNotificationTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionExecuteDirectAuthContextTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionWorkflowStepShapeTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionResubmitIdentityTest.php</file>

@@ -18,9 +18,6 @@
     },
     "tests/booking-boundary.php": {
       "environment": "standalone-php"
-    },
-    "tests/guest-list-docs-links.php": {
-      "environment": "standalone-php"
     }
   }
 }

@@ -147,7 +147,12 @@ namespace {
 		$ec_network_path = dirname( __DIR__, 3 ) . '/extrachill-network';
 	}
 	require_once rtrim( $ec_network_path, '/' ) . '/inc/core/blog-ids.php';
-	require_once dirname( __DIR__ ) . '/Unit/Core/Stubs/wp-stubs.php';
+	function untrailingslashit( $value ) {
+		return rtrim( $value, '/' );
+	}
+	function sanitize_title( $value ) {
+		return strtolower( preg_replace( '/[^a-z0-9]+/i', '-', trim( (string) $value ) ) );
+	}
 
 	// The exact production precondition from #899: the Link Pages plugin's own
 	// editor assets are available (its runtime loaded fine), independent of

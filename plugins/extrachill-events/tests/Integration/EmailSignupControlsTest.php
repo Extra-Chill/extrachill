@@ -63,20 +63,6 @@ final class EmailSignupControlsTest extends WP_UnitTestCase {
 		return $this->capture( fn() => extrachill_events_render_event_venue_show_updates( $this->event ) );
 	}
 
-	/** Register the real extrachill-users settings abilities; the sandbox builds its registry before that plugin loads. */
-	private function install_user_settings(): void {
-		global $wp_current_filter;
-		foreach ( array( 'get-user-settings', 'update-user-settings', 'change-user-email', 'change-user-password' ) as $name ) {
-			$this->remove_ability( 'extrachill/' . $name );
-		}
-		$wp_current_filter[] = 'wp_abilities_api_categories_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
-		extrachill_users_register_category();
-		array_pop( $wp_current_filter );
-		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
-		extrachill_users_register_settings_abilities();
-		array_pop( $wp_current_filter );
-	}
-
 	/** The one match of a pattern. */
 	private function only_match( string $pattern, string $html ): array {
 		$this->assertSame( 1, preg_match_all( $pattern, $html, $matches, PREG_SET_ORDER ), $pattern );

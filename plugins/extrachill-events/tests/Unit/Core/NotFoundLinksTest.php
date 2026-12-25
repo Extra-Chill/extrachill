@@ -5,17 +5,13 @@
  * @package ExtraChillEvents\Tests
  */
 
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-if ( ! defined( 'ABSPATH' ) ) {
-	define( 'ABSPATH', '/tmp/' );
-}
-require_once __DIR__ . '/Stubs/wp-stubs.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-require_once dirname( __DIR__, 3 ) . '/inc/core/not-found-links.php';
-
-final class NotFoundLinksTest extends TestCase {
-	private const ROOT = __DIR__ . '/../../../';
+/** Reads the links through the network filter the 404 page applies. */
+final class NotFoundLinksTest extends WP_UnitTestCase {
+	use EventsSiteFixtures;
 
 	public function test_replaces_network_defaults_with_events_links(): void {
 		$defaults = array(
@@ -34,12 +30,16 @@ final class NotFoundLinksTest extends TestCase {
 	}
 
 	public function test_hooks_the_network_404_links_filter(): void {
-		$source = (string) file_get_contents( self::ROOT . 'inc/core/not-found-links.php' );
-		$this->assertStringContainsString( "add_filter( 'extrachill_404_links', 'extrachill_events_404_links' )", $source );
+		$this->assertSame( 10, has_filter( 'extrachill_404_links', 'extrachill_events_404_links' ) );
+		$this->assertSame(
+			extrachill_events_404_links( array() ),
+			apply_filters( 'extrachill_404_links', array( array( 'label' => 'Contact Us', 'url' => 'https://extrachill.example/contact/' ) ) )
+		);
 	}
 
+	/** The running plugin loaded the file; this test never requires it. */
 	public function test_loaded_with_public_experience(): void {
-		$source = (string) file_get_contents( self::ROOT . 'inc/Providers/PublicExperienceProvider.php' );
-		$this->assertStringContainsString( "inc/core/not-found-links.php'", $source );
+		$this->assertTrue( class_exists( \ExtraChillEvents\Providers\PublicExperienceProvider::class, false ) );
+		$this->assertContains( realpath( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/not-found-links.php' ), array_map( 'realpath', get_included_files() ) );
 	}
 }

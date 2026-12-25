@@ -24,7 +24,6 @@
 			     sources outside this sandbox) only apply on the host; they run
 			     in phpunit-qualify-v2-unit.xml.dist (extrachill#1833). -->
 			<exclude>tests/Unit/Core/RootLocationReconcilerTest.php</exclude>
-			<exclude>tests/Unit/Core/DocsLinksTest.php</exclude>
 			<!-- Pure-PHP test on an ActionScheduler spy that real WordPress replaces;
 			     runs in phpunit-qualify-v2-unit.xml.dist. -->
 			<exclude>tests/Unit/Core/FlowOpsResumeTest.php</exclude>
@@ -79,6 +78,8 @@
 			<file>tests/Integration/GuestListPassRoutingTest.php</file>
 			<file>tests/Integration/LocationResolutionTest.php</file>
 			<file>tests/Integration/EmailSignupControlsTest.php</file>
+			<file>tests/Integration/GuestListDocsLinksTest.php</file>
+			<file>tests/Unit/Abilities/ArtistUrlImportNotificationTest.php</file>
 			<file>tests/Integration/TicketSetupSaveTest.php</file>
 			<file>tests/Integration/RsvpPassInteractivityTest.php</file>
 			<file>tests/Integration/CalendarRouterTest.php</file>

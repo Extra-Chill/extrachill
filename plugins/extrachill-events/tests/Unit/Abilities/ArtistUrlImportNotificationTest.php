@@ -5,79 +5,47 @@
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable -- This isolated unit fixture intentionally declares WordPress test doubles.
-
-if ( ! function_exists( 'get_current_user_id' ) ) {
-	function get_current_user_id() {
-		return $GLOBALS['artist_import_notification_actor_id'] ?? 0;
-	}
-}
-
-if ( ! function_exists( 'get_userdata' ) ) {
-	function get_userdata( $user_id ) {
-		return 0 < (int) $user_id ? (object) array( 'ID' => (int) $user_id ) : false;
-	}
-}
-
-if ( ! function_exists( 'absint' ) ) {
-	function absint( $value ) {
-		return abs( (int) $value );
-	}
-}
-
-if ( ! function_exists( 'ec_users_notify_with_receipts' ) ) {
-	function ec_users_notify_with_receipts( $user_ids, array $data ) {
-		$GLOBALS['artist_import_notification_calls'][] = compact( 'user_ids', 'data' );
-		return $GLOBALS['artist_import_notification_receipt'];
-	}
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/ArtistUrlImportAbilities.php';
-
 use ExtraChillEvents\Abilities\ArtistUrlImportAbilities;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-/** Verify the feature's receipt and replay contracts. */
-final class ArtistUrlImportNotificationTest extends PHPUnit\Framework\TestCase {
-	/** @var array<string, mixed> Shared shim globals to restore. */
-	private $previous_shim_state = array();
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-	/** Reset notification fixtures. */
-	protected function setUp(): void {
-		parent::setUp();
-		$GLOBALS['artist_import_notification_actor_id'] = 31;
-		$GLOBALS['artist_import_notification_calls']    = array();
-		$GLOBALS['artist_import_notification_receipt']  = array(
-			'requested'  => 1,
-			'inserted'   => 0,
-			'existing'   => 1,
-			'failed'     => 0,
-			'recipients' => array( 22 => array( 'status' => 'existing' ) ),
-		);
-		$GLOBALS['ec_artist_test']                      = array( 'fired_actions' => array() );
-
-		// In qualify-v2-unit, earlier files own the get_current_user_id() and
-		// get_userdata() shims (tests/Unit/Core/Stubs/wp-stubs.php reads
-		// test_current_user_id; the RSVP suites read rsvp_pass_mail_test users).
-		// Seed the moderator actor for whichever shim loaded first.
-		$this->previous_shim_state = array(
-			'test_current_user_id' => $GLOBALS['test_current_user_id'] ?? null,
-			'rsvp_pass_mail_test'  => $GLOBALS['rsvp_pass_mail_test'] ?? null,
-		);
-		$GLOBALS['test_current_user_id']             = 31;
-		$GLOBALS['rsvp_pass_mail_test']['users'][31] = (object) array( 'ID' => 31 );
+/** Verify the feature's receipt and replay contracts against the real notification table. */
+final class ArtistUrlImportNotificationTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
 	}
 
-	/** Restore shared shim globals. */
-	protected function tearDown(): void {
-		foreach ( $this->previous_shim_state as $key => $value ) {
-			if ( null === $value ) {
-				unset( $GLOBALS[ $key ] );
-			} else {
-				$GLOBALS[ $key ] = $value;
-			}
-		}
-		unset( $GLOBALS['artist_import_notification_actor_id'], $GLOBALS['artist_import_notification_calls'], $GLOBALS['artist_import_notification_receipt'], $GLOBALS['ec_artist_test'] );
-		parent::tearDown();
+	/** Moderator who acts on the submission. */
+	private int $moderator;
+
+	/** Member who submitted the source. */
+	private int $submitter;
+
+	/** @var array<int,array> Arguments of each datamachine_log warning about submitter notifications. */
+	private array $warnings = array();
+
+	/** Install the notification table outside the per-test transaction. */
+	public static function wpSetUpBeforeClass(): void {
+		extrachill_users_install_notifications_table();
+	}
+
+	public function set_up(): void {
+		$this->enter_events_site();
+		$this->moderator = $this->create_user( 'administrator' );
+		$this->submitter = $this->create_user();
+		wp_set_current_user( $this->moderator );
+		$this->warnings = array();
+		add_action(
+			'datamachine_log',
+			function ( ...$log ): void {
+				if ( str_starts_with( (string) ( $log[1] ?? '' ), 'ArtistUrlImportAbilities:' ) ) {
+					$this->warnings[] = $log;
+				}
+			},
+			10,
+			3
+		);
 	}
 
 	/**
@@ -90,59 +58,56 @@ final class ArtistUrlImportNotificationTest extends PHPUnit\Framework\TestCase {
 	private function notify_submitter( array $submission, string $type, int $item_id ): void {
 		$reflection = new ReflectionClass( ArtistUrlImportAbilities::class );
 		$instance   = $reflection->newInstanceWithoutConstructor();
-		$method     = $reflection->getMethod( 'notifySubmitter' );
-		$method->invoke( $instance, $submission, $type, 'Moderation result', 'https://events.example/artist/', $item_id );
+		$reflection->getMethod( 'notifySubmitter' )->invoke( $instance, $submission, $type, 'Moderation result', 'https://events.example/artist/', $item_id );
+	}
+
+	/** Every notification the feature stored, for any recipient. */
+	private function notifications(): array {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE producer = %s ORDER BY id', extrachill_users_notifications_table_name(), 'extrachill-events-artist-url-import' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads back stored state.
 	}
 
 	/** Existing receipts succeed and use the immutable submission row identity. */
 	public function test_existing_receipt_uses_submission_id_and_type_as_replay_key(): void {
-		$this->notify_submitter(
-			array(
-				'id'             => 456,
-				'user_id'        => 22,
-				'artist_term_id' => 999,
-			),
-			'artist_import_approved',
-			999
+		$submission = array(
+			'id'             => 456,
+			'user_id'        => $this->submitter,
+			'artist_term_id' => 999,
 		);
+		$this->notify_submitter( $submission, 'artist_import_approved', 999 );
+		$first = $this->notifications();
 
-		$this->assertCount( 1, $GLOBALS['artist_import_notification_calls'] );
-		$call = $GLOBALS['artist_import_notification_calls'][0];
-		$this->assertSame( array( 22 ), $call['user_ids'] );
-		$this->assertSame( 'extrachill-events-artist-url-import', $call['data']['producer'] );
-		$this->assertSame( 'submission:456:artist_import_approved', $call['data']['idempotency_key'] );
-		$this->assertSame( 999, $call['data']['item_id'] );
-		$this->assertArrayNotHasKey( 'datamachine_log', $GLOBALS['ec_artist_test']['fired_actions'] );
+		$this->assertCount( 1, $first );
+		$this->assertSame( $this->submitter, (int) $first[0]['user_id'] );
+		$this->assertSame( $this->moderator, (int) $first[0]['actor_id'] );
+		$this->assertSame( 'artist_import_approved', $first[0]['type'] );
+		$this->assertSame( 'extrachill-events-artist-url-import', $first[0]['producer'] );
+		$this->assertSame( 'submission:456:artist_import_approved', $first[0]['idempotency_key'] );
+		$this->assertSame( 999, (int) $first[0]['item_id'] );
+
+		$this->notify_submitter( $submission, 'artist_import_approved', 999 );
+		$this->assertSame( $first, $this->notifications(), 'A replay finds the existing notification.' );
+		$this->assertSame( array(), $this->warnings );
 	}
 
 	/** Failed receipt status preserves warning logging. */
 	public function test_failed_receipt_is_logged(): void {
-		$GLOBALS['artist_import_notification_receipt'] = array(
-			'requested'  => 1,
-			'inserted'   => 0,
-			'existing'   => 0,
-			'failed'     => 1,
-			'recipients' => array(
-				22 => array(
-					'status' => 'failed',
-					'error'  => 'insert_failed',
-				),
-			),
-		);
-
+		$this->fail_query( '/^\s*INSERT IGNORE INTO \S*' . preg_quote( extrachill_users_notifications_table_name(), '/' ) . '/' );
 		$this->notify_submitter(
 			array(
 				'id'      => 457,
-				'user_id' => 22,
+				'user_id' => $this->submitter,
 			),
 			'artist_import_rejected',
 			457
 		);
 
-		$this->assertCount( 1, $GLOBALS['ec_artist_test']['fired_actions']['datamachine_log'] );
-		$log = $GLOBALS['ec_artist_test']['fired_actions']['datamachine_log'][0];
+		$this->assertSame( array(), $this->notifications() );
+		$this->assertCount( 1, $this->warnings );
+		$log = $this->warnings[0];
 		$this->assertSame( 'warning', $log[0] );
 		$this->assertSame( 'ArtistUrlImportAbilities: submitter notification failed', $log[1] );
 		$this->assertSame( 1, $log[2]['receipt']['failed'] );
+		$this->assertSame( 'insert_failed', $log[2]['receipt']['recipients'][ $this->submitter ]['error'] );
 	}
 }
