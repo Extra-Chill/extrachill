@@ -5,7 +5,17 @@
   "extensions": {
     "wordpress": {
       "settings": {
-        "wordpress_runtime_php_version": "8.5"
+        "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_multisite": true,
+        "wp_codebox_phpunit_bootstrap_mode": "managed",
+        "wp_codebox_phpunit_suites": [
+          { "name": "unit", "config": "phpunit.xml.dist", "runtime": "host" },
+          { "name": "managed-wordpress", "config": "phpunit-managed.xml.dist", "runtime": "sandbox" },
+          { "name": "managed-constants", "config": "phpunit-managed-constants.xml.dist", "runtime": "sandbox" }
+        ],
+        "wp_config_defines": {
+          "EXTRACHILL_CACHE_DIR": "/tmp/extrachill-cache-tests"
+        }
       },
       "standalone_php_test_paths": [
         "tests/*-standalone.php"
