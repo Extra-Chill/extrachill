@@ -27,12 +27,6 @@ final class RevenueCommandTest extends CommandTestCase {
 	private const DIAGNOSTICS = 'extrachill/get-content-revenue-diagnostics';
 	private const RELAY_ID    = 'SW50ZXJuYWxTaXRlOjQy'; // Site 42, as Mediavine identifies it.
 
-	/**
-	 * Ad source of the diagnosed revenue. The ledger leaves Mediavine page rows out of its
-	 * totals, so diagnostics report them as not reconciling however healthy they are.
-	 */
-	private const OTHER_SOURCE = 'raptive';
-
 	private const MAY = array(
 		'start'  => '2026-05-01',
 		'end'    => '2026-05-31',
@@ -157,13 +151,13 @@ final class RevenueCommandTest extends CommandTestCase {
 	}
 
 	/** Store last month's revenue, one row per page, as an earlier fetch would have. */
-	private function store_last_month( array $rows, string $source = 'mediavine' ): string {
+	private function store_last_month( array $rows ): string {
 		$start  = gmdate( 'Y-m-01', strtotime( 'first day of last month' ) );
 		$period = substr( $start, 0, 7 );
 		$result = wp_get_ability( self::INGEST )->execute(
 			array(
 				'rows'         => $rows,
-				'source'       => $source,
+				'source'       => 'mediavine',
 				'source_site'  => self::RELAY_ID,
 				'period'       => $period,
 				'period_start' => $start,
@@ -379,7 +373,7 @@ final class RevenueCommandTest extends CommandTestCase {
 	}
 
 	public function test_diagnose_succeeds_when_checks_pass_or_warn(): void {
-		$this->store_last_month( array( $this->earned( '/one/' ) ), self::OTHER_SOURCE );
+		$this->store_last_month( array( $this->earned( '/one/' ) ) );
 		// Without a working ad integration the policy says no ads ran, which contradicts the revenue.
 		$this->run_cli( $this->command( 'diagnose' ) );
 		$this->assertStringEndsWith( ' - WARNING', $this->cli->output[0] );
@@ -399,7 +393,7 @@ final class RevenueCommandTest extends CommandTestCase {
 	}
 
 	public function test_diagnose_csv_holds_one_check_per_row_with_evidence_and_totals_as_json(): void {
-		$this->store_last_month( array( $this->earned( '/one/' ) ), self::OTHER_SOURCE );
+		$this->store_last_month( array( $this->earned( '/one/' ) ) );
 
 		$this->run_cli( $this->command( 'diagnose', array( 'format' => 'csv' ) ) );
 
@@ -414,7 +408,7 @@ final class RevenueCommandTest extends CommandTestCase {
 	}
 
 	public function test_diagnose_fails_after_printing_when_a_check_fails(): void {
-		$this->store_last_month( array( $this->earned( '/one/', array( 'fill_rate' => 140.0 ) ) ), self::OTHER_SOURCE );
+		$this->store_last_month( array( $this->earned( '/one/', array( 'fill_rate' => 140.0 ) ) ) );
 
 		$error = $this->command_error( $this->command( 'diagnose', array( 'format' => 'json' ) ) );
 

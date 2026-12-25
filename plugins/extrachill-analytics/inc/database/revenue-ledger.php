@@ -5,8 +5,9 @@
  * Extra Chill no longer owns revenue storage. Every revenue row lives in the
  * generic Data Machine Business ledger (`{base_prefix}datamachine_revenue_ledger`)
  * and is written only through `datamachine/revenue-ingest` and read only through
- * `datamachine/revenue-query`. This file is the Extra Chill layer on top of that
- * ledger:
+ * `datamachine/revenue-query`. The one exception is the SQL revenue sum that
+ * diagnostics check those reads against. This file is the Extra Chill layer on
+ * top of that ledger:
  *
  * - Snapshot identity. Each Extra Chill snapshot (blog + import batch, the
  *   deterministic identity from ingest-revenue) is one ledger `account`
@@ -31,6 +32,7 @@ defined( 'ABSPATH' ) || exit;
 
 define( 'EXTRACHILL_ANALYTICS_REVENUE_LEDGER_QUERY_ABILITY', 'datamachine/revenue-query' );
 define( 'EXTRACHILL_ANALYTICS_REVENUE_LEDGER_INGEST_ABILITY', 'datamachine/revenue-ingest' );
+define( 'EXTRACHILL_ANALYTICS_REVENUE_LEDGER_TABLE', 'datamachine_revenue_ledger' );
 define( 'EXTRACHILL_ANALYTICS_REVENUE_LEDGER_KIND', 'ad_revenue' );
 define( 'EXTRACHILL_ANALYTICS_REVENUE_LEDGER_CURRENCY', 'USD' );
 define( 'EXTRACHILL_ANALYTICS_REVENUE_LEDGER_ACCOUNT_PREFIX', 'extrachill:blog-' );
@@ -291,14 +293,14 @@ function extrachill_analytics_revenue_ledger_read_status( $set = null ) {
  * Read Extra Chill revenue snapshots from the ledger via datamachine/revenue-query.
  *
  * One coverage query discovers every Extra Chill snapshot account; each
- * snapshot is then read on its own (rows + exact ledger totals), paging by
+ * snapshot is then read on its own, paging by
  * `offset` past the query ability's per-call row cap until every matched row
  * is read. A snapshot whose rows still fall short of matched_rows (for
  * example, a provider that ignores `offset`) is reported as truncated.
  *
  * @param int|null $blog_id Snapshot blog, or null for every Extra Chill blog.
  * @param array    $args    Optional period_start / period_end window (Y-m-d).
- * @return array<int, array>|WP_Error Snapshots: account, blog_id, import_batch, rows (legacy objects), matched_rows, returned_rows, revenue, truncated.
+ * @return array<int, array>|WP_Error Snapshots: account, blog_id, import_batch, rows (legacy objects), matched_rows, returned_rows, truncated.
  */
 function extrachill_analytics_revenue_ledger_snapshots( $blog_id = null, array $args = array() ) {
 	$window = array();
@@ -345,7 +347,6 @@ function extrachill_analytics_revenue_ledger_snapshots( $blog_id = null, array $
 			return $page;
 		}
 		$rows    = $page['rows'];
-		$revenue = $page['revenue'];
 		$matched = $page['matched_rows'];
 
 		$snapshots[] = array(
@@ -356,7 +357,6 @@ function extrachill_analytics_revenue_ledger_snapshots( $blog_id = null, array $
 			'rows'          => $rows,
 			'matched_rows'  => $matched,
 			'returned_rows' => count( $rows ),
-			'revenue'       => $revenue,
 			'truncated'     => $matched > count( $rows ),
 		);
 	}
@@ -378,14 +378,13 @@ function extrachill_analytics_revenue_ledger_snapshots( $blog_id = null, array $
  * @param array  $input   Base revenue-query input (include_rows + limit set).
  * @param int    $blog_id Snapshot blog.
  * @param string $batch   Snapshot batch.
- * @return array{rows:array<int,\stdClass>,matched_rows:int,revenue:float}|WP_Error
+ * @return array{rows:array<int,\stdClass>,matched_rows:int}|WP_Error
  */
 function extrachill_analytics_revenue_ledger_read_snapshot_rows( array $input, $blog_id, $batch ) {
 	$limit     = max( 1, (int) $input['limit'] );
 	$rows      = array();
 	$seen_ids  = array();
 	$matched   = null;
-	$revenue   = 0.0;
 	$offset    = 0;
 	$pages     = 0;
 	$max_pages = 1;
@@ -424,9 +423,6 @@ function extrachill_analytics_revenue_ledger_read_snapshot_rows( array $input, $
 		}
 
 		if ( null === $matched ) {
-			foreach ( isset( $result['totals'] ) && is_array( $result['totals'] ) ? $result['totals'] : array() as $total ) {
-				$revenue += isset( $total['amount'] ) ? (float) $total['amount'] : 0.0;
-			}
 			$matched   = isset( $result['counts']['matched_rows'] ) ? (int) $result['counts']['matched_rows'] : count( $rows );
 			$max_pages = (int) ceil( $matched / $limit ) + 1;
 		}
@@ -439,7 +435,6 @@ function extrachill_analytics_revenue_ledger_read_snapshot_rows( array $input, $
 	return array(
 		'rows'         => $rows,
 		'matched_rows' => (int) $matched,
-		'revenue'      => $revenue,
 	);
 }
 
@@ -509,11 +504,77 @@ function extrachill_analytics_revenue_get_rows( array $args = array() ) {
 }
 
 /**
+ * Sum stored revenue in SQL for a set of snapshots.
+ *
+ * The amounts never pass through PHP row reads or revenue-query totals, which
+ * leave out Mediavine page rows, so diagnostics can check the row reads against
+ * this figure.
+ *
+ * @param int                   $blog_id      Snapshot blog.
+ * @param array<int, array>     $snapshots    Snapshots to include, from extrachill_analytics_revenue_ledger_snapshots().
+ * @param string                $period_label Exact period label, or '' for any.
+ * @param array<string, string> $window       period_start and period_end the rows must sit inside, or empty for any.
+ * @return float|null Revenue, or null when the ledger cannot be read.
+ */
+function extrachill_analytics_revenue_ledger_stored_revenue( $blog_id, array $snapshots, $period_label = '', array $window = array() ) {
+	global $wpdb;
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Integrity check: must read the stored amounts.
+	$groups = $wpdb->get_results(
+		$wpdb->prepare(
+			'SELECT source, account, period_start, period_end, SUM( amount ) AS revenue
+			FROM %i
+			WHERE kind = %s AND account LIKE %s
+			GROUP BY source, account, period_start, period_end',
+			$wpdb->base_prefix . EXTRACHILL_ANALYTICS_REVENUE_LEDGER_TABLE,
+			EXTRACHILL_ANALYTICS_REVENUE_LEDGER_KIND,
+			$wpdb->esc_like( extrachill_analytics_revenue_ledger_account( $blog_id, '' ) ) . '%'
+		)
+	);
+	if ( '' !== $wpdb->last_error || ! is_array( $groups ) ) {
+		return null;
+	}
+
+	// A snapshot holds one label per period, so its rows name each period's label.
+	$labels = array();
+	foreach ( $snapshots as $snapshot ) {
+		$key            = $snapshot['source'] . '|' . $snapshot['account'];
+		$labels[ $key ] = isset( $labels[ $key ] ) ? $labels[ $key ] : array();
+		foreach ( $snapshot['rows'] as $row ) {
+			$labels[ $key ][ $row->period_start . '|' . $row->period_end ] = $row->period_label;
+		}
+	}
+
+	$revenue = 0.0;
+	foreach ( $groups as $group ) {
+		$key = $group->source . '|' . $group->account;
+		if ( ! isset( $labels[ $key ] ) ) {
+			continue;
+		}
+		$start = substr( (string) $group->period_start, 0, 10 );
+		$end   = substr( (string) $group->period_end, 0, 10 );
+		if ( ! empty( $window ) && ( $start < $window['period_start'] || $end > $window['period_end'] ) ) {
+			continue;
+		}
+		if ( '' !== $period_label ) {
+			$period = $start . '|' . $end;
+			$label  = isset( $labels[ $key ][ $period ] ) ? $labels[ $key ][ $period ] : extrachill_analytics_revenue_ledger_period_label( $start, $end );
+			if ( $label !== $period_label ) {
+				continue;
+			}
+		}
+		$revenue += (float) $group->revenue;
+	}
+
+	return $revenue;
+}
+
+/**
  * Independent ledger aggregate of rows, views, and revenue for a scope.
  *
- * Revenue and row counts come from the ledger's own totals (every matching
- * row, never capped), so the diagnostics reconciliation compares the row-level
- * read against the ledger aggregate and catches a truncated read.
+ * Row counts come from the ledger's own count (every matching row, never
+ * capped) and revenue from a SQL SUM over the stored rows, so the diagnostics
+ * reconciliation catches a truncated or altered row-level read.
  *
  * @param array $args See extrachill_analytics_revenue_get_rows().
  * @return \stdClass|null { rows_count, views, revenue } or null on error.
@@ -534,16 +595,26 @@ function extrachill_analytics_revenue_get_scope_totals( array $args = array() ) 
 	if ( is_wp_error( $snapshots ) ) {
 		return null;
 	}
+	if ( $restrict ) {
+		$snapshots = array_filter(
+			$snapshots,
+			static function ( $snapshot ) use ( $import_batch ) {
+				return $snapshot['import_batch'] === $import_batch;
+			}
+		);
+	}
+
+	$revenue = extrachill_analytics_revenue_ledger_stored_revenue( $blog_id, $snapshots, $period_label, $window );
+	if ( null === $revenue ) {
+		return null;
+	}
 
 	$totals = (object) array(
 		'rows_count' => 0,
 		'views'      => 0,
-		'revenue'    => 0.0,
+		'revenue'    => $revenue,
 	);
 	foreach ( $snapshots as $snapshot ) {
-		if ( $restrict && $snapshot['import_batch'] !== $import_batch ) {
-			continue;
-		}
 		if ( '' !== $period_label ) {
 			$labels = array_unique( wp_list_pluck( $snapshot['rows'], 'period_label' ) );
 			if ( array( $period_label ) !== array_values( $labels ) ) {
@@ -551,15 +622,13 @@ function extrachill_analytics_revenue_get_scope_totals( array $args = array() ) 
 				foreach ( $snapshot['rows'] as $row ) {
 					if ( $row->period_label === $period_label ) {
 						++$totals->rows_count;
-						$totals->views   += (int) $row->views;
-						$totals->revenue += (float) $row->revenue;
+						$totals->views += (int) $row->views;
 					}
 				}
 				continue;
 			}
 		}
 		$totals->rows_count += (int) $snapshot['matched_rows'];
-		$totals->revenue    += (float) $snapshot['revenue'];
 		foreach ( $snapshot['rows'] as $row ) {
 			$totals->views += (int) $row->views;
 		}

@@ -258,6 +258,10 @@
       "php": "8.5",
       "settings": {
         "wordpress_runtime_php_version": "8.5",
+        "validation_dependencies": [
+          "data-machine",
+          { "source_type": "github", "repo": "Extra-Chill/data-machine", "slug": "data-machine-business", "package_path": "plugins/data-machine-business" }
+        ],
         "wp_codebox_extra_plugins": [
           {
             "source": "../extrachill-network",

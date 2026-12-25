@@ -9,7 +9,6 @@
  * @package ExtraChill\Analytics
  */
 
-require_once __DIR__ . '/class-fake-system-task.php';
 require_once dirname( __DIR__ ) . '/inc/core/class-fatal-rate-alarm-task.php';
 
 use ExtraChill\Analytics\FatalRateAlarmTask;
@@ -74,11 +73,25 @@ final class FatalAlarmAsyncPermissionTest extends Extrachill_Analytics_TestCase 
 	 * Running the task leaves no grant behind for the next job in the request.
 	 */
 	public function test_execute_task_restores_evaluation_state(): void {
-		// The evaluator looks up agents/dispatch-message, which is not
-		// registered in this plugin's test environment.
-		$this->setExpectedIncorrectUsage( 'WP_Abilities_Registry::get_registered' );
+		$task = new class() extends FatalRateAlarmTask {
+			/**
+			 * Result passed to completeJob(), recorded instead of stored on a job.
+			 *
+			 * @var array|null
+			 */
+			public $completed = null;
 
-		$task = new FatalRateAlarmTask();
+			/**
+			 * Record the result.
+			 *
+			 * @param int   $job_id Job ID.
+			 * @param array $data   Job result.
+			 */
+			protected function completeJob( int $job_id, array $data ): void {
+				unset( $job_id );
+				$this->completed = $data;
+			}
+		};
 		$task->executeTask( 1, array( 'dry_run' => true ) );
 
 		$this->assertIsArray( $task->completed );

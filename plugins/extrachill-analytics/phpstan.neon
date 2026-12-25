@@ -1,4 +1,7 @@
 parameters:
+    # Data Machine is a test dependency, and reading it makes WP_CLI look always true.
+    dynamicConstantNames:
+        - WP_CLI
     scanFiles:
         - stubs/phpstan/datamachine-system-task.php
         - stubs/phpstan/datamachine-plugin-settings.php

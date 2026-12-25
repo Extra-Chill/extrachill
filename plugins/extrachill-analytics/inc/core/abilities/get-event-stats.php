@@ -66,8 +66,7 @@ function extrachill_analytics_register_get_event_stats_ability(): void {
 
 /** Check the PHP-only scheduler context (never a request argument). */
 function extrachill_analytics_event_stats_is_system(): bool {
-	$is_system = 'DataMachine\Abilities\PermissionHelper::is_system_context';
-	return is_callable( $is_system ) && true === $is_system();
+	return class_exists( '\\DataMachine\\Abilities\\PermissionHelper' ) && \DataMachine\Abilities\PermissionHelper::is_system_context();
 }
 
 /**
