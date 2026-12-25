@@ -130,7 +130,7 @@ namespace {
 	}
 
 	if ( ! function_exists( 'extrachill_track_analytics_event' ) ) {
-		function extrachill_track_analytics_event( $type, $data ) {
+		function extrachill_track_analytics_event( $type, $data = array(), $source_url = '', $visitor_id = '' ) {
 			$GLOBALS['event_source_analytics'][] = array( $type, $data );
 			return 1;
 		}
