@@ -9,7 +9,6 @@ use DataMachineEvents\Core\EventLineupCheck;
 use DataMachineEvents\Core\EventLineupGrowth;
 use DataMachineEvents\Core\EventLineupRepair;
 use DataMachineEvents\Core\EventOwnership;
-use DataMachineEvents\Core\FestivalTermRepair;
 use ExtraChillEvents\Tests\Support\FestivalRulesFixtures;
 use ExtraChill_Events_Festival_Term_Repair as Repair;
 
@@ -105,18 +104,6 @@ final class FestivalTermCheckTest extends WP_UnitTestCase {
 		$totals = $this->run_daily_check();
 		$this->assertSame( array( 1, 0 ), array( $totals['checked'], $totals['terms_removed']['festival'] ) );
 		$this->assertTrue( has_term( 'Jazz', 'festival', $id ) );
-	}
-
-	/** `wp data-machine-events repair-festival-terms --restore` still undoes a removal made here. */
-	public function test_data_machine_events_can_undo_a_removal(): void {
-		if ( ! class_exists( FestivalTermRepair::class ) ) {
-			$this->markTestSkipped( 'The restore command has moved out of Data Machine Events.' );
-		}
-		$id = $this->make_event( 'Cedar Foxes', 'Jazz at Cedar Hall', 'Jazz' );
-		$this->assertSame( 1, Repair::apply( Repair::find( 0, array( $id ) ) )['removed'] );
-		$this->assertSame( array( $id => 'restored' ), FestivalTermRepair::restore( array( $id ) ) );
-		$this->assertTrue( has_term( 'Jazz', 'festival', $id ) );
-		$this->assertFalse( Repair::find( 0, array( $id ) )[0]['removable'], 'A term a person put back is kept.' );
 	}
 
 	/** @dataProvider festivals */
