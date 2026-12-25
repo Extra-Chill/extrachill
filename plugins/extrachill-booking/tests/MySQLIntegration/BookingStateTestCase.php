@@ -37,7 +37,7 @@ abstract class BookingStateTestCase extends BookingMySQLIntegrationTestCase {
 		parent::set_up();
 		global $wpdb;
 		// Production commits its own transactions, so earlier rows outlive their test.
-		foreach ( array( BookingSchema::bookings_table(), BookingSchema::activity_table(), BookingSchema::attachments_table(), BookingSchema::holds_table() ) as $table ) {
+		foreach ( array( BookingSchema::bookings_table(), BookingSchema::activity_table(), BookingSchema::communication_state_table(), BookingSchema::attachments_table(), BookingSchema::holds_table() ) as $table ) {
 			$wpdb->query( "DELETE FROM {$table}" );
 		}
 		$this->queries      = array();
