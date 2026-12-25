@@ -197,7 +197,7 @@ class Test_Team_Dispatch extends WP_UnitTestCase {
 		$job_id = $this->queue();
 		$job    = json_decode( ec_users_team_dispatch_read( $job_id ), true );
 		ec_users_team_dispatch_finish( $job_id );
-		unset( $job['recipient'] ); // Jobs from before the helper stored one.
+		unset( $job['recipient'], $job['conversation_id'] ); // Jobs from before the helper stored them.
 
 		ec_with_blog(
 			self::factory()->blog->create(),
@@ -208,6 +208,34 @@ class Test_Team_Dispatch extends WP_UnitTestCase {
 			}
 		);
 		$this->assertSame( array( 'team-room' ), array_column( $this->dispatcher->requests, 'recipient' ) );
+		$this->assertArrayNotHasKey( 'conversation_id', $this->dispatcher->requests[0] );
+	}
+
+	public function test_agent_channel_continues_the_given_conversation(): void {
+		$this->deliver( $this->queue( array( 'conversation_id' => ' 1234567890123456789 ' ) ) );
+
+		$this->assertCount( 1, $this->dispatcher->requests );
+		$this->assertSame( 'agent-line', $this->dispatcher->requests[0]['connector'] );
+		$this->assertSame( '1234567890123456789', $this->dispatcher->requests[0]['conversation_id'] );
+	}
+
+	public function test_empty_conversation_is_omitted(): void {
+		$this->deliver( $this->queue() );
+		$this->deliver( $this->queue( array( 'conversation_id' => '' ) ) );
+
+		$this->assertCount( 2, $this->dispatcher->requests );
+		$this->assertSame( array(), array_column( $this->dispatcher->requests, 'conversation_id' ) );
+	}
+
+	public function test_failed_agent_send_falls_back_to_a_notice_outside_the_conversation(): void {
+		$this->dispatcher->delivers = array( 'notice-line' );
+		$this->assertSame( 'delivered', $this->deliver( $this->queue( array( 'conversation_id' => 'standing' ) ) ) );
+
+		$this->assertSame( array( 'agent-line', 'notice-line' ), array_column( $this->dispatcher->requests, 'connector' ) );
+		$this->assertSame( 'standing', $this->dispatcher->requests[0]['conversation_id'] );
+		$this->assertArrayNotHasKey( 'conversation_id', $this->dispatcher->requests[1] );
+		$this->assertSame( 'Plain notice 🎸', $this->dispatcher->requests[1]['message'] );
+		$this->assertSame( array(), $this->mail );
 	}
 
 	public function test_notice_can_name_its_own_recipient(): void {
