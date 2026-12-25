@@ -19,7 +19,7 @@ Your subscription belongs to the email address you signed up with. To get the ne
 
 ## Deleting Your Account
 
-When you delete your Extra Chill account, its email address is removed from the newsletter when the removal succeeds. If removal fails, you may still receive issues at that address; use **Unsubscribe** in an issue to stop them.
+When you delete your Extra Chill account, its email address is removed from the newsletter when the removal succeeds. If removal fails, you may still receive issues at that address; use **Unsubscribe** in an issue to stop them. Some things you posted on other sites, such as artist profiles or events you added, and comments there can stay public after your account is deleted.
 
 ## Artist Mailing Lists Are Separate
 
