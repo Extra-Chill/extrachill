@@ -31,7 +31,7 @@ if ( ! function_exists( 'extrachill_no_results' ) ) :
 
 					<?php
 					// The footer's online stats aren't a next step for an empty search.
-					remove_action( 'extrachill_before_footer', 'extrachill_users_display_online_stats' );
+					remove_action( 'extrachill_before_footer', 'extrachill_users_maybe_display_online_stats' );
 					$community_url = ec_get_site_url( 'community' );
 					?>
 					<p><?php esc_html_e( 'No results found. Try another search or explore the community.', 'extrachill' ); ?></p>
