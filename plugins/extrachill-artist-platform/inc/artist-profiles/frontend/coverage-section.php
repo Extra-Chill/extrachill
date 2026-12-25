@@ -22,18 +22,6 @@
  * required — the article LIST comes from a core query inside the switched blog,
  * mirroring how the Shows section sources events via a switch to the events blog.
  *
- * The existing Coverage section owned by extrachill-multisite
- * (extrachill_register_artist_profile_coverage_section, priority 30) renders the
- * OLD button-row via extrachill_get_cross_site_artist_links(). To avoid a
- * double-render we UNHOOK that registration here (see below) and register this
- * cards section in its place at the same id/priority. Per #94 the button-row
- * primitive (extrachill_get_cross_site_artist_links) stays alive for the
- * taxonomy/author archive contexts that still want summary buttons — this change
- * only retires it ON THE PROFILE HUB. A companion PR in extrachill-multisite
- * should delete its now-superseded profile Coverage section registration so this
- * unhook can be removed (no reflexive back-compat: the unhook is a transitional
- * bridge, documented in the PR body, not a permanent shim).
- *
  * SEO / data-copy note: cards LINK to the CANONICAL article on extrachill.com.
  * NO article content is copied onto the artist site — this is a discovery
  * surface, not duplication. Same pattern as the Shows section.
@@ -60,16 +48,7 @@ if ( ! defined( 'EC_ARTIST_COVERAGE_CARD_LIMIT' ) ) {
 }
 
 /**
- * Register AP core's cards-based "Coverage" section on the artist profile hub,
- * and retire the multisite button-row Coverage section so they don't double up.
- *
- * The multisite section self-registers on the same filter at priority 10; by the
- * time this runs (priority 20 on the same filter) that registration is already
- * present in $sections, so we strip it by id before appending the cards version.
- * We ALSO remove_filter() the multisite registration callback outright so the
- * visibility gate / render never fire for it. Both are transitional: the
- * companion extrachill-multisite PR deletes its profile Coverage registration,
- * after which this unhook is dead code to remove.
+ * Register the "Coverage" section on the artist profile hub.
  *
  * @param mixed   $sections       Registered sections (array[] expected; earlier filter callbacks are untrusted).
  * @param int     $artist_id      Artist profile post ID.
@@ -78,19 +57,6 @@ if ( ! defined( 'EC_ARTIST_COVERAGE_CARD_LIMIT' ) ) {
  */
 // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- shared section-registration filter signature; IDs unused for this static section.
 function ec_register_artist_profile_coverage_cards_section( $sections, $artist_id, $artist_term_id ) {
-	// Drop the multisite-registered button-row Coverage section (id 'coverage')
-	// so the hub renders the cards version below instead of both.
-	if ( is_array( $sections ) ) {
-		$sections = array_values(
-			array_filter(
-				$sections,
-				static function ( $section ) {
-					return ! ( is_array( $section ) && isset( $section['id'] ) && 'coverage' === $section['id'] );
-				}
-			)
-		);
-	}
-
 	$sections[] = array(
 		'id'       => 'coverage',
 		'label'    => __( 'Coverage', 'extrachill-artist-platform' ),
@@ -102,25 +68,7 @@ function ec_register_artist_profile_coverage_cards_section( $sections, $artist_i
 
 	return $sections;
 }
-// Priority 20 so the multisite registration (priority 10) is already in the
-// array and can be stripped here.
-add_filter( 'ec_artist_profile_sections', 'ec_register_artist_profile_coverage_cards_section', 20, 3 );
-
-/**
- * Belt-and-suspenders: unhook the multisite button-row Coverage registration
- * entirely when it is present. Guarded on function_exists so nothing breaks if
- * the companion multisite PR has already removed it (graceful degradation, not
- * back-compat).
- */
-add_action(
-	'init',
-	static function () {
-		if ( function_exists( 'extrachill_register_artist_profile_coverage_section' ) ) {
-			remove_filter( 'ec_artist_profile_sections', 'extrachill_register_artist_profile_coverage_section', 10 );
-		}
-	},
-	20
-);
+add_filter( 'ec_artist_profile_sections', 'ec_register_artist_profile_coverage_cards_section', 10, 3 );
 
 /**
  * Resolve the shared artist slug for a profile, preferring the bound term.
