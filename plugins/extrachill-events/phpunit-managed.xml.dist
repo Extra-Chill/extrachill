@@ -59,6 +59,7 @@
 			<file>tests/Unit/Abilities/EventSubmissionApprovalTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionAutoReviewTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionChosenVenueTest.php</file>
+			<file>tests/Unit/Abilities/EventSubmissionWorkflowTest.php</file>
 			<file>tests/Unit/Abilities/EventSourceIntakeTest.php</file>
 			<file>tests/Unit/Blocks/EventSubmissionJoinPromptTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionAbilitiesTest.php</file>

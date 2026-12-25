@@ -90,7 +90,8 @@ class QualifyDigestSystemTask extends SystemTask {
 			$input['recipient'] = (string) $params['recipient'];
 		}
 
-		$result = $ability->execute( $input );
+		// The run has no acting user, and Data Machine only queues mail for a user or the system.
+		$result = \DataMachine\Abilities\PermissionHelper::run_as_system( static fn() => $ability->execute( $input ) );
 		if ( is_wp_error( $result ) ) {
 			$this->failJob( $jobId, $result->get_error_message() );
 			return;

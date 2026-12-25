@@ -105,7 +105,8 @@ class QualifyRecheckHandler {
 			return;
 		}
 
-		$result = $ability->execute( array( 'url' => $url ) );
+		// Action Scheduler runs this without a user, and the ability is admin-only.
+		$result = QualifyFingerprinter::execute_trusted_ability( $ability, array( 'url' => $url ) );
 		if ( is_wp_error( $result ) ) {
 			do_action(
 				'datamachine_log',

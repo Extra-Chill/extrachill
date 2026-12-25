@@ -1,263 +1,250 @@
 <?php
 /**
- * Tests for QualifyRecheckHandler.
+ * Scheduled rechecks of flows that qualification paused.
  *
- * Runs the real FlowOps implementation against an in-memory Data Machine
- * gateway and
- * a controlled qualification ability. Validates the handler's branching:
- *
- *  - qualified_structured → resume + no further schedule.
- *  - still-failing same verdict → reschedule with incremented failure count.
- *  - different non-qualifying verdict → update paused_reason + reschedule.
- *  - permanent verdict → update paused_reason + STOP rescheduling.
- *  - already-unpaused flow → no-op.
- *  - consecutive_failures crosses threshold → flag stale + stop.
+ * Action Scheduler runs a stored recheck with nobody logged in. The registered
+ * qualification ability inspects the source, and Data Machine stores the
+ * result on the flow. Only the source's responses are simulated, at
+ * pre_http_request and the scraper ability.
  *
  * @package ExtraChillEvents\Tests\Unit\Core
  */
 
 namespace ExtraChillEvents\Tests\Unit\Core;
 
-use ExtraChillEvents\Core\FlowOps;
+use DataMachine\Core\Database\Flows\Flows;
 use ExtraChillEvents\Core\QualifyRecheckHandler;
 use ExtraChillEvents\Core\QualifyVerdict;
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
+use ExtraChillEvents\Tests\Support\QualifyFixtures;
 
-require_once __DIR__ . '/Stubs/recheck-handler-runtime-stubs.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/FlowOps.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyRecheckHandler.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
+require_once dirname( __DIR__, 2 ) . '/Support/QualifyFixtures.php';
 
-class QualifyRecheckHandlerTest extends TestCase {
-	private FakeFlowGateway $gateway;
-	private $original_log_hooks;
-	private $schedule_callback;
-	private $original_ability_resolver;
-	private bool $registered_test_category = false;
+class QualifyRecheckHandlerTest extends \WP_UnitTestCase {
 
-	protected function setUp(): void {
-		parent::setUp();
-		$this->original_log_hooks             = $GLOBALS['wp_filter']['datamachine_log'] ?? null;
-		$this->original_ability_resolver       = $GLOBALS['ec_test_ability_resolver'] ?? null;
-		$GLOBALS['ec_test_ability_resolver']   = static function ( string $name ) {
-			if ( 'extrachill/qualify-venue' !== $name ) {
-				return null;
-			}
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+	}
+	use QualifyFixtures;
 
-			return new class() {
-				public function execute( array $input ) {
-					unset( $input );
-					return $GLOBALS['ec_test_ability_result'];
-				}
-			};
-		};
-		if ( function_exists( 'remove_all_actions' ) ) {
-			remove_all_actions( 'datamachine_log' );
-		}
-		$this->gateway                       = new FakeFlowGateway();
-		FlowOps::set_gateway( $this->gateway );
-		$GLOBALS['ec_test_action_scheduler'] = array();
-		$GLOBALS['ec_test_ability_result']   = null;
-		$this->schedule_callback             = static function ( $pre, int $timestamp, string $hook, array $args, string $group ) {
-			$GLOBALS['ec_test_action_scheduler'][] = compact( 'timestamp', 'hook', 'args', 'group' );
-			return 12345;
-		};
-		add_filter( 'pre_as_schedule_single_action', $this->schedule_callback, 10, 5 );
-		$this->register_ability();
+	private const URL = 'https://example.com/events';
+
+	/** Page with an Event the scraper cannot extract. */
+	private const GAP_PAGE = '<html><body><script type="application/ld+json">{"@context":"https://schema.org","@type":"Event","name":"Show","startDate":"2030-01-01"}</script></body></html>';
+
+	private const RESERVATION_PAGE = '<html><body><script src="https://cdn.opentable.com/widget.js"></script></body></html>';
+
+	/** @var int Requests made to the source. */
+	private int $requests = 0;
+
+	public function set_up(): void {
+		$this->enter_events_site();
+		$this->requests = 0;
+		$this->bind_workflow_abilities( array( 'datamachine/get-flows', 'datamachine/update-flow', 'datamachine/run-flow' ) );
 	}
 
-	protected function tearDown(): void {
-		if ( function_exists( 'wp_unregister_ability' ) && wp_has_ability( 'extrachill/qualify-venue' ) ) {
-			wp_unregister_ability( 'extrachill/qualify-venue' );
-		}
-		if ( $this->registered_test_category && function_exists( 'wp_unregister_ability_category' ) && wp_has_ability_category( 'extrachill-events-tests' ) ) {
-			wp_unregister_ability_category( 'extrachill-events-tests' );
-		}
-		remove_filter( 'pre_as_schedule_single_action', $this->schedule_callback, 10 );
-		if ( null === $this->original_log_hooks ) {
-			unset( $GLOBALS['wp_filter']['datamachine_log'] );
-		} else {
-			$GLOBALS['wp_filter']['datamachine_log'] = $this->original_log_hooks;
-		}
-		FlowOps::set_gateway( null );
-		if ( null === $this->original_ability_resolver ) {
-			unset( $GLOBALS['ec_test_ability_resolver'] );
-		} else {
-			$GLOBALS['ec_test_ability_resolver'] = $this->original_ability_resolver;
-		}
-		unset(
-			$GLOBALS['ec_test_action_scheduler'],
-			$GLOBALS['ec_test_ability_result']
-		);
-		parent::tearDown();
-	}
-
-	private function register_ability(): void {
-		if ( ! class_exists( '\\WP_Abilities_Registry' ) ) {
-			return;
-		}
-		if ( wp_has_ability( 'extrachill/qualify-venue' ) ) {
-			wp_unregister_ability( 'extrachill/qualify-venue' );
-		}
-		if ( ! wp_has_ability_category( 'extrachill-events-tests' ) ) {
-			$this->registered_test_category = true;
-			\WP_Ability_Categories_Registry::get_instance()->register(
-				'extrachill-events-tests',
-				array(
-					'label'       => 'Extra Chill Events tests',
-					'description' => 'Test-only abilities for managed runtime validation.',
-				)
-			);
-		}
-		$ability = \WP_Abilities_Registry::get_instance()->register(
-			'extrachill/qualify-venue',
-			array(
-				'label'               => 'Qualify venue test',
-				'description'         => 'Returns the controlled qualification result.',
-				'category'            => 'extrachill-events-tests',
-				'input_schema'        => array(
-					'type'       => 'object',
-					'properties' => array(
-						'url' => array( 'type' => 'string' ),
+	/** Serve one page for every request to the source and let the scraper find these events. */
+	private function serve_source( string $body, array $events = array(), int $status = 200 ): void {
+		add_filter(
+			'pre_http_request',
+			function () use ( $body, $status ): array {
+				++$this->requests;
+				return array(
+					'headers'  => array(),
+					'body'     => $body,
+					'response' => array(
+						'code'    => $status,
+						'message' => '',
 					),
-					'required'   => array( 'url' ),
-				),
-				'execute_callback'    => static fn( array $input ) => $GLOBALS['ec_test_ability_result'],
-				'permission_callback' => '__return_true',
-			)
+					'cookies'  => array(),
+					'filename' => null,
+				);
+			}
 		);
-		if ( null === $ability ) {
-			throw new \RuntimeException( 'Failed to register the controlled qualification ability.' );
-		}
+		// Keep the installed ability's admin-only gate.
+		$this->replace_ability(
+			'data-machine-events/test-event-scraper',
+			static fn(): array => array(
+				'success'         => array() !== $events,
+				'extraction_info' => array(
+					'extraction_method'         => 'jsonld',
+					'source_type'               => 'universal_web_scraper',
+					'payload_type'              => 'event',
+					'extracted_packet_count'    => count( $events ),
+					'unique_source_event_count' => count( $events ),
+				),
+				'event_data'      => array( 'items' => $events ),
+			),
+			array( 'permission_callback' => static fn(): bool => current_user_can( 'manage_options' ) )
+		);
 	}
 
-	private function seed_paused_flow( int $flow_id ): void {
-		$this->gateway->seed(
-			$flow_id,
-			array(),
+	private function add_paused_flow(): int {
+		return $this->add_flow(
+			'Paused venue',
 			array(
 				'interval'      => 'manual',
 				'paused_reason' => QualifyVerdict::EXTRACTION_GAP,
+			),
+			self::URL
+		);
+	}
+
+	/** Queue a recheck and let Action Scheduler run it. */
+	private function run_recheck( int $flow_id, string $verdict, int $consecutive_failures ): void {
+		$this->assertSame( 0, get_current_user_id() );
+		$action_id = as_schedule_single_action(
+			time(),
+			QualifyRecheckHandler::HOOK,
+			array(
+				array(
+					'flow_id'              => $flow_id,
+					'url'                  => self::URL,
+					'verdict'              => $verdict,
+					'consecutive_failures' => $consecutive_failures,
+				),
+			),
+			QualifyRecheckHandler::GROUP
+		);
+		\ActionScheduler::runner()->process_action( $action_id );
+		$this->assertSame( \ActionScheduler_Store::STATUS_COMPLETE, \ActionScheduler::store()->get_status( (string) $action_id ) );
+	}
+
+	/** @return \ActionScheduler_Action[] Rechecks waiting to run. */
+	private function pending_rechecks(): array {
+		return array_values(
+			as_get_scheduled_actions(
+				array(
+					'hook'     => 'dme/qualify_recheck',
+					'group'    => 'dme_qualify',
+					'status'   => \ActionScheduler_Store::STATUS_PENDING,
+					'per_page' => -1,
+				)
 			)
 		);
+	}
+
+	private function scheduling( int $flow_id ): array {
+		return ( new Flows() )->get_flow( $flow_id )['scheduling_config'];
+	}
+
+	private function run_count( int $flow_id ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE flow_id = %s', $wpdb->prefix . 'datamachine_jobs', (string) $flow_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads stored jobs.
+	}
+
+	/** Assert a recheck changes no flow. */
+	private function assert_no_flow_writes( callable $recheck ): void {
+		$queries = $this->record_queries( 'datamachine_flows' );
+		$recheck();
+		$writes = array_filter( $queries->getArrayCopy(), static fn( string $query ): bool => 1 === preg_match( '/^\s*(INSERT|UPDATE|REPLACE|DELETE)/i', $query ) );
+		$this->assertSame( array(), $writes );
 	}
 
 	public function test_qualified_structured_triggers_resume(): void {
-		$this->seed_paused_flow( 42 );
-		$GLOBALS['ec_test_ability_result'] = array(
-			'verdict'     => QualifyVerdict::QUALIFIED_STRUCTURED,
-			'event_count' => 8,
-		);
-
-		QualifyRecheckHandler::handle(
-			array(
-				'flow_id'              => 42,
-				'url'                  => 'https://example.com/events',
-				'verdict'              => QualifyVerdict::EXTRACTION_GAP,
-				'consecutive_failures' => 0,
+		$flow_id = $this->add_paused_flow();
+		$this->serve_source(
+			self::GAP_PAGE,
+			array_map(
+				static fn( int $day ): array => array(
+					'title'     => "Show $day",
+					'startDate' => "2030-01-0$day",
+				),
+				range( 1, 8 )
 			)
 		);
 
-		$this->assertSame( 'daily', $this->gateway->flows[42]['scheduling_config']['interval'] );
-		$this->assertCount( 1, $this->gateway->calls_to( 'run_flow' ), 'Resume starts a run through Data Machine' );
-		$this->assertEmpty( $GLOBALS['ec_test_action_scheduler'], 'No reschedule on resume' );
+		$this->run_recheck( $flow_id, QualifyVerdict::EXTRACTION_GAP, 0 );
+
+		$scheduling = $this->scheduling( $flow_id );
+		$this->assertSame( 'daily', $scheduling['interval'] );
+		$this->assertArrayNotHasKey( 'paused_reason', $scheduling );
+		$this->assertTrue( $scheduling['resumed_by_qualify'] );
+		$this->assertSame( 1, $this->run_count( $flow_id ), 'Resume starts a run through Data Machine' );
+		$this->assertSame( array(), $this->pending_rechecks(), 'No reschedule on resume' );
 	}
 
 	public function test_still_failing_reschedules_with_incremented_failures(): void {
-		$this->seed_paused_flow( 43 );
-		$GLOBALS['ec_test_ability_result'] = array(
-			'verdict' => QualifyVerdict::EXTRACTION_GAP,
-		);
+		$flow_id = $this->add_paused_flow();
+		$this->serve_source( self::GAP_PAGE );
 
-		QualifyRecheckHandler::handle(
+		$this->run_recheck( $flow_id, QualifyVerdict::EXTRACTION_GAP, 2 );
+
+		$pending = $this->pending_rechecks();
+		$this->assertCount( 1, $pending );
+		$this->assertSame(
 			array(
-				'flow_id'              => 43,
-				'url'                  => 'https://example.com/events',
+				'flow_id'              => $flow_id,
+				'url'                  => self::URL,
 				'verdict'              => QualifyVerdict::EXTRACTION_GAP,
-				'consecutive_failures' => 2,
-			)
+				'consecutive_failures' => 3,
+			),
+			$pending[0]->get_args()[0]
 		);
+		$this->assertSame( 0, $this->run_count( $flow_id ) );
+	}
 
-		$this->assertCount( 1, $GLOBALS['ec_test_action_scheduler'] );
-		$scheduled = $GLOBALS['ec_test_action_scheduler'][0];
-		$this->assertSame( 'dme/qualify_recheck', $scheduled['hook'] );
-		$this->assertSame( 'dme_qualify', $scheduled['group'] );
-		$this->assertSame( 3, $scheduled['args'][0]['consecutive_failures'] );
+	/** The verdict comes from this inspection, not from the one that paused the flow. */
+	public function test_different_verdict_updates_reason_and_reschedules(): void {
+		$flow_id = $this->add_paused_flow();
+		$this->serve_source( 'Forbidden', array(), 403 );
+
+		$this->run_recheck( $flow_id, QualifyVerdict::EXTRACTION_GAP, 0 );
+
+		$this->assertSame( QualifyVerdict::BOT_BLOCKED, $this->scheduling( $flow_id )['paused_reason'] );
+		$pending = $this->pending_rechecks();
+		$this->assertCount( 1, $pending );
+		$this->assertSame( QualifyVerdict::BOT_BLOCKED, $pending[0]->get_args()[0]['verdict'] );
 	}
 
 	public function test_permanent_verdict_stops_rescheduling(): void {
-		$this->seed_paused_flow( 44 );
-		$GLOBALS['ec_test_ability_result'] = array(
-			'verdict' => QualifyVerdict::RESERVATION_ONLY,
-		);
+		$flow_id = $this->add_paused_flow();
+		$this->serve_source( self::RESERVATION_PAGE );
 
-		QualifyRecheckHandler::handle(
-			array(
-				'flow_id'              => 44,
-				'url'                  => 'https://example.com/events',
-				'verdict'              => QualifyVerdict::UNREACHABLE,
-				'consecutive_failures' => 0,
-			)
-		);
+		$this->run_recheck( $flow_id, QualifyVerdict::UNREACHABLE, 0 );
 
-		$this->assertEmpty( $GLOBALS['ec_test_action_scheduler'] );
-		$this->assertSame( QualifyVerdict::RESERVATION_ONLY, $this->gateway->flows[44]['scheduling_config']['paused_reason'] );
+		$this->assertSame( array(), $this->pending_rechecks() );
+		$this->assertSame( QualifyVerdict::RESERVATION_ONLY, $this->scheduling( $flow_id )['paused_reason'] );
 	}
 
 	public function test_unpaused_flow_is_noop(): void {
-		// Flow is no longer paused — handler must short-circuit.
-		$this->gateway->seed( 45, array(), array( 'interval' => 'daily' ), 'Already unpaused' );
+		$flow_id = $this->add_flow( 'Already unpaused', array( 'interval' => 'daily' ), self::URL );
+		$this->serve_source( self::GAP_PAGE );
 
-		QualifyRecheckHandler::handle(
-			array(
-				'flow_id'              => 45,
-				'url'                  => 'https://example.com/events',
-				'verdict'              => QualifyVerdict::EXTRACTION_GAP,
-				'consecutive_failures' => 0,
-			)
-		);
+		$this->assert_no_flow_writes( fn() => $this->run_recheck( $flow_id, QualifyVerdict::EXTRACTION_GAP, 0 ) );
 
-		$this->assertEmpty( $GLOBALS['ec_test_action_scheduler'] );
-		$this->assertEmpty( $this->gateway->writes() );
+		$this->assertSame( array(), $this->pending_rechecks() );
+		$this->assertSame( 0, $this->requests );
 	}
 
 	public function test_consecutive_failures_threshold_flags_stale(): void {
-		$this->seed_paused_flow( 46 );
-		$GLOBALS['ec_test_ability_result'] = array(
-			'verdict' => QualifyVerdict::EXTRACTION_GAP,
-		);
+		$flow_id = $this->add_paused_flow();
+		$this->serve_source( self::GAP_PAGE );
 
-		// consecutive_failures=5 + this run = 6 → at threshold.
-		QualifyRecheckHandler::handle(
-			array(
-				'flow_id'              => 46,
-				'url'                  => 'https://example.com/events',
-				'verdict'              => QualifyVerdict::EXTRACTION_GAP,
-				'consecutive_failures' => 5,
-			)
-		);
+		// Five earlier failures plus this run reach the threshold of 6.
+		$this->run_recheck( $flow_id, QualifyVerdict::EXTRACTION_GAP, 5 );
 
-		$this->assertSame( 6, $this->gateway->flows[46]['scheduling_config']['stale_flag']['consecutive_failures'] );
-		$this->assertEmpty( $GLOBALS['ec_test_action_scheduler'], 'No reschedule after stale flag' );
+		$this->assertSame( 6, $this->scheduling( $flow_id )['stale_flag']['consecutive_failures'] );
+		$this->assertSame( array(), $this->pending_rechecks(), 'No reschedule after stale flag' );
 	}
 
 	public function test_missing_flow_is_noop(): void {
-		// No flow seeded — handler should bail without errors.
-		QualifyRecheckHandler::handle(
-			array(
-				'flow_id'              => 999,
-				'url'                  => 'https://example.com/events',
-				'verdict'              => QualifyVerdict::EXTRACTION_GAP,
-				'consecutive_failures' => 0,
-			)
-		);
+		$this->serve_source( self::GAP_PAGE );
 
-		$this->assertEmpty( $GLOBALS['ec_test_action_scheduler'] );
-		$this->assertEmpty( $this->gateway->writes() );
+		$this->assert_no_flow_writes( fn() => $this->run_recheck( 999999, QualifyVerdict::EXTRACTION_GAP, 0 ) );
+
+		$this->assertSame( array(), $this->pending_rechecks() );
+		$this->assertSame( 0, $this->requests );
 	}
 
 	public function test_invalid_payload_is_noop(): void {
-		QualifyRecheckHandler::handle( array() );
-		QualifyRecheckHandler::handle( 'not-an-array' );
-		$this->assertEmpty( $GLOBALS['ec_test_action_scheduler'] );
+		$this->assert_no_flow_writes(
+			static function (): void {
+				QualifyRecheckHandler::handle( array() );
+				QualifyRecheckHandler::handle( 'not-an-array' );
+			}
+		);
+		$this->assertSame( array(), $this->pending_rechecks() );
 	}
 }

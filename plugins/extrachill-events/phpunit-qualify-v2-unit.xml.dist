@@ -81,6 +81,11 @@
 			<exclude>tests/Unit/Core/LocalSceneDigestGuestTest.php</exclude>
 			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
 			<exclude>tests/Unit/Core/QualifyFingerprinterScraperPermissionTest.php</exclude>
+			<exclude>tests/Unit/Core/DataMachineEventsConfigurationTest.php</exclude>
+			<exclude>tests/Unit/Core/QualifyRecheckHandlerTest.php</exclude>
+			<exclude>tests/Unit/Core/QualifyStatsReportTest.php</exclude>
+			<exclude>tests/Unit/Core/QualifyDigestSystemTaskTest.php</exclude>
+			<exclude>tests/Unit/Core/QualifyDigestAbilityTest.php</exclude>
 			<!-- Pure-PHP tests with file-level WP doubles that collide when
 			     loaded in one process; each runs in its own host suite
 			     declared in homeboy.json. -->
@@ -92,8 +97,6 @@
 			<file>tests/Unit/Abilities/VenueQualificationHeadlessRetryTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationBoundedProbeTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationDetailFollowTest.php</file>
-			<file>tests/Unit/Abilities/EventSubmissionExecuteDirectAuthContextTest.php</file>
-			<file>tests/Unit/Abilities/EventSubmissionWorkflowStepShapeTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionResubmitIdentityTest.php</file>
 			<file>tests/Unit/Abilities/OneClickApproveTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionFlyerOnlyTest.php</file>
