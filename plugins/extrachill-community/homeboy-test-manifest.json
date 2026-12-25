@@ -10,9 +10,6 @@
     "tests/concert-history-dependency-absent-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/local-scene-digest-settings-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/optional-ability-input-defaults-smoke.php": {
       "environment": "standalone-php"
     },
