@@ -87,6 +87,17 @@ jobs:
         run: php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
       - name: PHPUnit suite coverage check
         run: php plugins/extrachill-network/tests/phpunit-suite-coverage-smoke.php
+      # Reads the title from the API, so a re-run sees an edited one.
+      - name: PR title releases the code it ships
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          PR_TITLE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title)" node tools/check-release-title.mjs
+      - name: PR title checker tests
+        run: node --test tools/tests/check-release-title.test.mjs
       - name: PHP floor is consistent across the monorepo
         run: node --test tools/tests/php-floor.test.mjs
       - name: Deploy and server artifacts
