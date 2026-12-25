@@ -11,14 +11,10 @@
 
 // phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- Test fixtures use plain filesystem calls.
 
-use PHPUnit\Framework\TestCase;
-
-require_once dirname( __DIR__, 2 ) . '/inc/blocks-directory.php';
-
 /**
  * Block directory resolution.
  */
-class BlocksDirectoryTest extends TestCase {
+class BlocksDirectoryTest extends WP_UnitTestCase {
 
 	/**
 	 * Temporary plugin root.
@@ -30,8 +26,8 @@ class BlocksDirectoryTest extends TestCase {
 	/**
 	 * Create an empty plugin root with src/blocks.
 	 */
-	protected function setUp(): void {
-		wp_stubs_reset();
+	public function set_up(): void {
+		parent::set_up();
 		$this->root = sys_get_temp_dir() . '/ec-content-blocks-' . uniqid( '', true );
 		mkdir( $this->root . '/src/blocks', 0777, true );
 	}
@@ -39,12 +35,13 @@ class BlocksDirectoryTest extends TestCase {
 	/**
 	 * Remove the temporary plugin root.
 	 */
-	protected function tearDown(): void {
+	public function tear_down(): void {
 		@rmdir( $this->root . '/build/blocks' );
 		@rmdir( $this->root . '/build' );
 		@rmdir( $this->root . '/src/blocks' );
 		@rmdir( $this->root . '/src' );
 		@rmdir( $this->root );
+		parent::tear_down();
 	}
 
 	/**

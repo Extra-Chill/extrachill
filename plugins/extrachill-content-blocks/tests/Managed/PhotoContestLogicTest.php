@@ -3,7 +3,7 @@
  * Photo Contest business-logic tests.
  *
  * Exercises the canonical domain logic in inc/photo-contest/ against the
- * in-memory WordPress stubs: email-gated submission with dedup/honeypot/
+ * real WordPress: email-gated submission with dedup/honeypot/
  * window enforcement, status-coded WP_Error failures, the photo storage
  * short-circuit filter seam, the dedicated photo_contest newsletter context,
  * vote keying on the shared image_vote comment backend, moderation
@@ -12,14 +12,12 @@
  * @package ExtraChillContentBlocks
  */
 
-use PHPUnit\Framework\TestCase;
+require_once dirname( __DIR__ ) . '/support/PhotoContestTestCase.php';
 
 /**
  * Photo contest business logic.
  */
-class PhotoContestLogicTest extends TestCase {
-
-	private const CONTEST_ID = 'contest-1729000000000-123456';
+class PhotoContestLogicTest extends PhotoContestTestCase {
 
 	/**
 	 * Temp files created for duplicate-photo hashing, cleaned up per test.
@@ -28,17 +26,14 @@ class PhotoContestLogicTest extends TestCase {
 	 */
 	private array $tempFiles = array();
 
-	protected function setUp(): void {
-		wp_stubs_reset();
-	}
-
-	protected function tearDown(): void {
+	public function tear_down(): void {
 		foreach ( $this->tempFiles as $path ) {
 			if ( is_file( $path ) ) {
 				unlink( $path );
 			}
 		}
 		$this->tempFiles = array();
+		parent::tear_down();
 	}
 
 	/**
@@ -67,62 +62,6 @@ class PhotoContestLogicTest extends TestCase {
 		$this->tempFiles[] = $path;
 
 		return $path;
-	}
-
-	/**
-	 * Create a contest post whose content contains a photo-contest block.
-	 *
-	 * @param array $attrs Extra block attributes merged over contestId.
-	 * @return int Post ID.
-	 */
-	private function createContestPost( array $attrs = array() ): int {
-		$post_id = wp_stubs_insert_post(
-			array(
-				'post_type'  => 'post',
-				'post_title' => 'Test Photo Contest',
-			)
-		);
-
-		// Business logic reads settings back out of post_content via
-		// parse_blocks; the stub resolves the token to this fixture.
-		$GLOBALS['wp_test_posts'][ $post_id ]->post_content = 'blocks:' . $post_id;
-		$GLOBALS['wp_test_blocks'][ $post_id ]              = array(
-			array(
-				'blockName' => 'extrachill/photo-contest',
-				'attrs'     => array_merge( array( 'contestId' => self::CONTEST_ID ), $attrs ),
-			),
-		);
-
-		return $post_id;
-	}
-
-	/**
-	 * Submit a valid entry, overriding any arg.
-	 *
-	 * @param int   $post_id   Contest post ID.
-	 * @param array $overrides Arg overrides.
-	 * @return array|WP_Error Submission result.
-	 */
-	private function submitEntry( int $post_id, array $overrides = array() ) {
-		return extrachill_content_blocks_photo_contest_submit_entry(
-			array_merge(
-				array(
-					'post_id'      => $post_id,
-					'contest_id'   => self::CONTEST_ID,
-					'email'        => 'ghoul@example.com',
-					'display_name' => 'Ghoul Friend',
-					'instagram'    => '@ghoulfriend',
-					'honeypot'     => '',
-					'file'         => array(
-						'name'     => 'entry.jpg',
-						'tmp_name' => '/tmp/phpXXXXXX',
-						'size'     => 1024 * 1024,
-						'error'    => 0,
-					),
-				),
-				$overrides
-			)
-		);
 	}
 
 	// ─── Vote keying ─────────────────────────────────────────────────────────
@@ -158,20 +97,16 @@ class PhotoContestLogicTest extends TestCase {
 		$post_id = $this->createContestPost();
 
 		// Wrap the contest block inside a core/group container — editors do this.
-		$GLOBALS['wp_test_blocks'][ $post_id ] = array(
+		$this->setBlocks(
+			$post_id,
 			array(
-				'blockName'   => 'core/group',
-				'attrs'       => array(),
-				'innerBlocks' => array(
-					array(
-						'blockName' => 'extrachill/photo-contest',
-						'attrs'     => array(
-							'contestId'      => self::CONTEST_ID,
-							'votingClosesAt' => '2026-10-24 22:00',
-						),
-					),
+				array(
+					'blockName'    => 'core/group',
+					'attrs'        => array(),
+					'innerBlocks'  => array( $this->contestBlock( array( 'votingClosesAt' => '2026-10-24 22:00' ) ) ),
+					'innerContent' => array( '<div class="wp-block-group">', null, '</div>' ),
 				),
-			),
+			)
 		);
 
 		$settings = extrachill_content_blocks_photo_contest_get_settings( $post_id, self::CONTEST_ID );
@@ -188,7 +123,7 @@ class PhotoContestLogicTest extends TestCase {
 	}
 
 	public function test_open_window_logic_uses_site_timezone_and_inclusive_boundary() {
-		$GLOBALS['wp_test_timezone'] = 'America/New_York';
+		update_option( 'timezone_string', 'America/New_York' );
 		$open = '2026-10-24T19:00';
 		$timestamp = strtotime( '2026-10-24T23:00:00Z' );
 		$this->assertTrue( extrachill_content_blocks_photo_contest_has_opened( '' ) );
@@ -261,8 +196,7 @@ class PhotoContestLogicTest extends TestCase {
 	public function test_manual_close_and_reopen_enforce_both_phases() {
 		$post_id = $this->createContestPost( array( 'showFinalists' => true ) );
 		$entry_id = $this->submitEntry( $post_id )['entry']['id'];
-		extrachill_content_blocks_register_photo_contest_set_phase_ability();
-		wp_stubs_set_user_caps( array( 'edit_others_posts' ) );
+		$this->signIn( 'editor' );
 		$ability = wp_get_ability( 'extrachill/photo-contest-set-phase' );
 		foreach ( array( 'entries', 'voting' ) as $phase ) {
 			$input = array( 'post_id' => $post_id, 'contest_id' => self::CONTEST_ID, 'phase' => $phase, 'closed' => true );
@@ -292,7 +226,7 @@ class PhotoContestLogicTest extends TestCase {
 	}
 
 	public function test_manual_close_uses_earlier_cutoff_and_reopen_keeps_schedule() {
-		$GLOBALS['wp_test_timezone'] = 'America/New_York';
+		update_option( 'timezone_string', 'America/New_York' );
 		$scheduled = '2026-10-24T20:00';
 		$cutoff = extrachill_content_blocks_photo_contest_time( $scheduled );
 		$post_id = $this->createContestPost( array( 'entriesCloseAt' => $scheduled, 'votingClosesAt' => $scheduled ) );
@@ -315,22 +249,23 @@ class PhotoContestLogicTest extends TestCase {
 	public function test_phase_ability_permissions_validation_and_contest_isolation() {
 		$post_id = $this->createContestPost();
 		$other_post = $this->createContestPost();
-		$GLOBALS['wp_test_blocks'][ $post_id ][] = array( 'blockName' => 'extrachill/photo-contest', 'attrs' => array( 'contestId' => 'other' ) );
-		extrachill_content_blocks_register_photo_contest_set_phase_ability();
+		$this->setBlocks( $post_id, array( $this->contestBlock(), $this->contestBlock( array( 'contestId' => 'other' ) ) ) );
 		$ability = wp_get_ability( 'extrachill/photo-contest-set-phase' );
 		$input = array( 'post_id' => $post_id, 'contest_id' => self::CONTEST_ID, 'phase' => 'entries', 'closed' => true );
-		foreach ( array( array(), array( 'edit_posts' ) ) as $caps ) {
-			wp_stubs_set_user_caps( $caps );
+		foreach ( array( 'subscriber', 'author' ) as $role ) {
+			$this->signIn( $role );
 			$this->assertSame( 'ability_invalid_permissions', $ability->execute( $input )->get_error_code() );
 		}
-		wp_stubs_set_user_caps( array( 'edit_others_posts' ) );
+		$this->signIn( 'editor' );
 		$this->assertFalse( is_wp_error( $ability->execute( $input ) ) );
 		$this->assertFalse( $ability->get_meta()['annotations']['destructive'] );
 		$this->assertFalse( $ability->get_meta()['annotations']['readonly'] );
 		$this->assertFalse( extrachill_content_blocks_photo_contest_get_settings( $post_id, 'other' )['entries_manually_closed'] );
 		$this->assertFalse( extrachill_content_blocks_photo_contest_get_settings( $other_post, self::CONTEST_ID )['entries_manually_closed'] );
 		$this->assertDomainError( $ability->execute( array_merge( $input, array( 'contest_id' => 'missing' ) ) ), 'contest_not_found', 404 );
-		$this->assertDomainError( $ability->execute( array_merge( $input, array( 'phase' => 'invalid' ) ) ), 'invalid_phase', 400 );
+		// Core's schema check stops an unknown phase before the domain sees it.
+		$this->assertSame( 'ability_invalid_input', $ability->execute( array_merge( $input, array( 'phase' => 'invalid' ) ) )->get_error_code() );
+		$this->assertDomainError( extrachill_content_blocks_photo_contest_set_phase_ability_execute( array_merge( $input, array( 'phase' => 'invalid' ) ) ), 'invalid_phase', 400 );
 	}
 
 	// ─── Submission ──────────────────────────────────────────────────────────
@@ -394,8 +329,7 @@ class PhotoContestLogicTest extends TestCase {
 		$guest = $this->submitEntry( $post_id, array( 'email' => '' ) );
 		$this->assertDomainError( $guest, 'invalid_email', 400 );
 
-		wp_stubs_set_user_caps( array( 'edit_others_posts' ) );
-		$GLOBALS['wp_test_user_id'] = 38;
+		$editor_id = $this->signIn( 'editor' );
 
 		$first  = $this->submitEntry( $post_id, array( 'email' => '' ) );
 		$second = $this->submitEntry(
@@ -405,12 +339,11 @@ class PhotoContestLogicTest extends TestCase {
 				'display_name' => 'Second Ghoul',
 			)
 		);
-		unset( $GLOBALS['wp_test_user_id'] );
 
 		$this->assertFalse( is_wp_error( $first ) );
 		$this->assertFalse( is_wp_error( $second ), 'Email-less team entries do not dedupe against each other.' );
 		$this->assertSame( '', get_post_meta( $first['entry']['id'], EXTRACHILL_PHOTO_CONTEST_META_EMAIL, true ) );
-		$this->assertSame( 38, (int) get_post_meta( $first['entry']['id'], '_photo_contest_added_by', true ) );
+		$this->assertSame( $editor_id, (int) get_post_meta( $first['entry']['id'], '_photo_contest_added_by', true ) );
 	}
 
 	/**
@@ -566,14 +499,8 @@ class PhotoContestLogicTest extends TestCase {
 	public function test_store_photo_filter_short_circuits_storage() {
 		$post_id = $this->createContestPost();
 
-		// An earlier (lower-priority) filter wins over the default test store.
-		$fixture_id = wp_stubs_insert_post(
-			array(
-				'post_type'   => 'attachment',
-				'post_status' => 'inherit',
-				'post_parent' => $post_id,
-			)
-		);
+		// An earlier (lower-priority) filter wins over the test case's store.
+		$fixture_id = self::factory()->attachment->create_object( 'fixture.jpg', $post_id, array( 'post_mime_type' => 'image/jpeg' ) );
 		add_filter(
 			'extrachill_content_blocks_photo_contest_store_photo',
 			static fn( $stored ) => $stored ?? $fixture_id,
@@ -588,26 +515,41 @@ class PhotoContestLogicTest extends TestCase {
 
 	public function test_store_photo_filter_can_short_circuit_with_a_wp_error() {
 		$post_id = $this->createContestPost();
-
-		$result = $this->submitEntry(
-			$post_id,
-			array(
-				'file' => array(
-					'name'                => 'entry.jpg',
-					'tmp_name'            => '/tmp/phpXXXXXX',
-					'size'                => 1024,
-					'error'               => 0,
-					'force_store_failure' => true,
-				),
-			)
+		add_filter(
+			'extrachill_content_blocks_photo_contest_store_photo',
+			static fn() => new WP_Error( 'upload_failed', 'The disk is full.', array( 'status' => 400 ) ),
+			5
 		);
 
+		$result = $this->submitEntry( $post_id );
+
 		$this->assertDomainError( $result, 'upload_failed', 400 );
+		$this->assertSame( 'The disk is full.', $result->get_error_message() );
 		$this->assertSame(
 			array(),
 			extrachill_content_blocks_photo_contest_get_entries( $post_id, self::CONTEST_ID, true ),
 			'A storage failure stores no entry.'
 		);
+	}
+
+	public function test_real_storage_refuses_a_file_that_was_not_uploaded() {
+		$post_id = $this->createContestPost();
+		remove_filter( 'extrachill_content_blocks_photo_contest_store_photo', array( $this, 'store_photo' ) );
+
+		$result = $this->submitEntry(
+			$post_id,
+			array(
+				'file' => array(
+					'name'     => 'entry.jpg',
+					'tmp_name' => $this->createTempPhoto( 'not-an-http-upload' ),
+					'size'     => 18,
+					'error'    => 0,
+				),
+			)
+		);
+
+		$this->assertDomainError( $result, 'upload_failed', 400 );
+		$this->assertSame( array(), extrachill_content_blocks_photo_contest_get_entries( $post_id, self::CONTEST_ID, true ) );
 	}
 
 	public function test_store_photo_is_not_pluggable() {
@@ -629,7 +571,7 @@ class PhotoContestLogicTest extends TestCase {
 				'email'   => 'ghoul@example.com',
 				'context' => 'photo_contest',
 			),
-			end( $GLOBALS['wp_test_subscriptions'] ),
+			end( $this->subscriptions ),
 			'Entry subscribe uses the dedicated photo_contest integration, not image_voting.'
 		);
 	}
@@ -651,7 +593,7 @@ class PhotoContestLogicTest extends TestCase {
 				'email'   => 'voter@example.com',
 				'context' => 'photo_contest',
 			),
-			end( $GLOBALS['wp_test_subscriptions'] ),
+			end( $this->subscriptions ),
 			'Vote subscribe uses the dedicated photo_contest integration.'
 		);
 	}
@@ -662,11 +604,11 @@ class PhotoContestLogicTest extends TestCase {
 		$result = extrachill_content_blocks_process_image_vote( $post_id, 'block-123-456', 'voter@example.com' );
 
 		$this->assertTrue( $result['success'] );
-		$this->assertSame( 'image_voting', end( $GLOBALS['wp_test_subscriptions'] )['context'] );
+		$this->assertSame( 'image_voting', end( $this->subscriptions )['context'] );
 	}
 
 	public function test_photo_contest_newsletter_integration_is_registered() {
-		$integrations = extrachill_content_blocks_photo_contest_register_newsletter_integration( array() );
+		$integrations = apply_filters( 'newsletter_form_integrations', array() );
 
 		$this->assertArrayHasKey( 'photo_contest', $integrations );
 		$this->assertSame( 'photo_contest_list_id', $integrations['photo_contest']['list_id_key'] );
@@ -903,12 +845,7 @@ class PhotoContestLogicTest extends TestCase {
 	}
 
 	public function test_hide_rejects_non_entry_attachments_with_404() {
-		$attachment_id = wp_stubs_insert_post(
-			array(
-				'post_type'   => 'attachment',
-				'post_status' => 'inherit',
-			)
-		);
+		$attachment_id = self::factory()->attachment->create_object( 'other.jpg', 0, array( 'post_mime_type' => 'image/jpeg' ) );
 
 		$result = extrachill_content_blocks_photo_contest_set_entry_hidden( $attachment_id, true );
 		$this->assertDomainError( $result, 'entry_not_found', 404 );
@@ -1002,7 +939,7 @@ class PhotoContestLogicTest extends TestCase {
 	public function test_render_config_adds_flag_and_nonce_for_moderators_only() {
 		$post_id = $this->createContestPost();
 
-		wp_stubs_set_user_caps( array( 'edit_others_posts' ) );
+		$this->signIn( 'editor' );
 		$moderator = extrachill_content_blocks_photo_contest_render_config(
 			array( 'contestId' => self::CONTEST_ID ),
 			$post_id
@@ -1012,7 +949,7 @@ class PhotoContestLogicTest extends TestCase {
 		$this->assertNotSame( '', $moderator['restNonce'] );
 
 		// A logged-in non-moderator gets the anonymous config too.
-		wp_stubs_set_user_caps( array( 'read' ) );
+		$this->signIn( 'subscriber' );
 		$subscriber = extrachill_content_blocks_photo_contest_render_config(
 			array( 'contestId' => self::CONTEST_ID ),
 			$post_id
@@ -1036,7 +973,7 @@ class PhotoContestLogicTest extends TestCase {
 
 		$result = extrachill_content_blocks_photo_contest_og_overrides( $og, $post_id, $entry_id );
 
-		$this->assertStringContainsString( 'entry-' . $entry_id, $result['og:image'], 'OG image becomes the entrant photo.' );
+		$this->assertSame( wp_get_attachment_url( $entry_id ), $result['og:image'], 'OG image becomes the entrant photo.' );
 		$this->assertSame( 'Vote for Ghoul Friend!', $result['og:title'] );
 		$this->assertStringContainsString( 'entry=' . $entry_id, $result['og:url'] );
 		$this->assertArrayNotHasKey( 'og:image:width', $result, 'Stale featured-image dimensions are dropped.' );
@@ -1050,19 +987,10 @@ class PhotoContestLogicTest extends TestCase {
 		extrachill_content_blocks_photo_contest_set_entry_hidden( $entry_id, true );
 		$this->assertSame( $og, extrachill_content_blocks_photo_contest_og_overrides( $og, $post_id, $entry_id ) );
 
-		$other_post = wp_stubs_insert_post( array( 'post_type' => 'post' ) );
+		$other_post = self::factory()->post->create();
 		$this->assertSame( $og, extrachill_content_blocks_photo_contest_og_overrides( $og, $other_post, $entry_id ) );
 
 		$this->assertSame( $og, extrachill_content_blocks_photo_contest_og_overrides( $og, $post_id, 999999 ) );
-	}
-
-	private function participantEvents(): array {
-		return array_values(
-			array_map(
-				static fn( $call ) => $call['args'][0],
-				array_filter( $GLOBALS['wp_test_actions'] ?? array(), static fn( $call ) => 'extrachill_content_blocks_photo_contest_participant' === $call['hook'] )
-			)
-		);
 	}
 
 	public function test_entry_and_first_vote_fire_participant_event_once_per_email() {
@@ -1075,7 +1003,7 @@ class PhotoContestLogicTest extends TestCase {
 		extrachill_content_blocks_photo_contest_process_vote( $post_id, self::CONTEST_ID, $a_id, 'fan@example.com' );
 		extrachill_content_blocks_photo_contest_process_vote( $post_id, self::CONTEST_ID, $b_id, 'fan@example.com' );
 
-		$events = $this->participantEvents();
+		$events = $this->participant_events;
 		$this->assertSame( array( 'entrant', 'entrant', 'voter' ), array_column( $events, 'role' ) );
 		$this->assertSame( 'fan@example.com', $events[2]['email'] );
 		$this->assertSame( $a_id, $events[2]['entry_id'] );
@@ -1083,10 +1011,10 @@ class PhotoContestLogicTest extends TestCase {
 	}
 
 	public function test_team_entry_without_email_fires_no_event() {
-		wp_stubs_set_user_caps( array( 'edit_others_posts' => true ) );
+		$this->signIn( 'editor' );
 		$post_id = $this->createContestPost();
 		$this->submitEntry( $post_id, array( 'email' => '' ) );
-		$this->assertSame( array(), $this->participantEvents() );
+		$this->assertSame( array(), $this->participant_events );
 	}
 
 	public function test_welcome_message_per_role_and_off_when_empty() {
@@ -1105,7 +1033,7 @@ class PhotoContestLogicTest extends TestCase {
 		$this->assertSame( 'https://example.com/c/?entry=5', $m['context']['cta_url'] );
 		$this->assertSame( 'Vampire <Elvis>', $m['context']['recipient_name'] );
 		$this->assertStringContainsString( 'Hi Vampire &lt;Elvis&gt;!', $m['context']['body_html'] );
-		$this->assertStringContainsString( '<a href="https://example.com/c/?entry=5">', $m['context']['body_html'] );
+		$this->assertStringContainsString( '<a href="https://example.com/c/?entry=5" rel="nofollow">https://example.com/c/?entry=5</a>', $m['context']['body_html'] );
 		$this->assertSame( 2, substr_count( $m['context']['body_html'], '<p>' ) );
 
 		$v = extrachill_content_blocks_photo_contest_welcome_message( $settings, array( 'role' => 'voter', 'email' => 'v@example.com' ), $entry, 'https://example.com/c/' );
@@ -1138,21 +1066,29 @@ class PhotoContestLogicTest extends TestCase {
 
 	public function test_participants_resolve_to_an_account_through_the_platform_primitive() {
 		$calls = array();
-		wp_register_ability(
-			'extrachill/resolve-account-by-email',
-			array(
-				'execute_callback'    => static function ( $input ) use ( &$calls ) {
+		add_action(
+			'wp_before_execute_ability',
+			static function ( $name, $input ) use ( &$calls ) {
+				if ( 'extrachill/resolve-account-by-email' === $name ) {
 					$calls[] = $input;
-					return array( 'user_id' => 9, 'claim_url' => 'https://community.example.com/claim?key=k' );
-				},
-				'permission_callback' => '__return_true',
-			)
+				}
+			},
+			10,
+			2
 		);
-		$this->assertSame( 'https://community.example.com/claim?key=k', extrachill_content_blocks_photo_contest_resolve_account( 'new@example.com' ) );
-		extrachill_content_blocks_photo_contest_ensure_account( array( 'email' => 'new@example.com' ) );
+
+		$claim_url = extrachill_content_blocks_photo_contest_resolve_account( 'claimant@example.com' );
+		extrachill_content_blocks_photo_contest_ensure_account( array( 'email' => 'claimant@example.com' ) );
+
+		$this->assertStringStartsWith( untrailingslashit( ec_get_site_url( 'community' ) ) . '/reset-password?action=reset&key=', $claim_url );
+		$this->assertSame( $claim_url, extrachill_content_blocks_photo_contest_resolve_account( 'claimant@example.com' ) );
 		$this->assertCount( 1, $calls, 'cached per request' );
 		$this->assertSame( 'photo_contest', $calls[0]['registration_source'] );
-		unset( $GLOBALS['wp_test_abilities']['extrachill/resolve-account-by-email'] );
+
+		$user = get_user_by( 'email', 'claimant@example.com' );
+		$this->assertInstanceOf( WP_User::class, $user );
+		$this->assertSame( 'photo_contest', get_user_meta( $user->ID, 'registration_source', true ) );
+		$this->assertSame( '1', get_user_meta( $user->ID, 'ec_unclaimed', true ) );
 	}
 
 	public function test_entrant_who_votes_gets_no_second_participant_event() {
@@ -1163,7 +1099,7 @@ class PhotoContestLogicTest extends TestCase {
 		// ghoul@example.com entered, then votes (case differs): no voter event.
 		$vote = extrachill_content_blocks_photo_contest_process_vote( $post_id, self::CONTEST_ID, (int) $b['entry']['id'], 'Ghoul@Example.com' );
 		$this->assertFalse( is_wp_error( $vote ) );
-		$this->assertSame( array( 'entrant', 'entrant' ), array_column( $this->participantEvents(), 'role' ) );
+		$this->assertSame( array( 'entrant', 'entrant' ), array_column( $this->participant_events, 'role' ) );
 	}
 
 	public function test_welcome_markdown_links_claim_placement_and_dropped_claim_copy() {
@@ -1180,7 +1116,7 @@ class PhotoContestLogicTest extends TestCase {
 		$this->assertStringNotContainsString( '>https://', $html, 'no raw URL text' );
 		$paras = explode( '</p>', $html );
 		$this->assertStringContainsString( 'Set your password</a>', $paras[1], 'claim line is the second paragraph' );
-		$this->assertStringContainsString( 'key=k&amp;login=a', $html );
+		$this->assertStringContainsString( 'key=k&#038;login=a', $html );
 
 		// Copy that places {claim_link} is dropped when there is no claim link.
 		$settings['welcome_entrant_body'] = "Hi.\n\n[Set a password]({claim_link}) to keep it.\n\nBye.";

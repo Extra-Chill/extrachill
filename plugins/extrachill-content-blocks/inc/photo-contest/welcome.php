@@ -171,7 +171,7 @@ function extrachill_content_blocks_photo_contest_resolve_account( $email ) {
 	$claim_urls[ $email ] = '';
 
 	// extrachill/resolve-account-by-email is owned by extrachill-users.
-	$resolve = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/resolve-account-by-email' ) : null;
+	$resolve = wp_has_ability( 'extrachill/resolve-account-by-email' ) ? wp_get_ability( 'extrachill/resolve-account-by-email' ) : null;
 	if ( ! $resolve ) {
 		return '';
 	}
