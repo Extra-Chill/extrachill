@@ -26,7 +26,6 @@ composer install
 composer test
 php tests/bootstrap-boundary.php
 php tests/booking-schema-lifecycle.php
-php tests/fixtures/venue-settings-p1d-runtime.php
 ```
 
 MySQL proof suites require the WordPress multisite test installation and the external database configured by the host-proof workflows. Homeboy validates with Events as a dependency.

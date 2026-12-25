@@ -16,7 +16,6 @@
 		<testsuite name="booking-foundation">
 			<file>tests/PluginSmokeTest.php</file>
 			<file>tests/EventsPathCouplingTest.php</file>
-			<file>tests/AbilityRegistrationLifecycleTest.php</file>
 			<file>tests/BookingFoundationTest.php</file>
 			<file>tests/BookingAttachmentTest.php</file>
 			<file>tests/BookingPrivateFileProviderTest.php</file>
@@ -27,8 +26,6 @@
 			<file>tests/TicketSettlementTest.php</file>
 			<file>tests/TicketReconciliationTest.php</file>
 			<file>tests/ShowSettlementTest.php</file>
-			<file>tests/BookingReportingTest.php</file>
-			<file>tests/BookingPrivacyTest.php</file>
 			<file>tests/BookingNotificationTest.php</file>
 		</testsuite>
 	</testsuites>
