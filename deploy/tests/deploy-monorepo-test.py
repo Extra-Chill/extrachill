@@ -205,7 +205,17 @@ class MonorepoDeployTest(unittest.TestCase):
         self.assertIs(release["concurrency"]["cancel-in-progress"], False)
         # Without prepared-ref a run is skipped as stale once main has moved.
         self.assertEqual(job["with"]["prepared-ref"],
-                         "${{ inputs.component == '' && github.ref == 'refs/heads/main' && 'main' || '' }}")
+                         "${{ github.ref == 'refs/heads/main' && 'main' || '' }}")
+        # A requested component that wasn't released fails the run.
+        confirm = release["jobs"]["confirm-component"]
+        self.assertEqual(confirm["needs"], "release")
+        for component, dry_run, released, fails in (
+            ("plugins/users", False, "true", False), ("plugins/users", False, "false", True),
+            ("plugins/users", False, "", True), ("plugins/users", True, "false", False), ("", False, "", False),
+        ):
+            self.assertEqual(expression(confirm["if"], **{
+                "inputs.component": component, "inputs.dry-run": dry_run,
+                "needs.release.outputs.released": released}) == "True", fails, (component, dry_run, released))
 
         def plan(event, run_id, message="", **inputs):
             context = {"github.event_name": event, "github.run_id": run_id, "github.event.head_commit.message": message,
