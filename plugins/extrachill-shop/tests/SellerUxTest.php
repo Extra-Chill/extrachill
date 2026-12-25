@@ -8,7 +8,9 @@
 namespace {
 	use PHPUnit\Framework\TestCase;
 
-	require_once __DIR__ . '/ShippingRecoveryTest.php';
+	require_once __DIR__ . '/fixtures/class-stripe-application-fee.php';
+	require_once __DIR__ . '/fixtures/merch-checkout-order.php';
+	require_once __DIR__ . '/fixtures/shippo-labels.php';
 	require_once __DIR__ . '/fixtures/ticket-wc-orders.php';
 	require_once __DIR__ . '/fixtures/class-stripe-refund.php';
 	require_once dirname( __DIR__ ) . '/inc/core/seller-storefront.php';
@@ -32,6 +34,30 @@ namespace {
 		function wpautop( $text ) {
 			return '<p>' . str_replace( "\n", "<br />\n", (string) $text ) . "</p>\n";
 		}
+	}
+
+	/** A paid merch order that can be put on hold by a dispute. */
+	final class DisputedMerchOrder {
+		public $meta   = array();
+		public $notes  = array();
+		public $status = 'processing';
+		public function get_total_refunded() { return 0.0; }
+		public function get_remaining_refund_amount() { return 25.0; }
+		public function get_id() { return 321; }
+		public function get_order_number() { return '321'; }
+		public function get_meta( $key ) { return $this->meta[ $key ] ?? ''; }
+		public function update_meta_data( $key, $value ) { $this->meta[ $key ] = $value; }
+		public function add_order_note( $note ) { $this->notes[] = $note; }
+		public function set_status( $status, $note = '' ) { $this->status = $status; $this->notes[] = $note; }
+		public function get_status() { return $this->status; }
+		public function save() {}
+		public function get_items( $type = 'line_item' ) { return array( new MerchCheckoutItem() ); }
+		public function get_total() { return 25; }
+		public function get_address( $type ) { return array( 'first_name' => 'Test', 'last_name' => 'Buyer', 'address_1' => '456 Destination', 'city' => 'Austin', 'state' => 'TX', 'postcode' => '78701', 'country' => 'US' ); }
+		public function get_date_created() { return null; }
+		public function get_billing_first_name() { return 'Test'; }
+		public function get_billing_last_name() { return 'Buyer'; }
+		public function get_billing_email() { return 'buyer@example.com'; }
 	}
 
 	final class SellerUxTest extends TestCase {
@@ -115,8 +141,8 @@ namespace {
 
 		// ── Disputed orders ────────────────────────────────────────────────────
 
-		private function disputed_order(): ShippingRecoveryOrder {
-			$order         = new ShippingRecoveryOrder();
+		private function disputed_order(): DisputedMerchOrder {
+			$order         = new DisputedMerchOrder();
 			$order->status = 'on-hold';
 			$order->meta   = array(
 				'_extrachill_stripe_account'      => 'acct_merch',
