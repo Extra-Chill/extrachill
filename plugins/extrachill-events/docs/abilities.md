@@ -1130,7 +1130,7 @@ Registration: [`QualifyDigestAbilities.php`](../inc/Abilities/QualifyDigestAbili
 - **Output:** `object {window_start: string, window_end: string, recipient: string, sent: boolean, dry_run: boolean, counts: object, body: string}`.
 - **Permission:** Always allowed by the callback (no authentication check).
 - **Exposure:** `show_in_rest: false`; API/CLI: none found.
-- **Side effects:** Unless dry-run, queues a digest email through `datamachine/send-email-queued` and logs the outcome.
+- **Side effects:** Unless dry-run, queues a digest email through `datamachine/send-email-queued` and logs the outcome. Data Machine only queues mail for an identified user or the system, so the weekly `QualifyDigestSystemTask` runs the ability as the system; for other callers without a user, the result is `sent: false`.
 
 ## Venue Qualification
 
@@ -1143,7 +1143,7 @@ Registration: [`VenueQualificationAbilities.php`](../inc/Abilities/VenueQualific
 - **Linked event pages:** The candidate walk fetches one page per candidate and follows no links. If it does not qualify the source, up to two of the listings that came back as raw HTML are probed again with up to eight detail-page follows each, so a calendar whose Event JSON-LD lives only on its show pages qualifies with the listing as `events_url`. The pass runs before the headless render retry and is recorded in `fingerprint.detail_follow_pass`; when it finds fewer events than the threshold, `qualify-stats` reports the source as an `extractor` cohort.
 - **Dice platforms:** `fingerprint.platforms_detected` lists `dice_fm` for any Dice link or widget, and also `dice_widget` when the page calls `DiceEventListWidget.create(`. Only `dice_widget` has a scraper extraction method, so an unqualified widget page is an `extractor` cohort and plain `dice.fm/event/` links are not.
 - **Output:** `object {qualified: boolean, verdict: string, events_url: string, method: string, event_count: integer, fingerprint: object, improvement_hint: string, agent_guidance: string, warnings: array<any>, production_context: object, repair_proposal: object | null}`.
-- **Permission:** `current_user_can('manage_options')`.
+- **Permission:** `current_user_can('manage_options')`. Scheduled rechecks (`dme/qualify_recheck`) have no user, so `QualifyRecheckHandler` grants permission for that one call through `QualifyFingerprinter::execute_trusted_ability()`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues` adapter; `wp extrachill venues requalify-pending` adapter; `wp extrachill venues requalify-flow` adapter.
 - **Side effects:** Fetches remote pages and runs extraction/qualification; may persist verdicts and use vision fallback.
 
