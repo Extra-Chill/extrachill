@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.102.0] - 2026-12-25
+
+### Added
+- review the daily submissions digest in one standing agent conversation
+
 ## [0.101.4] - 2026-12-24
 
 ### Fixed
