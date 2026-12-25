@@ -73,6 +73,12 @@ class AdventureAuthoringTest extends WP_UnitTestCase {
 	}
 
 	public function test_inner_markup_matches_block_save_output(): void {
+		// On multisite only super admins save unfiltered HTML; KSES reorders attributes for everyone else.
+		$super_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		update_site_option( 'site_admins', array() ); // The sandbox install stores a bare string here.
+		grant_super_admin( $super_admin );
+		wp_set_current_user( $super_admin );
+
 		$result  = extrachill_ai_adventure_create_ability_execute( $this->adventure );
 		$content = get_post( $result['post_id'] )->post_content;
 

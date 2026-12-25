@@ -5,6 +5,14 @@
   "extensions": {
     "wordpress": {
       "settings": {
+        "validation_dependencies": [
+          "../extrachill-network",
+          "../extrachill-api",
+          { "source_type": "github", "repo": "Automattic/agents-api", "slug": "agents-api" },
+          { "source_type": "wp.org", "slug": "ai-provider-for-openai" }
+        ],
+        "wp_codebox_multisite": true,
+        "wp_codebox_phpunit_bootstrap_mode": "managed",
         "wordpress_runtime_php_version": "8.5"
       }
     }
