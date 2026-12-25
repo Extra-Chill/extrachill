@@ -5,244 +5,152 @@
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable -- This isolated fixture intentionally declares WordPress test doubles.
+use DataMachineEvents\Core\Venue_Taxonomy;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-use PHPUnit\Framework\TestCase;
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-if ( ! class_exists( 'WP_Error' ) ) {
-	class WP_Error {}
-}
+// phpcs:disable WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads the mounted contract files.
 
-if ( ! class_exists( 'WP_Term' ) ) {
-	class WP_Term {
-		public int $term_id;
-		public string $name;
-		public string $slug;
+/** Feeds the adapters real venues, events and Data Machine Events results. */
+final class CanonicalAdapterContractsTest extends WP_UnitTestCase {
+	use EventsSiteFixtures;
 
-		public function __construct( int $term_id, string $name, string $slug ) {
-			$this->term_id = $term_id;
-			$this->name    = $name;
-			$this->slug    = $slug;
-		}
-	}
-}
-
-if ( ! function_exists( 'add_action' ) ) {
-	function add_action() {}
-}
-if ( ! function_exists( '__' ) ) {
-	function __( $text ) {
-		return $text;
-	}
-}
-if ( ! function_exists( 'absint' ) ) {
-	function absint( $value ) {
-		return abs( (int) $value );
-	}
-}
-if ( ! function_exists( 'is_wp_error' ) ) {
-	function is_wp_error( $value ) {
-		return $value instanceof WP_Error;
-	}
-}
-if ( ! function_exists( 'wp_get_ability' ) ) {
-	function wp_get_ability( $name ) {
-		return $GLOBALS['ec_adapter_abilities'][ $name ] ?? null;
-	}
-}
-if ( ! function_exists( 'update_termmeta_cache' ) ) {
-	function update_termmeta_cache( $term_ids ) {
-		$GLOBALS['ec_adapter_primed_ids'] = $term_ids;
-	}
-}
-if ( ! function_exists( 'data_machine_events_get_venue_data' ) ) {
-	function data_machine_events_get_venue_data( int $term_id ): ?array {
-		$GLOBALS['ec_adapter_venue_reads'][] = array(
-			'term_id' => $term_id,
-			'primed'  => in_array( $term_id, $GLOBALS['ec_adapter_primed_ids'] ?? array(), true ),
-		);
-
-		return $GLOBALS['ec_adapter_venues'][ $term_id ] ?? null;
-	}
-}
-if ( ! function_exists( 'wp_get_post_terms' ) ) {
-	function wp_get_post_terms( $post_id, $taxonomy ) {
-		return $GLOBALS['ec_adapter_relationships'][ $post_id ][ $taxonomy ] ?? array();
-	}
-}
-if ( ! function_exists( 'get_term_link' ) ) {
-	function get_term_link( $term, $taxonomy = '' ) {
-		return 'https://events.example/' . $taxonomy . '/' . $term->slug . '/';
-	}
-}
-if ( ! function_exists( 'get_post_meta' ) ) {
-	function get_post_meta( $post_id, $key ) {
-		$GLOBALS['ec_adapter_meta_reads'][] = array( $post_id, $key );
-
-		return $GLOBALS['ec_adapter_post_meta'][ $post_id ][ $key ] ?? '';
-	}
-}
-if ( ! function_exists( 'get_permalink' ) ) {
-	function get_permalink( $post_id ) {
-		return 'https://events.example/events/' . $post_id . '/';
-	}
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-get-venue.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-list-venues.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-check-venue-duplicate.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-calendar.php';
-
-final class CanonicalAdapterContractsTest extends TestCase {
 	private const DME_CONTRACT_NAME = 'data-machine-events/calendar-occurrence';
 
 	private const DME_CONTRACT_VERSION = 1;
 
 	private const DME_CONTRACT_HASH = '8205592a3ba787343143c8b083299340150bd20399ae91a67042739d1d3cf6e2';
 
-	protected function setUp(): void {
-		parent::setUp();
+	/** Contracts shipped by the mounted Data Machine Events plugin. */
+	private const CONTRACTS = WP_PLUGIN_DIR . '/data-machine-events/contracts';
 
-		$GLOBALS['ec_adapter_abilities']     = array();
-		$GLOBALS['ec_adapter_primed_ids']    = array();
-		$GLOBALS['ec_adapter_venue_reads']   = array();
-		$GLOBALS['ec_adapter_relationships'] = array();
-		$GLOBALS['ec_adapter_meta_reads']    = array();
-		$GLOBALS['ec_adapter_post_meta']     = array();
-		$GLOBALS['ec_adapter_venues']        = array(
-			44 => array(
-				'term_id'     => 44,
-				'name'        => 'The Royal American',
-				'slug'        => 'the-royal-american',
-				'description' => 'Neighborhood music venue.',
-				'address'     => '970 Morrison Dr',
-				'city'        => 'Charleston',
-				'state'       => 'SC',
-				'zip'         => '29403',
-				'country'     => 'US',
-				'coordinates' => '32.8007,-79.9362',
-				'timezone'    => 'America/New_York',
-				'website'     => 'https://theroyalamerican.com',
-				'phone'       => '843-817-6925',
-				'capacity'    => '250',
-			),
+	private const ROYAL_AMERICAN = array(
+		'address'     => '970 Morrison Dr',
+		'city'        => 'Charleston',
+		'state'       => 'SC',
+		'zip'         => '29403',
+		'country'     => 'US',
+		'coordinates' => '32.8007,-79.9362',
+		'timezone'    => 'America/New_York',
+		'website'     => 'https://theroyalamerican.com',
+		'phone'       => '843-817-6925',
+		'capacity'    => '250',
+	);
+
+	/** Create a venue with its stored details. */
+	private function create_venue( string $name, array $details, string $slug = '' ): int {
+		$venue = self::factory()->term->create(
+			array_filter(
+				array(
+					'taxonomy'    => 'venue',
+					'name'        => $name,
+					'slug'        => $slug,
+					'description' => 'Neighborhood music venue.',
+				)
+			)
 		);
-		if ( class_exists( 'WP_UnitTestCase' ) ) {
-			global $wpdb;
-			register_taxonomy( 'venue', 'post' );
-			$wpdb->delete( $wpdb->termmeta, array( 'term_id' => 44 ) );
-			$wpdb->delete( $wpdb->term_taxonomy, array( 'term_id' => 44 ) );
-			$wpdb->delete( $wpdb->terms, array( 'term_id' => 44 ) );
-			$wpdb->replace(
-				$wpdb->terms,
-				array(
-					'term_id'    => 44,
-					'name'       => 'The Royal American',
-					'slug'       => 'the-royal-american',
-					'term_group' => 0,
-				)
-			);
-			$wpdb->replace(
-				$wpdb->term_taxonomy,
-				array(
-					'term_taxonomy_id' => 44,
-					'term_id'          => 44,
-					'taxonomy'         => 'venue',
-					'description'      => 'Neighborhood music venue.',
-					'parent'           => 0,
-					'count'            => 0,
-				)
-			);
-			foreach ( $GLOBALS['ec_adapter_venues'][44] as $key => $value ) {
-				if ( in_array( $key, array( 'term_id', 'name', 'slug', 'description' ), true ) ) {
-					continue;
-				}
-				update_term_meta( 44, '_venue_' . $key, $value );
-			}
-			clean_term_cache( 44, 'venue' );
+		foreach ( $details as $key => $value ) {
+			update_term_meta( $venue, '_venue_' . $key, $value );
 		}
+		return $venue;
 	}
 
 	public function test_venue_list_primes_metadata_and_matches_detail_identity_fields(): void {
-		$list = extrachill_events_transform_venue_list(
+		global $wpdb;
+		$venue = $this->create_venue( 'The Royal American', self::ROYAL_AMERICAN );
+		$other = $this->create_venue( 'Pour House', array( 'address' => '1977 Maybank Hwy' ) + self::ROYAL_AMERICAN );
+		foreach ( array( '+3 days', '+4 days' ) as $start ) {
+			$this->create_event( array(), $start, array( 'venue' => $venue ) );
+		}
+		$this->create_event( array(), '+3 days', array( 'venue' => $other ) );
+
+		$found = wp_get_ability( 'data-machine-events/list-venues' )->execute(
 			array(
-				array(
-					'term_id'     => 44,
-					'name'        => 'The Royal American',
-					'slug'        => 'the-royal-american',
-					'lat'         => 32.8007,
-					'lon'         => -79.9362,
-					'address'     => '970 Morrison Dr, Charleston, SC, 29403',
-					'url'         => 'https://events.example/venue/the-royal-american/',
-					'event_count' => 7,
-				),
+				'lat'    => 32.8,
+				'lng'    => -79.9,
+				'radius' => 25,
 			)
 		);
+		$this->assertNotWPError( $found );
+		$this->assertCount( 2, $found['venues'] );
 
-		$detail = extrachill_events_ability_get_venue( array( 'id' => 44 ) );
+		wp_cache_delete_multiple( array( $venue, $other ), 'term_meta' );
+		$meta_queries = 0;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$meta_queries, $wpdb ) {
+				$meta_queries += (int) ( str_starts_with( $query, 'SELECT' ) && str_contains( $query, $wpdb->termmeta ) );
+				return $query;
+			}
+		);
+		$list = array_column( extrachill_events_transform_venue_list( $found['venues'] ), null, 'id' );
+		$this->assertSame( 1, $meta_queries, 'One query loads the metadata of every listed venue.' );
 
-		if ( function_exists( 'wp_cache_get' ) ) {
-			$this->assertNotFalse( wp_cache_get( 44, 'term_meta' ) );
-		} else {
-			$this->assertTrue( $GLOBALS['ec_adapter_venue_reads'][0]['primed'] );
-		}
+		$detail = extrachill_events_ability_get_venue( array( 'id' => $venue ) );
 		foreach ( array( 'id', 'name', 'slug', 'address', 'city', 'state', 'zip', 'country', 'latitude', 'longitude', 'coordinates', 'timezone', 'website' ) as $field ) {
-			$this->assertSame( $detail[ $field ], $list[0][ $field ], $field );
+			$this->assertNotEmpty( $detail[ $field ], $field );
+			$this->assertSame( $detail[ $field ], $list[ $venue ][ $field ], $field );
 		}
-		$this->assertSame( '970 Morrison Dr, Charleston, SC, 29403', $list[0]['formatted_address'] );
-		$this->assertSame( 7, $list[0]['event_count'] );
+		$this->assertSame( '970 Morrison Dr, Charleston, SC, 29403', $list[ $venue ]['formatted_address'] );
+		$this->assertSame( 2, $list[ $venue ]['event_count'] );
 		$this->assertSame( '', $detail['url'] );
 	}
 
 	public function test_duplicate_check_delegates_all_identity_evidence_and_returns_canonical_venue(): void {
-		$resolver = function ( string $name, array $venue_data ): array {
-			$GLOBALS['ec_adapter_duplicate_input'] = array_merge( array( 'name' => $name ), $venue_data );
-
-			return array(
-				'term_id'      => 44,
-				'match_status' => 'matched',
-			);
+		$venue    = $this->create_venue( 'The Royal American', self::ROYAL_AMERICAN );
+		$evidence = array(
+			'name'    => 'Royal American',
+			'address' => '970 Morrison Dr',
+			'city'    => 'Charleston',
+			'state'   => 'SC',
+			'country' => 'US',
+		);
+		$asked    = array();
+		$status   = '';
+		$resolver = static function ( string $name, array $venue_data ) use ( &$asked, &$status ): array {
+			$asked    = array_merge( array( 'name' => $name ), $venue_data );
+			$identity = Venue_Taxonomy::resolve_venue_identity( $name, $venue_data );
+			$status   = $identity['match_status'];
+			return $identity;
 		};
 
-		$result = extrachill_events_find_duplicate_venues(
-			array(
-				'name'    => 'Royal American',
-				'address' => '970 Morrison Dr',
-				'city'    => 'Charleston',
-				'state'   => 'SC',
-				'country' => 'US',
-			),
-			$resolver
-		);
-
-		$this->assertSame(
-			array(
-				'name'    => 'Royal American',
-				'address' => '970 Morrison Dr',
-				'city'    => 'Charleston',
-				'state'   => 'SC',
-				'country' => 'US',
-			),
-			$GLOBALS['ec_adapter_duplicate_input']
-		);
-		$this->assertSame( 44, $result[0]['id'] );
+		$result = extrachill_events_find_duplicate_venues( $evidence, $resolver );
+		$this->assertSame( $evidence, $asked );
+		$this->assertCount( 1, $result );
+		$this->assertSame( $venue, $result[0]['id'] );
 		$this->assertSame( 'America/New_York', $result[0]['timezone'] );
+		$this->assertSame( $result, extrachill_events_ability_check_venue_duplicate( $evidence ), 'The ability uses the same resolver.' );
+
+		foreach ( array( 'the-foundry', 'the-foundry-2' ) as $slug ) {
+			$this->create_venue( 'The Foundry', array( 'city' => 'Atlanta' ), $slug );
+		}
 		$this->assertSame(
 			array(),
 			extrachill_events_find_duplicate_venues(
-				array( 'name' => 'The Foundry', 'city' => 'Atlanta' ),
-				static fn() => array(
-					'term_id'      => null,
-					'match_status' => 'ambiguous',
-				)
+				array(
+					'name' => 'The Foundry',
+					'city' => 'Atlanta',
+				),
+				$resolver
 			)
 		);
+		$this->assertSame( 'ambiguous', $status );
 	}
 
 	public function test_calendar_adapter_preserves_canonical_event_and_occurrence_contracts(): void {
 		$fixture = $this->load_pinned_dme_contract();
-		$GLOBALS['ec_adapter_post_meta'][ $fixture['event']['id'] ]['_datamachine_ticket_url'] = 'https://tickets.example/fallback';
-		$event   = extrachill_events_transform_calendar_event( $fixture );
+		$reads   = 0;
+		add_filter(
+			'get_post_metadata',
+			static function ( $value, $post_id, $key ) use ( &$reads ) {
+				$reads += (int) ( '_datamachine_ticket_url' === $key );
+				return $value;
+			},
+			10,
+			3
+		);
+		$event = extrachill_events_transform_calendar_event( $fixture );
 
 		$this->assertSame( $fixture['event']['performer'], $event['performer'] );
 		$this->assertSame( $fixture['event']['organizer'], $event['organizer'] );
@@ -250,8 +158,9 @@ final class CanonicalAdapterContractsTest extends TestCase {
 		$this->assertSame( $fixture['occurrence']['display_context'], $event['occurrence_context'] );
 		$this->assertSame( $fixture['occurrence']['display'], $event['occurrence_display'] );
 		$this->assertSame( $fixture['event']['ticket']['url'], $event['ticket_url'] );
-		$this->assertSame( array(), $GLOBALS['ec_adapter_meta_reads'], 'Canonical ticket URL must avoid the legacy meta fallback.' );
+		$this->assertSame( 0, $reads, 'Canonical ticket URL must avoid the legacy meta fallback.' );
 		$this->assertSame( $fixture['event']['id'], $event['id'] );
+		$this->assertSame( get_permalink( $fixture['event']['id'] ), $event['permalink'] );
 		$this->assertSame(
 			$fixture['event']['date']['start_date'] . 'T' . $fixture['event']['date']['start_time'],
 			$event['datetime']
@@ -278,20 +187,12 @@ final class CanonicalAdapterContractsTest extends TestCase {
 	}
 
 	public function test_calendar_adapter_falls_back_to_legacy_ticket_meta_when_canonical_url_is_empty(): void {
-		$fixture = $this->load_pinned_dme_contract();
-		$post_id = $fixture['event']['id'];
+		$fixture                           = $this->load_pinned_dme_contract();
 		$fixture['event']['ticket']['url'] = '';
-		$GLOBALS['ec_adapter_post_meta'][ $post_id ]['_datamachine_ticket_url'] = 'https://tickets.example/fallback';
-		if ( class_exists( 'WP_UnitTestCase' ) ) {
-			update_post_meta( $post_id, '_datamachine_ticket_url', 'https://tickets.example/fallback' );
-		}
 
 		$event = extrachill_events_transform_calendar_event( $fixture );
 
 		$this->assertSame( 'https://tickets.example/fallback', $event['ticket_url'] );
-		if ( ! class_exists( 'WP_UnitTestCase' ) ) {
-			$this->assertSame( array( array( $post_id, '_datamachine_ticket_url' ) ), $GLOBALS['ec_adapter_meta_reads'] );
-		}
 	}
 
 	public function test_calendar_contract_pin_rejects_producer_version_and_hash_drift(): void {
@@ -300,15 +201,18 @@ final class CanonicalAdapterContractsTest extends TestCase {
 		$this->assertFalse( $this->verify_dme_contract_pin( self::DME_CONTRACT_VERSION, str_repeat( '0', 64 ) ) );
 	}
 
+	/** The pinned contract example, for a real event that also has a legacy ticket URL. */
 	private function load_pinned_dme_contract(): array {
 		$this->assertTrue( $this->verify_dme_contract_pin( self::DME_CONTRACT_VERSION, self::DME_CONTRACT_HASH ) );
-		$root = $this->dme_contract_root();
+		$fixture                = json_decode( (string) file_get_contents( self::CONTRACTS . '/calendar-occurrence-v1.json' ), true, 512, JSON_THROW_ON_ERROR );
+		$fixture['event']['id'] = $this->create_event( array( 'post_title' => $fixture['event']['title'] ) );
+		update_post_meta( $fixture['event']['id'], '_datamachine_ticket_url', 'https://tickets.example/fallback' );
 
-		return json_decode( (string) file_get_contents( $root . '/calendar-occurrence-v1.json' ), true, 512, JSON_THROW_ON_ERROR );
+		return $fixture;
 	}
 
 	private function verify_dme_contract_pin( int $version, string $hash ): bool {
-		$root          = $this->dme_contract_root();
+		$root          = self::CONTRACTS;
 		$manifest_path = $root . '/calendar-occurrence-v1.manifest.json';
 		$manifest      = json_decode( (string) file_get_contents( $manifest_path ), true, 512, JSON_THROW_ON_ERROR );
 		$artifact_path = $root . '/' . $manifest['file'];
@@ -317,18 +221,5 @@ final class CanonicalAdapterContractsTest extends TestCase {
 			&& $version === $manifest['version']
 			&& hash_equals( $hash, $manifest['sha256'] )
 			&& hash_equals( $manifest['sha256'], hash_file( 'sha256', $artifact_path ) );
-	}
-
-	private function dme_contract_root(): string {
-		$root = getenv( 'DME_CALENDAR_CONTRACT_ROOT' );
-		if ( false === $root || '' === $root ) {
-			$root = defined( 'DATA_MACHINE_EVENTS_PATH' ) ? DATA_MACHINE_EVENTS_PATH . 'contracts' : '';
-		}
-		if ( '' === $root && defined( 'WP_PLUGIN_DIR' ) ) {
-			$root = WP_PLUGIN_DIR . '/data-machine-events/contracts';
-		}
-		$this->assertDirectoryExists( $root, 'A composed Data Machine Events contract source is required.' );
-
-		return rtrim( $root, '/' );
 	}
 }

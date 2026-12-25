@@ -1,16 +1,10 @@
 {
   "schema": "homeboy/test-manifest/v1",
   "tests": {
-    "tests/artist-links-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/bootstrap-optional-plugins-absent-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/festival-rules-ownership-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/venue-settings-url.php": {
       "environment": "standalone-php"
     },
     "tests/provider-split.php": {

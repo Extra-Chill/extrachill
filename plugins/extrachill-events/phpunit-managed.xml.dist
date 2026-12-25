@@ -12,14 +12,10 @@
 			<file>tests/Unit/Core/class-datamachineintegrationloadertest.php</file>
 			<!-- Pure-PHP attendee-only rating policy test with attendance and
 			     blog doubles; runs in phpunit-qualify-v2-unit.xml.dist. -->
-			<!-- Host-process tests: LocationSeoCountTest exec()s a fresh PHP
-			     request, and RecurringScheduleGateTest and
-			     ArtistMappingReleaseSwapTest run in child processes.
-			     The WASM sandbox cannot spawn processes. All run in
+			<!-- Host-process test: ArtistMappingReleaseSwapTest runs in a child
+			     process, which the WASM sandbox cannot spawn. It runs in
 			     phpunit-qualify-v2-unit.xml.dist (extrachill#1833). -->
-			<exclude>tests/Unit/Core/LocationSeoCountTest.php</exclude>
 			<exclude>tests/Unit/Core/ArtistMappingReleaseSwapTest.php</exclude>
-			<exclude>tests/Unit/Core/RecurringScheduleGateTest.php</exclude>
 			<!-- Pure-PHP tests whose doubles (wp_get_ability, sibling plugin
 			     sources outside this sandbox) only apply on the host; they run
 			     in phpunit-qualify-v2-unit.xml.dist (extrachill#1833). -->

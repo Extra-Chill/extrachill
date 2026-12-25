@@ -53,6 +53,12 @@
 			<exclude>tests/Unit/Core/MyShowsScopeTokenTest.php</exclude>
 			<exclude>tests/Unit/Core/DocsLinksTest.php</exclude>
 			<exclude>tests/Unit/Core/AccountMarketTest.php</exclude>
+			<exclude>tests/Unit/Core/ArtistLinksTest.php</exclude>
+			<exclude>tests/Unit/Core/BreadcrumbsTest.php</exclude>
+			<exclude>tests/Unit/Core/LocationMarketMapTest.php</exclude>
+			<exclude>tests/Unit/Core/LocationSeoCountTest.php</exclude>
+			<exclude>tests/Unit/Core/RecurringScheduleGateTest.php</exclude>
+			<exclude>tests/Unit/Core/VenueSettingsUrlTest.php</exclude>
 			<exclude>tests/Unit/Core/GuestListPassImageUploadTest.php</exclude>
 			<exclude>tests/Unit/Core/GuestListSortTest.php</exclude>
 			<exclude>tests/Unit/Core/OwnerGuestListTest.php</exclude>
