@@ -259,6 +259,9 @@ plugins:
       audience: "user"
       run_kind: "maintenance"
       base_ref: "main"
+      # Run 51800750506 used all 40 default turns: 31 on reading, then 9 on edits
+      # (one per turn) to 2 articles, so nothing was applied.
+      max_turns: 80
       writable_paths: "plugins/extrachill-content-blocks/docs/user/**"
       context_repositories: []
       source_delta: [{"id": "content-blocks-product-surface", "source_refs": ["plugins/extrachill-content-blocks/inc/abilities/**", "plugins/extrachill-content-blocks/inc/photo-contest/**", "plugins/extrachill-content-blocks/src/blocks/**"], "requires_documentation_change": false}]

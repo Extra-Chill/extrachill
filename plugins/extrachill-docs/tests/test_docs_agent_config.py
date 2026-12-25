@@ -76,9 +76,12 @@ class DocsAgentConfigTest(unittest.TestCase):
         for topic in ("Google sign-in", "Two-step sign-in", "reply subscriptions", "Door tab", "Promoter workspaces"):
             self.assertIn(topic, facts)
 
-    def test_writing_rules_batch_edits_and_name_only_real_features(self):
+    def test_writing_rules_batch_reads_and_edits_and_name_only_real_features(self):
         rules = (MAP.parent / "writing-rules.md").read_text()
         self.assertIn("Change text only when source or the live facts show it is wrong, missing or out of date.", rules)
+        section = rules.split("## Change only what is wrong")[1].split("\n## ")[0]
+        self.assertIn("Read related files together", section)
+        self.assertIn("in the same turn, not one per turn", section)
         self.assertIn("make all your edits to that article together", rules)
         self.assertNotIn("Following an artist", rules)
 
@@ -149,6 +152,7 @@ class DocsAgentConfigTest(unittest.TestCase):
         self.assertEqual(config.resolve("extrachill-newsletter", MAP)["max_turns"], 40)
         self.assertEqual(config.resolve("extrachill-shop", MAP)["max_turns"], 120)
         self.assertEqual(config.resolve("extrachill-news-wire", MAP)["max_turns"], 80)
+        self.assertEqual(config.resolve("extrachill-content-blocks", MAP)["max_turns"], 80)
         workflow = (ROOT / ".github/workflows/docs-agent.yml").read_text()
         self.assertIn("max_turns: ${{ matrix.config.max_turns }}", workflow)
         for bad in (0, 121, "80", True):
