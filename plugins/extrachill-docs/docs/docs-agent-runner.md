@@ -74,7 +74,7 @@ Every live run, scheduled or manual, opens at most one PR of its own, titled `do
 2. Each component publishes to `docs-agent/user-docs-<run id>-<attempt>` against that base, one at a time, as the homeboy-ci app. The first opens the PR and the rest add commits to it.
 3. The `publish` job retargets the PR to `main`, sets its title, closes and reopens it to start CI, and deletes the base branch. It runs even when a component failed. If no component changed its docs, there is no PR and it only deletes the base.
 
-The base is frozen because WP Codebox v0.43.1 keeps earlier commits only while the PR branch descends from its base. If the PR targeted `main` and `main` moved during the run, the next component would replace the earlier ones' work. GitHub compares a PR with its merge base, so after retargeting the PR shows only the docs changes even when `main` has moved.
+The base is frozen because WP Codebox keeps earlier commits only while the PR branch descends from its base. If the PR targeted `main` and `main` moved during the run, the next component would replace the earlier ones' work. GitHub compares a PR with its merge base, so after retargeting the PR shows only the docs changes even when `main` has moved.
 
 Until the PR is retargeted, workflows filtered to `branches: [main]` do not run on it. `journeys.yml` has no such filter, but it selects no journeys for docs-only changes.
 
