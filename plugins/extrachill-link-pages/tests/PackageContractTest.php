@@ -44,7 +44,6 @@ final class PackageContractTest extends TestCase {
 				'assets/js/link-page-youtube-embed.js',
 				'contract.php',
 				'extrachill-link-pages.php',
-				'homeboy-test-manifest.json',
 				'inc/class-owned-link-pages.php',
 				'inc/compatibility.php',
 				'inc/edit-entry.php',

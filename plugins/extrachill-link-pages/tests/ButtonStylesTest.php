@@ -93,4 +93,31 @@ final class ButtonStylesTest extends LinkPagesTestCase {
 		$this->assertFalse( $read['links'][1]['links'][0]['featured'] );
 		$this->assertSame( self::LINK['thumbnail_url'], $read['links'][0]['links'][0]['thumbnail_url'] );
 	}
+
+	/** Guards #1170. */
+	public function test_finish_is_flat_by_default_and_accepts_only_known_values(): void {
+		$key = '--link-page-button-finish';
+		$this->assertSame( 'flat', ec_link_page_defaults()['styles'][ $key ] );
+		foreach ( array( 'flat', 'gloss' ) as $finish ) {
+			$this->assertSame( array( $key => $finish ), ec_sanitize_link_page_css_vars( array( $key => $finish ) ) );
+		}
+		foreach ( array( 'shiny', '', 'GLOSS', 'gloss; color:red', 'gloss/*x*/', array(), null ) as $invalid ) {
+			$this->assertWPError( ec_sanitize_link_page_css_vars( array( $key => $invalid ) ), (string) wp_json_encode( $invalid ) );
+		}
+	}
+
+	public function test_only_gloss_renders_a_translucent_sheen(): void {
+		$key   = '--link-page-button-finish';
+		$gloss = ec_link_page_css_variables_style_block( array( $key => 'gloss' ) );
+		$this->assertStringContainsString( $key . ':gloss;', $gloss );
+		$this->assertStringContainsString( '--link-page-button-sheen:linear-gradient(', $gloss );
+		$this->assertStringContainsString( 'rgba(255,255,255,.45)', $gloss );
+		foreach ( array( 'flat', 'invalid' ) as $finish ) {
+			$this->assertStringContainsString( '--link-page-button-sheen:none;', ec_link_page_css_variables_style_block( array( $key => $finish ) ), $finish );
+		}
+
+		$css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/extrch-links.css' );
+		$this->assertStringContainsString( 'background-image: var(--link-page-button-sheen, none)', $css );
+		$this->assertStringContainsString( '.extrch-link-button-wrapper:active', $css, 'A tapped button keeps its finish.' );
+	}
 }
