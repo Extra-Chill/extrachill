@@ -16,6 +16,11 @@
         "wp_codebox_multisite": true,
         "wp_codebox_extra_plugins": [
           {
+            "source": "vendor/bbpress/bbpress",
+            "slug": "bbpress",
+            "pluginFile": "bbpress/bbpress.php"
+          },
+          {
             "source": "../extrachill-analytics",
             "slug": "extrachill-analytics",
             "pluginFile": "extrachill-analytics/inc/core/write-integrity.php",

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a5e9edcb8a2719cf555955c110943d65",
+    "content-hash": "db61f13ae3cef034bc5cc9ae0aa69b50",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -242,7 +242,17 @@
             "time": "2025-06-10T08:44:02+00:00"
         }
     ],
-    "packages-dev": [],
+    "packages-dev": [
+        {
+            "name": "bbpress/bbpress",
+            "version": "2.6.25",
+            "dist": {
+                "type": "zip",
+                "url": "https://downloads.wordpress.org/plugin/bbpress.2.6.25.zip"
+            },
+            "type": "library"
+        }
+    ],
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {},
