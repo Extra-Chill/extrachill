@@ -143,8 +143,9 @@ final class ShopManagerTest extends WP_UnitTestCase {
 	}
 
 	public function test_order_status_refuses_a_seller_not_on_the_order(): void {
-		$order = $this->create_order( $this->create_product( null ) );
-		$order->update_meta_data( '_extrachill_seller', 'artist:12' );
+		$artist = $this->create_artist( 'The Band' );
+		$order  = $this->create_order( $this->create_product( null ) );
+		$order->update_meta_data( '_extrachill_seller', 'artist:' . $artist['id'] );
 		$order->set_status( 'processing' );
 		$order->save();
 

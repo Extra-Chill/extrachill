@@ -12,14 +12,10 @@ use PHPUnit\Framework\TestCase;
 
 final class CommerceStateMigrationTest extends TestCase {
 	protected function setUp(): void {
-		$GLOBALS['test_options']        = array();
-		$GLOBALS['test_owner_calls']    = array();
-		$GLOBALS['test_assertions']     = array();
-		$GLOBALS['test_owner_callback'] = static function () {
-			$response                            = priority_boost_owner_response();
-			$response['receipt']['operation_id'] = 'migrated';
-			return $response;
-		};
+		$GLOBALS['test_options']     = array();
+		$GLOBALS['test_owner_calls'] = array();
+		$GLOBALS['test_assertions']  = array();
+		unset( $GLOBALS['test_owner_callback'] );
 	}
 
 	private static function artist( int $id ): array {

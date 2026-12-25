@@ -30,6 +30,12 @@
             "slug": "extrachill-link-pages",
             "pluginFile": "extrachill-link-pages/extrachill-link-pages.php",
             "activate": false
+          },
+          {
+            "source": "../../themes/extrachill",
+            "slug": "extrachill",
+            "pluginFile": "extrachill/inc/core/templates/breadcrumbs.php",
+            "activate": false
           }
         ],
         "wp_config_defines": {

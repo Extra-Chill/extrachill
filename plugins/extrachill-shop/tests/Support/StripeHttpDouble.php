@@ -32,6 +32,9 @@ final class StripeHttpDouble implements \Stripe\HttpClient\ClientInterface {
 	/** @var array<string,array> PaymentIntent fields by ID, merged over the defaults. */
 	public array $intents = array();
 
+	/** @var array<string,array> Events by ID; unknown ones do not exist. */
+	public array $events = array();
+
 	/** @var array[] Refunds listed for a charge. */
 	public array $refunds = array();
 
@@ -193,6 +196,12 @@ final class StripeHttpDouble implements \Stripe\HttpClient\ClientInterface {
 				'id'     => $match[1],
 				'object' => 'account',
 			) );
+		}
+		if ( preg_match( '#^GET events/([^/]+)$#', $call, $match ) ) {
+			return isset( $this->events[ $match[1] ] ) ? $this->ok( $this->events[ $match[1] ] + array(
+				'id'     => $match[1],
+				'object' => 'event',
+			) ) : $this->error( 404, 'No such event: ' . $match[1] );
 		}
 		if ( 'POST account_links' === $call ) {
 			return $this->ok( array(
