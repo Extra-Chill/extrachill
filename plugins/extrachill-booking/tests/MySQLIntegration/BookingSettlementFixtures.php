@@ -75,19 +75,48 @@ trait BookingSettlementFixtures {
 		);
 		$preview = $service->calculate( $terms, $this->actor_id );
 		$this->assertNotWPError( $preview );
-		$settlement = $service->finalize(
-			array_merge(
-				$terms,
-				array(
-					'expected_booking_version' => $preview['booking_version'],
-					'expected_report_ids'      => $preview['included_report_ids'],
-					'expected_evidence_hash'   => $preview['evidence_hash'],
-					'formula_version'          => $preview['formula_version'],
-				)
-			),
-			$this->actor_id
-		);
+		$settlement = $service->finalize( $this->finalize_input( $preview ), $this->actor_id );
 		$this->assertNotWPError( $settlement );
 		return $settlement;
+	}
+
+	/** Finalization input that accepts exactly what a preview calculated. */
+	private function finalize_input( array $preview ): array {
+		return array(
+			'booking_id'               => $preview['booking_id'],
+			'expected_booking_version' => $preview['booking_version'],
+			'expected_report_ids'      => $preview['included_report_ids'],
+			'expected_evidence_hash'   => $preview['evidence_hash'],
+			'basis'                    => $preview['basis'],
+			'basis_points'             => $preview['basis_points'],
+			'currency'                 => $preview['currency'],
+			'formula_version'          => $preview['formula_version'],
+			'adjustment_minor'         => $preview['adjustment_minor'],
+		);
+	}
+
+	/** Complete a booking directly and return its new version. */
+	private function complete( int $booking_id ): int {
+		$version = $this->stored_booking( $booking_id )['version'] + 1;
+		$this->set_booking(
+			$booking_id,
+			array(
+				'status'  => 'completed',
+				'version' => $version,
+			)
+		);
+		return $version;
+	}
+
+	/** Every stored row for one booking, oldest first. */
+	private function rows( string $table, int $booking_id ): array {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE booking_id = %d ORDER BY id', $table, $booking_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Inspects disposable rows.
+	}
+
+	/** Write columns of one stored row behind production's back. */
+	private function change( string $table, int $id, array $columns ): void {
+		global $wpdb;
+		$this->assertSame( 1, $wpdb->update( $table, $columns, array( 'id' => $id ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Tampers with disposable rows.
 	}
 }

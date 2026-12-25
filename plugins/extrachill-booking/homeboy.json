@@ -75,11 +75,6 @@
             "runtime": "host"
           },
           {
-            "name": "where-to-play-handoff",
-            "config": "phpunit-where-to-play-handoff.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "venue-claim-box",
             "config": "phpunit-venue-claim-box.xml.dist",
             "runtime": "host"
@@ -102,6 +97,7 @@
             "package_path": "plugins/data-machine-events"
           },
           "../extrachill-users",
+          "../extrachill-analytics",
           "../extrachill-api",
           "../extrachill-network",
           "../extrachill-artist-platform",
