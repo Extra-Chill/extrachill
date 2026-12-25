@@ -14,6 +14,8 @@
 use ExtraChillEvents\Core\BookingPrivateFileProvider;
 use ExtraChillEvents\Core\LocalBookingPrivateFileProvider;
 
+require_once __DIR__ . '/sandbox-process-user.php';
+
 /** Wraps LocalBookingPrivateFileProvider with a call record and refusals. */
 final class FaultInjectingPrivateFileProvider implements BookingPrivateFileProvider {
 	public int $stage_count   = 0;
