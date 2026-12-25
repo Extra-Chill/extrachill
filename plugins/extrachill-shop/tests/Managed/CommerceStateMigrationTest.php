@@ -1,22 +1,16 @@
 <?php
 /**
- * Tests for Shop-owned commerce state and architecture boundaries.
+ * Shop-owned commerce state and architecture boundaries.
  *
  * @package ExtraChillShop
  */
 
-// phpcs:disable WordPress.Files.FileName
-// phpcs:disable Squiz.Commenting.ClassComment.Missing,Squiz.Commenting.FunctionComment.Missing
+use ExtraChillShop\Tests\Support\ShopCommerceFixtures;
 
-use PHPUnit\Framework\TestCase;
+require_once dirname( __DIR__ ) . '/Support/ShopCommerceFixtures.php';
 
-final class CommerceStateMigrationTest extends TestCase {
-	protected function setUp(): void {
-		$GLOBALS['test_options']     = array();
-		$GLOBALS['test_owner_calls'] = array();
-		$GLOBALS['test_assertions']  = array();
-		unset( $GLOBALS['test_owner_callback'] );
-	}
+final class CommerceStateMigrationTest extends WP_UnitTestCase {
+	use ShopCommerceFixtures;
 
 	private static function artist( int $id ): array {
 		return array(
@@ -48,31 +42,25 @@ final class CommerceStateMigrationTest extends TestCase {
 		$this->assertFalse( extrachill_shop_update_stripe_account_by_id( 'acct_old', 'active', true ) );
 	}
 
-	public function test_invalid_sellers_and_conflicting_bindings_are_rejected(): void {
-		foreach ( array(
-			null,
-			array(),
-			array(
-				'type' => 'venue',
-				'id'   => -1,
-			),
-			array(
-				'type' => 'venue',
-				'id'   => '9',
-			),
-			array(
-				'type' => 'other',
-				'id'   => 9,
-			),
-		) as $seller ) {
-			$this->assertInstanceOf( WP_Error::class, extrachill_shop_validate_seller_ref( $seller ) );
-			$this->assertFalse( extrachill_shop_set_seller_stripe_account_record( $seller, array( 'account_id' => 'acct_invalid' ) ) );
-		}
+	/** @dataProvider invalid_sellers */
+	public function test_invalid_sellers_are_rejected( $seller ): void {
+		$this->assertWPError( extrachill_shop_validate_seller_ref( $seller ) );
+		$this->assertFalse( extrachill_shop_set_seller_stripe_account_record( $seller, array( 'account_id' => 'acct_invalid' ) ) );
+	}
+
+	public static function invalid_sellers(): array {
+		return array(
+			'null'         => array( null ),
+			'empty'        => array( array() ),
+			'negative ID'  => array( array( 'type' => 'venue', 'id' => -1 ) ),
+			'text ID'      => array( array( 'type' => 'venue', 'id' => '9' ) ),
+			'unknown type' => array( array( 'type' => 'other', 'id' => 9 ) ),
+		);
+	}
+
+	public function test_conflicting_account_bindings_are_rejected(): void {
 		$this->assertTrue( extrachill_shop_set_seller_stripe_account_record( self::artist( 9 ), array( 'account_id' => 'acct_one' ) ) );
-		$this->assertFalse( extrachill_shop_set_seller_stripe_account_record( array(
-			'type' => 'venue',
-			'id'   => 9,
-		), array( 'account_id' => 'acct_one' ) ) );
+		$this->assertFalse( extrachill_shop_set_seller_stripe_account_record( array( 'type' => 'venue', 'id' => 9 ), array( 'account_id' => 'acct_one' ) ) );
 		$this->assertFalse( extrachill_shop_set_seller_stripe_account_record( self::artist( 9 ), array( 'account_id' => 'acct_two' ) ) );
 		$this->assertSame( 'acct_one', extrachill_shop_get_seller_stripe_account_record( self::artist( 9 ) )['account_id'] );
 	}
@@ -110,72 +98,65 @@ final class CommerceStateMigrationTest extends TestCase {
 				)
 			)
 		);
+		$this->assertCount( 1, extrachill_shop_register_priority_boost_source_grant( array() ) );
 		// Keys removed (e.g. an override clearing them) means no grant at all.
-		add_filter( 'extrachill_shop_priority_boost_service_assertion_keys', static function () {
-			return array();
-		} );
-		$grants = extrachill_shop_register_priority_boost_source_grant( array() );
-		unset( $GLOBALS['test_filters']['extrachill_shop_priority_boost_service_assertion_keys'] );
-		$this->assertSame( array(), $grants );
+		add_filter( 'extrachill_shop_priority_boost_service_assertion_keys', '__return_empty_array' );
+		$this->assertSame( array(), extrachill_shop_register_priority_boost_source_grant( array() ) );
 	}
 
 	public function test_canonical_artist_identity_uses_artist_read_contract(): void {
-		$GLOBALS['test_owner_callback'] = static function () {
-			return array(
-				'id'   => 9,
-				'name' => 'Canonical Artist',
-				'slug' => 'canonical-artist',
-			);
-		};
+		$seller = $this->create_artist( 'Canonical Artist' );
+		$urls   = array();
+		$hosts  = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$urls, &$hosts ) {
+				$urls[]  = (string) wp_parse_url( $url, PHP_URL_PATH );
+				$hosts[] = $args['headers']['Host'] ?? '';
+				return $pre;
+			},
+			0,
+			3
+		);
 
-		$artist = extrachill_shop_get_canonical_artist( 9 );
+		$artist = extrachill_shop_get_canonical_artist( $seller['id'] );
 
-		$this->assertSame( 9, $artist['id'] );
-		$this->assertSame( 'artist', $GLOBALS['test_owner_calls'][0]['site'] );
-		$this->assertSame( '/wp-abilities/v1/abilities/extrachill/artist-get/run', $GLOBALS['test_owner_calls'][0]['route'] );
+		$this->assertSame( $seller['id'], $artist['id'] );
+		$this->assertSame( 'Canonical Artist', $artist['name'] );
+		$this->assertSame( array( 'artist.extrachill.com' ), $hosts );
+		$this->assertCount( 1, $urls );
+		$this->assertStringEndsWith( '/wp-abilities/v1/abilities/extrachill/artist-get/run', $urls[0] );
+		$this->assertSame( 'GET', $this->requests_to( 'artist-get' )[0]['method'] );
 	}
 
 	public function test_public_stripe_status_omits_raw_account_reference(): void {
-		extrachill_shop_set_seller_stripe_account_record( self::artist( 12 ), array( 'account_id' => 'acct_sensitive' ) );
-		$GLOBALS['test_stripe_status'] = array(
-			'success'              => true,
-			'status'               => 'active',
-			'can_receive_payments' => true,
-			'charges_enabled'      => true,
-			'payouts_enabled'      => true,
-			'details_submitted'    => true,
+		// Stored without a sync time, so the status is read from Stripe.
+		$seller = self::artist( 12 );
+		$this->assertTrue( extrachill_shop_set_seller_stripe_account_record( $seller, array( 'account_id' => 'acct_sensitive' ) ) );
+		$this->stripe->accounts['acct_sensitive'] = array(
+			'charges_enabled'   => true,
+			'payouts_enabled'   => true,
+			'details_submitted' => true,
 		);
 
-		$result = extrachill_shop_ability_stripe_status( array(
-			'seller' => array(
-				'type' => 'artist',
-				'id'   => 12,
-			),
-		) );
+		$result = extrachill_shop_ability_stripe_status( array( 'seller' => $seller ) );
 
+		$this->assertCount( 1, $this->stripe->requests( 'GET accounts/acct_sensitive' ) );
 		$this->assertArrayNotHasKey( 'account_id', $result );
+		$this->assertStringNotContainsString( 'acct_sensitive', wp_json_encode( $result ) );
 		$this->assertTrue( $result['can_receive_payments'] );
 	}
 
 	public function test_live_paths_contain_no_direct_artist_or_events_writes(): void {
-		$root   = dirname( __DIR__ );
-		$files  = array(
-			$root . '/inc/stripe/stripe-connect.php',
-			$root . '/inc/abilities/shop-stripe-status.php',
-			$root . '/inc/abilities/shop-stripe-dashboard-link.php',
-			$root . '/inc/products/priority-boost.php',
-		);
 		$source = '';
-		foreach ( $files as $file ) {
-			$source .= file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads local plugin source.
+		foreach ( array( 'stripe/stripe-connect.php', 'abilities/shop-stripe-status.php', 'abilities/shop-stripe-dashboard-link.php', 'products/priority-boost.php' ) as $file ) {
+			$source .= file_get_contents( EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/' . $file );
 		}
 
 		$this->assertStringNotContainsString( 'switch_to_blog(', $source );
 		$this->assertStringNotContainsString( 'update_post_meta( $event_id', $source );
 		$this->assertStringNotContainsString( "'_stripe_connect_account_id'", $source );
 		$this->assertStringNotContainsString( "wp_cache_delete( 'extrachill_priority_event_ids'", $source );
-
-		$artist_products = file_get_contents( $root . '/inc/core/artist-product-meta.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads local plugin source.
-		$this->assertStringNotContainsString( 'wp_set_object_terms(', $artist_products );
+		$this->assertStringNotContainsString( 'wp_set_object_terms(', file_get_contents( EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/artist-product-meta.php' ) );
 	}
 }

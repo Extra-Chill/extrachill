@@ -102,6 +102,7 @@ $assert(
 	'stripe encrypted-at-rest fields are unchanged'
 );
 $assert( array( 'api_key' ) === $encrypted( array(), 'ec_shippo' ), 'shippo encrypted-at-rest fields are unchanged' );
+$assert( array( 'webhook_secret', 'secret_key', 'connect_webhook_secret' ) === $encrypted( array( 'webhook_secret' ), 'ec_stripe' ), 'a field Data Machine already encrypts is listed once, so it is decrypted once' );
 
 // 3. Unknown provider: empty and logged.
 $assert( '' === ec_commerce_credential( 'paypal', 'secret_key' ), 'unknown provider reads as empty' );

@@ -38,6 +38,12 @@ final class StripeHttpDouble implements \Stripe\HttpClient\ClientInterface {
 	/** @var array[] Refunds listed for a charge. */
 	public array $refunds = array();
 
+	/** @var array[] Disputes listed for a charge. */
+	public array $disputes = array();
+
+	/** @var string[] Payments whose charge was refunded in full. */
+	public array $refunded = array();
+
 	/** @var array{id:string,amount:int,amount_refunded:int}|null Application fee on the charge. */
 	public ?array $fee = null;
 
@@ -113,6 +119,7 @@ final class StripeHttpDouble implements \Stripe\HttpClient\ClientInterface {
 				'payment_status' => 'unpaid',
 				'payment_intent' => null,
 				'metadata'       => $params['metadata'] ?? array(),
+				'amount_total'   => array_sum( array_map( static fn( $item ) => $item['quantity'] * $item['price_data']['unit_amount'], $params['line_items'] ?? array() ) ),
 				'account'        => $account,
 			);
 			return $this->ok( $this->sessions[ $id ] );
@@ -131,11 +138,21 @@ final class StripeHttpDouble implements \Stripe\HttpClient\ClientInterface {
 			return $this->ok( $this->sessions[ $id ] );
 		}
 		if ( 'POST refunds' === $call ) {
+			if ( ! isset( $params['amount'] ) ) {
+				// No amount refunds the whole charge, once.
+				$paid = array_column( $this->sessions, 'amount_total', 'payment_intent' );
+				if ( ! isset( $paid[ $params['payment_intent'] ] ) || in_array( $params['payment_intent'], $this->refunded, true ) ) {
+					return $this->error( 400, 'The charge does not exist or has already been refunded.' );
+				}
+				$params['amount'] = $paid[ $params['payment_intent'] ];
+				$this->refunded[] = $params['payment_intent'];
+			}
 			return $this->ok( array(
 				'id'             => 're_test_' . count( $this->sent_refunds() ),
 				'object'         => 'refund',
 				'amount'         => $params['amount'],
 				'status'         => 'succeeded',
+				'created'        => time(),
 				'payment_intent' => $params['payment_intent'],
 				'metadata'       => $params['metadata'] ?? array(),
 			) );
@@ -148,14 +165,25 @@ final class StripeHttpDouble implements \Stripe\HttpClient\ClientInterface {
 				'data'     => $this->refunds,
 			) );
 		}
+		if ( 'GET disputes' === $call ) {
+			return $this->ok( array(
+				'object'   => 'list',
+				'url'      => '/v1/disputes',
+				'has_more' => false,
+				'data'     => $this->disputes,
+			) );
+		}
 		if ( preg_match( '#^GET payment_intents/([^/]+)$#', $call, $match ) ) {
+			$metadata = array_column( $this->sessions, 'metadata', 'payment_intent' )[ $match[1] ] ?? array();
 			return $this->ok( ( $this->intents[ $match[1] ] ?? array() ) + array(
 				'id'            => $match[1],
 				'object'        => 'payment_intent',
-				'metadata'      => array( 'kind' => 'extrachill_merch' ),
+				'metadata'      => $metadata + array( 'kind' => 'extrachill_merch' ),
 				'latest_charge' => array(
 					'id'              => 'ch_test',
 					'object'          => 'charge',
+					'refunded'        => false,
+					'disputed'        => false,
 					'application_fee' => $this->fee['id'] ?? null,
 				),
 			) );

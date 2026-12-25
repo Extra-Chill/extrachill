@@ -138,7 +138,9 @@ abstract class CommerceAuthProvider extends BaseAuthProvider {
 				}
 				foreach ( $providers as $provider_class ) {
 					if ( $provider_class::slug() === $provider_slug ) {
-						$fields = array_merge( $fields, $provider_class::encrypted_fields() );
+						// Data Machine already lists some of these; a field listed twice is
+						// decrypted twice, and the second pass withholds it as unencrypted.
+						$fields = array_values( array_unique( array_merge( $fields, $provider_class::encrypted_fields() ) ) );
 						break;
 					}
 				}
