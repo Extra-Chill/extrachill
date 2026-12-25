@@ -28,6 +28,8 @@ final class FaultInjectingPrivateFileProvider implements BookingPrivateFileProvi
 	public array $retired     = array();
 	/** @var callable|null Runs once bytes are stored, before production continues. */
 	public $after_stage = null;
+	/** Bytes delivered instead of the stored ones, as damaged or substituted storage would. */
+	public ?string $delivered_bytes = null;
 	private string $root;
 	private LocalBookingPrivateFileProvider $storage;
 
@@ -95,7 +97,15 @@ final class FaultInjectingPrivateFileProvider implements BookingPrivateFileProvi
 	}
 
 	public function open_stream( string $stream_token, string $attachment_public_id, int $actor_id, string $purpose, string $correlation_id ) {
-		return $this->storage->open_stream( $stream_token, $attachment_public_id, $actor_id, $purpose, $correlation_id );
+		$stream = $this->storage->open_stream( $stream_token, $attachment_public_id, $actor_id, $purpose, $correlation_id );
+		if ( null === $this->delivered_bytes || is_wp_error( $stream ) ) {
+			return $stream;
+		}
+		fclose( $stream );
+		$stream = fopen( 'php://temp', 'w+b' );
+		fwrite( $stream, $this->delivered_bytes );
+		rewind( $stream );
+		return $stream;
 	}
 
 	public function retire( string $storage_reference ) {

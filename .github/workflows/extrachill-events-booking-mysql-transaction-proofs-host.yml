@@ -224,7 +224,11 @@ jobs:
         # extrachill-events#888); the one test in that group is unaffected in
         # the managed sandbox, which activates the full data-machine-events
         # plugin naturally.
-        run: vendor/bin/phpunit --configuration phpunit-booking-mysql.xml.dist --exclude-group host-dme-abilities-registry-gap --testdox
+        # --exclude-group host-sibling-plugins-gap: this bootstrap does not
+        # load the Network, Users, Artist Platform and Analytics code those
+        # tests deliver to. The managed sandbox activates the real plugins and
+        # runs them.
+        run: vendor/bin/phpunit --configuration phpunit-booking-mysql.xml.dist --exclude-group host-dme-abilities-registry-gap,host-sibling-plugins-gap --testdox
 
   booking-concurrency-proof:
     name: Booking admission concurrency proof (real MySQL + pcntl)

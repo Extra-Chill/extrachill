@@ -16,6 +16,11 @@
 			<file>tests/MySQLIntegration/BookingMutationTest.php</file>
 			<file>tests/MySQLIntegration/BookingInquiryAdmissionTest.php</file>
 			<file>tests/MySQLIntegration/BookingReportingTest.php</file>
+			<file>tests/MySQLIntegration/TicketSettlementTest.php</file>
+			<file>tests/MySQLIntegration/TicketReconciliationTest.php</file>
+			<file>tests/MySQLIntegration/ShowSettlementTest.php</file>
+			<file>tests/MySQLIntegration/BookingNotificationTest.php</file>
+			<file>tests/MySQLIntegration/WhereToPlayHandoffTest.php</file>
 			<file>tests/MySQLIntegration/BookingPrivacyTest.php</file>
 			<file>tests/MySQLIntegration/AbilityRegistrationLifecycleTest.php</file>
 		</testsuite>

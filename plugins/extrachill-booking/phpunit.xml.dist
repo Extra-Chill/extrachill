@@ -23,10 +23,6 @@
 			<file>tests/BookingEventConversionTest.php</file>
 			<file>tests/BookingCommunicationTest.php</file>
 			<file>tests/BookingCorrespondenceAutomationTest.php</file>
-			<file>tests/TicketSettlementTest.php</file>
-			<file>tests/TicketReconciliationTest.php</file>
-			<file>tests/ShowSettlementTest.php</file>
-			<file>tests/BookingNotificationTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

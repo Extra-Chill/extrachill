@@ -190,31 +190,6 @@ if ( ! function_exists( 'get_term' ) ) {
 		return $term && ( '' === $taxonomy || $taxonomy === $term->taxonomy ) ? $term : null;
 	}
 }
-if ( ! function_exists( 'get_terms' ) ) {
-	function get_terms( $args ) {
-		$taxonomy = (string) ( $args['taxonomy'] ?? '' );
-		$include  = array_map( 'intval', (array) ( $args['include'] ?? array() ) );
-		$error_id = empty( $include ) ? 0 : (int) reset( $include );
-		if ( ! empty( $GLOBALS['ec_artist_test']['term_query_db_errors'][ $taxonomy ][ $error_id ] ) ) {
-			$GLOBALS['wpdb']->last_error = 'simulated empty term query database failure';
-			return array();
-		}
-		if ( isset( $GLOBALS['venue_membership_test'] ) ) {
-			$terms = array_values( $GLOBALS['venue_membership_test']['terms'] ?? array() );
-		} else {
-			$terms = array_values( $GLOBALS['ec_artist_test']['terms'][ get_current_blog_id() ] ?? array() );
-		}
-		$terms = array_values(
-			array_filter(
-				$terms,
-				static function ( $term ) use ( $taxonomy, $include ): bool {
-					return $taxonomy === $term->taxonomy && ( empty( $include ) || in_array( (int) $term->term_id, $include, true ) );
-				}
-			)
-		);
-		return 'ids' === ( $args['fields'] ?? '' ) ? array_map( static fn( $term ): int => (int) $term->term_id, $terms ) : $terms;
-	}
-}
 if ( ! function_exists( 'get_term_meta' ) ) {
 	function get_term_meta( $term_id, $key, $single = false ) {
 		if ( isset( $GLOBALS['promoter_test'] ) && $GLOBALS['wpdb'] instanceof PromoterAuthorityWpdb ) {
@@ -246,51 +221,6 @@ if ( ! function_exists( 'data_machine_events_get_venue_data' ) ) {
 			'coordinates' => $meta['_venue_coordinates'] ?? '',
 			'capacity'    => $meta['_venue_capacity'] ?? '',
 			'timezone'    => $meta['_venue_timezone'] ?? '',
-		);
-	}
-}
-if ( ! function_exists( 'data_machine_events_query_venue_interval_overlaps' ) ) {
-	function data_machine_events_query_venue_interval_overlaps( array $params ) {
-		$GLOBALS['ec_artist_test']['overlap_calls'][] = $params;
-		if ( array_key_exists( 'overlap_result', $GLOBALS['ec_artist_test'] ?? array() ) ) {
-			$result = $GLOBALS['ec_artist_test']['overlap_result'];
-			return is_callable( $result ) ? $result( $params ) : $result;
-		}
-		$venue_id   = (int) $params['venue_id'];
-		$projection = data_machine_events_get_venue_data( $venue_id );
-		$timezone   = new DateTimeZone( (string) ( $projection['timezone'] ?? 'UTC' ) );
-		$start      = ( new DateTimeImmutable( $params['start'] ) )->setTimezone( $timezone )->format( 'Y-m-d H:i:s' );
-		$end        = ( new DateTimeImmutable( $params['end'] ) )->setTimezone( $timezone )->format( 'Y-m-d H:i:s' );
-		$excluded   = array_map( 'intval', $params['exclude'] ?? array() );
-		$events     = array();
-		foreach ( $GLOBALS['wpdb']->event_dates ?? array() as $event ) {
-			if ( (int) $event['venue_term_id'] !== $venue_id || in_array( (int) $event['post_id'], $excluded, true ) || 'publish' !== $event['post_status'] || null === $event['end_datetime'] || $event['end_datetime'] <= $event['start_datetime'] ) {
-				continue;
-			}
-			if ( $event['start_datetime'] < $end && $event['end_datetime'] > $start ) {
-				$events[] = array(
-					'event_id' => (int) $event['post_id'],
-					'start'    => DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $event['start_datetime'], $timezone )->format( DATE_RFC3339 ),
-					'end'      => DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $event['end_datetime'], $timezone )->format( DATE_RFC3339 ),
-					'status'   => 'publish',
-				);
-			}
-		}
-		$page     = (int) ( $params['page'] ?? 1 );
-		$per_page = (int) ( $params['per_page'] ?? 1 );
-		$has_more = count( $events ) > $page * $per_page;
-		$events   = array_slice( $events, ( $page - 1 ) * $per_page, $per_page );
-		return array(
-			'venue_id' => $venue_id,
-			'timezone' => $timezone->getName(),
-			'interval' => array(
-				'start' => ( new DateTimeImmutable( $params['start'] ) )->setTimezone( $timezone )->format( DATE_RFC3339 ),
-				'end'   => ( new DateTimeImmutable( $params['end'] ) )->setTimezone( $timezone )->format( DATE_RFC3339 ),
-			),
-			'events'   => $events,
-			'page'     => $page,
-			'per_page' => $per_page,
-			'has_more' => $has_more,
 		);
 	}
 }
@@ -479,12 +409,6 @@ if ( ! function_exists( 'get_permalink' ) ) {
 	function get_permalink( $post_id ) {
 		return $GLOBALS['ec_artist_test']['permalinks'][ get_current_blog_id() ][ $post_id ] ?? 'https://events.example/event/' . (int) $post_id; }
 }
-if ( ! function_exists( 'get_term_link' ) ) {
-	function get_term_link( $term, $taxonomy = '' ) {
-		unset( $taxonomy );
-		return 'https://events.example/venue/' . ( is_object( $term ) ? $term->slug : (int) $term );
-	}
-}
 if ( ! function_exists( 'ec_events_get_booking_console_url' ) ) {
 	/**
 	 * Build the deterministic booking console URL used by correspondence bodies.
@@ -501,28 +425,6 @@ if ( ! function_exists( 'ec_events_get_booking_console_url' ) ) {
 			$args[] = 'booking_id=' . $booking_id;
 		}
 		return 'https://events.example/venue-settings/' . ( $args ? '?' . implode( '&', $args ) : '' ) . '#tab-calendar';
-	}
-}
-if ( ! function_exists( 'ec_events_resolve_booking_console_destination' ) ) {
-	function ec_events_resolve_booking_console_destination( array $booking, array $recipient_ids, array $locked_rows ) {
-		$venue_id = (int) ( $booking['venue_term_id'] ?? 0 );
-		foreach ( $recipient_ids as $recipient_id ) {
-			$active = false;
-			foreach ( $locked_rows as $row ) {
-				$active = $active || ( (int) ( $row['venue_term_id'] ?? 0 ) === $venue_id && (int) ( $row['user_id'] ?? 0 ) === (int) $recipient_id && 'active' === ( $row['status'] ?? '' ) );
-			}
-			if ( ! $active ) {
-				return new WP_Error( 'booking_notification_destination_forbidden' );
-			}
-		}
-		return get_term_link( $venue_id, 'venue' );
-	}
-}
-if ( ! function_exists( 'ec_users_notify_with_receipts' ) ) {
-	function ec_users_notify_with_receipts( $user_ids, array $payload ): array {
-		return is_callable( $GLOBALS['ec_artist_test']['users_receipt'] ?? null )
-			? call_user_func( $GLOBALS['ec_artist_test']['users_receipt'], (array) $user_ids, $payload )
-			: array( 'recipients' => array() );
 	}
 }
 if ( ! function_exists( 'wp_cache_delete' ) ) {
@@ -767,54 +669,6 @@ final class BookingWpdb {
 			foreach ( $this->rows[ $table ] ?? array() as $existing ) {
 				if ( (int) $existing['booking_id'] === (int) $row['booking_id'] && $existing['idempotency_key'] === $row['idempotency_key'] ) {
 					$this->last_error = 'duplicate booking attachment idempotency key';
-					return false;
-				}
-			}
-		}
-		if ( false !== strpos( $table, 'ec_booking_sales_reports' ) ) {
-			foreach ( $this->rows[ $table ] ?? array() as $existing ) {
-				if ( (int) $existing['booking_id'] === (int) $row['booking_id'] && $existing['provider'] === $row['provider'] && $existing['external_report_id_hash'] === $row['external_report_id_hash'] ) {
-					$this->last_error = 'duplicate provider report ID';
-					return false;
-				}
-			}
-		}
-		if ( false !== strpos( $table, 'ec_booking_ticket_sources' ) ) {
-			foreach ( $this->rows[ $table ] ?? array() as $existing ) {
-				if ( (int) $existing['booking_id'] === (int) $row['booking_id'] && $existing['provider'] === $row['provider'] && $existing['source_key_hash'] === $row['source_key_hash'] ) {
-					$this->last_error = 'duplicate ticket source identity';
-					return false;
-				}
-			}
-		}
-		if ( false !== strpos( $table, 'ec_booking_sales_resolutions' ) ) {
-			foreach ( $this->rows[ $table ] ?? array() as $existing ) {
-				if ( (int) $existing['report_id'] === (int) $row['report_id'] && (int) $existing['version'] === (int) $row['version'] ) {
-					$this->last_error = 'duplicate sales resolution version';
-					return false;
-				}
-			}
-		}
-		if ( false !== strpos( $table, 'ec_booking_settlements' ) ) {
-			foreach ( $this->rows[ $table ] ?? array() as $existing ) {
-				if ( (int) $existing['booking_id'] === (int) $row['booking_id'] ) {
-					$this->last_error = 'duplicate booking settlement';
-					return false;
-				}
-			}
-		}
-		if ( false !== strpos( $table, 'ec_booking_show_settlements' ) ) {
-			foreach ( $this->rows[ $table ] ?? array() as $existing ) {
-				if ( (int) $existing['booking_id'] === (int) $row['booking_id'] && ( (int) $existing['revision'] === (int) $row['revision'] || $existing['idempotency_key'] === $row['idempotency_key'] ) ) {
-					$this->last_error = 'duplicate show settlement revision';
-					return false;
-				}
-			}
-		}
-		if ( false !== strpos( $table, 'ec_booking_show_settlement_actions' ) ) {
-			foreach ( $this->rows[ $table ] ?? array() as $existing ) {
-				if ( ( (int) $existing['show_settlement_id'] === (int) $row['show_settlement_id'] && (int) $existing['expected_version'] === (int) $row['expected_version'] ) || ( (int) $existing['booking_id'] === (int) $row['booking_id'] && $existing['idempotency_key'] === $row['idempotency_key'] ) ) {
-					$this->last_error = 'duplicate show settlement action';
 					return false;
 				}
 			}
@@ -2326,11 +2180,6 @@ if ( ! function_exists( 'ec_with_blog' ) ) {
 		}
 	}
 }
-if ( ! function_exists( 'ec_artist_active_member_ids' ) ) {
-	function ec_artist_active_member_ids( int $profile_id ): array {
-		return array_map( 'intval', array_keys( $GLOBALS['ec_artist_test']['artist_managers'][ $profile_id ] ?? array() ) );
-	}
-}
 require_once __DIR__ . '/../../../extrachill-artist-platform/contract.php';
 require_once __DIR__ . '/../../../extrachill-events/inc/core/ArtistAuthorization.php';
 require_once __DIR__ . '/../../../extrachill-events/inc/core/ArtistMappingLock.php';
@@ -2361,9 +2210,6 @@ require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingInquiryAdmissionService.p
 require_once dirname( __DIR__, 2 ) . '/inc/Core/ArtistBookingInquiryService.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/VenueBookingEmbed.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingCorrespondenceAutomationService.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Core/TicketReconciliationService.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Core/TicketSettlementService.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Core/ShowSettlementService.php';
 require_once __DIR__ . '/../../../extrachill-events/inc/core/CanonicalEventPublicationGuard.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/VenueBookingAbilities.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/BookingAttachmentAbilities.php';
@@ -2372,8 +2218,6 @@ require_once dirname( __DIR__, 2 ) . '/inc/Abilities/VenueBookingMutationAbiliti
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/VenueBookingEventAbilities.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/VenueBookingCommunicationAbilities.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/VenueBookingMarketingAbilities.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Abilities/TicketSettlementAbilities.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Abilities/ShowSettlementAbilities.php';
 
 /**
  * Recording venue capability check injected in place of TeamCapabilities::authorize().
