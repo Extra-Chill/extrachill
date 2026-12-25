@@ -10,12 +10,14 @@ Have a take on an article? Leave a comment below the story to share it with othe
 
 Comments from signed-in members appear right away, with no wait for review. To answer someone else, choose **Reply** under their comment.
 
+You can edit or delete your own comment using **Edit** or **Delete** beside it. Choose **Save** to keep an edit, or confirm that you want to move a comment to the trash.
+
 If an article says **Comments are closed.**, you can still read the comments already there, but you cannot add new ones.
 
 ## Where your comments show up
 
 - **On the article.** Your comment shows your picture, your name, and the date you posted it.
-- **On your community profile.** Once you have commented, your profile shows how many blog comments you have left. Select that count to open your comments feed, which lists the comments you have left on Extra Chill articles and events. Anyone who visits your profile can open it.
+- **On your community profile.** Once you have commented, your profile shows how many blog comments you have left. Select that count to open your comments feed, which lists your approved comments on Extra Chill articles and events. Anyone who visits your profile can open it.
 
 ## If you cannot post
 
