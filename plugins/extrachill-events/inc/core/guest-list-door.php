@@ -656,7 +656,7 @@ function extrachill_events_guest_list_going_rows( array $door_rows ): array {
  * (extrachill#2231). Other pages keep both.
  */
 function extrachill_events_host_screen_drop_site_chrome(): void {
-	remove_action( 'extrachill_before_footer', 'extrachill_users_display_online_stats' );
+	remove_action( 'extrachill_before_footer', 'extrachill_users_maybe_display_online_stats' );
 	remove_action( 'extrachill_above_footer', 'extrachill_display_back_to_home_link', 20 );
 }
 
