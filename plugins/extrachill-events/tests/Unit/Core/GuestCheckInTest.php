@@ -683,10 +683,13 @@ final class GuestCheckInTest extends WP_UnitTestCase {
 
 	public function test_host_screen_drops_the_community_widget_and_back_to_calendar(): void {
 		$template = $this->source( 'inc/templates/guest-list.php' );
-		$door     = $this->source( 'inc/core/guest-list-door.php' );
+		add_action( 'extrachill_above_footer', 'extrachill_display_back_to_home_link', 20 ); // The theme's hook; this suite runs without the theme.
+		$this->assertNotFalse( has_action( 'extrachill_before_footer', 'extrachill_users_maybe_display_online_stats' ), 'Extra Chill Users adds the widget.' );
 
-		$this->assertStringContainsString( "remove_action( 'extrachill_before_footer', 'extrachill_users_display_online_stats' );", $door );
-		$this->assertStringContainsString( "remove_action( 'extrachill_above_footer', 'extrachill_display_back_to_home_link', 20 );", $door );
+		extrachill_events_host_screen_drop_site_chrome();
+
+		$this->assertFalse( has_action( 'extrachill_before_footer', 'extrachill_users_maybe_display_online_stats' ) );
+		$this->assertFalse( has_action( 'extrachill_above_footer', 'extrachill_display_back_to_home_link' ) );
 		$door_view = substr( $template, (int) strpos( $template, "if ( 'door' === \$view )" ) );
 		$this->assertLessThan( strpos( $door_view, 'get_footer();' ), strpos( $door_view, 'extrachill_events_host_screen_drop_site_chrome();' ), 'Only the host screen view drops them, before the footer runs.' );
 	}
