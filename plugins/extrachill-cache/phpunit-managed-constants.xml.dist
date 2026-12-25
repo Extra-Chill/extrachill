@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit
+	colors="true"
+	beStrictAboutOutputDuringTests="true"
+	beStrictAboutTestsThatDoNotTestAnything="true"
+	failOnRisky="true"
+	failOnWarning="true">
+	<testsuites>
+		<!-- Real WordPress, in its own sandbox: these tests define request constants that would change the managed-wordpress tests. -->
+		<testsuite name="managed-constants">
+			<directory suffix="Test.php">tests/ManagedConstants</directory>
+		</testsuite>
+	</testsuites>
+</phpunit>

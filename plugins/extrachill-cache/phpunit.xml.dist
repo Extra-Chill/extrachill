@@ -3,6 +3,9 @@
     <testsuites>
         <testsuite name="Extra Chill Cache">
             <directory suffix="Test.php">tests</directory>
+            <!-- Real WordPress tests; they run in phpunit-managed*.xml.dist. -->
+            <exclude>tests/Managed</exclude>
+            <exclude>tests/ManagedConstants</exclude>
         </testsuite>
     </testsuites>
 </phpunit>

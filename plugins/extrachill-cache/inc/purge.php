@@ -222,7 +222,7 @@ function extrachill_cache_purge_on_term_delete( $term_id, $tt_id, $taxonomy, $de
 function extrachill_cache_purge_term( $term_id, $taxonomy, $action, $deleted_term = null ) {
 	$urls            = array();
 	$taxonomy_object = get_taxonomy( $taxonomy );
-	$internal        = array( 'nav_menu', 'post_format', 'link_category', 'wp_theme', 'wp_template_part', 'wp_pattern_category' );
+	$internal        = array( 'nav_menu', 'post_format', 'link_category', 'wp_theme', 'wp_template_part_area', 'wp_pattern_category' );
 
 	if ( $taxonomy_object && $taxonomy_object->publicly_queryable && ! in_array( $taxonomy, $internal, true ) ) {
 		$url = get_term_link( 'deleted' === $action ? $deleted_term : (int) $term_id, $taxonomy );
