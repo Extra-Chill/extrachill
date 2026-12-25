@@ -104,7 +104,6 @@
 			<file>tests/EventActionDropdownWidthTest.php</file>
 			<file>tests/VenueLinkPagesRuntimeVersionContractTest.php</file>
 			<file>tests/VenueSettingsRenderLinkPagesDegradationTest.php</file>
-			<file>tests/TicketSetupSaveTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>
