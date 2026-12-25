@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.7] - 2026-12-25
+
+### Changed
+- Internal improvements
+
 ## [2.62.6] - 2026-12-24
 
 ### Fixed
