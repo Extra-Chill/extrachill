@@ -397,8 +397,7 @@ class BookingCommunicationService {
 			if ( $this->queue ) {
 				$result = call_user_func( $this->queue, $input );
 			} else {
-				$ability = wp_get_ability( 'datamachine/send-email-queued' );
-				$result  = $ability ? $ability->execute( $input ) : new \WP_Error( 'booking_email_ability_unavailable' );
+				$result = $this->queue_email( $input );
 			}
 		} catch ( \Throwable $throwable ) {
 			if ( $commit_transaction ) {
@@ -470,6 +469,24 @@ class BookingCommunicationService {
 			}
 		}
 		return $this->state_for_intent( $intent );
+	}
+
+	/** Hand one message to Data Machine and tell a definite refusal from an unknown outcome. */
+	private function queue_email( array $input ) {
+		$ability = wp_get_ability( 'datamachine/send-email-queued' );
+		$send    = static fn() => $ability ? $ability->execute( $input ) : new \WP_Error( 'booking_email_ability_unavailable' );
+		// Data Machine requires an issuer, but automatic mail has no user and
+		// venue members may not send site mail themselves, so send as the platform.
+		$result = function_exists( 'extrachill_mail_run_as_system' ) ? extrachill_mail_run_as_system( $send ) : $send();
+		if ( ! is_wp_error( $result ) ) {
+			return $result;
+		}
+		$code    = (string) $result->get_error_code();
+		$refused = str_starts_with( $code, 'email_queue_' ) || in_array( $code, array( 'booking_email_ability_unavailable', 'ability_invalid_input', 'ability_invalid_permissions', 'invalid_email_recipient' ), true );
+		return $refused ? array(
+			'success' => false,
+			'error'   => $code,
+		) : $result;
 	}
 
 	/** Recover a missing scheduler receipt from exact Action Scheduler evidence. */

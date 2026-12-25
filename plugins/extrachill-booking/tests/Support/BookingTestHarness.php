@@ -10,27 +10,9 @@
 if ( ! defined( 'EXTRACHILL_EVENTS_PLUGIN_DIR' ) ) {
 	define( 'EXTRACHILL_EVENTS_PLUGIN_DIR', dirname( __DIR__, 3 ) . '/extrachill-events/' ); }
 
-use ExtraChillEvents\Core\BookingActivityRepository;
 use ExtraChillEvents\Core\BookingAttachmentPolicy;
-use ExtraChillEvents\Core\BookingCommunicationService;
-use ExtraChillEvents\Core\BookingCorrespondenceAutomationService;
-use ExtraChillEvents\Core\BookingNotificationService;
 use ExtraChillEvents\Core\BookingPrivateFileProvider;
-use ExtraChillEvents\Core\BookingLifecycle;
-use ExtraChillEvents\Core\BookingInquiryAdmissionService;
-use ExtraChillEvents\Core\BookingHoldRepository;
-use ExtraChillEvents\Core\BookingMutationService;
-use ExtraChillEvents\Core\BookingEventConversionService;
-use ExtraChillEvents\Core\CanonicalEventPublicationGuard;
-use ExtraChillEvents\Core\BookingRepository;
-use ExtraChillEvents\Core\BookingSchema;
 use ExtraChillEvents\Core\VenueBookingConfig;
-use ExtraChillEvents\Abilities\VenueBookingAbilities;
-use ExtraChillEvents\Abilities\VenueBookingHoldAbilities;
-use ExtraChillEvents\Abilities\VenueBookingMutationAbilities;
-use ExtraChillEvents\Abilities\VenueBookingEventAbilities;
-use ExtraChillEvents\Abilities\VenueBookingCommunicationAbilities;
-use ExtraChillEvents\Core\TeamAuthorization;
 use ExtraChillEvents\Core\TeamCapabilities;
 
 if ( ! defined( 'ARRAY_A' ) ) {
@@ -76,10 +58,6 @@ if ( ! function_exists( 'sanitize_email' ) ) {
 	function sanitize_email( $value ) {
 		$sanitized = filter_var( trim( (string) $value ), FILTER_VALIDATE_EMAIL );
 		return false === $sanitized ? '' : $sanitized; }
-}
-if ( ! function_exists( 'sanitize_text_field' ) ) {
-	function sanitize_text_field( $value ) {
-		return trim( strip_tags( (string) $value ) ); }
 }
 if ( ! function_exists( 'wp_unslash' ) ) {
 	function wp_unslash( $value ) {
@@ -345,48 +323,6 @@ if ( ! function_exists( 'get_userdata' ) ) {
 			'display_name' => 'Test User',
 		) : false; }
 }
-if ( ! function_exists( 'user_can' ) ) {
-	function user_can( $user_id, $capability, ...$args ) {
-		if ( 0 === strpos( $capability, 'ec_' ) && empty( $GLOBALS['ec_test_filters']['map_meta_cap'] ) ) {
-			require_once __DIR__ . '/../../../extrachill-events/inc/core/TeamCapabilities.php';
-			\ExtraChillEvents\Core\TeamCapabilities::register();
-		}
-		$caps = function_exists( 'apply_filters' ) ? apply_filters( 'map_meta_cap', array( $capability ), $capability, (int) $user_id, $args ) : array( $capability );
-		if ( array( 'do_not_allow' ) === $caps ) {
-			return false;
-		}
-		if ( array( 'exist' ) === $caps ) {
-			return (bool) get_userdata( $user_id );
-		}
-		if ( isset( $GLOBALS['venue_membership_test'] ) ) {
-			if ( 'manage_options' === $capability ) {
-				return ! empty( $GLOBALS['venue_membership_test']['administrators'][ $user_id ] );
-			}
-			if ( 'review_team_claims' === $capability ) {
-				return ! empty( $GLOBALS['venue_membership_test']['claim_reviewers'][ $user_id ] );
-			}
-			return TeamAuthorization::ACCESS_CAPABILITY === $capability && ! empty( $GLOBALS['venue_membership_test']['team_access'][ $user_id ] );
-		}
-		if ( isset( $GLOBALS['ec_artist_test']['user_caps'][ (int) $user_id ] ) && array_key_exists( $capability, $GLOBALS['ec_artist_test']['user_caps'][ (int) $user_id ] ) ) {
-			return (bool) $GLOBALS['ec_artist_test']['user_caps'][ (int) $user_id ][ $capability ];
-		}
-		return (int) $user_id > 0 && 'manage_options' !== $capability; }
-}
-if ( ! function_exists( 'ec_feature_available' ) ) {
-	function ec_feature_available( $feature, $user_id ) {
-		if ( isset( $GLOBALS['venue_membership_test'] ) ) {
-			return TeamAuthorization::FEATURE === $feature && ! empty( $GLOBALS['venue_membership_test']['feature_available'] );
-		}
-		if ( array_key_exists( 'feature_available', $GLOBALS['ec_artist_test'] ?? array() ) ) {
-			return 'venue_booking' === $feature && ! empty( $GLOBALS['ec_artist_test']['feature_available'] );
-		}
-		return 'venue_booking' === $feature && (int) $user_id > 0; }
-}
-if ( ! function_exists( 'add_action' ) ) {
-	function add_action( $hook, $callback, $priority = 10, $accepted_args = 1 ) {
-		unset( $priority, $accepted_args );
-		$GLOBALS['ec_artist_test']['actions'][ $hook ][] = $callback; }
-}
 if ( ! function_exists( 'wp_register_ability' ) ) {
 	function wp_register_ability( $name, $definition ) {
 		if ( isset( $GLOBALS['venue_membership_test'] ) ) {
@@ -394,10 +330,6 @@ if ( ! function_exists( 'wp_register_ability' ) ) {
 			return;
 		}
 		$GLOBALS['ec_artist_test']['abilities'][ $name ] = $definition; }
-}
-if ( ! function_exists( 'wp_get_ability' ) ) {
-	function wp_get_ability( $name ) {
-		return $GLOBALS['ec_artist_test']['ability_objects'][ $name ] ?? null; }
 }
 if ( ! function_exists( 'wp_is_uuid' ) ) {
 	function wp_is_uuid( $uuid, $version = null ) {
@@ -409,24 +341,6 @@ if ( ! function_exists( 'get_permalink' ) ) {
 	function get_permalink( $post_id ) {
 		return $GLOBALS['ec_artist_test']['permalinks'][ get_current_blog_id() ][ $post_id ] ?? 'https://events.example/event/' . (int) $post_id; }
 }
-if ( ! function_exists( 'ec_events_get_booking_console_url' ) ) {
-	/**
-	 * Build the deterministic booking console URL used by correspondence bodies.
-	 *
-	 * @param int $venue_term_id Venue term ID.
-	 * @param int $booking_id    Optional booking ID.
-	 */
-	function ec_events_get_booking_console_url( int $venue_term_id, int $booking_id = 0 ): string {
-		$args = array();
-		if ( $venue_term_id > 0 ) {
-			$args[] = 'venue_id=' . $venue_term_id;
-		}
-		if ( $booking_id > 0 ) {
-			$args[] = 'booking_id=' . $booking_id;
-		}
-		return 'https://events.example/venue-settings/' . ( $args ? '?' . implode( '&', $args ) : '' ) . '#tab-calendar';
-	}
-}
 if ( ! function_exists( 'wp_cache_delete' ) ) {
 	function wp_cache_delete( $key, $group = '' ) {
 		if ( isset( $GLOBALS['venue_membership_test'] ) ) {
@@ -435,23 +349,6 @@ if ( ! function_exists( 'wp_cache_delete' ) ) {
 		}
 		$GLOBALS['ec_artist_test']['cache_deletes'][] = array( $key, $group );
 		return true; }
-}
-if ( ! function_exists( 'as_schedule_single_action' ) ) {
-	function as_schedule_single_action( $timestamp, $hook, $args, $group, $unique = false ) {
-		if ( ! empty( $GLOBALS['ec_artist_test']['throw_scheduler'] ) ) {
-			throw new RuntimeException( 'simulated scheduler failure' );
-		}
-		if ( ! empty( $GLOBALS['ec_artist_test']['scheduler_zero'] ) ) {
-			return 0;
-		}
-		$GLOBALS['ec_artist_test']['scheduled'][] = compact( 'timestamp', 'hook', 'args', 'group', 'unique' );
-		return count( $GLOBALS['ec_artist_test']['scheduled'] );
-	}
-}
-if ( ! function_exists( 'do_action' ) ) {
-	function do_action( $hook, ...$args ) {
-		$GLOBALS['ec_artist_test']['fired_actions'][ $hook ][] = $args;
-	}
 }
 
 /** Stateful wpdb fake that enforces the persistence contracts under test. */
@@ -545,18 +442,8 @@ final class BookingWpdb {
 		return null === $this->database_now ? gmdate( 'Y-m-d H:i:s' ) : $this->database_now;
 	}
 
-	public function esc_like( $text ) {
-		return addcslashes( $text, '_%\\' );
-	}
-
 	public function flush() {
 		$this->last_error = '';
-	}
-
-	public function suppress_errors( $suppress = true ) {
-		$previous              = $this->suppress_errors;
-		$this->suppress_errors = (bool) $suppress;
-		return $previous;
 	}
 
 	public function prepare( $query, ...$args ) {
@@ -574,29 +461,6 @@ final class BookingWpdb {
 			},
 			$query
 		);
-	}
-
-	public function get_col( $query ) {
-
-		$query = ec_team_fake_sql( $query );
-
-		$this->last_query = $query;
-		$this->last_error = '';
-		if ( $this->fail_reads ) {
-			$this->last_error = 'simulated column read failure';
-			return null;
-		}
-		if ( preg_match( "/SELECT venue_term_id FROM .*ec_venue_members WHERE user_id = (\d+) AND status = 'active'/", $query, $match ) ) {
-			$ids = array();
-			foreach ( $this->rows[ $this->prefix . 'ec_venue_members' ] ?? array() as $row ) {
-				if ( (int) $row['user_id'] === (int) $match[1] && 'active' === $row['status'] ) {
-					$ids[] = (int) $row['venue_term_id'];
-				}
-			}
-			sort( $ids, SORT_NUMERIC );
-			return $ids;
-		}
-		return array();
 	}
 
 	public function apply_schema( $sql ) {

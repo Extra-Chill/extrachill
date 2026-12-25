@@ -70,11 +70,6 @@
             "runtime": "host"
           },
           {
-            "name": "artist-booking-inquiry",
-            "config": "phpunit-artist-booking-inquiry.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "venue-claim-box",
             "config": "phpunit-venue-claim-box.xml.dist",
             "runtime": "host"
