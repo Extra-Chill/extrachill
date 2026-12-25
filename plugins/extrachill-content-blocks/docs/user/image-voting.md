@@ -5,7 +5,7 @@ Some Extra Chill articles let you pick your favorites, like the best costumes fr
 ## How to vote
 
 1. Find a photo you like and select **Vote**.
-2. Enter your email the first time you vote.
+2. Enter your email the first time you vote. The form says that you’ll get Extra Chill emails at that address and can unsubscribe anytime.
 3. Select **Submit Vote**.
 
 Your vote counts right away. The vote count on the photo goes up and the button changes to **Voted ✓**.
@@ -14,7 +14,8 @@ Your vote counts right away. The vote count on the photo goes up and the button 
 
 - **One vote per email per photo.** You can vote for as many different photos as you like.
 - **After your first vote, voting is one tap.** Your email is remembered on that device, so the next **Vote** button you select counts your vote right away.
-- **Sharing a phone?** After you vote, **Voting as** shows the remembered email. Select **Not you?** to have the device forget it, so the next person is asked for their own email.
+- **You can see who is voting.** **Voting as** shows the remembered email on the page.
+- **Sharing a phone?** Select **Not you?** to have the device forget the remembered email, so the next person is asked for their own email.
 - **Already voted for a photo?** The button changes to **Voted ✓** and your vote isn't counted twice.
 
 ## Which photos show first
@@ -23,7 +24,7 @@ Photos with the most votes move to the top each time the page loads. Photos with
 
 ## What happens with your email
 
-Your email is used to make sure each person votes only once per photo. It is never shown on the page. Voting signs your email up for Extra Chill emails, and the voting form says so. You can unsubscribe at any time. See [Unsubscribing from the Newsletter](https://docs.extrachill.com/newsletter/unsubscribing).
+Your email makes sure you vote only once per photo and is never shown on the page. The voting form says you’ll get Extra Chill emails at this address and can unsubscribe anytime. See [Unsubscribing from the Newsletter](https://docs.extrachill.com/newsletter/unsubscribing).
 
 ## If something goes wrong
 
