@@ -698,6 +698,20 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 		$this->assertSame( array(), Bot::recentBotDecisions( time() + HOUR_IN_SECONDS ), 'Decisions before the window are left out.' );
 	}
 
+	public function test_digest_with_only_bot_decisions_starts_no_agent(): void {
+		update_site_option( 'extrachill_team_event_submissions_conversation', 'standing' );
+		$this->decide( $this->event_id, 'approve', $this->checks(), 'Corroborated.' );
+
+		$result = ( new \ExtraChillEvents\Abilities\PendingEventSubmissionsAbility() )->sendDigest();
+
+		$this->assertSame( array( 0, 1 ), array( $result['count'], $result['bot_decisions'] ) );
+		$notices = array_values( array_filter( $this->team_notices(), static fn( $notice ) => 'event-submissions-digest' === $notice['kind'] ) );
+		$this->assertCount( 1, $notices );
+		$this->assert_notify_only_and_private( $notices[0] );
+		$this->assertSame( '', $notices[0]['conversation_id'] );
+		$this->assertStringContainsString( 'Corroborated.', $notices[0]['notice_message'] );
+	}
+
 	public function test_no_grant_without_configured_bot(): void {
 		add_filter( 'extrachill_events_bot_agent', static fn() => array( 'agent_id' => 0 ) );
 		Bot::resetAgent();

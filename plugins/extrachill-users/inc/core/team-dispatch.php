@@ -165,15 +165,18 @@ function ec_users_team_dispatch_untrusted_block( string $label, string $text ): 
  * @param array $notice {
  *     Notice to deliver.
  *
- *     @type string $kind           Short identifier, such as 'docs-feedback'.
- *     @type string $agent_message  Prompt for an agent session. '' to never start one.
- *     @type string $notice_message Plain notice for the notify-only channel.
- *     @type string $recipient      Recipient for both channels, from configuration and
- *                                  never from user input. Defaults to
- *                                  ec_users_team_dispatch_recipient().
- *     @type array  $email          wp_mail() arguments: to, subject, message, headers.
- *     @type bool   $email_copy     Also send the email after a channel delivery, for
- *                                  details that must stay out of the channel.
+ *     @type string $kind            Short identifier, such as 'docs-feedback'.
+ *     @type string $agent_message   Prompt for an agent session. '' to never start one.
+ *     @type string $notice_message  Plain notice for the notify-only channel.
+ *     @type string $recipient       Recipient for both channels, from configuration and
+ *                                   never from user input. Defaults to
+ *                                   ec_users_team_dispatch_recipient().
+ *     @type string $conversation_id Existing conversation the agent channel continues, from
+ *                                   configuration and never from user input. '' to start a
+ *                                   new one. The notify-only channel never gets it.
+ *     @type array  $email           wp_mail() arguments: to, subject, message, headers.
+ *     @type bool   $email_copy      Also send the email after a channel delivery, for
+ *                                   details that must stay out of the channel.
  * }
  * @return true|WP_Error True once the notice is stored and scheduled. On an
  *                       error nothing is queued and the caller must deliver it.
@@ -188,21 +191,22 @@ function ec_users_queue_team_notice( array $notice ) {
 	$job_id        = bin2hex( random_bytes( 16 ) );
 	$job           = wp_json_encode(
 		array(
-			'kind'           => (string) ( $notice['kind'] ?? '' ),
-			'agent_message'  => $agent_message,
-			'notice_message' => (string) $notice['notice_message'],
-			'recipient'      => trim( (string) ( $notice['recipient'] ?? '' ) ),
-			'email'          => array(
+			'kind'            => (string) ( $notice['kind'] ?? '' ),
+			'agent_message'   => $agent_message,
+			'notice_message'  => (string) $notice['notice_message'],
+			'recipient'       => trim( (string) ( $notice['recipient'] ?? '' ) ),
+			'conversation_id' => trim( (string) ( $notice['conversation_id'] ?? '' ) ),
+			'email'           => array(
 				'to'      => $email['to'],
 				'subject' => (string) ( $email['subject'] ?? '' ),
 				'message' => (string) $email['message'],
 				'headers' => $email['headers'] ?? array(),
 			),
-			'email_copy'     => ! empty( $notice['email_copy'] ),
-			'routes'         => '' === $agent_message ? array( 'notify', 'email' ) : array( 'agent', 'notify', 'email' ),
-			'lease_until'    => 0,
-			'claim'          => '',
-			'email_failures' => 0,
+			'email_copy'      => ! empty( $notice['email_copy'] ),
+			'routes'          => '' === $agent_message ? array( 'notify', 'email' ) : array( 'agent', 'notify', 'email' ),
+			'lease_until'     => 0,
+			'claim'           => '',
+			'email_failures'  => 0,
 		)
 	);
 
@@ -390,20 +394,25 @@ function ec_users_team_dispatch_send( string $job_id, array $job, string $route,
 	$schema = method_exists( $dispatcher, 'get_input_schema' ) ? $dispatcher->get_input_schema() : array();
 	$field  = isset( $schema['properties']['channel'] ) ? 'channel' : 'connector';
 
+	$input = array(
+		$field      => $channel,
+		'recipient' => $recipient,
+		'message'   => 'agent' === $route ? $job['agent_message'] : $job['notice_message'],
+		'metadata'  => array(
+			'source' => EC_USERS_TEAM_DISPATCH_SOURCE,
+			'kind'   => $job['kind'],
+			'job_id' => $job_id,
+		),
+	);
+	// A notify-only send posts to the recipient and can't continue a conversation.
+	$conversation_id = (string) ( $job['conversation_id'] ?? '' );
+	if ( 'agent' === $route && '' !== $conversation_id ) {
+		$input['conversation_id'] = $conversation_id;
+	}
+
 	ec_users_team_dispatch_active_job( $job_id );
 	try {
-		$response = $dispatcher->execute(
-			array(
-				$field      => $channel,
-				'recipient' => $recipient,
-				'message'   => 'agent' === $route ? $job['agent_message'] : $job['notice_message'],
-				'metadata'  => array(
-					'source' => EC_USERS_TEAM_DISPATCH_SOURCE,
-					'kind'   => $job['kind'],
-					'job_id' => $job_id,
-				),
-			)
-		);
+		$response = $dispatcher->execute( $input );
 	} catch ( \Throwable $exception ) {
 		$response = new WP_Error( get_class( $exception ), $exception->getMessage() );
 	} finally {
