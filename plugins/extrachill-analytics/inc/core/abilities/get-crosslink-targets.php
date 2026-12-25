@@ -385,9 +385,9 @@ function extrachill_analytics_crosslink_link_graph( $force_audit ) {
 		)
 	);
 
-	if ( isset( $graph['error'] ) ) {
+	if ( is_wp_error( $graph ) ) {
 		$unavailable['note'] = 'link graph audit FAILED ('
-			. (string) $graph['error']
+			. $graph->get_error_message()
 			. ') — orphan status could not be established';
 		return $unavailable;
 	}
