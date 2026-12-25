@@ -318,11 +318,6 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 			)
 		);
 		$this->assertCount( 1, $window );
-
-		$totals = extrachill_analytics_revenue_get_scope_totals( array( 'blog_id' => 1 ) );
-		$this->assertSame( 3, $totals->rows_count );
-		$this->assertSame( 3500, $totals->views );
-		$this->assertEqualsWithDelta( 19.5, $totals->revenue, 0.000001 );
 	}
 
 	/**

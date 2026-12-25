@@ -1262,7 +1262,9 @@ function extrachill_analytics_revenue_diag_views_zero_revenue( array $rows ) {
  *
  * Range contract:
  *   - views, revenue, rpm, cpm: must be >= 0.
- *   - viewability, fill_rate: must be in [0, 100] (percentages).
+ *   - viewability, fill_rate: must be in [0, 100] (percentages). Averaging
+ *     merged URL variants can store 100% as 100.00000000000001, so a millionth
+ *     above 100 is allowed.
  *   - source/derived rpm, cpm: must be finite and non-negative. High values are
  *     warnings, not failures: a small pageview denominator can legitimately
  *     produce an extreme rate.
@@ -1278,6 +1280,7 @@ function extrachill_analytics_revenue_diag_negative_impossible_values( array $ro
 	$high_rate_rows    = 0;
 	$high_rate_samples = array();
 	$samples           = array();
+	$max_percentage    = 100.000001;
 
 	foreach ( $rows as $r ) {
 		$issues      = array();
@@ -1334,10 +1337,10 @@ function extrachill_analytics_revenue_diag_negative_impossible_values( array $ro
 		if ( $cpm > 1000 ) {
 			$high_rates[] = "high cpm ({$cpm})";
 		}
-		if ( $viewability < 0 || $viewability > 100 ) {
+		if ( $viewability < 0 || $viewability > $max_percentage ) {
 			$issues[] = "viewability out of [0,100] ({$viewability})";
 		}
-		if ( $fill_rate < 0 || $fill_rate > 100 ) {
+		if ( $fill_rate < 0 || $fill_rate > $max_percentage ) {
 			$issues[] = "fill_rate out of [0,100] ({$fill_rate})";
 		}
 		if ( $impressions < 0 || $impressions > 1000 ) {
