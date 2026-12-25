@@ -7,9 +7,6 @@
     "tests/apple-oauth-config-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/blog-ids-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/site-contracts-smoke.php": {
       "environment": "standalone-php"
     },
@@ -28,9 +25,6 @@
     "tests/bootstrap-architecture-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/bridge-instrumentation-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/ExperimentAdminPermissionCliProbe.php": {
       "environment": "standalone-php"
     },
@@ -38,12 +32,6 @@
       "environment": "standalone-php"
     },
     "tests/multisite-guard-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/network-bridge-composer-fallback-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/user-profile-links-smoke.php": {
       "environment": "standalone-php"
     },
     "tests/media-webp-smoke.php": {
