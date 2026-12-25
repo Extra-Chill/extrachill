@@ -293,7 +293,8 @@ final class BookingInquiryAdmissionService {
 	/** Release the complete-saga lock without guessing on uncertainty. */
 	private function release_inquiry_lock( string $name ) {
 		global $wpdb;
-		$released = $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Releases the inquiry saga lock.
+		// A quarantined connection is already closed, so its release cannot be confirmed.
+		$released = ! $wpdb->ready ? null : $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Releases the inquiry saga lock.
 		return 1 === (int) $released ? true : new \WP_Error( 'booking_inquiry_lock_release_uncertain', __( 'The inquiry lock release could not be confirmed.', 'extrachill-booking' ) );
 	}
 

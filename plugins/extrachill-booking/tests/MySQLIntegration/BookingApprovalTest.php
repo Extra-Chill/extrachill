@@ -41,10 +41,11 @@ final class BookingApprovalTest extends BookingMySQLIntegrationTestCase {
 	}
 
 	public function set_up(): void {
+		// Skip after the parent set-up: tear_down() still runs, and drops the real tables unless WordPress has made drops temporary.
+		parent::set_up();
 		if ( ! class_exists( WP_Agent_Default_Pending_Action_Resolver::class ) ) {
 			$this->markTestSkipped( 'Needs the Agents API approval store.' );
 		}
-		parent::set_up();
 		$booking = ( new BookingRepository() )->create(
 			array(
 				'venue_term_id' => $this->venue_id,
