@@ -7,8 +7,8 @@
 
 use DataMachineEvents\Core\EventLineupCheck;
 use DataMachineEvents\Core\EventLineupGrowth;
+use DataMachineEvents\Core\EventLineupRepair;
 use DataMachineEvents\Core\EventOwnership;
-use DataMachineEvents\Core\FestivalLineupRepair;
 use DataMachineEvents\Core\FestivalTermRepair;
 use ExtraChillEvents\Tests\Support\FestivalRulesFixtures;
 use ExtraChill_Events_Festival_Term_Repair as Repair;
@@ -169,7 +169,7 @@ final class FestivalTermCheckTest extends WP_UnitTestCase {
 		$derived = $this->make_event( 'Cedar Foxes', 'Jazz at Cedar Hall', 'Jazz' );
 		$plain   = $this->make_event( 'Birch Foxes', 'Lake Park' );
 		foreach ( array( $titled => 'festival', $tagged => 'festival', $derived => '', $plain => '' ) as $id => $reason ) { // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound -- Compact cases.
-			$this->assertSame( $reason, ( new FestivalLineupRepair() )->skip_reason( $id ), get_the_title( $id ) );
+			$this->assertSame( $reason, ( new EventLineupRepair() )->skip_reason( $id ), get_the_title( $id ) );
 		}
 	}
 }
