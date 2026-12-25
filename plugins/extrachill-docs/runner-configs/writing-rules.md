@@ -69,6 +69,10 @@ When only some people can use a feature, say who, before the steps. Check it aga
 
 Never promise a tool to a reader who will not see it.
 
+## Say what happens
+
+State what happens, not what the screen says about it. For example: "Voting signs your email up for Extra Chill emails." Do not replace that with "The form says you'll get Extra Chill emails."
+
 ## Change only what is wrong
 
 Change text only when source or the live facts show it is wrong, missing or out of date. Leave accurate text alone, even if you would word it differently. An article that is already right needs no edit.

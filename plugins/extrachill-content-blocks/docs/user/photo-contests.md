@@ -5,7 +5,7 @@ Extra Chill photo contests let you show off your best shot, like a Halloween cos
 ## Enter a contest
 
 1. Open the contest page and select the upload button, such as **Upload your costume photo**.
-2. Choose a photo. You can use a JPG, PNG, GIF, WebP, or HEIC photo up to 10 MB. Big phone photos are resized automatically so they upload faster.
+2. Choose a photo. You can use a JPG, PNG, GIF, WebP, or HEIC photo up to 10 MB. Big phone photos are resized when possible so they upload faster. A preview appears before you submit. Select **Change photo** to pick a different one.
 3. Enter a **Name**. This is the name voters see on your entry.
 4. Enter your **Email**. This is how Extra Chill reaches you if you win. It is never shown on your entry. If this email doesn't have an Extra Chill account, we'll also set up a free one for it.
 5. Add your **Instagram** handle if you want. It appears on your entry as a link to your profile.
@@ -36,15 +36,15 @@ Lost your link on a new phone? Enter the contest again with the same email. Inst
 ## Vote for your favorites
 
 1. Find an entry you like and select **Vote**.
-2. Enter your email the first time you vote. If this email doesn't have an Extra Chill account, we'll also set up a free one for it.
-3. Select **Vote** to confirm.
+2. Enter your email if you're asked. You're asked only if you're signed out and no email is remembered on that device. If this email doesn't have an Extra Chill account, we'll also set up a free one for it.
+3. If you entered your email, select **Vote** to confirm.
 
 Your vote counts right away and the button changes to **Voted ✓**.
 
 - **One vote per email per entry.** You can vote for as many different entries as you like.
-- **After your first vote, voting is one tap.** Your email is remembered on that device, so other **Vote** buttons count your vote right away. If you're signed in to your Extra Chill account, your account email is used.
+- **After your first vote, voting is one tap.** Your email is remembered on that device, so other **Vote** buttons count your vote right away. If no email is remembered and you're signed in to your Extra Chill account, your account email is used.
 - **You can see who is voting.** Above the entries, a line shows **Voting as** with the email that votes on that device.
-- **Sharing a phone?** Select **Not you?** next to the email. The device forgets it, so the next person is asked for their own email.
+- **Sharing a phone?** Select **Not you?** next to the email. It appears when the remembered email isn't the signed-in account's email. The device forgets the remembered email. If you're signed in, your account email is used next. If not, the next person is asked for their own email.
 - **Some contests send a quick thank-you email** after your first vote.
 
 Entries appear in a fresh, shuffled order each time the page loads, so everyone gets a fair look. A **Leading right now** row near the top shows the entries with the most votes so far.

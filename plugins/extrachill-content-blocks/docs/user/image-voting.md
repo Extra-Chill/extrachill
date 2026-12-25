@@ -23,7 +23,7 @@ Photos with the most votes move to the top each time the page loads. Photos with
 
 ## What happens with your email
 
-Your email is used to make sure each person votes only once per photo. It is never shown on the page. Voting signs your email up for Extra Chill emails, and the voting form says so. You can unsubscribe at any time. See [Unsubscribing from the Newsletter](https://docs.extrachill.com/newsletter/unsubscribing).
+Your email is used to make sure each person votes only once per photo. **Voting as** shows you the email remembered on your device. Other people don't see it. Voting signs your email up for Extra Chill emails, and the voting form says so. You can unsubscribe at any time. See [Unsubscribing from the Newsletter](https://docs.extrachill.com/newsletter/unsubscribing).
 
 ## If something goes wrong
 

@@ -85,6 +85,13 @@ class DocsAgentConfigTest(unittest.TestCase):
         self.assertIn("make all your edits to that article together", rules)
         self.assertNotIn("Following an artist", rules)
 
+    def test_writing_rules_state_what_happens_not_what_the_form_says(self):
+        rules = (MAP.parent / "writing-rules.md").read_text()
+        section = rules.split("## Say what happens\n")[1].split("\n## ")[0]
+        self.assertIn("State what happens, not what the screen says about it.", section)
+        self.assertIn('"Voting signs your email up for Extra Chill emails."', section)
+        self.assertIn('Do not replace that with "The form says', section)
+
     def test_rejects_unscoped_source_refs(self):
         import tempfile
 
