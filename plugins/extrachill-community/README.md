@@ -80,7 +80,7 @@ extrachill-community/
 
 ## Core Features
 
-The plugin integrates deeply with bbPress for forum functionality, with optional integrations to extrachill-artist-platform (artist badges and CTAs) and extrachill-users (team member badges and avatar menu). All integrations use function_exists() checks for graceful degradation when optional plugins are not active.
+The plugin integrates deeply with bbPress for forum functionality, with optional integrations to extrachill-artist-platform (artist badges and CTAs) and extrachill-users (team member badges and avatar menu). extrachill-network and extrachill-users are network-active and always loaded, so their functions are called directly; checks for bbPress and other site-active plugins remain.
 
 ### 1. Forum Features System
 
