@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.4] - 2026-12-26
+
+### Changed
+- Internal improvements
+
 ## [0.78.3] - 2026-12-23
 
 ### Changed
