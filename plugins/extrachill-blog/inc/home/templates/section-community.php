@@ -14,7 +14,7 @@
 $is_logged_in = is_user_logged_in();
 $profile_url  = '';
 
-if ( $is_logged_in && function_exists( 'extrachill_get_user_profile_url' ) ) {
+if ( $is_logged_in ) {
 	$profile_url = extrachill_get_user_profile_url( get_current_user_id() );
 	if ( $profile_url ) {
 		$profile_url = extrachill_blog_bridge_url( $profile_url, 'community' );
@@ -23,9 +23,7 @@ if ( $is_logged_in && function_exists( 'extrachill_get_user_profile_url' ) ) {
 
 // Every item type: forum topics and replies, article comments, and event
 // comments, in feed order.
-$community_activity = function_exists( 'extrachill_get_community_activity_items' )
-	? extrachill_get_community_activity_items( 3 )
-	: array();
+$community_activity = extrachill_get_community_activity_items( 3 );
 ?>
 <div class="home-network-card" aria-labelledby="community-header">
 	<h2 class="home-network-card-header" id="community-header"><?php esc_html_e( 'Community', 'extrachill-blog' ); ?></h2>

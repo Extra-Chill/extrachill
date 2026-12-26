@@ -18,12 +18,8 @@ $join_url           = extrachill_blog_bridge_url( 'https://extrachill.link/join'
 $browse_url         = extrachill_blog_bridge_url( $artist_site_url . '/artists', 'artist' );
 
 if ( $is_logged_in ) {
-	if ( function_exists( 'ec_get_artists_for_user' ) ) {
-		$user_artist_ids = ec_get_artists_for_user( get_current_user_id() );
-	}
-	if ( function_exists( 'ec_can_create_artist_profiles' ) ) {
-		$can_create_artists = ec_can_create_artist_profiles( get_current_user_id() );
-	}
+	$user_artist_ids    = ec_get_artists_for_user( get_current_user_id() );
+	$can_create_artists = ec_can_create_artist_profiles( get_current_user_id() );
 }
 ?>
 <div class="home-network-card" aria-labelledby="artist-platform-header">

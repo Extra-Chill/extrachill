@@ -3,8 +3,7 @@
  * Homepage Latest Stories thumbnails per device class (#2375).
  *
  * Desktop renders one lead thumbnail so the three columns stay equal height;
- * mobile renders one per story with an image. Without the extrachill-cache
- * device helper the template renders the desktop markup.
+ * mobile renders one per story with an image.
  *
  * @package ExtraChillBlog
  */
@@ -25,6 +24,7 @@ final class HomepageStoryThumbnailsTest extends WP_UnitTestCase {
 
 	public function set_up() {
 		$this->set_up_network_sites();
+		require_once WP_PLUGIN_DIR . '/extrachill-cache/inc/cache-store.php';
 		$this->originals = array( $GLOBALS['latest_blog_posts'] ?? null, $_SERVER['HTTP_USER_AGENT'] ?? null );
 		$this->load_homepage_queries();
 
@@ -88,19 +88,13 @@ final class HomepageStoryThumbnailsTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '~<span class="home-3x3-thumb"><img [^>]*src="[^"]*/story-1-300x200\.jpg"~', $html );
 	}
 
-	/** One test, because the device helper cannot be unloaded once the cache store is loaded. */
 	public function test_each_device_gets_its_thumbnails(): void {
-		$this->assertFalse( function_exists( 'extrachill_cache_device_class' ) );
-		$fallback = $this->render_grid( self::MOBILE_AGENT );
-
-		require_once WP_PLUGIN_DIR . '/extrachill-cache/inc/cache-store.php';
 		$desktop = $this->render_grid();
 		$this->assertSame( 1, substr_count( $desktop, '<img ' ) );
 		$this->assert_lead_thumbnail( $desktop );
 		$this->assertStringContainsString( '<span class="home-3x3-label">News Wire</span>', $desktop );
 		$this->assertStringNotContainsString( 'compact', $desktop );
 		$this->assertSame( 4, substr_count( $desktop, 'class="home-3x3-card home-3x3-card-link" aria-label="Story ' ) );
-		$this->assertSame( $desktop, $fallback, 'Without the cache helper every device gets the desktop markup.' );
 
 		$mobile = $this->render_grid( self::MOBILE_AGENT );
 		$this->assertSame( 3, substr_count( $mobile, '<img ' ), 'One per story with an image.' );

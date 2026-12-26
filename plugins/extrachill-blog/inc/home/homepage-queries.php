@@ -350,17 +350,13 @@ function extrachill_blog_fetch_recently_shipped() {
 /**
  * Resolve live network proof numbers for the hero stat strip.
  *
- * Wraps ec_get_network_stats() (extrachill-multisite NetworkStats primitive)
- * with a function_exists() guard. Only metrics that are explicitly available
- * with a numeric value are returned — never a fabricated zero.
+ * Wraps ec_get_network_stats() (extrachill-network NetworkStats primitive).
+ * Only metrics that are explicitly available with a numeric value are
+ * returned — never a fabricated zero.
  *
  * @return array<string,int> Map of metric key => integer value.
  */
 function extrachill_blog_get_hero_stats() {
-	if ( ! function_exists( 'ec_get_network_stats' ) ) {
-		return array();
-	}
-
 	$keys  = array( 'events_count', 'events_cities', 'total_members', 'artist_profiles' );
 	$stats = ec_get_network_stats( $keys );
 

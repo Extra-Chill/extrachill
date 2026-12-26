@@ -13,13 +13,11 @@
 $username    = '';
 $profile_url = '';
 if ( is_user_logged_in() ) {
-	$user     = wp_get_current_user();
-	$username = $user->user_nicename;
-	if ( function_exists( 'extrachill_get_user_profile_url' ) ) {
-		$profile_url = extrachill_get_user_profile_url( $user->ID, $user->user_email );
-		if ( $profile_url ) {
-			$profile_url = extrachill_blog_bridge_url( $profile_url, 'community' );
-		}
+	$user        = wp_get_current_user();
+	$username    = $user->user_nicename;
+	$profile_url = extrachill_get_user_profile_url( $user->ID, $user->user_email );
+	if ( $profile_url ) {
+		$profile_url = extrachill_blog_bridge_url( $profile_url, 'community' );
 	}
 }
 

@@ -19,8 +19,7 @@ $events_url      = ec_get_site_url( 'events' );
 
 // Device class is owned by extrachill-cache, which keys cached pages by the
 // same check, so mobile/desktop variants of this markup never cross-serve.
-// Without it, fall back to desktop markup.
-$story_device = function_exists( 'extrachill_cache_device_class' ) ? extrachill_cache_device_class() : 'desktop';
+$story_device = extrachill_cache_device_class();
 ?>
 <div class="full-width-breakout ec-edge-shell">
 	<div class="home-3x3-grid">

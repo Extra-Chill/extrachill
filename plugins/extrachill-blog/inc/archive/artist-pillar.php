@@ -42,7 +42,7 @@ add_action( 'wp', 'extrachill_blog_prepare_artist_pillar' );
  * @return void
  */
 function extrachill_blog_render_artist_network_routes() {
-	if ( ! extrachill_blog_is_artist_pillar() || ! function_exists( 'extrachill_get_cross_site_term_links' ) ) {
+	if ( ! extrachill_blog_is_artist_pillar() ) {
 		return;
 	}
 
@@ -176,10 +176,6 @@ function extrachill_blog_get_artist_coverage_activity( $term ) {
  * @return array|null Version-one envelope, or null on a miss.
  */
 function extrachill_blog_read_owner_projection( $projection, $input ) {
-	if ( ! function_exists( 'ec_get_owner_projection' ) ) {
-		return null;
-	}
-
 	$result = ec_get_owner_projection( (string) $projection, (array) $input );
 	return extrachill_blog_is_activity_projection( $result ) ? $result : null;
 }
@@ -376,12 +372,8 @@ function extrachill_blog_is_community_term_projection( $term ) {
  * @return array[] Activity items.
  */
 function extrachill_blog_get_artist_platform_activity( $term ) {
-	if ( ! function_exists( 'ec_get_artist_profile_activity' ) ) {
-		return array();
-	}
-
 	$profile = ec_get_artist_profile_activity( (string) $term->slug );
-	if ( ! is_array( $profile ) ) {
+	if ( null === $profile ) {
 		return array();
 	}
 
@@ -389,8 +381,8 @@ function extrachill_blog_get_artist_platform_activity( $term ) {
 		array(
 			extrachill_blog_build_artist_activity_item(
 				__( 'Artist profile updated', 'extrachill-blog' ),
-				isset( $profile['link'] ) ? (string) $profile['link'] : '',
-				isset( $profile['modified_gmt'] ) ? (string) $profile['modified_gmt'] : '',
+				$profile['link'],
+				$profile['modified_gmt'],
 				__( 'Artist Platform', 'extrachill-blog' )
 			),
 		)
