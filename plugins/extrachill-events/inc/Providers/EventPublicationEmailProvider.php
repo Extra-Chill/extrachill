@@ -73,9 +73,9 @@ final class EventPublicationEmailProvider {
 		$body .= '<p>' . esc_html__( 'Share your event with your fans and audience so they can make plans to be there.', 'extrachill-events' ) . '</p>';
 		$body .= '<p>' . esc_html__( 'What you can do next:', 'extrachill-events' ) . '</p><ul>';
 		$body .= self::list_link( self::site_url( 'artist' ), __( 'Create or claim your artist profile', 'extrachill-events' ) );
-		$body .= self::list_link( self::site_url( 'events' ), __( 'Connect your venue’s public calendar to import future shows automatically', 'extrachill-events' ) );
+		$body .= self::list_link( extrachill_events_docs_url( 'add-your-tour' ), __( 'Connect your venue’s public calendar to import future shows automatically', 'extrachill-events' ) );
 		$body .= self::list_link( self::site_url( 'events' ), __( 'Submit your next show', 'extrachill-events' ) );
-		$body .= self::ticket_item( $post->ID, $user_id );
+		$body .= self::ticket_item( $post, $user_id );
 		$body .= self::list_link( self::site_url( 'community' ), __( 'Join the Extra Chill community', 'extrachill-events' ) );
 		$body .= '</ul>';
 
@@ -103,12 +103,11 @@ final class EventPublicationEmailProvider {
 		);
 	}
 
-	/** Offer ticketing only when it does not replace an existing paid destination. */
-	private static function ticket_item( int $event_id, int $user_id ): string {
-		$offer      = get_post_meta( $event_id, '_extrachill_ticket_offer', true );
-		$ticket_url = (string) get_post_meta( $event_id, '_datamachine_ticket_url', true );
-		if ( ( is_array( $offer ) && ! empty( $offer['tickets_enabled'] ) )
-			|| ( function_exists( '\DataMachineEvents\Core\data_machine_events_is_gated_ticket_url' ) && \DataMachineEvents\Core\data_machine_events_is_gated_ticket_url( $ticket_url ) ) ) {
+	/** Offer ticketing only when the event has no ticket or info link and no Extra Chill tickets. */
+	private static function ticket_item( \WP_Post $post, int $user_id ): string {
+		$event_id = $post->ID;
+		$offer    = get_post_meta( $event_id, '_extrachill_ticket_offer', true );
+		if ( ( is_array( $offer ) && ! empty( $offer['tickets_enabled'] ) ) || self::has_ticket_url( $post ) ) {
 			return '';
 		}
 
@@ -129,8 +128,24 @@ final class EventPublicationEmailProvider {
 		);
 
 		$item = self::list_link( $url, __( 'Sell tickets for this show on Extra Chill', 'extrachill-events' ) );
+		$note = __( 'This is optional. Your event stays listed either way.', 'extrachill-events' );
 		$fee  = self::ticket_fee_copy( $event_id );
-		return '' === $fee ? $item : str_replace( '</li>', ' — ' . esc_html( $fee ) . '</li>', $item );
+		if ( '' !== $fee ) {
+			$note .= ' ' . $fee;
+		}
+		return str_replace( '</li>', ' — ' . esc_html( $note ) . '</li>', $item );
+	}
+
+	/**
+	 * Whether the event already links to its own ticket or info page.
+	 *
+	 * The Event Details block is read first: a direct publish sends this email
+	 * before Data Machine Events copies the block's link to post meta.
+	 */
+	private static function has_ticket_url( \WP_Post $post ): bool {
+		$event = function_exists( 'data_machine_events_parse_event_data' ) ? data_machine_events_parse_event_data( $post ) : null;
+		return '' !== trim( (string) ( $event['ticketUrl'] ?? '' ) )
+			|| '' !== trim( (string) get_post_meta( $post->ID, '_datamachine_ticket_url', true ) );
 	}
 
 	/** Only describe the simple per-ticket schedule when the settings support it. */
@@ -148,7 +163,7 @@ final class EventPublicationEmailProvider {
 		}
 		return sprintf(
 			/* translators: %s: service fee in US dollars per ticket. */
-			__( 'No platform fee for you, buyers pay a $%s service fee per ticket', 'extrachill-events' ),
+			__( 'No platform fee for you, buyers pay a $%s service fee per ticket.', 'extrachill-events' ),
 			0 === (int) $fees['ticket_buyer_fee_per_ticket_minor'] % 100 ? (string) ( (int) $fees['ticket_buyer_fee_per_ticket_minor'] / 100 ) : number_format( (int) $fees['ticket_buyer_fee_per_ticket_minor'] / 100, 2, '.', '' )
 		);
 	}

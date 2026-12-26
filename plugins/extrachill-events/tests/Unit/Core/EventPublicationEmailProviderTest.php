@@ -186,18 +186,56 @@ final class EventPublicationEmailProviderTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Sell tickets for this show', $this->body( $post ) );
 	}
 
-	public function test_affiliate_destinations_suppress_offer_but_non_affiliates_do_not(): void {
+	/** @dataProvider external_urls */
+	public function test_ticket_offer_is_omitted_when_the_event_has_an_external_url( string $url ): void {
 		$post = $this->submitted_event( array( '_datamachine_submitted_by' => $this->create_user() ) );
-		foreach ( array( 'www.ticketmaster.com', 'www.ticketweb.com', 'dice.fm' ) as $host ) {
-			update_post_meta( $post->ID, '_datamachine_ticket_url', 'https://' . $host . '/show' );
-			$this->assertSame( 'dice.fm' === $host, str_contains( $this->body( $post ), 'Sell tickets for this show' ), $host );
-		}
+		$this->assertStringContainsString( 'Sell tickets for this show', $this->body( $post ) );
+
+		update_post_meta( $post->ID, '_datamachine_ticket_url', $url );
+		$body = $this->body( $post );
+		$this->assertStringNotContainsString( 'Sell tickets for this show', $body );
+		$this->assertStringNotContainsString( 'service fee', $body );
+	}
+
+	public static function external_urls(): array {
+		return array(
+			'affiliate ticket link' => array( 'https://www.ticketmaster.com/show' ),
+			'other ticket link'     => array( 'https://dice.fm/show' ),
+			'info page'             => array( 'https://promoter.example/parties/friday' ),
+		);
+	}
+
+	/** A direct publish emails before the block's link reaches post meta. */
+	public function test_direct_publish_email_reads_the_external_url_from_the_event_block(): void {
+		$mail = array();
+		$this->capture_mail( $mail );
+		$this->submitted_event(
+			array( '_datamachine_submitter_email' => self::SUBMITTER ),
+			array( 'post_content' => '<!-- wp:data-machine-events/event-details {"startDate":"2030-08-01","ticketUrl":"https://promoter.example/parties/friday"} /-->' )
+		);
+
+		$this->assertCount( 1, $mail );
+		$this->assertStringContainsString( 'Submit your next show', $mail[0]['message'] );
+		$this->assertStringNotContainsString( 'Sell tickets for this show', $mail[0]['message'] );
+	}
+
+	public function test_ticket_offer_without_an_external_url_says_it_is_optional(): void {
+		$this->set_ticket_fees( array() );
+		$body = $this->body( $this->submitted_event( array( '_datamachine_submitted_by' => $this->create_user() ) ) );
+		$this->assertStringContainsString( 'Sell tickets for this show on Extra Chill</a> — This is optional. Your event stays listed either way. No platform fee for you, buyers pay a $1 service fee per ticket.</li>', $body );
+	}
+
+	public function test_calendar_line_links_to_the_doc_that_explains_it(): void {
+		$body = $this->body( $this->submitted_event( array( '_datamachine_submitter_email' => self::SUBMITTER ) ) );
+		$this->assertStringContainsString( '<a href="' . esc_url( extrachill_events_docs_url( 'add-your-tour' ) ) . '">Connect your venue’s public calendar', $body );
+		$this->assertFileExists( EXTRACHILL_EVENTS_PLUGIN_DIR . 'docs/user/add-your-tour.md' );
 	}
 
 	public function test_nonstandard_fee_schedule_omits_fee_promise_not_ticket_offer(): void {
 		$this->set_ticket_fees( array( 'ticket_percent' => 5 ) );
 		$body = $this->body( $this->submitted_event( array( '_datamachine_submitted_by' => $this->create_user() ) ) );
 		$this->assertStringContainsString( 'Sell tickets for this show', $body );
+		$this->assertStringContainsString( 'This is optional.', $body );
 		$this->assertStringNotContainsString( 'No platform fee', $body );
 	}
 
