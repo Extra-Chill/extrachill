@@ -193,12 +193,12 @@ Configuration is the strict `VenueBookingConfigAbilities::config_schema()` docum
 
 ### `extrachill/reconcile-booking-message`
 
-- **Purpose:** Recover a missing queued/scheduled receipt from exact Action Scheduler evidence without claiming delivery.
+- **Purpose:** Recover a missing reminder schedule receipt from exact Action Scheduler evidence, or report that a queued message has no delivery result yet.
 - **Input:** **Required:** `intent_id` (integer).
-- **Output:** Open object returned by `BookingCommunicationService::reconcile`, representing the recovered/current message state, or an error.
+- **Output:** Open object returned by `BookingCommunicationService::reconcile`, representing the recovered/current message state, or an error. A queued message still waiting for its result adds `queue_result: not_received` and an explanatory `message`.
 - **Permission:** Loads the activity; requires kind `booking_message_requested`, then booking authorization for that intent's booking. Invalid/missing intents are forbidden.
 - **Exposure:** `show_in_rest: true`; API/CLI none found.
-- **Side effects:** Reads scheduler evidence and can append recovered durable queue/schedule activity; does not establish provider delivery.
+- **Side effects:** For reminders, reads scheduler evidence and can append recovered durable schedule activity. Queued messages are settled by Data Machine's result, not by this ability.
 
 ## Canonical events
 

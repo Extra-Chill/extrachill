@@ -75,7 +75,7 @@ class VenueBookingCommunicationAbilities {
 			'extrachill/reconcile-booking-message',
 			array(
 				'label'               => __( 'Reconcile Booking Message', 'extrachill-booking' ),
-				'description'         => __( 'Recover a missing queued or scheduled receipt from exact Action Scheduler evidence without claiming delivery.', 'extrachill-booking' ),
+				'description'         => __( 'Recover a missing reminder schedule receipt from exact Action Scheduler evidence, or report that a queued message has no delivery result yet.', 'extrachill-booking' ),
 				'category'            => 'extrachill-events',
 				'input_schema'        => $this->intent_id_schema(),
 				'output_schema'       => array(
