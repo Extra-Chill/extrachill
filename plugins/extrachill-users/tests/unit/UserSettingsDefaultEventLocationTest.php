@@ -278,55 +278,18 @@ class Test_User_Settings_Default_Event_Location extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Migration resolves deterministic hierarchy values but never guesses namesakes.
+	 * Legacy city text resolves only when it names one canonical location.
 	 */
-	public function test_legacy_local_scene_migration_dry_run_and_apply(): void {
-		$matched   = self::factory()->user->create();
-		$ambiguous = self::factory()->user->create();
-		$unmatched = self::factory()->user->create();
-		$already   = self::factory()->user->create();
+	public function test_legacy_local_city_resolves_exact_matches_and_never_guesses_namesakes(): void {
+		foreach ( array( 'Charleston, SC', 'Charleston SC', 'Charleston, South Carolina', 'charleston-sc' ) as $value ) {
+			$resolution = extrachill_users_resolve_legacy_local_city( $value );
+			$this->assertSame( 'matched', $resolution['status'], $value );
+			$this->assertSame( 'charleston-sc', $resolution['location']['slug'], $value );
+		}
 
-		update_user_meta( $matched, 'local_city', 'Charleston, SC' );
-		update_user_meta( $ambiguous, 'local_city', 'Charleston' );
-		update_user_meta( $unmatched, 'local_city', 'Nowhere' );
-		update_user_meta( $already, 'local_city', 'Charleston, SC' );
-		update_user_meta( $already, EXTRACHILL_USERS_DEFAULT_EVENT_LOCATION_META_KEY, 'charleston-tx' );
-
-		$dry_run = extrachill_users_migrate_legacy_local_scenes( false, array( $matched, $ambiguous, $unmatched, $already ) );
-
-		$this->assertSame(
-			array(
-				'matched'     => 1,
-				'ambiguous'   => 1,
-				'unmatched'   => 1,
-				'already-set' => 1,
-			),
-			$dry_run['totals']
-		);
-		$this->assertFalse( metadata_exists( 'user', $matched, EXTRACHILL_USERS_LOCAL_SCENE_META_KEY ) );
-
-		$applied = extrachill_users_migrate_legacy_local_scenes( true, array( $matched, $ambiguous, $unmatched, $already ) );
-
-		$this->assertTrue( $applied['applied'] );
-		$this->assertSame( 'charleston-sc', get_user_meta( $matched, EXTRACHILL_USERS_LOCAL_SCENE_META_KEY, true ) );
-		$this->assertSame( 'Charleston, SC', get_user_meta( $matched, 'local_city', true ) );
-		$this->assertFalse( metadata_exists( 'user', $ambiguous, EXTRACHILL_USERS_LOCAL_SCENE_META_KEY ) );
-		$this->assertFalse( metadata_exists( 'user', $unmatched, EXTRACHILL_USERS_LOCAL_SCENE_META_KEY ) );
-		$this->assertFalse( metadata_exists( 'user', $already, EXTRACHILL_USERS_LOCAL_SCENE_META_KEY ) );
-	}
-
-	/**
-	 * A canonical empty Local Scene is an intentional setting and is not overwritten.
-	 */
-	public function test_legacy_migration_respects_explicitly_cleared_local_scene(): void {
-		$user_id = self::factory()->user->create();
-		update_user_meta( $user_id, 'local_city', 'Charleston, SC' );
-		update_user_meta( $user_id, EXTRACHILL_USERS_LOCAL_SCENE_META_KEY, '' );
-
-		$result = extrachill_users_migrate_legacy_local_scenes( true, array( $user_id ) );
-
-		$this->assertSame( 1, $result['totals']['already-set'] );
-		$this->assertSame( '', get_user_meta( $user_id, EXTRACHILL_USERS_LOCAL_SCENE_META_KEY, true ) );
+		$this->assertSame( array( 'status' => 'ambiguous' ), extrachill_users_resolve_legacy_local_city( 'Charleston' ) );
+		$this->assertSame( array( 'status' => 'unmatched' ), extrachill_users_resolve_legacy_local_city( 'Nowhere' ) );
+		$this->assertSame( array( 'status' => 'unmatched' ), extrachill_users_resolve_legacy_local_city( '' ) );
 	}
 
 	/**

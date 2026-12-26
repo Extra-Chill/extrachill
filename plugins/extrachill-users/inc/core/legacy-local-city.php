@@ -1,6 +1,6 @@
 <?php
 /**
- * Legacy Local Scene migration tooling.
+ * Match free-text legacy city values to canonical Local Scenes.
  *
  * @package ExtraChill\Users
  */
@@ -150,109 +150,5 @@ function extrachill_users_local_scene_state_abbreviations(): array {
 		'QC' => 'Quebec',
 		'SK' => 'Saskatchewan',
 		'YT' => 'Yukon',
-	);
-}
-
-/**
- * Scan and optionally migrate legacy Local Scene values.
- *
- * @param bool       $apply    Whether to persist deterministic matches.
- * @param int[]|null $user_ids Optional explicit users, primarily for bounded callers.
- * @return array|WP_Error Rows and status totals, or a dependency/write error.
- */
-function extrachill_users_migrate_legacy_local_scenes( bool $apply = false, ?array $user_ids = null ) {
-	if ( null === $user_ids ) {
-		$user_ids = get_users(
-			array(
-				'fields'       => 'ids',
-				'meta_key'     => 'local_city',
-				'meta_value'   => '',
-				'meta_compare' => '!=',
-			)
-		);
-	}
-
-	$rows   = array();
-	$totals = array_fill_keys( array( 'matched', 'ambiguous', 'unmatched', 'already-set' ), 0 );
-	foreach ( array_map( 'intval', $user_ids ) as $user_id ) {
-		$legacy = trim( (string) get_user_meta( $user_id, 'local_city', true ) );
-		if ( '' === $legacy ) {
-			continue;
-		}
-
-		if ( metadata_exists( 'user', $user_id, EXTRACHILL_USERS_LOCAL_SCENE_META_KEY ) || '' !== trim( (string) get_user_meta( $user_id, EXTRACHILL_USERS_DEFAULT_EVENT_LOCATION_META_KEY, true ) ) ) {
-			$status   = 'already-set';
-			$location = '';
-		} else {
-			$resolution = extrachill_users_resolve_legacy_local_city( $legacy );
-			if ( is_wp_error( $resolution ) ) {
-				return $resolution;
-			}
-			$status   = $resolution['status'];
-			$location = 'matched' === $status ? $resolution['location']['slug'] : '';
-
-			if ( $apply && 'matched' === $status ) {
-				$written = extrachill_users_set_local_scene( $user_id, $location );
-				if ( is_wp_error( $written ) ) {
-					return $written;
-				}
-			}
-		}
-
-		++$totals[ $status ];
-		$rows[] = array(
-			'user_id'     => $user_id,
-			'local_city'  => $legacy,
-			'status'      => $status,
-			'local_scene' => $location,
-		);
-	}
-
-	return array(
-		'rows'    => $rows,
-		'totals'  => $totals,
-		'applied' => $apply,
-	);
-}
-
-if ( defined( 'WP_CLI' ) && WP_CLI ) {
-	/**
-	 * Migrate deterministic legacy local_city values to canonical Local Scenes.
-	 */
-	$extrachill_users_migrate_local_scenes_command = static function ( $args, $assoc_args ) {
-		$apply  = isset( $assoc_args['apply'] );
-		$result = extrachill_users_migrate_legacy_local_scenes( $apply );
-		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
-		}
-
-		WP_CLI\Utils\format_items( 'table', $result['rows'], array( 'user_id', 'local_city', 'status', 'local_scene' ) );
-		$totals = $result['totals'];
-		WP_CLI::success(
-			sprintf(
-				'%s: matched=%d ambiguous=%d unmatched=%d already-set=%d',
-				$apply ? 'Apply complete' : 'Dry run',
-				$totals['matched'],
-				$totals['ambiguous'],
-				$totals['unmatched'],
-				$totals['already-set']
-			)
-		);
-	};
-
-	WP_CLI::add_command(
-		'extrachill-users migrate-local-scenes',
-		$extrachill_users_migrate_local_scenes_command,
-		array(
-			'shortdesc' => 'Dry-run or apply deterministic legacy Local Scene migration.',
-			'synopsis'  => array(
-				array(
-					'type'        => 'flag',
-					'name'        => 'apply',
-					'description' => 'Persist exact unambiguous matches. Omit for a dry run.',
-					'optional'    => true,
-				),
-			),
-		)
 	);
 }

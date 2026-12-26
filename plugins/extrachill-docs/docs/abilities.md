@@ -1,8 +1,8 @@
 # Extra Chill Docs abilities
 
-Extra Chill Docs registers three operator abilities, all in the `extrachill-docs` category (registered in `inc/abilities/category.php`). They publish installed plugin help (`docs/user/*.md`) as pages on docs.extrachill.com through Markdown Database Integration (MDI), and they run the one-time migrations that moved existing pages onto MDI and monorepo source keys.
+Extra Chill Docs registers two operator abilities, both in the `extrachill-docs` category (registered in `inc/abilities/category.php`). They publish installed plugin help (`docs/user/*.md`) as pages on docs.extrachill.com through Markdown Database Integration (MDI), and adopt existing pages into MDI.
 
-All three use the same permission callback, `extrachill_docs_upsert_doc_page_permission_callback()`. It returns true during WP-Cron and in any WP-CLI process. Otherwise it requires `current_user_can( 'manage_options' )`.
+Both use the same permission callback, `extrachill_docs_upsert_doc_page_permission_callback()`. It returns true during WP-Cron and in any WP-CLI process. Otherwise it requires `current_user_can( 'manage_options' )`.
 
 See the [README](../README.md) for the publishing path and deployment sequence. The public feedback ability below is separate from these operator abilities.
 
@@ -48,24 +48,3 @@ See the [README](../README.md) for the publishing path and deployment sequence. 
 - **Permission:** see above.
 - **Exposure:** `show_in_rest` not set (defaults to false). No `extrachill-api` route or `wp extrachill` command found. The README deployment notes describe running it manually after MDI is activated.
 - **Side effects:** with `apply`, writes the two MDI meta keys on non-conflicting pages. Content and URLs are not changed.
-
-### `extrachill-docs/migrate-source-keys`
-
-- **Purpose:** Moves doc pages to monorepo source keys and retires legacy `ec_doc` posts. It never creates pages, and repeated runs are safe.
-- **Input:** `apply` (boolean, optional, default false). The ability is a dry run unless `apply` is true.
-- **Output:** `{ success, dry_run, rows }`. Row actions:
-  - `adopt` and `rekey`: pages moved to `_source_repo = Extra-Chill/extrachill` with a `plugins/...` `_source_path`.
-  - `conflict`: more than one page claims the same key.
-  - `rekey_fingerprint`: a legacy `Extra-Chill/<plugin>` fingerprint key moved to its component path.
-  - `redirect_and_trash`: a legacy `ec_doc` post matched to a page.
-  - `unmatched_legacy`: a legacy post with no matching page. It is reported and left untouched.
-  - `trash_failed`.
-  - `success` is false if any `conflict` or `trash_failed` row is present.
-- **Permission:** see above.
-- **Exposure:** `show_in_rest` not set (defaults to false). WP-CLI: `wp extrachill docs migrate-source-keys [--apply|--dry-run]` (`plugins/extrachill-cli/inc/Commands/Docs/MigrateSourceKeysCommand.php`). It must run on the docs site. No `extrachill-api` route found.
-- **Side effects:** with `apply`:
-  - Updates `_source_repo` and `_source_path` page meta.
-  - Rewrites keys in the `extrachill_docs_published_fingerprints` option.
-  - Adds `/<platform>/<slug>/` → page ID entries to the `extrachill_docs_legacy_redirects` option.
-  - Trashes the matched legacy `ec_doc` posts with a direct `$wpdb` update. The posts are never permanently deleted.
-  - Calls `flush_rewrite_rules()`.
