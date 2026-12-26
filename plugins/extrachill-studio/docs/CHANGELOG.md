@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.37.2] - 2026-12-26
+
+### Changed
+- call always-loaded sibling functions directly
+
 ## [0.37.1] - 2026-12-23
 
 ### Changed

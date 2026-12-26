@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.102.1] - 2026-12-26
+
+### Changed
+- call always-loaded sibling functions directly
+
+### Fixed
+- show the guest email step after a ticket click and track where people leave
+
 ## [0.102.0] - 2026-12-25
 
 ### Added

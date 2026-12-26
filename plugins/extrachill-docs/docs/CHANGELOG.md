@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.20.2] - 2026-12-26
+
+### Changed
+- call always-loaded sibling functions directly
+
 ## [0.20.1] - 2026-12-24
 
 ### Fixed

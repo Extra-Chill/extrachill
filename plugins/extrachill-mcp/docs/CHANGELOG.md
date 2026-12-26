@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.5.5] - 2026-12-26
+
+### Changed
+- call always-loaded sibling functions directly
+
 ## [0.5.4] - 2026-12-22
 
 ### Fixed
