@@ -174,7 +174,6 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 	/** Main-site reports use the remote runtime without looking up its unregistered ability. */
 	public function test_resolves_location_counts_from_main_site(): void {
 		$main    = get_current_blog_id();
-		$events  = $main + 1;
 		$suggest = static fn( string $term ): array => array(
 			array(
 				'term_id'  => 'florida' === $term ? 42 : 43,
@@ -186,7 +185,6 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 		);
 		$rows    = array( $this->row( 'florida', 'site', 'v1' ), $this->row( 'alabama', 'site', 'v2' ) );
 
-		$GLOBALS['extrachill_analytics_test_blog_slugs']          = array( $main => 'main', $events => 'events' );
 		$GLOBALS['extrachill_analytics_test_cross_site_response'] = array( array( 'term_id' => 42, 'count' => 3 ) );
 		$GLOBALS['extrachill_analytics_test_cross_site_calls']    = array();
 		try {
@@ -207,13 +205,12 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 			$this->assertNull( $terms['florida']['event_count'] );
 			$this->assertCount( 2, $GLOBALS['extrachill_analytics_test_cross_site_calls'] );
 		} finally {
-			unset( $GLOBALS['extrachill_analytics_test_blog_slugs'], $GLOBALS['extrachill_analytics_test_cross_site_response'], $GLOBALS['extrachill_analytics_test_cross_site_calls'] );
+			unset( $GLOBALS['extrachill_analytics_test_cross_site_response'], $GLOBALS['extrachill_analytics_test_cross_site_calls'] );
 		}
 	}
 
 	/** The events site uses its local ability rather than crossing sites. */
 	public function test_resolves_location_counts_on_events_site(): void {
-		$blog_id  = get_current_blog_id();
 		$registry = WP_Abilities_Registry::get_instance();
 		$name     = 'extrachill/events-upcoming-counts';
 		$registry->register(
@@ -230,14 +227,14 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 				},
 			)
 		);
-		$GLOBALS['extrachill_analytics_test_blog_slugs'] = array( $blog_id => 'events' );
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
 		try {
 			$count = extrachill_analytics_search_demand_count_resolver();
 			$this->assertSame( 3, $count( array( 'term_id' => 42 ) ) );
 			$this->assertSame( 0, $count( array( 'term_id' => 43 ) ) );
 		} finally {
 			$registry->unregister( $name );
-			unset( $GLOBALS['extrachill_analytics_test_blog_slugs'] );
+			restore_current_blog();
 		}
 	}
 

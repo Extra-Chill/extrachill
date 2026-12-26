@@ -9,3 +9,19 @@ parameters:
         - ../extrachill-network/inc/core/blog-ids.php
         - ../extrachill-network/inc/core/site-data.php
         - ../extrachill-community/contract.php
+        - ../extrachill-artist-platform/contract.php
+        - ../extrachill-link-pages/inc/operations.php
+        - ../extrachill-link-pages/inc/post-type.php
+        - ../extrachill-link-pages/inc/public-runtime.php
+        - ../extrachill-link-pages/inc/storage.php
+        - ../extrachill-link-pages/inc/tabs.php
+        - ../extrachill-network/inc/core/ad-policy.php
+        - ../extrachill-network/inc/core/cross-site-rest.php
+        - ../extrachill-network/inc/core/frontend-path-resolver.php
+        - ../extrachill-search/inc/core/term-suggestions.php
+        - ../extrachill-seo/inc/core/redirects-public-api.php
+        - ../extrachill-users/inc/artist-profiles.php
+        - ../extrachill-users/inc/concert-tracking/db.php
+        - ../extrachill-users/inc/concert-tracking/notifications.php
+        - ../extrachill-users/inc/concert-tracking/service.php
+        - ../extrachill-users/inc/team-members.php

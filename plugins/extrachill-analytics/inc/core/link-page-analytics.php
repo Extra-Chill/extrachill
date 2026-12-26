@@ -213,15 +213,14 @@ function extrachill_analytics_provide_link_page_analytics( $data, $link_page_id,
 /**
  * Current tabs of a Link Page, as `{id, slug, label}` rows in tab order.
  *
- * Reads the Link Pages runtime when it is loaded; the
- * `extrachill_analytics_link_page_tabs` filter lets other runtimes (and
- * tests) supply them.
+ * Reads the Link Pages runtime; the `extrachill_analytics_link_page_tabs`
+ * filter lets other runtimes (and tests) supply them.
  *
  * @param int $link_page_id Link Page post ID.
  * @return array<int,array{id:string,slug:string,label:string}>
  */
 function extrachill_analytics_link_page_tabs( $link_page_id ) {
-	$tabs = function_exists( 'ec_read_link_page_tabs' ) ? ec_read_link_page_tabs( (int) $link_page_id ) : array();
+	$tabs = ec_read_link_page_tabs( (int) $link_page_id );
 
 	/**
 	 * Tabs of a Link Page.
@@ -252,12 +251,10 @@ function extrachill_analytics_link_page_tabs( $link_page_id ) {
  */
 function extrachill_analytics_link_page_tab_urls( $link_page_id ) {
 	$urls = array();
-	if ( function_exists( 'ec_get_link_page_tab_url' ) ) {
-		foreach ( extrachill_analytics_link_page_tabs( $link_page_id ) as $tab ) {
-			$url = (string) ec_get_link_page_tab_url( (int) $link_page_id, $tab );
-			if ( '' !== $url ) {
-				$urls[] = $url;
-			}
+	foreach ( extrachill_analytics_link_page_tabs( $link_page_id ) as $tab ) {
+		$url = (string) ec_get_link_page_tab_url( (int) $link_page_id, $tab );
+		if ( '' !== $url ) {
+			$urls[] = $url;
 		}
 	}
 

@@ -24,14 +24,12 @@ final class RouteJourneyTrackingTest extends Extrachill_Analytics_TestCase {
 		$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0';
 		$_SERVER['REMOTE_ADDR']     = '203.0.113.20';
 		$_COOKIE['ec_vid']          = '123e4567-e89b-42d3-a456-426614174000';
-		unset( $GLOBALS['extrachill_analytics_test_link_page_post_type'] );
 	}
 
 	/**
 	 * Unset the storage-aware post-type fixture so it never leaks between tests.
 	 */
 	public function tear_down(): void {
-		unset( $GLOBALS['extrachill_analytics_test_link_page_post_type'] );
 
 		parent::tear_down();
 	}
@@ -128,11 +126,7 @@ final class RouteJourneyTrackingTest extends Extrachill_Analytics_TestCase {
 		$ability = $this->read_source( 'inc/core/abilities/track-page-view.php' );
 
 		$this->assertStringContainsString( 'if ( ! $is_datacenter && $post_id > 0 ) {', $ability );
-		$this->assertStringContainsString( "if ( ! \$is_datacenter && \$post_id > 0 && get_post_type( \$post_id ) === \$link_page_post_type )", $ability );
-		$this->assertStringContainsString(
-			"\$link_page_post_type = function_exists( 'ec_link_page_post_type' ) ? ec_link_page_post_type() : 'ec_link_page';",
-			$ability
-		);
+		$this->assertStringContainsString( 'if ( ! $is_datacenter && $post_id > 0 && get_post_type( $post_id ) === ec_link_page_post_type() )', $ability );
 		$this->assertStringContainsString( "'view_kind'    => \$post_id > 0 ? 'post' : 'route'", $ability );
 		$this->assertStringContainsString( 'extrachill_analytics_validate_pageview_write', $ability );
 	}
@@ -322,25 +316,9 @@ final class RouteJourneyTrackingTest extends Extrachill_Analytics_TestCase {
 		$this->assertArrayNotHasKey( 'automation', $data );
 	}
 
-	/**
-	 * Singular posts retain legacy counters and link-page actions whether
-	 * the post type comes from the fixture default or an explicit
-	 * `ec_link_page_post_type()` resolution.
-	 *
-	 * @dataProvider link_page_post_type_provider
-	 *
-	 * @param string      $post_type       Post type the fixture registers and creates.
-	 * @param string|null $resolved_type   Value `ec_link_page_post_type()` should
-	 *                                     resolve to, or null to keep the fixture
-	 *                                     default.
-	 */
-	public function test_post_backed_view_preserves_legacy_side_effects( string $post_type, ?string $resolved_type ): void {
-		if ( null !== $resolved_type ) {
-			$GLOBALS['extrachill_analytics_test_link_page_post_type'] = $resolved_type;
-		}
-		if ( ! post_type_exists( $post_type ) ) {
-			register_post_type( $post_type, array( 'public' => true ) );
-		}
+	/** Singular link pages retain legacy counters and link-page actions. */
+	public function test_post_backed_view_preserves_legacy_side_effects(): void {
+		$post_type = ec_link_page_post_type();
 		$post_id = self::factory()->post->create(
 			array(
 				'post_name'   => 'example',
@@ -389,26 +367,13 @@ final class RouteJourneyTrackingTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
-	 * Link Page post type resolution cases.
-	 *
-	 * @return array<string,array{string,string|null}>
-	 */
-	public function link_page_post_type_provider() {
-		return array(
-			'fixture default resolves ec_link_page' => array( 'ec_link_page', null ),
-			'explicit ec_link_page resolution'      => array( 'ec_link_page', 'ec_link_page' ),
-		);
-	}
-
-	/**
 	 * The view-recording branch does NOT fire when the post's actual type
 	 * disagrees with what `ec_link_page_post_type()` currently resolves —
 	 * e.g. a plain `post` read while the runtime resolves `ec_link_page`.
 	 * Guards against a comparison that
-	 * silently accepts any post type once the guarded call is present.
+	 * silently accepts any post type.
 	 */
 	public function test_post_backed_view_skips_action_when_type_mismatches_resolved_type(): void {
-		$GLOBALS['extrachill_analytics_test_link_page_post_type'] = 'ec_link_page';
 		$post_id = self::factory()->post->create(
 			array(
 				'post_name'   => 'example-mismatch',

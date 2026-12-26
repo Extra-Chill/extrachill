@@ -55,8 +55,7 @@ function extrachill_analytics_signup_community_reached( array $signup ): int|boo
 	if ( $signup['last_return'] >= $signup['time'] + DAY_IN_SECONDS ) {
 		return $signup['last_return'];
 	}
-	return function_exists( 'ec_community_has_published_contribution' )
-		&& ec_community_has_published_contribution( $signup['user_id'], $signup['time'], $signup['as_of'] );
+	return ec_community_has_published_contribution( $signup['user_id'], $signup['time'], $signup['as_of'] );
 }
 
 /**
@@ -75,7 +74,7 @@ function extrachill_analytics_signup_attendance_reached( array $signup ): int|bo
 		}
 	}
 
-	if ( ! $blog_id && function_exists( 'ec_users_get_events_blog_id' ) ) {
+	if ( ! $blog_id ) {
 		$blog_id = ec_users_get_events_blog_id();
 	}
 	$start = null;
@@ -90,7 +89,7 @@ function extrachill_analytics_signup_attendance_reached( array $signup ): int|bo
 			if ( $event_id || 'event_rsvp' === $signup['source'] ) {
 				$mark = extrachill_analytics_signup_has_rsvp_mark( $signup, $blog_id, $event_id );
 			}
-			$start = $event_id && function_exists( 'ec_users_reminder_event_start_timestamp' ) ? ec_users_reminder_event_start_timestamp( $event_id, $blog_id ) : null;
+			$start = $event_id ? ec_users_reminder_event_start_timestamp( $event_id, $blog_id ) : null;
 		} finally {
 			if ( $switched ) {
 				restore_current_blog();
@@ -121,7 +120,7 @@ function extrachill_analytics_signup_attendance_reached( array $signup ): int|bo
  */
 function extrachill_analytics_signup_has_rsvp_mark( array $signup, int $blog_id, int $event_id ): bool {
 	global $wpdb;
-	if ( ! $signup['user_id'] || ! function_exists( 'extrachill_users_concert_tracking_table_name' ) ) {
+	if ( ! $signup['user_id'] ) {
 		return false;
 	}
 	$until = $event_id ? $signup['as_of'] : min( $signup['as_of'], $signup['time'] + 30 * MINUTE_IN_SECONDS + 1 );

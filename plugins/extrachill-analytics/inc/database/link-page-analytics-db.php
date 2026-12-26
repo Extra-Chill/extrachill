@@ -68,8 +68,8 @@ function extrachill_analytics_link_page_tab_views_table() {
  * Runtime reads and writes follow the Link Page storage blog, not whatever
  * blog served the request: the artist dashboard runs on the artist site
  * while pages (and their view/click beacons) are served by the storage
- * site. Falls back to the current blog when the Link Pages runtime is not
- * loaded. Schema code keeps the per-blog functions above and runs them while
+ * site. Falls back to the current blog when no storage blog is configured.
+ * Schema code keeps the per-blog functions above and runs them while
  * switched to the storage blog.
  *
  * @return string
@@ -90,10 +90,10 @@ function extrachill_analytics_link_page_storage_prefix() {
  * @return int Storage blog ID, or 0 meaning "the current blog".
  */
 function extrachill_analytics_link_page_storage_blog_id() {
-	$storage_blog_id = function_exists( 'ec_get_link_page_storage_blog_id' ) ? (int) ec_get_link_page_storage_blog_id() : 0;
+	$storage_blog_id = (int) ec_get_link_page_storage_blog_id();
 	/**
 	 * Blog whose tables hold Link Page analytics. Default: the Link Page
-	 * storage blog, or 0 (current blog) when the runtime is not loaded.
+	 * storage blog, or 0 (current blog) when none is configured.
 	 *
 	 * @param int $storage_blog_id Blog ID.
 	 */
@@ -451,18 +451,12 @@ function extrachill_analytics_link_page_remove_tab_url_clicks() {
  *
  * Follows the table's version-gated upgrade path: it runs from
  * `extrachill_analytics_link_page_create_table()` (admin_init, plugin
- * upgrade, first write of a request) while switched to the storage blog. It
- * waits until tab URLs can be resolved (the Link Pages runtime, or a filter
- * on `extrachill_analytics_link_page_tab_urls`), so a request without the
- * runtime never marks it done without doing the work.
+ * upgrade, first write of a request) while switched to the storage blog.
  *
  * @return int|null Rows deleted, or null when skipped.
  */
 function extrachill_analytics_link_page_maybe_remove_tab_url_clicks() {
 	if ( get_option( EXTRACHILL_ANALYTICS_LINK_PAGE_TAB_CLICK_CLEANUP_OPTION ) ) {
-		return null;
-	}
-	if ( ! function_exists( 'ec_get_link_page_tab_url' ) && ! has_filter( 'extrachill_analytics_link_page_tab_urls' ) ) {
 		return null;
 	}
 

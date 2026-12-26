@@ -18,10 +18,6 @@ defined( 'ABSPATH' ) || exit;
  * @return string[] Canonical active-site hosts.
  */
 function extrachill_analytics_network_density_hosts( $network_hosts ) {
-	if ( ! function_exists( 'ec_get_all_site_ids' ) ) {
-		return $network_hosts;
-	}
-
 	$hosts = array();
 	foreach ( ec_get_all_site_ids() as $blog_id ) {
 		$url  = get_home_url( (int) $blog_id, '/' );

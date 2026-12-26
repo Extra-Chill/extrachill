@@ -31,6 +31,6 @@ defined( 'ABSPATH' ) || exit;
  */
 function extrachill_analytics_can_read_reports() {
 	return current_user_can( 'manage_options' )
-		|| ( function_exists( 'ec_is_team_member' ) && ec_is_team_member() )
+		|| ec_is_team_member()
 		|| ( defined( 'WP_CLI' ) && WP_CLI );
 }

@@ -50,12 +50,8 @@ final class GetEventStatsTest extends Extrachill_Analytics_TestCase {
 	public function set_up(): void {
 		parent::set_up();
 		$this->set_request();
-		$_SERVER['REQUEST_URI']                          = '/';
-		$this->events_blog                               = $this->create_blog( 'events-' . wp_generate_password( 8, false ) . '.example.org' );
-		$GLOBALS['extrachill_analytics_test_blog_slugs'] = array(
-			1                  => 'main',
-			$this->events_blog => 'events',
-		);
+		$_SERVER['REQUEST_URI'] = '/';
+		$this->events_blog      = (int) ec_get_blog_id( 'events' );
 		register_post_type( 'data_machine_events', array( 'public' => true ) );
 		register_taxonomy( 'venue', 'data_machine_events' );
 		register_taxonomy( 'artist', 'data_machine_events' );
@@ -73,10 +69,17 @@ final class GetEventStatsTest extends Extrachill_Analytics_TestCase {
 	/** Reset registered contracts and fixtures. */
 	public function tear_down(): void {
 		wp_set_current_user( 0 );
+		// The Events site outlives each test, so remove this test's content.
+		switch_to_blog( $this->events_blog );
+		wp_delete_post( $this->event, true );
+		wp_delete_post( $this->second_event, true );
+		wp_delete_term( $this->venue, 'venue' );
+		wp_delete_term( $this->artist, 'artist' );
+		restore_current_blog();
 		unregister_taxonomy( 'artist' );
 		unregister_taxonomy( 'venue' );
 		unregister_post_type( 'data_machine_events' );
-		foreach ( array( 'extrachill_analytics_test_blog_slugs', 'event_stats_venue_members', 'event_stats_artist_members', 'event_stats_artist_identity', 'event_stats_artist_mappings', 'event_stats_mapping_writes', 'event_stats_staff' ) as $key ) {
+		foreach ( array( 'event_stats_venue_members', 'event_stats_artist_members', 'event_stats_artist_identity', 'event_stats_artist_mappings', 'event_stats_mapping_writes', 'event_stats_staff' ) as $key ) {
 			unset( $GLOBALS[ $key ] );
 		}
 		parent::tear_down();

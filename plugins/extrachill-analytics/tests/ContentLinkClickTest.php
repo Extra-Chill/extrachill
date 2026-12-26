@@ -6,7 +6,6 @@
  */
 
 require_once __DIR__ . '/class-extrachill-analytics-test-case.php';
-require_once __DIR__ . '/network-hosts-fixture.php';
 
 final class ContentLinkClickTest extends Extrachill_Analytics_TestCase {
 	private int $post_id;

@@ -206,4 +206,19 @@ final class Categorize404UrlTest extends TestCase {
 			$this->assertFalse( extrachill_analytics_is_scanner_404_category( $category ), "Category {$category} must NOT be scanner traffic" );
 		}
 	}
+
+	/** URLs with an active redirect rule drop out of the 404 reports. */
+	public function test_redirected_urls_are_excluded(): void {
+		\ExtraChill\SEO\Core\extrachill_seo_redirects_create_table();
+		$rule = \ExtraChill\SEO\Core\extrachill_seo_add_redirect( '/fixed-story', 'https://extrachill.com/story/' );
+		$this->assertNotFalse( $rule );
+		$fixed = (object) array( 'url' => '/fixed-story/' );
+		$open  = (object) array( 'url' => '/still-broken/' );
+
+		try {
+			$this->assertSame( array( $open ), array_values( extrachill_analytics_exclude_redirected_404_rows( array( $fixed, $open ) ) ) );
+		} finally {
+			\ExtraChill\SEO\Core\extrachill_seo_delete_redirect( (int) $rule );
+		}
+	}
 }

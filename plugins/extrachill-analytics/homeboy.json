@@ -266,7 +266,13 @@
           {
             "source": "../extrachill-network",
             "slug": "extrachill-network",
-            "pluginFile": "extrachill-network/inc/core/site-data.php",
+            "pluginFile": "extrachill-network/inc/core/blog-ids.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-network/inc/core",
+            "slug": "extrachill-network-ad-policy",
+            "pluginFile": "extrachill-network-ad-policy/ad-policy.php",
             "activate": false
           },
           {
@@ -274,8 +280,52 @@
             "slug": "extrachill-community",
             "pluginFile": "extrachill-community/contract.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-link-pages",
+            "slug": "extrachill-link-pages",
+            "pluginFile": "extrachill-link-pages/extrachill-link-pages.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-search",
+            "slug": "extrachill-search",
+            "pluginFile": "extrachill-search/inc/core/term-suggestions.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-seo/inc/core",
+            "slug": "extrachill-seo-redirects",
+            "pluginFile": "extrachill-seo-redirects/redirects-db.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-seo",
+            "slug": "extrachill-seo",
+            "pluginFile": "extrachill-seo/inc/core/redirects-public-api.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-users",
+            "slug": "extrachill-users",
+            "pluginFile": "extrachill-users/inc/concert-tracking/service.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-users/inc/concert-tracking",
+            "slug": "extrachill-users-concert-notifications",
+            "pluginFile": "extrachill-users-concert-notifications/notifications.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-link-pages/tests/support/harness-topology",
+            "slug": "ec-link-pages-harness-topology",
+            "loadAs": "mu-plugin"
           }
         ],
+        "wp_config_defines": {
+          "EC_BLOG_ID_LINK_PAGES": 1
+        },
         "phpunit_no_tests": "fail",
         "runtime_wordpress_version": "7.0",
         "wp_codebox_multisite": true,

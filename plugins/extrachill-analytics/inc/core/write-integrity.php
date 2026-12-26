@@ -65,8 +65,7 @@ function extrachill_analytics_public_write_source_host() {
 /**
  * Determine whether a host belongs to the current network site.
  *
- * Includes mapped domains such as the public link-page domain when the network
- * domain map is available.
+ * Includes mapped domains such as the public link-page domain.
  *
  * @param string $host Candidate host.
  * @return bool
@@ -83,11 +82,9 @@ function extrachill_analytics_public_write_host_is_current_site( $host ) {
 		}
 	}
 
-	if ( function_exists( 'ec_get_domain_map' ) ) {
-		foreach ( ec_get_domain_map() as $domain => $blog_id ) {
-			if ( $current_blog_id === (int) $blog_id ) {
-				$allowed_hosts[] = strtolower( rtrim( (string) $domain, '.' ) );
-			}
+	foreach ( ec_get_domain_map() as $domain => $blog_id ) {
+		if ( $current_blog_id === (int) $blog_id ) {
+			$allowed_hosts[] = strtolower( rtrim( (string) $domain, '.' ) );
 		}
 	}
 
@@ -562,8 +559,7 @@ function extrachill_analytics_validate_public_event_write( $event_type, $event_d
 	}
 
 	if ( EC_ANALYTICS_EVENT_NETWORK_CLICK === $event_type || EC_ANALYTICS_EVENT_CONTENT_LINK === $event_type ) {
-		$hosts = function_exists( 'ec_get_allowed_redirect_hosts' ) ? ec_get_allowed_redirect_hosts() : array();
-		$hosts = array_map( 'strtolower', $hosts );
+		$hosts = array_map( 'strtolower', ec_get_allowed_redirect_hosts() );
 		$host  = $event_data['dest_host'] ?? '';
 		$path  = $event_data['dest_path'] ?? '';
 		$local = extrachill_analytics_public_write_host_is_current_site( $host );
@@ -612,7 +608,7 @@ function extrachill_analytics_validate_public_event_write( $event_type, $event_d
 		}
 	}
 
-	if ( isset( $event_data['source_site'] ) && '' !== $event_data['source_site'] && function_exists( 'ec_get_blog_slug_by_id' ) ) {
+	if ( isset( $event_data['source_site'] ) && '' !== $event_data['source_site'] ) {
 		$current_site = (string) ec_get_blog_slug_by_id( get_current_blog_id() );
 		if ( '' !== $current_site && $current_site !== (string) $event_data['source_site'] ) {
 			return new WP_Error( 'invalid_event_source_site', __( 'Event source site does not match the current site.', 'extrachill-analytics' ), array( 'status' => 400 ) );

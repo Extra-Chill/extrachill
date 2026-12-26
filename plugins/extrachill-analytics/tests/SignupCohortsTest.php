@@ -139,6 +139,33 @@ final class SignupCohortsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 0.0, $report['cohorts'][0]['d1'] );
 	}
 
+	public function test_saved_rsvp_mark_reaches_step_on_the_default_events_site(): void {
+		global $wpdb;
+		extrachill_users_install_concert_tracking_table();
+		$signup = '2026-01-05 10:00:00';
+		$user   = self::factory()->user->create( array( 'user_registered' => $signup ) );
+		$this->record( 'user_registration', $signup, array( 'source' => 'event_attendance' ), 'marked', $user );
+		$this->record( 'attendance_guest_submitted', $signup, array( 'event_id' => 12 ), 'marked' );
+		$input = array( 'source' => 'event_attendance' );
+		$as_of = strtotime( '2026-01-31 UTC' );
+		$step  = 'attendance_confirmed_or_pre_show_return';
+
+		$report = extrachill_analytics_compute_signup_cohorts( $input, $as_of );
+		$this->assertSame( 0, $report['cohorts'][0]['next_steps'][ $step ]['reached'] );
+
+		$wpdb->insert(
+			extrachill_users_concert_tracking_table_name(),
+			array(
+				'user_id'    => $user,
+				'event_id'   => 12,
+				'blog_id'    => ec_users_get_events_blog_id(),
+				'created_at' => '2026-01-05 10:05:00',
+			)
+		);
+		$report = extrachill_analytics_compute_signup_cohorts( $input, $as_of );
+		$this->assertSame( 1, $report['cohorts'][0]['next_steps'][ $step ]['reached'] );
+	}
+
 	public function test_repeat_submission_requires_two_accepted_submissions(): void {
 		$signup = '2026-01-05 10:00:00';
 		$user   = self::factory()->user->create( array( 'user_registered' => $signup ) );

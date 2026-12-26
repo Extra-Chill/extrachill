@@ -184,14 +184,9 @@ function extrachill_analytics_signup_attribution_rollup( array $rows, $detail ) 
 		'suspect'  => array(),
 	);
 	$detail_rows   = array();
-	$network_hosts = array( (string) wp_parse_url( network_home_url(), PHP_URL_HOST ) );
-	if ( function_exists( 'ec_get_domain_map' ) ) {
-		$network_hosts = array_merge( $network_hosts, array_keys( ec_get_domain_map() ) );
-	}
-	if ( function_exists( 'ec_get_blog_ids' ) && function_exists( 'ec_get_site_url' ) ) {
-		foreach ( array_keys( ec_get_blog_ids() ) as $site ) {
-			$network_hosts[] = (string) wp_parse_url( ec_get_site_url( $site ), PHP_URL_HOST );
-		}
+	$network_hosts = array_merge( array( (string) wp_parse_url( network_home_url(), PHP_URL_HOST ) ), array_keys( ec_get_domain_map() ) );
+	foreach ( array_keys( ec_get_blog_ids() ) as $site ) {
+		$network_hosts[] = (string) wp_parse_url( ec_get_site_url( $site ), PHP_URL_HOST );
 	}
 
 	foreach ( $rows as $row ) {
@@ -222,7 +217,7 @@ function extrachill_analytics_signup_attribution_rollup( array $rows, $detail ) 
 		$referrer     = null;
 		$elapsed      = null;
 		if ( $pageviews > 0 ) {
-			$site     = function_exists( 'ec_get_blog_slug_by_id' ) ? (string) ec_get_blog_slug_by_id( $landing_blog ) : '';
+			$site     = (string) ec_get_blog_slug_by_id( $landing_blog );
 			$surface  = '' !== $site ? $site : ( '' !== $landing_host ? $landing_host : 'blog-' . $landing_blog );
 			$referrer = extrachill_analytics_signup_referrer_class( (array) json_decode( (string) $row['landing_data'], true ), $landing_host, $network_hosts );
 			$elapsed  = (int) strtotime( $row['created_at'] . ' UTC' ) - (int) strtotime( $row['landing_at'] . ' UTC' );

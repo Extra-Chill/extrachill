@@ -318,17 +318,14 @@ function extrachill_analytics_extract_404_slug( $url ) {
  * those already-solved URLs by asking extrachill-seo (the redirects owner)
  * which of the candidate URLs currently match an active rule.
  *
- * Dependency direction: analytics asks seo, never the reverse. The call is
- * guarded by function_exists() so analytics never hard-depends on seo — if the
- * helper is absent (seo inactive/older), the rows are returned unchanged,
- * preserving the previous behavior. A single bulk call is used rather than
- * N+1 per-URL lookups.
+ * Dependency direction: analytics asks seo, never the reverse. A single bulk
+ * call is used rather than N+1 per-URL lookups.
  *
  * @param array $rows Array of row objects each exposing a ->url property.
  * @return array The input rows minus any whose URL has an active redirect.
  */
 function extrachill_analytics_exclude_redirected_404_rows( $rows ) {
-	if ( empty( $rows ) || ! function_exists( 'extrachill_seo_filter_redirected_urls' ) ) {
+	if ( empty( $rows ) ) {
 		return $rows;
 	}
 
