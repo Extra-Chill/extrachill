@@ -30,11 +30,12 @@ if ( ! function_exists( 'extrachill_comment_author_html' ) ) :
 			return $fallback;
 		}
 
+		// Missing when the theme runs without extrachill-network (tests/comment-author-links.php).
 		if ( ! function_exists( 'extrachill_get_comment_author_link_multisite' ) ) {
 			return $fallback;
 		}
 
-		if ( function_exists( 'extrachill_should_use_multisite_comment_links' ) && ! extrachill_should_use_multisite_comment_links( $comment ) ) {
+		if ( ! extrachill_should_use_multisite_comment_links( $comment ) ) {
 			return $fallback;
 		}
 
