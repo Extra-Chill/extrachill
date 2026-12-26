@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.14] - 2026-12-26
+
+### Changed
+- read homepage city counts and the News Wire card in-process
+
 ## [2.62.13] - 2026-12-26
 
 ### Changed
