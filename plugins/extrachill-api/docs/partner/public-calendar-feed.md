@@ -27,7 +27,7 @@ This example selects the `open-mic` event type, which includes open mics and jam
 | `search` | string | Free-text search query. |
 | `past` | boolean | Request past events with `true`; defaults to `false` (upcoming events). |
 
-All parameters are optional. Slug filters use the slug, not the display name or numeric ID. An unknown slug returns `400` with a code such as `invalid_venue`, `invalid_promoter`, `invalid_location`, or `invalid_event_type`. Fix the slug; don't retry. A `date_start` later than `date_end` also returns `400`. An unsupported `scope` currently returns `500`, so send only the values listed above.
+All parameters are optional. Slug filters use the slug, not the display name or numeric ID. An unknown slug returns `400` with a code such as `invalid_venue`, `invalid_promoter`, `invalid_location`, or `invalid_event_type`. Fix the slug; don't retry. A `date_start` later than `date_end` also returns `400`. The route accepts only the listed `scope` values; an unsupported value fails request validation. Send only the values listed above.
 
 Start at page 1. While `has_more` is `true`, request `page + 1` with the same filters. There is no page-size parameter. For a refresh, start at page 1 again: events may move between pages when the calendar changes.
 
