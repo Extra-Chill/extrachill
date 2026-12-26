@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "af3decdbe8cd2425ef41a48059310f3e",
+    "content-hash": "ba64710f489d1069c3ea16bd6db31d74",
     "packages": [
         {
             "name": "composer/installers",
@@ -153,7 +153,17 @@
             "time": "2024-06-24T20:46:46+00:00"
         }
     ],
-    "packages-dev": [],
+    "packages-dev": [
+        {
+            "name": "extra-chill/blocks-everywhere",
+            "version": "3.6.4",
+            "dist": {
+                "type": "zip",
+                "url": "https://github.com/Extra-Chill/blocks-everywhere/releases/download/v3.6.4/blocks-everywhere.zip"
+            },
+            "type": "library"
+        }
+    ],
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {},

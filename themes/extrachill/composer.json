@@ -14,6 +14,22 @@
         "php": ">=8.4",
         "composer/installers": "^2.0"
     },
+    "require-dev": {
+        "extra-chill/blocks-everywhere": "3.6.4"
+    },
+    "repositories": [
+        {
+            "type": "package",
+            "package": {
+                "name": "extra-chill/blocks-everywhere",
+                "version": "3.6.4",
+                "dist": {
+                    "type": "zip",
+                    "url": "https://github.com/Extra-Chill/blocks-everywhere/releases/download/v3.6.4/blocks-everywhere.zip"
+                }
+            }
+        }
+    ],
     "config": {
         "allow-plugins": {
             "composer/installers": true
