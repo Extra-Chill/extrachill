@@ -18,7 +18,7 @@ The artist timeline's Artist Platform row is not a projection: `ec_get_artist_pr
 
 ## Reading
 
-- `ec_get_owner_projection( $name, $input )` returns the envelope, or `null` on a cold miss. A miss adds the key to the owner blog's pending set and returns immediately. Consumers render their empty state.
+- `ec_get_owner_projection( $name, $input )` returns the envelope, or `null` on a cold miss. A miss adds the key to the owner blog's pending set and returns immediately. Consumers render their empty state. The page is kept out of the page cache (`DONOTCACHEPAGE`), so a later visit shows the built panel.
 - `ec_read_owner_projection( $site_key, $key )` is the raw read: switch, `get_transient()`, restore, `null` on a miss or a value that is not a version-one envelope.
 
 ## Refreshing
