@@ -48,7 +48,6 @@ require_once $definition_file;
 ec_register_link_page_operation_provider( 'artist-platform', array( 'ExtraChillArtistPlatform\\Artist_Link_Pages', 'operation_provider' ) );
 echo json_encode( // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- standalone process; WordPress is not loaded.
 	array(
-		'owner_providers'     => array_column( ec_link_page_owner_compatibility_registry()->snapshot(), 'name' ),
 		'operation_providers' => array_column( ec_link_page_operation_provider_registry()->snapshot(), 'name' ),
 	)
 );

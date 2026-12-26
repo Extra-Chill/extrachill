@@ -62,34 +62,32 @@ final class RuntimeTest extends LinkPagesTestCase {
 		$this->assertSame( 'invalid_link_page_owner_object', $this->error_code( ec_normalize_link_page_owner_reference( 'post:7:missing:30' ) ) );
 	}
 
-	public function test_provider_order_is_append_only_and_context_is_restored(): void {
-		$order = array();
-		foreach ( array( array( 'z', 20 ), array( 'b', 5 ), array( 'a', 5 ) ) as $provider ) {
-			ec_register_link_page_owner_compatibility_provider( $provider[0], static function () use ( $provider, &$order ) { $order[] = $provider[0]; return array(); }, $provider[1] );
-		}
+	public function test_only_the_stored_reference_decides_ownership_from_any_site(): void {
+		switch_to_blog( 4 );
+		$this->assertSame( 'link_page_owner_not_found', $this->error_code( ec_get_link_page_owner( 40 ) ) );
 		$this->assertSame( 0, ec_get_link_page_id_for_owner( $this->owner() ) );
-		$this->assertSame( array( 'a', 'b', 'z' ), $order );
-		$this->assertSame( 'duplicate_link_page_owner_provider', $this->error_code( ec_register_link_page_owner_compatibility_provider( 'a', '__return_true' ) ) );
-		$this->assertFalse( method_exists( ec_link_page_owner_compatibility_registry(), 'unregister' ) );
+		$this->assertTrue( ec_assign_link_page_owner( 40, $this->owner() ) );
+		$this->assertSame( 'post:4:profile:20', ec_get_link_page_owner( 40 )['reference'] );
+		$this->assertSame( 40, ec_get_link_page_id_for_owner( $this->owner() ) );
+		$this->assertSame( 4, get_current_blog_id() );
+		restore_current_blog();
+		$this->assertSame( array( 'post:4:profile:20' ), get_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY ) );
 	}
 
-	public function test_provider_exception_is_reported_and_its_site_switch_undone(): void {
-		ec_register_link_page_owner_compatibility_provider( 'switcher', static function () { switch_to_blog( 7 ); throw new RuntimeException( 'failure' ); } );
-		$this->assertSame( 'link_page_owner_provider_exception', $this->error_code( ec_get_link_page_id_for_owner( $this->owner() ) ) );
-		$this->assertSame( 13, get_current_blog_id() );
-		$this->assertFalse( $GLOBALS['switched'] );
+	/** Live Events versions make exactly these calls until their next release. */
+	public function test_retained_compatibility_registration_is_accepted_and_ignored(): void {
+		$callback = array( '\\ExtraChill\\LinkPages\\Owned_Link_Pages', 'compatibility_provider' );
+		$this->assertTrue( ec_can_register_link_page_owner_compatibility_provider( 'events-venues', $callback ) );
+		$this->assertTrue( ec_register_link_page_owner_compatibility_provider( 'events-venues', $callback ) );
+		$this->assertSame( 0, ec_get_link_page_id_for_owner( $this->owner() ) );
 	}
 
-	public function test_provider_reentrancy_fails_closed(): void {
-		ec_register_link_page_owner_compatibility_provider( 'recursive', static function ( $operation, $context ) { return ec_collect_raw_link_page_owner_compatibility_claims( $operation, $context ); } );
-		$this->assertSame( 'link_page_owner_provider_reentrancy', $this->error_code( ec_get_link_page_id_for_owner( $this->owner() ) ) );
-	}
-
-	public function test_conflicting_claim_fails_closed(): void {
+	public function test_page_stored_under_another_owner_is_neither_found_nor_reassigned(): void {
 		$this->create_profile( 21 );
 		update_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY, 'post:4:profile:21' );
-		ec_register_link_page_owner_compatibility_provider( 'claim', static function ( $operation, $context ) { return 'owner_pages' === $operation ? array( array( 'link_page_id' => 40, 'owner_reference' => $context['owner_reference'] ) ) : array(); } );
-		$this->assertSame( 'link_page_owner_divergence', $this->error_code( ec_get_link_page_id_for_owner( $this->owner() ) ) );
+		$this->assertSame( 0, ec_get_link_page_id_for_owner( $this->owner() ) );
+		$this->assertSame( 'link_page_owner_conflict', $this->error_code( ec_assign_link_page_owner( 40, $this->owner() ) ) );
+		$this->assertSame( array( 'post:4:profile:21' ), get_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY ) );
 	}
 
 	public function test_uniqueness_conflicts(): void {
@@ -98,6 +96,15 @@ final class RuntimeTest extends LinkPagesTestCase {
 		$this->assertSame( 'link_page_owner_conflict', $this->error_code( ec_assign_link_page_owner( 41, $this->owner() ) ) );
 		update_post_meta( 41, EC_LINK_PAGE_OWNER_META_KEY, 'post:4:profile:20' );
 		$this->assertSame( 'duplicate_link_pages_for_owner', $this->error_code( ec_get_link_page_id_for_owner( $this->owner() ) ) );
+	}
+
+	public function test_malformed_and_duplicate_stored_references_fail(): void {
+		add_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY, 'broken' );
+		$this->assertSame( 'invalid_link_page_owner_reference', $this->error_code( ec_get_link_page_owner( 40 ) ) );
+		update_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY, 'post:4:profile:20' );
+		add_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY, 'post:4:profile:20' );
+		$this->assertSame( 'duplicate_link_page_owner_references', $this->error_code( ec_get_link_page_owner( 40 ) ) );
+		$this->assertSame( 'duplicate_link_page_owner_references', $this->error_code( ec_assign_link_page_owner( 40, $this->owner() ) ) );
 	}
 
 	public function test_assignment_losing_a_race_is_compensated(): void {
@@ -120,23 +127,30 @@ final class RuntimeTest extends LinkPagesTestCase {
 		ec_register_link_page_operation_provider( 'thrower', static function () { switch_to_blog( 7 ); throw new RuntimeException( 'failure' ); } );
 		$this->assertSame( 'link_page_operation_provider_exception', $this->error_code( ec_read_link_page( 40 ) ) );
 		$this->assertSame( 13, get_current_blog_id() );
+		$this->assertFalse( $GLOBALS['switched'] );
+	}
+
+	public function test_operation_provider_site_switch_is_undone_for_a_switched_caller(): void {
+		$this->assertTrue( ec_assign_link_page_owner( 40, $this->owner() ) );
+		ec_register_link_page_operation_provider( 'switcher', static function () { switch_to_blog( 7 ); return null; } );
+		switch_to_blog( 4 );
+		$stack = $GLOBALS['_wp_switched_stack'];
+		$this->assertSame( 'link_page_operation_provider_missing', $this->error_code( ec_read_link_page( 40 ) ) );
+		$this->assertSame( 4, get_current_blog_id() );
+		$this->assertSame( $stack, $GLOBALS['_wp_switched_stack'] );
+		restore_current_blog();
 	}
 
 	public function test_ownership_change_during_authorization_stops_the_operation(): void {
 		$this->create_profile( 21 );
 		update_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY, 'post:4:profile:20' );
-		ec_register_link_page_owner_compatibility_provider( 'stable-claim', static function ( $operation, $context ) {
-			if ( 'page_owner' === $operation ) { return array( array( 'link_page_id' => 40, 'owner_reference' => 'post:4:profile:20' ) ); }
-			if ( 'owner_pages' === $operation && 'post:4:profile:20' === $context['owner_reference'] ) { return array( array( 'link_page_id' => 40, 'owner_reference' => $context['owner_reference'] ) ); }
-			return array();
-		} );
 		$executed = false;
 		ec_register_link_page_operation_provider( 'mutator', static function () use ( &$executed ) { return array(
 			'authorize' => static function () { update_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY, 'post:4:profile:21' ); return true; },
 			'read' => static function () use ( &$executed ) { $executed = true; return array(); },
 			'save' => static function () { return array(); },
 		); } );
-		$this->assertSame( 'link_page_owner_divergence', $this->error_code( ec_read_link_page( 40 ) ) );
+		$this->assertSame( 'link_page_not_found', $this->error_code( ec_read_link_page( 40 ) ) );
 		$this->assertFalse( $executed );
 	}
 

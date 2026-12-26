@@ -25,7 +25,6 @@ final class LinkPageRuntimeHandoffTest extends EC_Artist_Platform_TestCase {
 		$this->assertTrue( post_type_exists( 'artist_profile' ) );
 		$this->assertFalse( function_exists( 'extrachill_register_artist_link_page_cpt' ) );
 
-		$this->assertNotContains( 'artist-platform', array_column( ec_link_page_owner_compatibility_registry()->snapshot(), 'name' ) );
 		foreach ( array( ec_link_page_operation_provider_registry(), ec_link_page_public_projection_registry() ) as $registry ) {
 			$this->assertCount( 1, array_keys( array_column( $registry->snapshot(), 'name' ), 'artist-platform', true ) );
 		}

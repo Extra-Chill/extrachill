@@ -7,62 +7,36 @@
 
 defined( 'ABSPATH' ) || exit;
 
-/** Return the private compatibility registry. */
-function ec_link_page_owner_compatibility_registry() {
-	static $registry = null;
-	if ( null === $registry ) {
-		$registry = new class() {
-			/**
-			 * Registered providers keyed by name.
-			 *
-			 * @var array<string, array{name: string, callback: callable, priority: int}>
-			 */
-			private $providers = array();
-
-			public function can_register( $name, $callback, $priority ) {
-				if ( ! is_string( $name ) || 1 !== preg_match( '/^[a-z0-9][a-z0-9_-]*$/', $name ) || ! is_callable( $callback ) || ! is_int( $priority ) ) {
-					return new WP_Error( 'invalid_link_page_owner_provider', 'The Link Page owner compatibility provider registration is invalid.' );
-				}
-				return isset( $this->providers[ $name ] ) ? new WP_Error( 'duplicate_link_page_owner_provider', 'The Link Page owner compatibility provider is already registered.' ) : true;
-			}
-
-			public function register( $name, $callback, $priority ) {
-				$valid = $this->can_register( $name, $callback, $priority );
-				if ( is_wp_error( $valid ) ) {
-					return $valid;
-				}
-				$this->providers[ $name ] = array(
-					'name'     => $name,
-					'callback' => $callback,
-					'priority' => $priority,
-				);
-				return true;
-			}
-
-			public function snapshot() {
-				$providers = array_values( $this->providers );
-				usort(
-					$providers,
-					static function ( $left, $right ) {
-						$priority = (int) $left['priority'] <=> (int) $right['priority'];
-						return 0 !== $priority ? $priority : strcmp( $left['name'], $right['name'] );
-					}
-				);
-				return $providers;
-			}
-		};
-	}
-	return $registry;
-}
-
-/** Register an append-only owner compatibility provider. */
+/**
+ * Accept and ignore an owner compatibility provider from a deployed consumer.
+ *
+ * Plugins deploy one after another, so an older Events version may run beside this one.
+ *
+ * @removal-condition Remove once the Events version that stopped calling them is live (#2765).
+ *
+ * @param mixed $name     Unused.
+ * @param mixed $callback Unused.
+ * @param mixed $priority Unused.
+ * @return true
+ */
 function ec_register_link_page_owner_compatibility_provider( $name, $callback, $priority = 10 ) {
-	return ec_link_page_owner_compatibility_registry()->register( $name, $callback, $priority );
+	unset( $name, $callback, $priority );
+	return true;
 }
 
-/** Preflight an owner provider registration without mutating the registry. */
+/**
+ * Tell a deployed consumer that its owner compatibility provider can register.
+ *
+ * @removal-condition Remove once the Events version that stopped calling them is live (#2765).
+ *
+ * @param mixed $name     Unused.
+ * @param mixed $callback Unused.
+ * @param mixed $priority Unused.
+ * @return true
+ */
 function ec_can_register_link_page_owner_compatibility_provider( $name, $callback, $priority = 10 ) {
-	return ec_link_page_owner_compatibility_registry()->can_register( $name, $callback, $priority );
+	unset( $name, $callback, $priority );
+	return true;
 }
 
 /** Parse an opaque owner reference. */
@@ -141,44 +115,6 @@ function ec_get_stored_link_page_owner_references( $link_page_id ) {
 	return array_values( is_array( $values ) ? $values : array( $values ) );
 }
 
-/** Validate one structured compatibility claim. */
-function ec_validate_link_page_owner_compatibility_claim( $claim, $operation, $context ) {
-	if ( ! is_array( $claim ) || ! isset( $claim['link_page_id'], $claim['owner_reference'] ) || 2 !== count( $claim ) ) {
-		return new WP_Error( 'invalid_link_page_owner_claim', 'A Link Page owner compatibility provider returned a malformed claim.' );
-	}
-	$link_page_id = $claim['link_page_id'];
-	if ( ! is_int( $link_page_id ) || $link_page_id <= 0 || ec_link_page_post_type() !== get_post_type( $link_page_id ) ) {
-		return new WP_Error( 'invalid_link_page_owner_candidate', 'A Link Page owner compatibility provider returned an invalid storage candidate.' );
-	}
-	$reference = ec_normalize_link_page_owner_reference( $claim['owner_reference'] );
-	if ( is_wp_error( $reference ) ) {
-		return $reference;
-	}
-	if ( 'page_owner' === $operation && (int) $context['link_page_id'] !== $link_page_id ) {
-		return new WP_Error( 'invalid_link_page_owner_claim', 'A compatibility provider claimed the wrong Link Page.' );
-	}
-	if ( 'owner_pages' === $operation && $context['owner_reference'] !== $reference ) {
-		return new WP_Error( 'link_page_owner_claim_mismatch', 'A compatibility provider returned a claim for a different owner.' );
-	}
-	$stored = ec_get_stored_link_page_owner_references( $link_page_id );
-	if ( count( $stored ) > 1 ) {
-		return new WP_Error( 'duplicate_link_page_owner_references', 'A claimed Link Page has duplicate canonical owner references.' );
-	}
-	if ( $stored ) {
-		$canonical = ec_normalize_link_page_owner_reference( $stored[0] );
-		if ( is_wp_error( $canonical ) ) {
-			return $canonical;
-		}
-		if ( $canonical !== $reference ) {
-			return new WP_Error( 'link_page_owner_divergence', 'A compatibility claim conflicts with the canonical Link Page owner.' );
-		}
-	}
-	return array(
-		'link_page_id'    => $link_page_id,
-		'owner_reference' => $reference,
-	);
-}
-
 /** Restore the exact multisite context captured before provider execution. */
 function ec_restore_link_page_owner_provider_context( $blog_id, $stack, $switched ) {
 	$current_stack = isset( $GLOBALS['_wp_switched_stack'] ) && is_array( $GLOBALS['_wp_switched_stack'] ) ? $GLOBALS['_wp_switched_stack'] : array();
@@ -198,99 +134,6 @@ function ec_restore_link_page_owner_provider_context( $blog_id, $stack, $switche
 	$GLOBALS['_wp_switched_stack'] = $stack;
 	$GLOBALS['switched']           = $switched;
 	return get_current_blog_id() === $blog_id;
-}
-
-/** Invoke one provider without allowing context leakage. */
-function ec_invoke_link_page_owner_compatibility_provider( $provider, $operation, $context ) {
-	$blog_id  = get_current_blog_id();
-	$stack    = isset( $GLOBALS['_wp_switched_stack'] ) && is_array( $GLOBALS['_wp_switched_stack'] ) ? $GLOBALS['_wp_switched_stack'] : array();
-	$switched = ! empty( $GLOBALS['switched'] );
-	$result   = null;
-	$error    = null;
-	try {
-		$result = call_user_func( $provider['callback'], $operation, $context );
-	} catch ( Throwable $throwable ) {
-		$error = new WP_Error( 'link_page_owner_provider_exception', 'A Link Page owner compatibility provider failed.' );
-	} finally {
-		$restored = ec_restore_link_page_owner_provider_context( $blog_id, $stack, $switched );
-	}
-	if ( ! $restored ) {
-		return new WP_Error( 'link_page_owner_provider_context_leak', 'A Link Page owner compatibility provider did not restore the storage context.' );
-	}
-	return $error ? $error : $result;
-}
-
-/** Collect raw immutable claims from every provider snapshot. */
-function ec_collect_raw_link_page_owner_compatibility_claims( $operation, $context ) {
-	if ( ! in_array( $operation, array( 'page_owner', 'owner_pages' ), true ) || ! is_array( $context ) ) {
-		return new WP_Error( 'invalid_link_page_owner_provider_context', 'The Link Page owner provider context is invalid.' );
-	}
-	static $active = array();
-	$key           = $operation . '|' . md5( (string) wp_json_encode( $context ) );
-	if ( isset( $active[ $key ] ) ) {
-		return new WP_Error( 'link_page_owner_provider_reentrancy', 'A Link Page owner compatibility provider recursively requested the same ownership context.' );
-	}
-	$active[ $key ] = true;
-	try {
-		$claims = array();
-		$errors = array();
-		foreach ( ec_link_page_owner_compatibility_registry()->snapshot() as $provider ) {
-			$result = ec_invoke_link_page_owner_compatibility_provider( $provider, $operation, $context );
-			if ( is_wp_error( $result ) ) {
-				$errors[] = $result;
-				continue;
-			}
-			if ( ! is_array( $result ) ) {
-				$errors[] = new WP_Error( 'invalid_link_page_owner_provider_result', 'A Link Page owner compatibility provider returned an invalid result.' );
-				continue;
-			}
-			foreach ( $result as $claim ) {
-				$claim = ec_validate_link_page_owner_compatibility_claim( $claim, $operation, $context );
-				if ( is_wp_error( $claim ) ) {
-					$errors[] = $claim;
-					continue;
-				}
-				$claim_key = $claim['link_page_id'] . '|' . $claim['owner_reference'];
-				if ( isset( $claims[ $claim_key ] ) ) {
-					$errors[] = new WP_Error( 'duplicate_link_page_owner_claim', 'Multiple compatibility providers returned the same owner claim.' );
-					continue;
-				}
-				$claims[ $claim_key ] = $claim;
-			}
-		}
-		return $errors ? $errors[0] : array_values( $claims );
-	} finally {
-		unset( $active[ $key ] );
-	}
-}
-
-/** Reconcile one candidate against page-owner claims. */
-function ec_reconcile_link_page_owner_candidate( $link_page_id, $owner_reference ) {
-	$claims = ec_collect_raw_link_page_owner_compatibility_claims( 'page_owner', array( 'link_page_id' => $link_page_id ) );
-	if ( is_wp_error( $claims ) ) {
-		return $claims;
-	}
-	foreach ( $claims as $claim ) {
-		if ( $claim['owner_reference'] !== $owner_reference ) {
-			return new WP_Error( 'link_page_owner_divergence', 'Owner compatibility providers disagree about the Link Page owner.' );
-		}
-	}
-	return true;
-}
-
-/** Collect claims and reconcile reverse claims. */
-function ec_collect_link_page_owner_compatibility_claims( $operation, $context ) {
-	$claims = ec_collect_raw_link_page_owner_compatibility_claims( $operation, $context );
-	if ( is_wp_error( $claims ) || 'owner_pages' !== $operation ) {
-		return $claims;
-	}
-	foreach ( $claims as $claim ) {
-		$reconciled = ec_reconcile_link_page_owner_candidate( $claim['link_page_id'], $context['owner_reference'] );
-		if ( is_wp_error( $reconciled ) ) {
-			return $reconciled;
-		}
-	}
-	return $claims;
 }
 
 /** Resolve the normalized owner fields for a Link Page. */
@@ -314,29 +157,11 @@ function ec_get_link_page_owner( $link_page_id ) {
 	if ( count( $stored ) > 1 ) {
 		return new WP_Error( 'duplicate_link_page_owner_references', 'The Link Page has duplicate stored owner references.' );
 	}
-	$references = array();
-	if ( $stored ) {
-		$normalized = ec_normalize_link_page_owner_reference( $stored[0] );
-		if ( is_wp_error( $normalized ) ) {
-			return $normalized;
-		}
-		$references[] = $normalized;
-	}
-	$claims = ec_collect_link_page_owner_compatibility_claims( 'page_owner', array( 'link_page_id' => $link_page_id ) );
-	if ( is_wp_error( $claims ) ) {
-		return $claims;
-	}
-	foreach ( $claims as $claim ) {
-		$references[] = $claim['owner_reference'];
-	}
-	$references = array_values( array_unique( $references ) );
-	if ( ! $references ) {
+	if ( ! $stored ) {
 		return new WP_Error( 'link_page_owner_not_found', 'The Link Page has no owner association.' );
 	}
-	if ( count( $references ) > 1 ) {
-		return new WP_Error( 'multiple_link_page_owner_claims', 'Multiple owners are claimed for the Link Page.' );
-	}
-	return ec_parse_link_page_owner_reference( $references[0] );
+	$reference = ec_normalize_link_page_owner_reference( $stored[0] );
+	return is_wp_error( $reference ) ? $reference : ec_parse_link_page_owner_reference( $reference );
 }
 
 /** Find the unique Link Page assigned to an owner. */
@@ -371,42 +196,13 @@ function ec_get_link_page_id_for_owner( $owner, $allowed_link_pages = array() ) 
 		)
 	);
 	// phpcs:enable WordPress.DB.SlowDBQuery.slow_db_query_meta_key,WordPress.DB.SlowDBQuery.slow_db_query_meta_value
-	foreach ( $link_page_ids as $link_page_id ) {
-		$reconciled = ec_reconcile_link_page_owner_candidate( (int) $link_page_id, $reference );
-		if ( is_wp_error( $reconciled ) ) {
-			return $reconciled;
-		}
-	}
-	$claims = ec_collect_link_page_owner_compatibility_claims( 'owner_pages', array( 'owner_reference' => $reference ) );
-	if ( is_wp_error( $claims ) ) {
-		return $claims;
-	}
-	foreach ( $claims as $claim ) {
-		$link_page_ids[] = $claim['link_page_id'];
-	}
-	$candidates = ec_validate_link_page_owner_candidate_ids( $link_page_ids );
-	if ( is_wp_error( $candidates ) ) {
-		return $candidates;
-	}
 	$allowed = array_values( array_filter( array_unique( array_map( 'absint', $allowed_link_pages ) ) ) );
-	sort( $candidates, SORT_NUMERIC );
+	sort( $link_page_ids, SORT_NUMERIC );
 	sort( $allowed, SORT_NUMERIC );
-	if ( count( $candidates ) > 1 && $allowed !== $candidates ) {
+	if ( count( $link_page_ids ) > 1 && $allowed !== $link_page_ids ) {
 		return new WP_Error( 'duplicate_link_pages_for_owner', 'Multiple Link Pages resolve to the same owner.' );
 	}
-	return $candidates ? (int) $candidates[0] : 0;
-}
-
-/** Validate candidate IDs in the current storage context. */
-function ec_validate_link_page_owner_candidate_ids( $candidate_ids ) {
-	$validated = array();
-	foreach ( $candidate_ids as $candidate_id ) {
-		if ( ! is_int( $candidate_id ) || $candidate_id <= 0 || ec_link_page_post_type() !== get_post_type( $candidate_id ) ) {
-			return new WP_Error( 'invalid_link_page_owner_candidate', 'A Link Page owner provider returned an invalid storage candidate.' );
-		}
-		$validated[] = $candidate_id;
-	}
-	return array_values( array_unique( $validated ) );
+	return $link_page_ids ? (int) $link_page_ids[0] : 0;
 }
 
 /** Assign the unique normalized owner of a Link Page. */

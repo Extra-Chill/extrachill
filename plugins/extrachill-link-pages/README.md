@@ -19,9 +19,15 @@ returns a site before registering adapters.
 return `true`. They remain only for deployed consumer versions that still call
 them (#2765); do not add new calls.
 
+`ec_register_link_page_owner_compatibility_provider()` and
+`ec_can_register_link_page_owner_compatibility_provider()` also always return
+`true` and ignore their arguments. They remain only until the Events version
+that stopped calling them is live (#2765).
+
 Link Pages are stored as the `ec_link_page` post type on the dedicated Link
 Pages site; `ec_link_page_post_type()` returns that slug. Owner references live
-in `EC_LINK_PAGE_OWNER_META_KEY` (`_ec_link_page_owner_reference`).
+in `EC_LINK_PAGE_OWNER_META_KEY` (`_ec_link_page_owner_reference`), the only
+source of ownership: a page without a stored reference has no owner.
 
 ## Public tabs and feeds
 

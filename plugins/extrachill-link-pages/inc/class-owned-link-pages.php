@@ -234,17 +234,6 @@ abstract class Owned_Link_Pages {
 	}
 
 	/**
-	 * Canonical ownership metadata needs no legacy claims.
-	 *
-	 * @param mixed $operation Runtime operation.
-	 * @param mixed $context   Runtime context.
-	 */
-	public static function compatibility_provider( $operation, $context ): array {
-		unset( $operation, $context );
-		return array();
-	}
-
-	/**
 	 * Claim only exact canonical owners of this kind.
 	 *
 	 * @param array $resolved Resolved runtime owner binding.

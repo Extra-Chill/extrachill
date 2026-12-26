@@ -47,20 +47,20 @@ trait TeamLinkPageFixtures {
 		$this->tear_down_guest_list();
 	}
 
-	/** Empty the owner, operation and projection registries until teardown, as before any plugin registered. */
+	/** Empty the operation and projection registries until teardown, as before any plugin registered. */
 	private function clear_link_page_providers(): void {
-		foreach ( array( ec_link_page_owner_compatibility_registry(), ec_link_page_operation_provider_registry(), ec_link_page_public_projection_registry() ) as $registry ) {
+		foreach ( array( ec_link_page_operation_provider_registry(), ec_link_page_public_projection_registry() ) as $registry ) {
 			$property                     = ( new \ReflectionObject( $registry ) )->getProperty( 'providers' );
 			$this->link_page_registries[] = array( $registry, $property, $property->getValue( $registry ) );
 			$property->setValue( $registry, array() );
 		}
 	}
 
-	/** Names in the owner, operation and projection registries. */
+	/** Names in the operation and projection registries. */
 	private function link_page_provider_names(): array {
 		return array_map(
 			static fn( $registry ) => array_column( $registry->snapshot(), 'name' ),
-			array( ec_link_page_owner_compatibility_registry(), ec_link_page_operation_provider_registry(), ec_link_page_public_projection_registry() )
+			array( ec_link_page_operation_provider_registry(), ec_link_page_public_projection_registry() )
 		);
 	}
 
@@ -69,7 +69,7 @@ trait TeamLinkPageFixtures {
 		$this->clear_link_page_providers();
 		$this->assertTrue( ec_register_link_page_operation_provider( $taken, '__return_null' ) );
 		$this->assert_error( 'duplicate_link_page_operation_provider', LinkPagesProvider::initialize() );
-		$this->assertSame( array( array(), array( $taken ), array() ), $this->link_page_provider_names() );
+		$this->assertSame( array( array( $taken ), array() ), $this->link_page_provider_names() );
 	}
 
 	/** Run code on the Link Pages site. */
