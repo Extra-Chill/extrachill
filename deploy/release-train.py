@@ -9,9 +9,10 @@ extrachill-users v0.93.0 to production 15 minutes before its providers
 loads returned 500.
 
 "Unreleased" uses Release's own rule rather than a copy of it. The functions
-come from homeboy-action's run-monorepo-releases.py (discover, last_tag,
-unchanged_since_release), the script that release.yml@v2 runs to decide which
-components to release. They run on main's tip in a detached worktree.
+come from homeboy-action's run-monorepo-releases.py (discover, release_tags,
+last_tag, unchanged_since_release, incomplete_release), the script that
+release.yml@v2 runs to decide which components to release. They run on main's tip
+in a detached worktree.
 
 That rule is broader than what Homeboy will actually release. A component
 whose only commits since its tag are docs (no-releasable-commits), or that holds
@@ -31,10 +32,21 @@ With pending components, the monorepo deploy is deferred when either holds:
 Otherwise the pending commits are just waiting for the next Release run.
 Nothing released depends on them, so the latest releases ship as usual.
 
+A failed Release run starts a deploy as well (#3148), and a component is tagged
+before its GitHub Release is published. One that failed in between has no
+unreleased commits, yet its release cannot ship. The monorepo deploy is therefore
+also deferred, with or without pending components, when such an unfinished release
+contains a commit that is already in another component's finished release. Release
+commits do not count: one of them touches every component it releases. Only
+components tagged since the evaluated commit are looked up, because a successful
+full run finishes the releases before it. An unfinished release that shares no
+commit with a finished one blocks nothing.
+
 Inputs (environment):
   HOMEBOY_ACTION_DIR  homeboy-action checkout with scripts/release/
   SHA                 main's tip (fetched with tags by "Resolve monorepo source")
-  GITHUB_REPOSITORY   owner/repo used to list Release runs
+  GITHUB_REPOSITORY   owner/repo used to list Release runs and read GitHub
+                      Releases, with gh's token in GH_TOKEN
   RELEASE_RUNS_FILE   optional JSON list of workflow runs, used instead of the
                       API (tests)
 Outputs (GITHUB_OUTPUT): deferred=true|false, in_flight=<ids>, message=<line>.
@@ -62,7 +74,9 @@ def load_release_rules(action_dir):
     spec = importlib.util.spec_from_file_location('homeboy_monorepo_releases', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    for name in ('discover', 'last_tag', 'unchanged_since_release'):
+    # deploy.yml checks out homeboy-action's moving v2 tag, so a function can
+    # disappear without a change here.
+    for name in ('discover', 'release_tags', 'last_tag', 'unchanged_since_release', 'incomplete_release'):
         if not callable(getattr(module, name, None)):
             raise RuntimeError(f'{path} no longer provides {name}(); update deploy/release-train.py')
     return module
@@ -144,29 +158,66 @@ def partly_released(rules, pending, head):
     return [component for component, found in pending.items() if found & released]
 
 
+def contains(head, tag):
+    return bool(head) and git('merge-base', '--is-ancestor', tag, head, check=False).returncode == 0
+
+
+def is_release_commit(sha):
+    return git('log', '-1', '--format=%s', sha).stdout.startswith(RELEASE_SUBJECTS)
+
+
+def partly_published(rules, head):
+    """Components whose unfinished release shares a commit with a finished release."""
+    unfinished, finished = [], []
+    for row in rules.discover():
+        component, path = row['component'], row['path']
+        tag, previous = (*rules.release_tags(component), None, None)[:2]
+        # incomplete_release makes up to two API calls, so ask only when needed.
+        if tag and not contains(head, tag) and rules.incomplete_release(component):
+            unfinished.append((component, path, tag, previous))
+            tag = previous  # The release that component still ships.
+        if tag:
+            finished.append((path, tag))
+    partial = []
+    for component, path, tag, previous in unfinished:
+        own = commits(tag, previous, path)
+        shared = set()
+        for other_path, other_tag in finished:
+            shared |= own & commits(other_tag, previous, other_path)
+        if not all(is_release_commit(sha) for sha in shared):
+            partial.append(component)
+    return partial
+
+
 def decide(rules, runs_loader=release_runs):
     rows = unreleased_components(rules)
-    if not rows:
-        return False, [], 'release train settled: no monorepo component has unreleased commits'
     try:
         runs = runs_loader()
     except Exception as error:  # noqa: BLE001 - any failure means unknown Release state.
         ids = [r[0] for r in rows]
-        return True, ids, (f"release train in flight: {', '.join(ids)}; deferring monorepo deploy "
+        state = f"in flight: {', '.join(ids)}" if ids else 'unknown'
+        return True, ids, (f'release train {state}; deferring monorepo deploy '
                            f'(could not read Release runs: {error})')
     head = evaluated_head(runs)
     pending = not_yet_evaluated(rows, head)
+    ids = list(pending)
+    if pending and any(r.get('status') not in {'completed', *HELD} for r in runs):
+        return True, ids, f"release train in flight: {', '.join(ids)}; deferring monorepo deploy"
+    partial = partly_released(rules, pending, head) if pending else []
+    if partial:
+        return True, partial, (f"release train incomplete: {', '.join(partial)} changed together with components "
+                               'that are already released; deferring monorepo deploy until a Release run finishes it')
+    partial = partly_published(rules, head)
+    if partial:
+        return True, partial, (f"release train incomplete: {', '.join(partial)} tagged without a finished GitHub "
+                               'Release, but changed together with components that are already released; '
+                               'deferring monorepo deploy until a Release run finishes it')
+    if not rows:
+        return False, [], 'release train settled: no monorepo component has unreleased commits'
     if not pending:
         held = ', '.join(r[0] for r in rows)
         return False, [], (f'release train settled: Release already evaluated the unreleased commits '
                            f'of {held} and did not release them')
-    ids = list(pending)
-    if any(r.get('status') not in {'completed', *HELD} for r in runs):
-        return True, ids, f"release train in flight: {', '.join(ids)}; deferring monorepo deploy"
-    partial = partly_released(rules, pending, head)
-    if partial:
-        return True, partial, (f"release train incomplete: {', '.join(partial)} changed together with components "
-                               'that are already released; deferring monorepo deploy until a Release run finishes it')
     return False, [], (f"unreleased commits on {', '.join(ids)} wait for the next Release run; "
                        'deploying the latest releases')
 

@@ -36,6 +36,78 @@ def expression(text, **values):
     return re.sub(r"\$\{\{(.*?)\}\}", value, text)
 
 
+def done(number, head, conclusion="success"):
+    return {"run_number": number, "status": "completed", "conclusion": conclusion, "head_sha": head}
+
+
+def active(number, head, status="queued"):
+    return {"run_number": number, "status": status, "conclusion": None, "head_sha": head}
+
+
+class TrainRepo:
+    """A scratch monorepo with a fake gh, to run deploy/release-train.py in."""
+
+    def __init__(self, test, directory):
+        self.test = test
+        self.directory = Path(directory)
+        self.root = self.directory / "repo"
+        self.root.mkdir()
+        self.git("init", "--initial-branch=main")
+        self.git("config", "user.name", "Deploy test")
+        self.git("config", "user.email", "deploy-test@example.com")
+        # Answers `gh api repos/<repo>/releases/tags/<tag>` with an asset count,
+        # or 404 for the tags in UNFINISHED, and logs each tag it was asked for.
+        gh = self.directory / "bin/gh"
+        gh.parent.mkdir()
+        gh.write_text('''#!/usr/bin/env bash
+tag="${2#repos/Extra-Chill/extrachill/releases/tags/}"
+echo "${tag}" >> "${GH_LOG}"
+if [[ " ${UNFINISHED} " = *" ${tag} "* ]]; then echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
+echo 1
+''')
+        gh.chmod(0o755)
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True, stderr=subprocess.PIPE).strip()
+
+    def touch(self, component, text):
+        path = self.root / "plugins" / component / "code.php"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        (path.parent / "homeboy.json").write_text(json.dumps({"id": component}))
+        path.write_text(text)
+
+    def commit(self, subject, *components, tags=()):
+        """Commit a change to each component, tag it, and return the commit."""
+        for component in components:
+            self.touch(component, subject)
+        self.git("add", "-A")
+        self.git("commit", "-m", subject)
+        for tag in tags:
+            self.git("tag", tag)
+        return self.git("rev-parse", "HEAD")
+
+    def run(self, runs, sha=None, unfinished=()):
+        output = self.directory / "output"
+        output.write_text("")
+        self.gh_log = self.directory / "gh.log"
+        self.gh_log.write_text("")
+        runs_file = self.directory / "runs.json"
+        env = {**os.environ, "GITHUB_OUTPUT": str(output), "SHA": sha or self.git("rev-parse", "HEAD"),
+               "HOMEBOY_ACTION_DIR": str(RELEASE_RULES), "RELEASE_RUNS_FILE": str(runs_file),
+               "GITHUB_STEP_SUMMARY": str(self.directory / "summary"),
+               "GITHUB_REPOSITORY": "Extra-Chill/extrachill", "UNFINISHED": " ".join(unfinished),
+               "GH_LOG": str(self.gh_log), "PATH": f"{self.directory / 'bin'}:{os.environ['PATH']}"}
+        if runs is None:
+            env["RELEASE_RUNS_FILE"] = str(self.directory / "missing.json")
+        else:
+            runs_file.write_text(json.dumps(runs))
+        result = subprocess.run(["python3", str(ROOT / "deploy/release-train.py")], cwd=self.root,
+                                capture_output=True, text=True, env=env)
+        self.test.assertEqual(result.returncode, 0, result.stderr)
+        self.test.assertEqual(self.git("worktree", "list").count("\n"), 0, "the scratch worktree is removed")
+        return dict(line.split("=", 1) for line in output.read_text().splitlines()), result.stdout
+
+
 class MonorepoDeployTest(unittest.TestCase):
     def test_projects_partition_members_from_the_release_poller(self):
         poller = {c["id"] for c in components("deploy/homeboy/projects/extrachill-site/extrachill-site.json")}
@@ -73,9 +145,10 @@ class MonorepoDeployTest(unittest.TestCase):
         self.assertEqual(len(triggers["schedule"]), 1)
         self.assertNotIn("sha", triggers["workflow_dispatch"]["inputs"])
         self.assertEqual(triggers["workflow_dispatch"]["inputs"]["unreleased_ref"]["default"], "")
-        # #2465: a cancelled or failed Release run never starts a deploy.
+        # #2465, #3148: a cancelled or skipped Release run never starts a deploy.
         self.assertEqual(DEFINITION["jobs"]["route"]["if"],
-                         "github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'")
+                         "github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'"
+                         " || github.event.workflow_run.conclusion == 'failure'")
         self.assertTrue(triggers["workflow_dispatch"]["inputs"]["dry_run"]["default"])
         for step in STEPS.values():
             if step.get("uses") == "Extra-Chill/homeboy-action@v2":
@@ -241,16 +314,20 @@ class MonorepoDeployTest(unittest.TestCase):
         self.assertIn("FULL_RUN_TITLE = 'Release all'", (ROOT / "deploy/release-train.py").read_text())
 
     def test_only_deploying_runs_join_the_production_queue(self):
-        def group(event, conclusion=""):
-            return expression(DEFINITION["concurrency"]["group"], **{
-                "github.event_name": event, "github.run_id": 9, "github.event.workflow_run.conclusion": conclusion})
+        def plan(event, conclusion=""):
+            """(concurrency group, whether the route job runs)"""
+            values = {"github.event_name": event, "github.run_id": 9, "github.event.workflow_run.conclusion": conclusion}
+            starts = expression("${{ " + DEFINITION["jobs"]["route"]["if"] + " }}", **values)
+            return expression(DEFINITION["concurrency"]["group"], **values), starts
 
         # The queue keeps one pending run: a no-op must not replace a deploy.
-        for conclusion in ("skipped", "cancelled", "failure"):
-            self.assertEqual(group("workflow_run", conclusion), "deploy-skipped-9")
-        self.assertEqual(group("workflow_run", "success"), "deploy-main")
+        for conclusion in ("skipped", "cancelled", "timed_out"):
+            self.assertEqual(plan("workflow_run", conclusion), ("deploy-skipped-9", "False"), conclusion)
+        # A failed Release run may have published releases (#3148).
+        for conclusion in ("success", "failure"):
+            self.assertEqual(plan("workflow_run", conclusion), ("deploy-main", "True"), conclusion)
         for event in ("schedule", "workflow_dispatch", "repository_dispatch"):
-            self.assertEqual(group(event), "deploy-main")
+            self.assertEqual(plan(event), ("deploy-main", "True"), event)
 
     def test_release_train_step_contract(self):
         checkout = STEPS["Check out Release's component rule"]
@@ -259,6 +336,9 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertEqual(step["if"], "steps.plan.outputs.train_check == 'true'")
         self.assertEqual(checkout["with"]["repository"], "Extra-Chill/homeboy-action")
         self.assertEqual(checkout["with"]["sparse-checkout"], "scripts/release/run-monorepo-releases.py")
+        self.assertEqual(checkout["with"]["ref"], "v2")
+        # incomplete_release reads GitHub Releases.
+        self.assertEqual(train["env"]["GH_TOKEN"], "${{ github.token }}")
         self.assertEqual(train["env"]["SHA"], "${{ steps.sha.outputs.sha }}")
         order = list(STEPS)
         # Tags and main are fetched first; the plan is combined after.
@@ -271,21 +351,8 @@ class MonorepoDeployTest(unittest.TestCase):
         # The 2026-12-19 incident (#2714): one merge changed a consumer (users)
         # and a provider (events); Release shipped users first.
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "repo"
-            root.mkdir()
-
-            def git(*args):
-                return subprocess.check_output(["git", *args], cwd=root, text=True, stderr=subprocess.PIPE).strip()
-
-            def touch(component, text):
-                path = root / "plugins" / component / "code.php"
-                path.parent.mkdir(parents=True, exist_ok=True)
-                (path.parent / "homeboy.json").write_text(json.dumps({"id": component}))
-                path.write_text(text)
-
-            git("init", "--initial-branch=main")
-            git("config", "user.name", "Deploy test")
-            git("config", "user.email", "deploy-test@example.com")
+            repo = TrainRepo(self, directory)
+            git, touch, run = repo.git, repo.touch, repo.run
             for component in ("users", "events", "artist-platform", "docs-only"):
                 touch(component, "v1")
             git("add", "-A")
@@ -307,29 +374,6 @@ class MonorepoDeployTest(unittest.TestCase):
             git("commit", "-am", "release(users): v1.1.0")
             git("tag", "users-v1.1.0")
             users_release = git("rev-parse", "HEAD")
-
-            def run(runs, sha=None):
-                output = Path(directory) / "output"
-                output.write_text("")
-                runs_file = Path(directory) / "runs.json"
-                env = {**os.environ, "GITHUB_OUTPUT": str(output), "SHA": sha or git("rev-parse", "HEAD"),
-                       "HOMEBOY_ACTION_DIR": str(RELEASE_RULES), "RELEASE_RUNS_FILE": str(runs_file),
-                       "GITHUB_STEP_SUMMARY": str(Path(directory) / "summary")}
-                if runs is None:
-                    env["RELEASE_RUNS_FILE"] = str(Path(directory) / "missing.json")
-                else:
-                    runs_file.write_text(json.dumps(runs))
-                result = subprocess.run(["python3", str(ROOT / "deploy/release-train.py")], cwd=root,
-                                        capture_output=True, text=True, env=env)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(git("worktree", "list").count("\n"), 0, "the scratch worktree is removed")
-                return dict(line.split("=", 1) for line in output.read_text().splitlines()), result.stdout
-
-            def done(number, head, conclusion="success"):
-                return {"run_number": number, "status": "completed", "conclusion": conclusion, "head_sha": head}
-
-            def active(number, head, status="queued"):
-                return {"run_number": number, "status": status, "conclusion": None, "head_sha": head}
 
             # Users released; the Release run for its release commit is queued.
             # Events has an unevaluated commit: defer, naming only events.
@@ -416,6 +460,70 @@ class MonorepoDeployTest(unittest.TestCase):
             git("checkout", "--quiet", "--detach", evaluated)
             outputs, _ = run([active(6, users_release), done(3, evaluated)], sha=users_release)
             self.assertEqual(outputs["in_flight"], "artist-platform,events")
+
+    def test_failed_release_run_ships_unless_a_merge_is_half_published(self):
+        # #3148: a failed run's releases ship, unless a component was tagged but
+        # its GitHub Release, for a merge others already released, is missing.
+        with tempfile.TemporaryDirectory() as directory:
+            repo = TrainRepo(self, directory)
+            everything = ("events", "seo", "studio", "users")
+            evaluated = repo.commit("release: all v1.0.0", *everything, tags=[f"{c}-v1.0.0" for c in everything])
+            repo.commit("feat: shared contract", "studio", "users")
+            merge = repo.commit("fix: events only", "events")
+            # One release commit touches every component it releases.
+            released = repo.commit("release: events v1.0.1, studio v1.1.0 and 1 more", "events", "studio", "users",
+                                   tags=("events-v1.0.1", "studio-v1.1.0", "users-v1.1.0"))
+            runs = [done(2, merge, "failure"), done(1, evaluated)]
+
+            def asked():
+                return set(repo.gh_log.read_text().split())
+
+            # Everything was published. Only components tagged since the last
+            # successful full run are looked up.
+            outputs, _ = repo.run(runs)
+            self.assertEqual(outputs["deferred"], "false")
+            self.assertIn("release train settled", outputs["message"])
+            self.assertEqual(asked(), {"events-v1.0.1", "studio-v1.1.0", "users-v1.1.0"})
+            repo.run([done(3, released), *runs])
+            self.assertEqual(asked(), set())
+
+            # Studio failed after its tag was pushed, but users released the merge.
+            outputs, log = repo.run(runs, unfinished=["studio-v1.1.0"])
+            self.assertEqual((outputs["deferred"], outputs["in_flight"]), ("true", "studio"))
+            self.assertIn("release train incomplete: studio tagged without", outputs["message"])
+            self.assertIn("::notice::", log)
+
+            # Events shares only the release commit with the others.
+            outputs, _ = repo.run(runs, unfinished=["events-v1.0.1"])
+            self.assertEqual((outputs["deferred"], outputs["in_flight"]), ("false", ""))
+
+            # Neither side of the merge is published, so it is not split.
+            outputs, _ = repo.run(runs, unfinished=["studio-v1.1.0", "users-v1.1.0"])
+            self.assertEqual(outputs["deferred"], "false")
+
+            # The run failed because a commit landed on an unrelated component.
+            repo.commit("fix: landed mid-run", "seo")
+            outputs, _ = repo.run(runs)
+            self.assertEqual(outputs["deferred"], "false")
+            self.assertIn("unreleased commits on seo wait for the next Release run", outputs["message"])
+            # That does not hide the unfinished release.
+            outputs, _ = repo.run(runs, unfinished=["studio-v1.1.0"])
+            self.assertEqual((outputs["deferred"], outputs["in_flight"]), ("true", "studio"))
+
+            # Users' next release is unfinished too; its last finished one still
+            # has the merge that studio is missing.
+            repo.commit("fix: users only", "users")
+            repo.commit("release(users): v1.1.1", "users", tags=["users-v1.1.1"])
+            outputs, _ = repo.run(runs, unfinished=["studio-v1.1.0", "users-v1.1.1"])
+            self.assertEqual((outputs["deferred"], outputs["in_flight"]), ("true", "studio"))
+
+    def test_unknown_release_runs_defer_a_fully_tagged_monorepo(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = TrainRepo(self, directory)
+            repo.commit("release(users): v1.0.0", "users", tags=["users-v1.0.0"])
+            outputs, _ = repo.run(None)
+            self.assertEqual((outputs["deferred"], outputs["in_flight"]), ("true", ""))
+            self.assertIn("release train unknown; deferring monorepo deploy", outputs["message"])
 
     def test_deferred_train_ships_no_monorepo_packages(self):
         released = "extrachill-users-v0.93.0 (eeee31e)"
