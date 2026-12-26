@@ -1,6 +1,6 @@
 # Internal loopback user authentication
 
-Cross-site REST calls run in-process when the target route or ability is loaded on the current site. When it is not, `ec_cross_site_rest_request()` falls back to an HTTP loopback request against the target site, so the target can bootstrap its own plugins. That fallback carries the calling user as a signed assertion in `X-EC-Internal-*` headers.
+Most cross-site reads use a site contract or an owner projection and send no request; see [choosing how to reach another site](cross-site-routing.md#choosing-how-to-reach-another-site). When work must run in the owner's own code, `ec_cross_site_rest_request()` sends an HTTP loopback request to that site, which starts with its own plugins. The request carries the calling user as a signed assertion in `X-EC-Internal-*` headers.
 
 ## Assertion format
 
