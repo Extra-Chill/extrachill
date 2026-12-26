@@ -146,10 +146,6 @@ function extrachill_split_search_tokens( $search_term ) {
  * @return string[] Allowed post types on the current site.
  */
 function extrachill_short_search_post_types() {
-	if ( ! function_exists( 'ec_get_blog_id' ) ) {
-		return array();
-	}
-
 	$blog_id = get_current_blog_id();
 	if ( ec_get_blog_id( 'main' ) === $blog_id ) {
 		return array( 'post' );

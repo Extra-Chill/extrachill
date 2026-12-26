@@ -53,11 +53,7 @@ function extrachill_get_network_site_map() {
 		return $site_map;
 	}
 
-	// Use canonical source from extrachill-multisite plugin
-	if ( ! function_exists( 'ec_get_domain_map' ) ) {
-		return array();
-	}
-
+	// The Network plugin owns the canonical domain map.
 	$domain_map        = ec_get_domain_map();
 	$excluded_blog_ids = extrachill_get_network_search_excluded_blog_ids();
 	$site_map          = array();

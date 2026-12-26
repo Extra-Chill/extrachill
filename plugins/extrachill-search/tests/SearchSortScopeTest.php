@@ -14,6 +14,29 @@ if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 
 class SearchSortScopeTest extends WP_UnitTestCase {
 
+	public function test_site_health_reports_post_type_map_drift() {
+		$mapped = array_fill_keys( array_values( ec_get_domain_map() ), array( 'post' ) );
+		unset( $mapped[ ec_get_blog_id( 'studio' ) ] );
+		$map = $mapped;
+		add_filter(
+			'extrachill_search_site_post_types_map',
+			static function () use ( &$map ) {
+				return $map;
+			}
+		);
+
+		$this->assertSame( 'good', extrachill_search_post_type_map_site_health_test()['status'], 'Studio is excluded, so it needs no entry.' );
+
+		unset( $map[ ec_get_blog_id( 'shop' ) ] );
+		$map[999] = array( 'post' );
+		$health   = extrachill_search_post_type_map_site_health_test();
+
+		$this->assertNotSame( 'good', $health['status'] );
+		$this->assertStringContainsString( 'shop.extrachill.com (blog 3)', $health['description'] );
+		$this->assertStringContainsString( '999', $health['description'] );
+		$this->assertStringNotContainsString( 'studio.extrachill.com', $health['description'] );
+	}
+
 	public function test_wire_search_targets_news_wire_and_pages(): void {
 		$post_types = extrachill_get_site_post_types();
 		$this->assertSame( array( 'news_wire', 'page' ), $post_types[ ec_get_blog_id( 'wire' ) ] );
