@@ -46,7 +46,7 @@ function extrachill_events_ticket_cancel_token(): string {
  */
 function extrachill_events_cancel_ticket_checkout( int $event_id ): string {
 	$token = extrachill_events_ticket_cancel_token();
-	if ( $event_id <= 0 || ! function_exists( 'ec_ticket_checkout_cancel_annotations' ) || ! function_exists( 'ec_cross_site_rest_request_http' )
+	if ( $event_id <= 0
 		|| ! defined( 'EXTRACHILL_SIGNED_TOKEN_MAX_LENGTH' ) || strlen( $token ) > EXTRACHILL_SIGNED_TOKEN_MAX_LENGTH
 		|| ! preg_match( '/^' . EXTRACHILL_SIGNED_TOKEN_PATTERN_BODY . '$/D', $token ) ) {
 		return '';
@@ -98,7 +98,7 @@ function extrachill_events_ticket_terms_url(): string {
 	if ( function_exists( 'extrachill_shop_legal_document' ) ) {
 		$url = extrachill_shop_legal_document( 'terms', 'url' );
 	} else {
-		$main = function_exists( 'ec_get_site_url' ) ? ec_get_site_url( 'main' ) : null;
+		$main = ec_get_site_url( 'main' );
 		$url  = ( $main ? trailingslashit( $main ) : 'https://extrachill.com/' ) . 'terms-of-service/';
 	}
 
@@ -120,7 +120,7 @@ function extrachill_events_ticket_subscribe_venue( array $seller, int $buyer, bo
 		) ) : null;
 		$buyer   = is_array( $account ) ? (int) ( $account['user_id'] ?? 0 ) : 0;
 	}
-	if ( ! $consent || $buyer <= 0 || 'venue' !== ( $seller['type'] ?? '' ) || ! function_exists( 'extrachill_users_subscribe_to_entity' ) ) {
+	if ( ! $consent || $buyer <= 0 || 'venue' !== ( $seller['type'] ?? '' ) ) {
 		return;
 	}
 	$venue = get_term( (int) ( $seller['id'] ?? 0 ), 'venue' );
@@ -188,7 +188,7 @@ function extrachill_events_checkout_holds( int $event_id ): array {
 			'by_type' => array_map( 'intval', (array) ( $cached['by_type'] ?? array() ) ),
 		);
 	}
-	$result = function_exists( 'ec_cross_site_rest_request_http' ) ? ec_cross_site_rest_request_http(
+	$result = ec_cross_site_rest_request_http(
 		'shop',
 		'GET',
 		'/wp-abilities/v1/abilities/extrachill/get-event-ticket-holds/run',
@@ -196,7 +196,7 @@ function extrachill_events_checkout_holds( int $event_id ): array {
 			'user_id' => 0,
 			'query'   => array( 'input' => array( 'event' => $event_id ) ),
 		)
-	) : null;
+	);
 	$holds  = array(
 		'held'    => is_array( $result ) ? max( 0, (int) ( $result['held'] ?? 0 ) ) : 0,
 		'by_type' => is_array( $result ) ? array_map( 'intval', (array) ( $result['by_type'] ?? array() ) ) : array(),
@@ -235,7 +235,7 @@ function extrachill_events_checkout_prices( int $post_id, string $code, string $
 		$input['code'] = $code;
 	}
 	// The Shop ability is readonly, so the core ability runner exposes it on GET.
-	$result = function_exists( 'ec_cross_site_rest_request_http' ) ? ec_cross_site_rest_request_http(
+	$result = ec_cross_site_rest_request_http(
 		'shop',
 		'GET',
 		'/wp-abilities/v1/abilities/extrachill/get-ticket-checkout-prices/run',
@@ -243,13 +243,13 @@ function extrachill_events_checkout_prices( int $post_id, string $code, string $
 			'user_id' => 0,
 			'query'   => array( 'input' => $input ),
 		)
-	) : null;
+	);
 	return is_array( $result ) && ( $result['currency'] ?? null ) === $currency && is_array( $result['prices'] ?? null ) ? $result['prices'] : array();
 }
 
 /** Point buyers to Shop without passing any ticket or buyer information. */
 function extrachill_events_render_lost_tickets_link(): void {
-	$shop = function_exists( 'ec_get_site_url' ) ? ec_get_site_url( 'shop' ) : '';
+	$shop = ec_get_site_url( 'shop' );
 	if ( $shop ) {
 		echo '<p><a class="button-secondary button-small" href="' . esc_url( add_query_arg( 'recover-tickets', '1', trailingslashit( $shop ) ) ) . '">' . esc_html__( 'Lost your tickets?', 'extrachill-events' ) . '</a></p>';
 	}
@@ -426,7 +426,7 @@ function extrachill_events_enqueue_ticket_checkout() {
 		return;
 	}
 	$offer = extrachill_events_checkout_offer( get_queried_object_id(), extrachill_events_checkout_entered_code() );
-	if ( ! is_array( $offer ) || empty( $offer['sale_open'] ) || ! function_exists( 'ec_get_site_url' ) ) {
+	if ( ! is_array( $offer ) || empty( $offer['sale_open'] ) ) {
 		return;
 	}
 	wp_enqueue_script( 'ec-ticket-checkout', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/ticket-checkout.js', array(), EXTRACHILL_EVENTS_VERSION, true );
@@ -438,8 +438,6 @@ function extrachill_events_enqueue_ticket_checkout() {
 		// so Shop records the order under their account (My Account > Tickets).
 		'nonce' => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
 	) );
-	if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
-		ec_enqueue_turnstile_script();
-	}
+	ec_enqueue_turnstile_script();
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_events_enqueue_ticket_checkout' );

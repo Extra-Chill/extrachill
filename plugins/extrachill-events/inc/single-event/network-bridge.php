@@ -176,12 +176,6 @@ function ec_events_network_bridge( $post_id, $ticket_url = '', $timing = '' ) {
 		return;
 	}
 
-	if ( ! function_exists( 'extrachill_network_bridge_get_cards' )
-		|| ! function_exists( 'extrachill_network_bridge_tag_url' )
-		|| ! function_exists( 'extrachill_cross_site_link_button' ) ) {
-		return;
-	}
-
 	$args  = ec_events_network_bridge_args( $post_id, $timing );
 	$cards = ec_events_network_bridge_cards( $args );
 	if ( empty( $cards ) || isset( $rendered_post_ids[ $post_id ] ) ) {

@@ -128,7 +128,7 @@ function extrachill_events_issue_rsvp_pass( int $event_id, int $user_id ): ?arra
 	$pass     = \ExtraChillEvents\Core\RsvpPassesTable::issue_or_reactivate( $event_id, $user_id, $capacity );
 
 	$newly_issued = $pass && ( ! $before || \ExtraChillEvents\Core\RsvpPassesTable::STATUS_ACTIVE !== $before['status'] );
-	if ( $newly_issued && $capacity > 0 && function_exists( 'extrachill_cache_purge_post' ) ) {
+	if ( $newly_issued && $capacity > 0 ) {
 		extrachill_cache_purge_post( $event_id );
 	}
 
@@ -156,7 +156,7 @@ function extrachill_events_backfill_rsvp_passes( int $event_id ): int {
 		return 0;
 	}
 
-	if ( ! function_exists( 'ec_users_get_event_attendees_full' ) || ! class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ) {
+	if ( ! class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ) {
 		return 0;
 	}
 
@@ -255,10 +255,6 @@ add_action( 'ec_users_event_unmarked', 'extrachill_events_rsvp_pass_on_unmarked'
  * @param array $pass     Pass row from RsvpPassesTable.
  */
 function extrachill_events_send_rsvp_pass_email( int $event_id, int $user_id, array $pass ): void {
-	if ( ! function_exists( 'ec_send_email_queued' ) ) {
-		return;
-	}
-
 	$user = get_userdata( $user_id );
 	if ( ! $user || ! is_email( $user->user_email ) ) {
 		return;

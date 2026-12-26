@@ -9,6 +9,14 @@
       "settings": {
         "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-cache",
+            "slug": "extrachill-cache",
+            "pluginFile": "extrachill-cache/inc/cache-store.php",
+            "activate": false
+          }
+        ],
         "wp_codebox_phpunit_bootstrap_mode": "managed",
         "wp_codebox_phpunit_suites": [
           {

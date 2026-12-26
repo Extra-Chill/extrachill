@@ -76,7 +76,7 @@ $perk_image_alt = '' !== $perk_image_url ? extrachill_events_get_pass_image_alt(
 $pass_card_html = '' === $perk_image_url ? extrachill_events_render_pass_card( $event_id ) : '';
 $guest_list     = extrachill_events_get_guest_list_counts( $event_id );
 $list_full      = ! empty( $guest_list['full'] );
-$timing         = function_exists( 'ec_users_get_event_timing' ) ? ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) : '';
+$timing         = ec_users_get_event_timing( $event_id, (int) get_current_blog_id() );
 $is_past        = 'past' === $timing;
 
 // "Sat, Oct 31 · 11:00 pm · Lo-Fi Brewing" so guests know they're in the right place.
@@ -173,11 +173,7 @@ ob_start();
 				?>
 			</p>
 
-			<?php
-			if ( function_exists( 'ec_users_enqueue_email_typo_hint' ) ) {
-				ec_users_enqueue_email_typo_hint();
-			}
-			?>
+			<?php ec_users_enqueue_email_typo_hint(); ?>
 			<form
 				id="ec-guest-list-form-<?php echo esc_attr( (string) $event_id ); ?>"
 				class="ec-rsvp-guest ec-form-stack"
@@ -214,11 +210,7 @@ ob_start();
 					data-ec-email-typo
 				>
 				<span aria-live="polite" data-ec-email-typo-hint></span>
-				<?php
-				if ( function_exists( 'ec_render_turnstile_widget' ) ) {
-					echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
-				}
-				?>
+				<?php echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) ); ?>
 				<button type="submit" class="button-primary button-large" data-wp-bind--disabled="context.busy"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
 				<div class="notice ec-rsvp-guest__status" role="status" hidden data-wp-bind--hidden="!context.message" data-wp-class--notice-success="context.success" data-wp-class--notice-error="context.error" data-wp-text="context.message"></div>
 			</form>

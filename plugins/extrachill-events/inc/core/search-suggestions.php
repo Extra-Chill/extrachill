@@ -3,8 +3,7 @@
  * Typo-tolerant search on the events site.
  *
  * Wires the shared term matcher owned by extrachill-search
- * (extrachill_search_term_suggestions() / ability
- * extrachill/search-term-suggestions, ranking and plan in
+ * (extrachill_search_term_suggestions(), ranking and plan in
  * ExtraChill\Search\TermMatcher) into the events calendar:
  *
  * - data_machine_events_search_corrected_query: on zero results, the calendar
@@ -30,9 +29,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Ranked term suggestions for a query on the current (events) blog.
  *
- * Calls the shared matcher directly when extrachill-search is loaded in this
- * request, else through its ability.
- *
  * @param string $query Raw query.
  * @param int    $limit Maximum suggestions.
  * @return array Ranked suggestions.
@@ -43,23 +39,13 @@ function extrachill_events_term_suggestions( string $query, int $limit = 6 ): ar
 		return array();
 	}
 
-	$args = array(
-		'blog_id' => get_current_blog_id(),
-		'limit'   => $limit,
+	return (array) extrachill_search_term_suggestions(
+		$query,
+		array(
+			'blog_id' => get_current_blog_id(),
+			'limit'   => $limit,
+		)
 	);
-
-	if ( function_exists( 'extrachill_search_term_suggestions' ) ) {
-		return (array) extrachill_search_term_suggestions( $query, $args );
-	}
-
-	$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/search-term-suggestions' ) : null;
-	if ( ! $ability ) {
-		return array();
-	}
-
-	$result = $ability->execute( array_merge( $args, array( 'query' => $query ) ) );
-
-	return is_array( $result ) ? $result : array();
 }
 
 /**
@@ -121,11 +107,9 @@ function extrachill_events_search_correction( string $search ): ?array {
 		return null;
 	}
 
-	if ( function_exists( 'extrachill_split_search_tokens' ) ) {
-		$tokens = extrachill_split_search_tokens( $search );
-		if ( ! empty( $tokens['short'] ) ) {
-			return null;
-		}
+	$tokens = extrachill_split_search_tokens( $search );
+	if ( ! empty( $tokens['short'] ) ) {
+		return null;
 	}
 
 	return $fallback;
@@ -258,11 +242,7 @@ function extrachill_events_corrected_search_plan( string $search, string $correc
 		)
 	);
 
-	if ( function_exists( 'extrachill_search_demote_fallback' ) ) {
-		$plan = extrachill_search_demote_fallback( $plan );
-	}
-
-	return $plan;
+	return extrachill_search_demote_fallback( $plan );
 }
 
 /**
@@ -296,10 +276,7 @@ function extrachill_events_search_prelude( $html, $search, $context = array() ):
 		return $html . extrachill_events_render_search_prelude( extrachill_events_corrected_search_plan( $search, $corrected ) );
 	}
 
-	$plan = extrachill_events_search_plan( $search, (int) ( $context['total'] ?? 0 ) );
-	if ( function_exists( 'extrachill_search_demote_fallback' ) ) {
-		$plan = extrachill_search_demote_fallback( $plan );
-	}
+	$plan = extrachill_search_demote_fallback( extrachill_events_search_plan( $search, (int) ( $context['total'] ?? 0 ) ) );
 
 	return $html . extrachill_events_render_search_prelude( $plan );
 }
@@ -363,7 +340,7 @@ function extrachill_events_calendar_apply_search_fallback( array $response, stri
 	$response['notice']        = '';
 
 	$search = trim( $search );
-	if ( '' === $search || ! function_exists( 'extrachill_search_with_correction' ) ) {
+	if ( '' === $search ) {
 		return $response;
 	}
 

@@ -132,11 +132,7 @@ $initial = $breakdowns[ $first_open ][1] ?? null;
 			?>
 			</span>
 		</label>
-		<?php
-		if ( function_exists( 'ec_render_turnstile_widget' ) ) {
-			echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
-		}
-		?>
+		<?php echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) ); ?>
 		<p><?php esc_html_e( 'You’ll pay on Stripe.', 'extrachill-events' ); ?></p>
 		<button class="<?php echo esc_attr( $purchase_class ); ?>" type="submit" disabled><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></button>
 		<p class="notice notice-error" role="alert" data-ticket-error hidden></p>

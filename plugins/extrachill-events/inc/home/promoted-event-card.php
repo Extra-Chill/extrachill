@@ -21,7 +21,7 @@ if ( ! is_user_logged_in() ) {
 	return;
 }
 
-if ( ! function_exists( 'extrachill_users_get_local_scene' ) || ! function_exists( 'extrachill_get_promoted_events_for_location_term' ) ) {
+if ( ! function_exists( 'extrachill_get_promoted_events_for_location_term' ) ) {
 	return;
 }
 

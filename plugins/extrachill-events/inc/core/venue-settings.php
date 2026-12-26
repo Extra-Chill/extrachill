@@ -83,10 +83,10 @@ function ec_events_get_artist_ticket_sales_seller( int $user_id, int $artist_id 
 		|| ! \ExtraChillEvents\Abilities\TicketAbilities::can_manage_artist_seller( $user_id, $artist_id ) ) {
 		return null;
 	}
-	$artist = function_exists( 'ec_get_artist_identity' ) ? ec_get_artist_identity( array( 'profile_id' => $artist_id ) ) : null;
+	$artist = ec_get_artist_identity( array( 'profile_id' => $artist_id ) );
 	return array(
 		'id'         => $artist_id,
 		'name'       => is_array( $artist ) ? (string) $artist['name'] : '',
-		'manage_url' => function_exists( 'ec_get_artist_manage_url' ) ? (string) ec_get_artist_manage_url() : '',
+		'manage_url' => (string) ec_get_artist_manage_url(),
 	);
 }
