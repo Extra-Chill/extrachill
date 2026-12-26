@@ -312,7 +312,7 @@ When extending the theme:
 ### Contribution guardrails
 
 - Escape rendered output for its context (`esc_html()`, `esc_attr()`, `esc_url()`); protect state-changing requests with the appropriate authentication, nonce and capability checks.
-- Keep theme presentation separate from plugin-owned forums, commerce, newsletter and taxonomy registration. Guard optional plugin helpers rather than assuming they are active.
+- Keep theme presentation separate from plugin-owned forums, commerce, newsletter and taxonomy registration. Call helpers from the network-active Extra Chill plugins directly; guard only third-party plugins and code that is not loaded on every site.
 - Preserve conditional, individually enqueued assets and `filemtime()` cache busting; styles using root variables depend on `extrachill-root`. Do not restore the removed CSS concatenation/inline optimization.
 - Use the locally hosted fonts in `assets/fonts/`, not an external font CDN. Check the theme's registered image sizes before relying on WordPress or commerce defaults.
 - Do not flush rewrite rules on every request. If a routing change needs a flush, document a one-time `wp rewrite flush` deployment step.

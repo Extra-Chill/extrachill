@@ -11,12 +11,8 @@
  */
 if ( ! function_exists( 'extrachill_search_form' ) ) {
 	function extrachill_search_form() {
-		// Resolve the active scope from the search plugin when available so the
-		// toggle reflects the current search. Defaults to the current site.
-		$scope = function_exists( 'extrachill_resolve_search_scope' )
-			? extrachill_resolve_search_scope()
-			: 'site';
-
+		// The toggle reflects the current search. Defaults to the current site.
+		$scope     = extrachill_resolve_search_scope();
 		$site_name = get_bloginfo( 'name' );
 		?>
 		<form action="<?php echo esc_url( home_url( '/' ) ); ?>" class="search-form searchform" method="get">

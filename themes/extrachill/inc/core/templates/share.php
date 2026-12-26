@@ -39,15 +39,13 @@ if ( ! function_exists( 'extrachill_share_urls' ) ) :
 		$urls  = array();
 
 		foreach ( array( 'native', 'copy_link', 'facebook', 'twitter', 'reddit', 'bluesky', 'email' ) as $destination ) {
-			$campaign = array(
-				'utm_source'   => $destination,
-				'utm_medium'   => 'share',
-				'utm_campaign' => 'share',
+			$campaign             = extrachill_analytics_campaign_from_input(
+				array(
+					'utm_source'   => $destination,
+					'utm_medium'   => 'share',
+					'utm_campaign' => 'share',
+				)
 			);
-			// These fixed slugs are also valid when the analytics plugin is inactive.
-			if ( function_exists( 'extrachill_analytics_campaign_from_input' ) ) {
-				$campaign = extrachill_analytics_campaign_from_input( $campaign );
-			}
 			$urls[ $destination ] = add_query_arg( $campaign, (string) $share_url );
 		}
 

@@ -251,9 +251,9 @@ if ( $community_blog_id ) {
 ```
 
 
-## Graceful Degradation
+## Plugin Dependencies
 
-The theme assumes network plugins are active in production and uses function-existence checks before calling into other plugins. If a dependency is inactive, the integration point simply does not render.
+The network-active Extra Chill plugins (Network, Users, Search, Analytics) load on every site before the theme, so templates call their functions directly. Existence checks are only for third-party plugins and code that is not loaded on every site.
 
 ## Performance Considerations
 
