@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.36.1] - 2026-12-26
+
+### Changed
+- Internal improvements
+
 ## [2.36.0] - 2026-12-24
 
 ### Added
