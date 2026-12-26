@@ -20,6 +20,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 
 	private const EVENTS_ABILITY    = 'data-machine-events/events-by-term';
 	private const COMMUNITY_ABILITY = 'extrachill/community-recent-public-activity';
+	private const WIRE_ABILITY      = 'extrachill-news-wire/get-recent-activity';
 	private const EVENTS_INPUT      = array(
 		'taxonomy'  => 'artist',
 		'term_slug' => 'test-artist',
@@ -36,8 +37,11 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 	/** What the events ability returns. */
 	private $events_result;
 
+	/** What the Wire ability returns. */
+	private $wire_result;
+
 	protected static function network_site_keys(): array {
-		return array( 'community', 'events' );
+		return array( 'community', 'events', 'wire' );
 	}
 
 	public function set_up() {
@@ -45,6 +49,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 		$this->register_owner_post_type( 'data_machine_events', array( 'artist' ) );
 		$this->register_owner_post_type( 'topic' );
 		$this->register_owner_post_type( 'reply' );
+		$this->register_owner_post_type( 'news_wire' );
 		$this->requests      = array();
 		$this->executions    = array();
 		$this->events_result = array(
@@ -59,6 +64,11 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 				'items'          => array( array( 'title' => 'Feed ' . wp_json_encode( $input ) ) ),
 			)
 		);
+		$this->wire_result = array(
+			'schema_version' => '1',
+			'items'          => array( array( 'title' => 'Dispatch' ) ),
+		);
+		$this->register_owner_ability( self::WIRE_ABILITY, fn () => $this->wire_result );
 		add_filter(
 			'pre_http_request',
 			function ( $response, $args, $url ) {
@@ -73,6 +83,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 	public function tear_down() {
 		wp_unregister_ability( self::EVENTS_ABILITY );
 		wp_unregister_ability( self::COMMUNITY_ABILITY );
+		wp_unregister_ability( self::WIRE_ABILITY );
 		$this->tear_down_network_sites();
 	}
 
@@ -173,6 +184,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 		foreach ( $hooks as $hook => $callback ) {
 			$this->assertNotFalse( has_action( $hook, $callback ), $hook );
 		}
+		$this->assertNotFalse( has_action( 'transition_post_status', 'ec_owner_projection_wire_post_transition' ) );
 	}
 
 	public function test_keys_are_stable_per_artist_and_invalid_input_is_refused(): void {
@@ -386,6 +398,80 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 		$this->assertSame( 0, ec_rebuild_owner_projection( 'events-artist-activity' ), 'A blog never rebuilds projections it does not own.' );
 	}
 
+	public function test_wire_limits_are_bounded(): void {
+		foreach ( array( 0 => 1, 4 => 4, 20 => 20, 21 => 20 ) as $requested => $limit ) {
+			$this->assertSame( array( 'limit' => $limit ), ec_owner_projection_normalize_wire_input( array( 'limit' => $requested ) ) );
+		}
+		$this->assertSame( array( 'limit' => 4 ), ec_owner_projection_normalize_wire_input( array() ) );
+	}
+
+	public function test_the_wire_drain_builds_a_cold_read_and_keeps_the_abilitys_envelope(): void {
+		$read = static fn () => ec_get_owner_projection( 'wire-recent-activity', array( 'limit' => 6 ) );
+		$this->assertNull( $read() );
+		$this->assertNull( $read() );
+		$this->assertCount( 1, $this->queued( 'wire', EC_OWNER_PROJECTION_DRAIN_HOOK ) );
+		$this->assertCount( 1, $this->on_site( 'wire', 'ec_owner_projection_pending' ) );
+		$this->assertSame( array(), $this->executions, 'A read never builds.' );
+
+		$this->on_site( 'wire', static fn () => do_action( EC_OWNER_PROJECTION_DRAIN_HOOK ) );
+		$this->assertSame( array( array( (int) ec_get_blog_id( 'wire' ), self::WIRE_ABILITY, array( 'limit' => 6 ) ) ), $this->executions );
+		$this->assertSame( $this->wire_result, $read() );
+		$this->assert_blog_context( 1, 0 );
+	}
+
+	public function test_the_wire_backstop_builds_the_homepage_seed(): void {
+		$this->on_site( 'wire', static fn () => do_action( EC_OWNER_PROJECTION_BACKSTOP_HOOK ) );
+		$this->assertSame( array( array( (int) ec_get_blog_id( 'wire' ), self::WIRE_ABILITY, array( 'limit' => 4 ) ) ), $this->executions );
+		$this->assertSame( $this->wire_result, ec_get_owner_projection( 'wire-recent-activity', array( 'limit' => 4 ) ) );
+	}
+
+	public function test_failed_wire_builds_store_a_brief_empty_envelope(): void {
+		$key      = ec_owner_projection_key( 'wire-recent-activity', array( 'limit' => 4 ) );
+		$failures = array(
+			new WP_Error( 'broken', 'Broken' ),
+			array( 'items' => array() ),
+		);
+		foreach ( $failures as $failure ) {
+			$this->wire_result = $failure;
+			$this->on_site( 'wire', static fn () => ec_build_owner_projection( 'wire-recent-activity', array( 'limit' => 4 ) ) );
+			$this->assertSame( array(), ec_get_owner_projection( 'wire-recent-activity', array( 'limit' => 4 ) )['items'] );
+			$this->assertSame( 600, $this->transient_lifetimes[ $key ] );
+			$this->on_site( 'wire', static fn () => delete_transient( $key ) );
+			unset( $this->transient_lifetimes[ $key ] );
+		}
+	}
+
+	public function test_public_wire_changes_schedule_one_delayed_rebuild(): void {
+		$queued = fn (): array => $this->queued( 'wire', EC_OWNER_PROJECTION_REBUILD_HOOK );
+		self::factory()->post->create( array( 'post_type' => 'news_wire' ) );
+		$this->assertSame( array(), $queued(), 'Other sites are ignored.' );
+
+		switch_to_blog( (int) ec_get_blog_id( 'wire' ) );
+		self::factory()->post->create();
+		$story = self::factory()->post->create(
+			array(
+				'post_type'   => 'news_wire',
+				'post_status' => 'draft',
+			)
+		);
+		$this->assertSame( array(), $queued(), 'Other post types and drafts are ignored.' );
+
+		$changes = array(
+			'enters publish'     => array( 'post_status' => 'publish' ),
+			'edited in publish'  => array( 'post_title' => 'Corrected' ),
+			'leaves publish'     => array( 'post_status' => 'draft' ),
+		);
+		foreach ( $changes as $label => $change ) {
+			wp_update_post( array( 'ID' => $story ) + $change );
+			wp_update_post( array( 'ID' => $story ) );
+			$events = $queued();
+			$this->assertSame( array( array( 'wire-recent-activity' ) ), array_column( $events, 0 ), $label );
+			$this->assertGreaterThan( time(), $events[0][1], 'The rebuild is delayed to coalesce bursts.' );
+			wp_clear_scheduled_hook( EC_OWNER_PROJECTION_REBUILD_HOOK, array( 'wire-recent-activity' ) );
+		}
+		$this->assertSame( array(), $this->executions, 'Change requests never build inline.' );
+	}
+
 	public function test_only_owner_blogs_schedule_one_hourly_backstop(): void {
 		$recurrence = fn ( string $site_key ) => $this->on_site(
 			$site_key,
@@ -406,6 +492,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $recurrence( 'main' ) );
 		$this->assertSame( array( 'hourly' ), $recurrence( 'community' ) );
 		$this->assertSame( array( 'hourly' ), $recurrence( 'events' ) );
+		$this->assertSame( array( 'hourly' ), $recurrence( 'wire' ) );
 	}
 
 	public function test_the_events_backstop_rebuilds_active_artists_only(): void {

@@ -15,16 +15,40 @@ final class HomepageTest extends WP_UnitTestCase {
 		return array( 'events' );
 	}
 
-	/** Eight market rows, busiest first. */
-	private function markets(): array {
+	/** Market rows as the Events warmer stores them, busiest first. */
+	private function markets( int $total = 8 ): array {
 		return array_map(
 			static fn ( int $index ): array => array(
-				'slug'  => 'market-' . $index,
-				'name'  => 'Market ' . $index,
-				'count' => 10 - $index,
+				'term_id' => 100 + $index,
+				'name'    => 'Market ' . $index,
+				'slug'    => 'market-' . $index,
+				'count'   => 50 - $index,
+				'url'     => 'https://events.extrachill.com/location/market-' . $index . '/',
 			),
-			range( 1, 8 )
+			range( 1, $total )
 		);
+	}
+
+	/** Store the bulk list as the Events warmer does. */
+	private function warm_markets( array $markets ): void {
+		$this->on_site( 'events', static fn () => set_transient( 'ec_upcoming_counts_location', $markets, 6 * HOUR_IN_SECONDS ) );
+	}
+
+	/** Read the homepage's markets, without HTTP and leaving the main blog current. */
+	private function read_markets(): array {
+		$this->requests = array();
+		$rows           = extrachill_blog_get_location_event_counts();
+		$this->assertSame( array(), $this->requests );
+		$this->assertFalse( ms_is_switched() );
+		return $rows;
+	}
+
+	/** Sign in a member whose saved scene is New York City. */
+	private function sign_in_new_yorker(): void {
+		$this->create_city( 'new-york-city', 'New York City' );
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$this->assertTrue( extrachill_users_set_local_scene( $user_id, 'new-york-city' ) );
 	}
 
 	/** Create a city beneath a region and state on the Events site. */
@@ -63,19 +87,47 @@ final class HomepageTest extends WP_UnitTestCase {
 		$this->assertSame( $markets, extrachill_blog_prioritize_event_market( $markets, array() ), 'No preference.' );
 	}
 
-	public function test_market_counts_are_cached(): void {
+	public function test_the_top_eight_warm_markets_are_read_in_order(): void {
 		$this->load_homepage_queries();
-		$this->http_response = $this->markets();
-		$query               = array(
-			'taxonomy' => 'location',
-			'limit'    => 8,
-		);
+		$markets = $this->markets( 12 );
+		$this->warm_markets( $markets );
 
-		$first = extrachill_blog_request_location_event_counts( $query );
-		$this->assertSame( $this->markets(), $first );
-		$this->assertSame( $first, extrachill_blog_request_location_event_counts( $query ) );
-		$this->assertCount( 1, $this->requests );
-		$this->assertSame( 'events.extrachill.com', $this->requests[0][1]['headers']['Host'] );
+		$this->assertSame( array_slice( $markets, 0, 8 ), $this->read_markets() );
+
+		$this->warm_markets( array_reverse( $markets ) );
+		$this->assertSame( 'market-12', $this->read_markets()[0]['slug'], 'Blog keeps no copy of its own.' );
+	}
+
+	public function test_a_preferred_market_inside_the_top_eight_moves_to_the_front(): void {
+		$this->load_homepage_queries();
+		$this->sign_in_new_yorker();
+		$markets            = $this->markets( 12 );
+		$markets[4]['slug'] = 'new-york-city';
+		$this->warm_markets( $markets );
+
+		$expected = array_merge( array( $markets[4] ), array_slice( $markets, 0, 4 ), array_slice( $markets, 5, 3 ) );
+		$this->assertSame( $expected, $this->read_markets() );
+	}
+
+	public function test_a_preferred_market_outside_the_top_eight_replaces_the_eighth(): void {
+		$this->load_homepage_queries();
+		$this->sign_in_new_yorker();
+		$markets = $this->markets( 12 );
+		$this->warm_markets( $markets );
+		$this->assertSame( array_slice( $markets, 0, 8 ), $this->read_markets(), 'A scene with no upcoming events changes nothing.' );
+
+		$markets[10]['slug'] = 'new-york-city';
+		$this->warm_markets( $markets );
+		$this->assertSame( array_merge( array( $markets[10] ), array_slice( $markets, 0, 7 ) ), $this->read_markets() );
+	}
+
+	public function test_cold_or_empty_market_counts_return_no_rows(): void {
+		$this->load_homepage_queries();
+		$this->sign_in_new_yorker();
+		$this->assertSame( array(), $this->read_markets(), 'Cold.' );
+
+		$this->warm_markets( array() );
+		$this->assertSame( array(), $this->read_markets(), 'Warm, with no upcoming events.' );
 	}
 
 	public function test_local_scene_is_the_members_own_canonical_scene(): void {
@@ -89,10 +141,6 @@ final class HomepageTest extends WP_UnitTestCase {
 
 		$this->assertTrue( extrachill_users_set_local_scene( $user_id, 'new-york-city' ) );
 		$this->assertSame( 'new-york-city', extrachill_blog_get_local_scene_slug() );
-
-		$this->http_response = $this->markets();
-		$this->http_response[4]['slug'] = 'new-york-city';
-		$this->assertSame( 'new-york-city', extrachill_blog_get_location_event_counts()[0]['slug'], 'The scene leads the homepage markets.' );
 	}
 
 	/** The real ability always returns both fields, so this one stands in for a settings response without local_scene. */

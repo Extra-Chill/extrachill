@@ -22,6 +22,10 @@ final class HomepageStoryThumbnailsTest extends WP_UnitTestCase {
 	/** The homepage's stories and the visitor's user agent before the test. */
 	private array $originals;
 
+	protected static function network_site_keys(): array {
+		return array( 'events', 'wire' );
+	}
+
 	public function set_up() {
 		$this->set_up_network_sites();
 		require_once WP_PLUGIN_DIR . '/extrachill-cache/inc/cache-store.php';
@@ -86,6 +90,14 @@ final class HomepageStoryThumbnailsTest extends WP_UnitTestCase {
 
 	private function assert_lead_thumbnail( string $html ): void {
 		$this->assertMatchesRegularExpression( '~<span class="home-3x3-thumb"><img [^>]*src="[^"]*/story-1-300x200\.jpg"~', $html );
+	}
+
+	public function test_cold_network_reads_render_their_empty_states_without_http(): void {
+		$html = $this->render_grid();
+		$this->assertStringContainsString( 'No dispatches yet.', $html );
+		$this->assertStringContainsString( 'Calendar loading', $html );
+		$this->assertStringNotContainsString( 'home-city-badges', $html );
+		$this->assertSame( array(), $this->requests );
 	}
 
 	public function test_each_device_gets_its_thumbnails(): void {

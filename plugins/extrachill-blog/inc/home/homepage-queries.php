@@ -21,78 +21,34 @@ $latest_blog_posts = get_posts(
 );
 
 /**
- * Get location terms with upcoming event counts from events.extrachill.com
+ * Get the top upcoming-event cities from events.extrachill.com.
  *
- * Uses the existing user-settings and upcoming-counts contracts to put an
- * authenticated user's preferred market first. All failures retain the global
- * top-eight response.
+ * Reads the bulk location list the Events site keeps warm (extrachill-network's
+ * badge-count warmer), in-process. An authenticated user's preferred market
+ * leads when it is anywhere in that list. A cold list returns no rows, which
+ * hides the badges; nothing here makes an HTTP request.
  *
- * @return array Array of location data: name, slug, count, url
+ * @return array[] At most eight location rows: term_id, name, slug, count, url.
  */
 function extrachill_blog_get_location_event_counts() {
-	$locations = extrachill_blog_request_location_event_counts(
-		array(
-			'taxonomy' => 'location',
-			'limit'    => 8,
-		)
-	);
-
-	if ( empty( $locations ) ) {
+	$all = extrachill_events_read_upcoming_term_counts( 'location', (int) ec_get_blog_id( 'events' ) );
+	if ( empty( $all ) ) {
 		return array();
 	}
 
+	$locations      = array_slice( $all, 0, 8 );
 	$preferred_slug = extrachill_blog_get_local_scene_slug();
 	if ( '' === $preferred_slug ) {
 		return $locations;
 	}
 
-	foreach ( $locations as $location ) {
+	foreach ( $all as $location ) {
 		if ( isset( $location['slug'] ) && $preferred_slug === $location['slug'] ) {
 			return extrachill_blog_prioritize_event_market( $locations, $location );
 		}
 	}
 
-	$preferred = extrachill_blog_request_location_event_counts(
-		array(
-			'taxonomy' => 'location',
-			'slug'     => $preferred_slug,
-		)
-	);
-
-	if ( empty( $preferred[0] ) ) {
-		return $locations;
-	}
-
-	return extrachill_blog_prioritize_event_market( $locations, $preferred[0] );
-}
-
-/**
- * Request upcoming location counts through the existing network REST contract.
- *
- * @param array $query Query parameters accepted by upcoming-counts.
- * @return array[] Location count rows.
- */
-function extrachill_blog_request_location_event_counts( $query ) {
-	$cache_key = 'ec_blog_location_counts_' . md5( (string) wp_json_encode( $query ) );
-	$cached    = get_transient( $cache_key );
-	if ( is_array( $cached ) ) {
-		return $cached;
-	}
-
-	$request = new WP_REST_Request( 'GET', '/extrachill/v1/events/upcoming-counts' );
-	$request->set_query_params( $query );
-
-	$response = rest_do_request( $request );
-
-	if ( $response->is_error() ) {
-		return array();
-	}
-
-	$data = $response->get_data();
-	if ( is_array( $data ) ) {
-		set_transient( $cache_key, $data, 10 * MINUTE_IN_SECONDS );
-	}
-	return is_array( $data ) ? $data : array();
+	return $locations;
 }
 
 /**
@@ -166,20 +122,17 @@ function extrachill_blog_prioritize_event_market( $locations, $preferred ) {
 /**
  * Get the latest News Wire posts from wire.extrachill.com.
  *
- * Maps the Wire-owned public activity projection into the established
+ * Maps the activity projection the Wire site stores into the established
  * homepage card shape. Each item carries a humanized age ("3 hours ago") to
- * make recency visible.
+ * make recency visible. A cold projection returns no items and queues one
+ * build on the Wire site; nothing here makes an HTTP request.
  *
  * @param int $limit Number of posts to return.
  * @return array[] Array of items: title, url, time_diff.
  */
 function extrachill_blog_get_wire_latest( $limit = 4 ) {
 	$limit  = max( 1, min( 20, absint( $limit ) ) );
-	$result = extrachill_blog_request_cross_site_ability(
-		'wire',
-		'extrachill-news-wire/get-recent-activity',
-		array( 'limit' => $limit )
-	);
+	$result = ec_get_owner_projection( 'wire-recent-activity', array( 'limit' => $limit ) );
 
 	if ( ! extrachill_blog_is_activity_projection( $result ) ) {
 		return array();
