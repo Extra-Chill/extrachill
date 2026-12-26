@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.13] - 2026-12-26
+
+### Changed
+- own the Studio, AI Adventure and Newsletter REST routes
+
 ## [1.3.12] - 2026-12-26
 
 ### Changed

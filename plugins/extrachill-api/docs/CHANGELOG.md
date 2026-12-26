@@ -2,6 +2,12 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.8] - 2026-12-26
+
+### Changed
+- own the Studio, AI Adventure and Newsletter REST routes
+- delete finished one-time migrations
+
 ## [0.78.7] - 2026-12-26
 
 ### Changed

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.37.4] - 2026-12-26
+
+### Changed
+- own the Studio, AI Adventure and Newsletter REST routes
+
 ## [0.37.3] - 2026-12-26
 
 ### Changed

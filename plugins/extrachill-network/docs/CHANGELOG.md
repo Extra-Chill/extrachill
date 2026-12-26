@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.62.11] - 2026-12-26
+
+### Changed
+- delete the old commerce fee settings fallback
+- own the Studio, AI Adventure and Newsletter REST routes
+
 ## [2.62.10] - 2026-12-26
 
 ### Changed

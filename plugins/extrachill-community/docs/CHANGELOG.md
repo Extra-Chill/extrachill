@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.38.6] - 2026-12-26
+
+### Changed
+- delete finished one-time migrations
+
 ## [1.38.5] - 2026-12-26
 
 ### Changed

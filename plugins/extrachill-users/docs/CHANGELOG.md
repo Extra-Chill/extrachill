@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.102.3] - 2026-12-26
+
+### Changed
+- delete finished one-time migrations
+
 ## [0.102.2] - 2026-12-26
 
 ### Changed
