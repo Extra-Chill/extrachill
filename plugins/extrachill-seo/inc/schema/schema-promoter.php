@@ -35,7 +35,11 @@ function ec_seo_build_promoter_schema( \WP_Term $term ): ?array {
 	}
 
 	$promoter_url = get_term_link( $term );
-	$schema_type  = ! empty( $promoter_data['type'] ) ? $promoter_data['type'] : 'Organization';
+	if ( is_wp_error( $promoter_url ) ) {
+		return null;
+	}
+
+	$schema_type = ! empty( $promoter_data['type'] ) ? $promoter_data['type'] : 'Organization';
 
 	$promoter_schema = array(
 		'@type' => $schema_type,

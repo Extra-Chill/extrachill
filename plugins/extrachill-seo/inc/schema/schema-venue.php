@@ -34,6 +34,9 @@ function ec_seo_build_venue_schema( \WP_Term $term ): ?array {
 	}
 
 	$venue_url = get_term_link( $term );
+	if ( is_wp_error( $venue_url ) ) {
+		return null;
+	}
 
 	$venue_schema = array(
 		'@type' => 'EventVenue',
