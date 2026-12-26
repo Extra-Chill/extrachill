@@ -15,9 +15,7 @@ require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform.php';
 
 /** The runtime answers Artist Platform reads, set per case. */
 final class EC_Refused_Link_Pages_Runtime {
-	public static $valid      = true;
-	public static bool $ready = true;
-	public static int $blog   = 4;
+	public static int $blog = 4;
 
 	/** Boot and activate against the current runtime; both must refuse it. */
 	public static function assert_refused( string $case, string $code, string $message ): void {
@@ -46,18 +44,13 @@ EC_Standalone_WordPress::expect( ! function_exists( 'ec_get_link_page_owner' ) &
 // Never '' (WP_Query reads that as 'post') and never the retired artist_link_page.
 EC_Standalone_WordPress::expect( 'ec_link_page_missing' === extrachill_artist_platform_link_page_post_type(), 'Without the runtime the post type matches no post.' );
 
-// Declared only now: the missing case above needs a process without them.
+// Declared only now: the missing case above needs a process without it.
 require_once dirname( __DIR__ ) . '/support/standalone-unusable-link-pages.php';
 
-EC_Refused_Link_Pages_Runtime::$valid = new WP_Error( 'ec_link_pages_runtime_incompatible', 'The Link Pages runtime uses an incompatible function contract.' );
-EC_Refused_Link_Pages_Runtime::assert_refused( 'invalid runtime', 'extrachill_link_pages_runtime_incompatible', 'incompatible function contract' );
+EC_Refused_Link_Pages_Runtime::assert_refused( 'missing engine', 'extrachill_link_pages_runtime_incompatible', 'does not provide the owned Link Page engine' );
 
-EC_Refused_Link_Pages_Runtime::$valid = true;
-EC_Refused_Link_Pages_Runtime::$ready = false;
-EC_Refused_Link_Pages_Runtime::assert_refused( 'runtime not ready', 'extrachill_link_pages_runtime_incomplete', 'reported that it is not ready' );
-
-EC_Refused_Link_Pages_Runtime::$ready = true;
-EC_Refused_Link_Pages_Runtime::$blog  = 0;
+class_alias( EC_Refused_Link_Pages_Runtime::class, 'ExtraChill\\LinkPages\\Owned_Link_Pages' );
+EC_Refused_Link_Pages_Runtime::$blog = 0;
 EC_Refused_Link_Pages_Runtime::assert_refused( 'no storage site', 'extrachill_link_pages_storage_unavailable', 'storage blog is unavailable' );
 
 echo "Link Pages runtime refusal smoke passed.\n";

@@ -42,10 +42,10 @@ final class VenueLinkPagesProviderManagedTest extends WP_UnitTestCase {
 		}
 	}
 
-	/** Configured activation without the runtime's own validator fails before registration. */
+	/** Configured activation without the owned Link Page engine fails before registration. */
 	public function test_configured_incomplete_runtime_registers_nothing(): void {
 		$this->set_runtime_active( true );
-		if ( function_exists( 'ec_validate_link_pages_runtime' ) ) {
+		if ( class_exists( \ExtraChill\LinkPages\Owned_Link_Pages::class ) ) {
 			$this->assertTrue( LinkPagesProvider::validate_runtime() );
 			return;
 		}

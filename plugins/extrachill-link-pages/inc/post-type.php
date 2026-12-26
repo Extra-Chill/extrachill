@@ -61,10 +61,9 @@ function ec_get_link_page_storage_blog_id() {
  * Resolve the Link Page post type.
  *
  * Link Pages are always stored as `ec_link_page` on the dedicated Link Pages
- * site. The optional blog parameter is part of the published runtime function
- * contract and is ignored.
+ * site. Callers may pass a blog ID; it is ignored.
  *
- * @param int|null $blog_id Unused; kept for the runtime function contract.
+ * @param int|null $blog_id Unused; kept for existing callers.
  * @return lowercase-string&non-empty-string
  */
 function ec_link_page_post_type( $blog_id = null ) {
@@ -173,15 +172,11 @@ function ec_register_link_page_post_type() {
 }
 
 /**
- * Register storage during normal requests only when the runtime is valid.
+ * Register storage during normal requests on the canonical storage site.
  *
- * @return true|WP_Error
+ * @return true
  */
 function ec_register_link_page_post_type_if_ready() {
-	$valid = ec_validate_link_pages_runtime();
-	if ( is_wp_error( $valid ) ) {
-		return $valid;
-	}
 	if ( get_current_blog_id() !== ec_get_link_page_storage_blog_id() ) {
 		return true;
 	}
@@ -310,10 +305,6 @@ function ec_flush_link_pages_site() {
  * @return true|WP_Error
  */
 function ec_prepare_link_pages_activation( $network_wide = false ) {
-	$valid = ec_validate_link_pages_runtime();
-	if ( is_wp_error( $valid ) ) {
-		return $valid;
-	}
 	$storage_blog_id = ec_get_link_page_storage_blog_id();
 	if ( ! $storage_blog_id ) {
 		return new WP_Error( $network_wide ? 'link_page_network_storage_unconfigured' : 'link_page_storage_unavailable', $network_wide ? 'Network activation requires an explicit canonical Link Page storage blog.' : 'The canonical Link Page storage blog is unavailable.' );

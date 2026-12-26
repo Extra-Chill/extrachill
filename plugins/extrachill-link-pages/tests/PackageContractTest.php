@@ -45,7 +45,6 @@ final class PackageContractTest extends TestCase {
 				'contract.php',
 				'extrachill-link-pages.php',
 				'inc/class-owned-link-pages.php',
-				'inc/compatibility.php',
 				'inc/edit-entry.php',
 				'inc/editor-preview.php',
 				'inc/feed-ingestion.php',
