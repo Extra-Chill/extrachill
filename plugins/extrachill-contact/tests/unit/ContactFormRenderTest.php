@@ -43,6 +43,17 @@ class Test_Contact_Form_Render extends WP_UnitTestCase {
 		$this->assertNotFalse( wp_verify_nonce( $config['restNonce'], 'wp_rest' ) );
 	}
 
+	public function test_render_uses_network_turnstile_key_and_enqueues_script(): void {
+		update_site_option( 'ec_turnstile_site_key', 'test-site-key' );
+		update_site_option( 'ec_turnstile_secret_key', 'test-secret-key' );
+		wp_dequeue_script( 'cloudflare-turnstile' );
+
+		$config = $this->render_config();
+
+		$this->assertSame( 'test-site-key', $config['turnstileSiteKey'] );
+		$this->assertTrue( wp_script_is( 'cloudflare-turnstile', 'enqueued' ) );
+	}
+
 	public function test_render_offers_newsletter_opt_in_instead_of_implied_signup(): void {
 		wp_set_current_user( 0 );
 

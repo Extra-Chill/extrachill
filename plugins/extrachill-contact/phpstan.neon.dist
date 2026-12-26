@@ -19,6 +19,10 @@ parameters:
 	paths:
 		- inc
 		- includes
+	scanFiles:
+		- ../extrachill-network/inc/core/extrachill-turnstile.php
+		- ../extrachill-network/inc/core/mail.php
+		- ../extrachill-newsletter/inc/core/sendy-api.php
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php
 	treatPhpDocTypesAsCertain: false

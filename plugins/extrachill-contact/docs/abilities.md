@@ -16,10 +16,9 @@ Extra Chill Contact registers one ability, in the `extrachill-contact` category:
 - **Output:** `{ success, message, submission_id, replayed, side_effects }`.
   - `submission_id` is a SHA-256 hash of the normalized name/email/subject/message. The Turnstile token is not part of the hash.
   - `replayed` is true when a cached result for the same submission is returned.
-  - `side_effects` has three entries: `administrator_delivery`, `confirmation_delivery` and `newsletter_sync`. Each one is `{ success, status, provider, optional, retryable, message }`. Statuses include `delivered`, `failed`, `skipped`, `not_opted_in`, `provider_unavailable`, `malformed_provider_response` and the subscribe status.
+  - `side_effects` has three entries: `administrator_delivery`, `confirmation_delivery` and `newsletter_sync`. Each one is `{ success, status, provider, optional, retryable, message }`. Statuses include `delivered`, `failed`, `skipped`, `not_opted_in`, `malformed_provider_response` and the subscribe status.
   - Errors:
     - `invalid_email` (400).
-    - `turnstile_missing` (500): the Turnstile helper is not loaded.
     - `turnstile_failed` (403).
     - `submission_in_progress` (409): the same submission is already being processed.
     - `contact_administrator_delivery_failed` (502): carries the failed result under `submission`. When this happens, the confirmation email and newsletter sync are reported as `skipped`.

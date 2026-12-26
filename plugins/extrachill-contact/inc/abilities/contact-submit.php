@@ -202,10 +202,6 @@ function extrachill_contact_ability_submit( array $input ) {
 		return new WP_Error( 'invalid_email', __( 'A valid email address is required.', 'extrachill-contact' ), array( 'status' => 400 ) );
 	}
 
-	if ( ! function_exists( 'ec_verify_turnstile_response' ) ) {
-		return new WP_Error( 'turnstile_missing', __( 'Security verification unavailable.', 'extrachill-contact' ), array( 'status' => 500 ) );
-	}
-
 	$is_local  = defined( 'WP_ENVIRONMENT_TYPE' ) && 'local' === WP_ENVIRONMENT_TYPE;
 	$bypass    = $is_local || (bool) apply_filters( 'extrachill_bypass_turnstile_verification', false );
 	$turnstile = isset( $input['turnstile_response'] ) ? (string) $input['turnstile_response'] : '';
