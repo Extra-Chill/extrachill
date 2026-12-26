@@ -82,8 +82,6 @@ echo json_encode( // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_
 		'engine'        => class_exists( 'ExtraChill\\LinkPages\\Owned_Link_Pages', false ),
 		'activate'      => $GLOBALS['activate'],
 		'deactivate'    => $GLOBALS['deactivate'],
-		'validation'    => ec_validate_link_pages_runtime(),
-		'ready'         => ec_link_pages_runtime_ready(),
 		'error'         => isset( $GLOBALS['ec_link_pages_runtime_error'] ),
 		'registrations' => $GLOBALS['state']['registrations'],
 		'flushes'       => $GLOBALS['state']['flushes'],
