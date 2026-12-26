@@ -17,9 +17,7 @@ final class CommerceFeeTest extends WP_UnitTestCase {
 	private const VENUE = array( 'type' => 'venue', 'id' => 9911 );
 
 	public function test_defaults_keep_current_production_values(): void {
-		// Production today: blog-3 commission '10', ticket fees all zero.
-		update_blog_option( EC_BLOG_ID_SHOP, 'extrachill_shop_commission_rate', '10' );
-		update_site_option( 'extrachill_ticket_fees', array( 'buyer_fee_flat_minor' => 0, 'buyer_fee_percent' => 0, 'seller_fee_percent' => 0 ) );
+		$this->assertFalse( get_site_option( 'extrachill_commerce_fees' ), 'Nothing is saved.' );
 		$this->assertSame(
 			array( 'merch_percent' => 10.0, 'ticket_percent' => 0.0, 'ticket_buyer_fee_per_ticket_minor' => 100, 'ticket_buyer_fee_flat_minor' => 0, 'ticket_buyer_fee_percent' => 0.0, 'processing_percent' => 2.9, 'processing_fixed_minor' => 30 ),
 			ec_commerce_fee_settings()
@@ -30,7 +28,7 @@ final class CommerceFeeTest extends WP_UnitTestCase {
 	}
 
 	public function test_merch_ignores_quantity_and_the_ticket_settings(): void {
-		update_site_option( 'extrachill_commerce_fees', array( 'merch_percent' => 10, 'ticket_buyer_fee_per_ticket_minor' => 500, 'ticket_processing_percent' => 10 ) );
+		update_site_option( 'extrachill_commerce_fees', array( 'merch_percent' => 10, 'ticket_buyer_fee_per_ticket_minor' => 500, 'processing_percent' => 10 ) );
 		$merch = array( 'buyer_fee' => 0, 'application_fee' => 250 );
 		$this->assertSame( $merch, extrachill_commerce_fee( 'extrachill_merch', 2500, self::VENUE ) );
 		$this->assertSame( $merch, extrachill_commerce_fee( 'extrachill_merch', 2500, self::VENUE, 4 ) );
@@ -42,27 +40,12 @@ final class CommerceFeeTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_missing_shop_option_defaults_to_ten_percent(): void {
-		$this->assertSame( 10.0, ec_commerce_fee_settings()['merch_percent'] );
-	}
-
-	public function test_decimal_shop_rate_reads_as_a_percentage(): void {
-		update_blog_option( EC_BLOG_ID_SHOP, 'extrachill_shop_commission_rate', 0.15 );
-		$this->assertSame( 15.0, ec_commerce_fee_settings()['merch_percent'] );
-	}
-
-	public function test_legacy_ticket_fees_are_the_ticket_defaults(): void {
-		update_site_option( 'extrachill_ticket_fees', array( 'buyer_fee_flat_minor' => 100, 'buyer_fee_percent' => 3, 'seller_fee_percent' => 5 ) );
-		$settings = ec_commerce_fee_settings();
-		$this->assertSame( array( 100, 3.0, 5.0 ), array( $settings['ticket_buyer_fee_flat_minor'], $settings['ticket_buyer_fee_percent'], $settings['ticket_percent'] ) );
-		// New keys the legacy store never had take the shipped defaults.
-		$this->assertSame( array( 100, 2.9, 30 ), array( $settings['ticket_buyer_fee_per_ticket_minor'], $settings['processing_percent'], $settings['processing_fixed_minor'] ) );
-	}
-
-	public function test_network_setting_overrides_the_legacy_stores(): void {
-		update_blog_option( EC_BLOG_ID_SHOP, 'extrachill_shop_commission_rate', '10' );
-		update_site_option( 'extrachill_ticket_fees', array( 'seller_fee_percent' => 5 ) );
-		update_site_option( 'extrachill_commerce_fees', array( 'merch_percent' => 12.5, 'ticket_percent' => 2, 'ticket_buyer_fee_per_ticket_minor' => 0, 'ticket_processing_percent' => 0, 'ticket_processing_fixed_minor' => 0 ) );
+	public function test_saved_network_setting_overrides_the_defaults(): void {
+		update_site_option( 'extrachill_commerce_fees', array( 'merch_percent' => 12.5, 'ticket_percent' => 2, 'ticket_buyer_fee_per_ticket_minor' => 0, 'processing_percent' => 0, 'processing_fixed_minor' => 0 ) );
+		$this->assertSame(
+			array( 'merch_percent' => 12.5, 'ticket_percent' => 2.0, 'ticket_buyer_fee_per_ticket_minor' => 0, 'ticket_buyer_fee_flat_minor' => 0, 'ticket_buyer_fee_percent' => 0.0, 'processing_percent' => 0.0, 'processing_fixed_minor' => 0 ),
+			ec_commerce_fee_settings()
+		);
 		$this->assertSame( 250, extrachill_commerce_fee( 'extrachill_merch', 2000, self::VENUE )['application_fee'] );
 		$this->assertSame( 40, extrachill_commerce_fee( 'extrachill_ticket', 2000, self::VENUE )['application_fee'] );
 	}
@@ -95,17 +78,11 @@ final class CommerceFeeTest extends WP_UnitTestCase {
 		$this->assertSame( 3.49, ec_commerce_fee_sanitize( array( 'processing_percent' => '3.49' ), $fallback )['processing_percent'] );
 	}
 
-	public function test_processing_estimate_saved_under_the_ticket_keys_is_still_read(): void {
-		// #1563 renamed ticket_processing_* to the shared processing_* keys.
-		update_site_option( 'extrachill_commerce_fees', array( 'ticket_processing_percent' => 3.5, 'ticket_processing_fixed_minor' => 40 ) );
+	public function test_processing_estimate_drives_tickets_and_merch(): void {
+		update_site_option( 'extrachill_commerce_fees', array( 'processing_percent' => 3.5, 'processing_fixed_minor' => 40 ) );
 		$settings = ec_commerce_fee_settings();
 		$this->assertSame( array( 3.5, 40 ), array( $settings['processing_percent'], $settings['processing_fixed_minor'] ) );
-		$this->assertArrayNotHasKey( 'ticket_processing_percent', $settings );
-		// A value saved under the new key wins.
-		update_site_option( 'extrachill_commerce_fees', array( 'ticket_processing_percent' => 3.5, 'processing_percent' => 2.5 ) );
-		$this->assertSame( 2.5, ec_commerce_fee_settings()['processing_percent'] );
-		// The renamed keys drive both tickets and merch.
-		update_site_option( 'extrachill_commerce_fees', array( 'ticket_processing_percent' => 0, 'ticket_processing_fixed_minor' => 0, 'ticket_buyer_fee_per_ticket_minor' => 0 ) );
+		update_site_option( 'extrachill_commerce_fees', array( 'processing_percent' => 0, 'processing_fixed_minor' => 0, 'ticket_buyer_fee_per_ticket_minor' => 0 ) );
 		$this->assertSame( array( 'buyer_fee' => 0, 'application_fee' => 0 ), extrachill_commerce_fee( 'extrachill_ticket', 2000, self::VENUE, 1, 'application_express' ) );
 		$this->assertSame( 0, extrachill_commerce_merch_fee( 2500, 3000, self::VENUE, 'application_express' )['processing'] );
 	}
@@ -150,10 +127,9 @@ final class CommerceFeeTest extends WP_UnitTestCase {
 	}
 
 	public function test_payments_page_edits_every_fee_setting(): void {
-		update_site_option( 'extrachill_ticket_fees', array( 'seller_fee_percent' => 5 ) );
+		update_site_option( 'extrachill_commerce_fees', array( 'ticket_percent' => 5 ) );
 		$saved = $this->save_payments_page( array( 'merch_percent' => '250', 'ticket_buyer_fee_flat_minor' => '75' ) );
 		$this->assertSame( array_keys( ec_commerce_fee_fields() ), array_keys( ec_commerce_fee_labels() ) );
 		$this->assertSame( array( 'merch_percent' => 100.0, 'ticket_percent' => 5.0, 'ticket_buyer_fee_per_ticket_minor' => 100, 'ticket_buyer_fee_flat_minor' => 75, 'ticket_buyer_fee_percent' => 0.0, 'processing_percent' => 2.9, 'processing_fixed_minor' => 30 ), $saved, 'Values are clamped and blank fields keep the current rate.' );
-		$this->assertSame( array( 'seller_fee_percent' => 5 ), get_site_option( 'extrachill_ticket_fees' ), 'The page writes only the new setting.' );
 	}
 }

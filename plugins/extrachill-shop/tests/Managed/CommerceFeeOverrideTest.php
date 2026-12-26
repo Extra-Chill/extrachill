@@ -120,7 +120,7 @@ final class CommerceFeeOverrideTest extends WP_UnitTestCase {
 	public function test_overrides_use_the_global_sanitizer(): void {
 		$this->assertSame(
 			array( 'merch_percent' => 100.0, 'ticket_buyer_fee_flat_minor' => 125, 'processing_percent' => 50.0, 'processing_fixed_minor' => 0 ),
-			ec_commerce_fee_sanitize_override( array( 'merch_percent' => '250', 'ticket_percent' => 'abc', 'ticket_buyer_fee_flat_minor' => '124.6', 'ticket_processing_percent' => 99, 'processing_fixed_minor' => -4, 'unknown' => 5 ) )
+			ec_commerce_fee_sanitize_override( array( 'merch_percent' => '250', 'ticket_percent' => 'abc', 'ticket_buyer_fee_flat_minor' => '124.6', 'processing_percent' => 99, 'processing_fixed_minor' => -4, 'unknown' => 5 ) )
 		);
 		$this->assertSame( array(), ec_commerce_fee_sanitize_override( 'garbage' ) );
 		$this->event_override( array( 'merch_percent' => 'x', 'ticket_percent' => 500 ) );

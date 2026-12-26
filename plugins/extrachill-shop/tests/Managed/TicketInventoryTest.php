@@ -25,8 +25,8 @@ final class TicketInventoryTest extends WP_UnitTestCase {
 	public function test_zero_fees_and_refusals(): void {
 		$this->set_fees( array(
 			'ticket_buyer_fee_per_ticket_minor' => 0,
-			'ticket_processing_percent'         => 0,
-			'ticket_processing_fixed_minor'     => 0,
+			'processing_percent'                => 0,
+			'processing_fixed_minor'            => 0,
 		) );
 		$this->checkout();
 		$this->assertCount( 1, $this->last_session()['line_items'], 'No Service fee line without a fee.' );
