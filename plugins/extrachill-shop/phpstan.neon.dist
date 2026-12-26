@@ -1,13 +1,7 @@
-# Commerce credentials, fee settings, currency units, site lookups, and mail dispatch are supplied by the network foundation.
+includes:
+	- ../extrachill-network/phpstan-siblings.neon
+
 parameters:
 	scanFiles:
-		- ../extrachill-artist-platform/contract.php
-		- ../extrachill-events/contract.php
-		- ../extrachill-link-pages/inc/owner-reference.php
-		- ../extrachill-network/inc/core/blog-ids.php
-		- ../extrachill-network/inc/commerce/auth/bootstrap.php
-		- ../extrachill-network/inc/commerce/fee-settings.php
-		- ../extrachill-network/inc/commerce/currency.php
-		- ../extrachill-network/inc/core/mail.php
 		# The theme's real ec_icon(), so test doubles in scanned plugins do not define its signature.
 		- ../../themes/extrachill/inc/core/icons.php

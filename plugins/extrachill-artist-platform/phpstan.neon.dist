@@ -1,22 +1,13 @@
-# The WordPress environment (phpstan-wordpress, stubs, analysis level and the
-# shared ignoreErrors) comes from the Homeboy wordpress extension. This file
-# carries only what is specific to this component.
+# The WordPress environment and shared settings come from the Homeboy
+# wordpress extension. This file carries only what is specific to this component.
+includes:
+	- ../extrachill-network/phpstan-siblings.neon
 
 parameters:
-	# Both constants are runtime-dynamic:
-	# - WP-CLI defines WP_CLI at runtime. The extrachill-network validation
-	#   dependency is scanned for declarations, and one of its CLI probes defines
-	#   WP_CLI as true, which would otherwise make the canonical
-	#   `defined( 'WP_CLI' ) && WP_CLI` guard look always-true.
-	# - EXTRCH_LINKPAGE_DEV defaults to false in the plugin bootstrap only when
-	#   wp-config.php has not already defined it.
+	# EXTRCH_LINKPAGE_DEV defaults to false in the plugin bootstrap only when
+	# wp-config.php has not already defined it.
 	dynamicConstantNames:
-		- WP_CLI
 		- EXTRCH_LINKPAGE_DEV
-	# Events site contract: extrachill-network loads it on every blog, so its
-	# helpers are callable here without booting the Events plugin (extrachill#2694).
 	scanFiles:
-		- ../extrachill-network/inc/core/site-primitives.php
-		- ../extrachill-network/inc/taxonomy/artist-hub-contract.php
-		- ../extrachill-link-pages/contract.php
-		- ../extrachill-events/contract.php
+		# The theme's extrachill_set_notice().
+		- ../../themes/extrachill/inc/core/notices.php

@@ -1,18 +1,8 @@
-# The WordPress environment (phpstan-wordpress, stubs, analysis level and the
-# shared ignoreErrors) comes from the Homeboy wordpress extension. This file
-# carries only what is specific to this component.
+# The WordPress environment and shared settings come from the Homeboy
+# wordpress extension. This file carries only what is specific to this component.
+includes:
+	- ../extrachill-network/phpstan-siblings.neon
 
 parameters:
 	scanFiles:
-		- ../extrachill-network/inc/core/stories.php
-		- ../extrachill-network/inc/core/blog-ids.php
-		- ../extrachill-network/inc/cross-site-links/network-bridge.php
-		- ../extrachill-users/inc/entity-subscriptions/service.php
-		- ../extrachill-users/inc/notifications/service.php
 		- ../../themes/extrachill/inc/core/templates/taxonomy-badges.php
-	# WP-CLI defines WP_CLI at runtime. The extrachill-network validation
-	# dependency is scanned for declarations, and one of its CLI probes defines
-	# WP_CLI as true, which would otherwise make the canonical
-	# `defined( 'WP_CLI' ) && WP_CLI` guard look always-true.
-	dynamicConstantNames:
-		- WP_CLI

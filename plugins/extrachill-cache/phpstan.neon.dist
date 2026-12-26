@@ -1,0 +1,4 @@
+# The WordPress environment and shared settings come from the Homeboy
+# wordpress extension. This file carries only what is specific to this component.
+includes:
+	- ../extrachill-network/phpstan-siblings.neon

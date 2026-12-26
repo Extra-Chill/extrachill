@@ -1,7 +1,4 @@
-parameters:
-	scanFiles:
-		- ../extrachill-network/inc/core/ability-site-affinity.php
-		- ../extrachill-network/inc/core/blog-ids.php
-		- ../extrachill-network/inc/core/cross-site-rest.php
-		- ../extrachill-network/inc/core/human-confirmation.php
-		- ../extrachill-users/inc/core/gating.php
+# The WordPress environment and shared settings come from the Homeboy
+# wordpress extension. This file carries only what is specific to this component.
+includes:
+	- ../extrachill-network/phpstan-siblings.neon
