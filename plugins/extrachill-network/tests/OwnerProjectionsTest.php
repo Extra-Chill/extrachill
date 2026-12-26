@@ -704,10 +704,13 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 
 		$cache();
 		$this->assertFileExists( $path );
+		$this->shows_result['upcoming'][0]['links'] = new stdClass();
 		$this->build_shows( $term_id );
 		$this->assertFileDoesNotExist( $path, 'The first stored value.' );
 
+		// The ability returns a new, equal links object every time it runs.
 		$cache();
+		$this->shows_result['upcoming'][0]['links'] = new stdClass();
 		$this->build_shows( $term_id );
 		$this->assertFileExists( $path, 'The same value.' );
 

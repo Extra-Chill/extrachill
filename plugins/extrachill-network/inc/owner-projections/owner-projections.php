@@ -661,7 +661,8 @@ function ec_build_owner_projection( $name, $input ) {
 	if ( $definition['register'] ?? true ) {
 		ec_owner_projection_register( (string) $name, $normalized );
 	}
-	if ( isset( $definition['changed'] ) && $previous !== $envelope ) {
+	// Rows can hold objects, and an equal object read back from storage is never identical to the new one.
+	if ( isset( $definition['changed'] ) && maybe_serialize( $previous ) !== maybe_serialize( $envelope ) ) {
 		call_user_func( $definition['changed'], $normalized );
 	}
 
