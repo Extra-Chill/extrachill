@@ -359,11 +359,10 @@ function ec_users_get_user_event_count( int $user_id, int $blog_id = 0 ): int {
 function ec_users_get_user_past_event_count( int $user_id ): int {
 	global $wpdb;
 
-	$table         = extrachill_users_concert_tracking_table_name();
-	$blog_id       = ec_users_get_events_blog_id();
-	$events_prefix = $wpdb->get_blog_prefix( $blog_id );
-	$dates_table   = $events_prefix . 'datamachine_event_dates';
-	$timing        = ec_users_build_event_timing_condition( 'past', ec_users_get_events_now( $blog_id ), 'ed' );
+	$table       = extrachill_users_concert_tracking_table_name();
+	$blog_id     = ec_users_get_events_blog_id();
+	$dates_table = extrachill_events_table_names( $blog_id )['dates'];
+	$timing      = extrachill_events_timing_condition( 'past', extrachill_events_now( $blog_id ) );
 
 	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Trusted table names and canonical prepared timing fragment.
 	return (int) $wpdb->get_var(
@@ -408,7 +407,7 @@ function ec_users_get_user_dated_event_checks( int $user_id ): array {
 	return is_array( $raw ) ? $raw : array();
 }
 
-// ─── Event Timing ────────────────────────────────────────────────────────────
+// ─── Events Site ─────────────────────────────────────────────────────────────
 
 /**
  * Resolve the Events site blog ID.
@@ -419,123 +418,6 @@ function ec_users_get_events_blog_id(): int {
 	$blog_id = ec_get_blog_id( 'events' );
 
 	return (int) apply_filters( 'extrachill_users_events_blog_id', $blog_id );
-}
-
-/**
- * Capture the current time in the Events site's local timezone.
- *
- * @param int $blog_id Events site blog ID.
- * @return string MySQL datetime in the Events site's timezone.
- */
-function ec_users_get_events_now( int $blog_id ): string {
-	$now = ec_site_mysql_now( $blog_id );
-
-	/**
-	 * Filters the captured Events-site time used for timing comparisons.
-	 *
-	 * @param string $now     MySQL datetime in the Events site's timezone.
-	 * @param int    $blog_id Events site blog ID.
-	 */
-	return (string) apply_filters( 'extrachill_users_event_timing_now', $now, $blog_id );
-}
-
-/**
- * Build a canonical event timing SQL condition.
- *
- * The two history tabs map states explicitly: Past contains only `past`, while
- * Upcoming uses `active` and therefore contains both `upcoming` and `ongoing`.
- * Past leads with the indexed start range and uses COALESCE only for the
- * residual end check, avoiding an OR that prevents index condition pushdown.
- *
- * @param string $timing `upcoming`, `ongoing`, `past`, or `active`.
- * @param string $now    MySQL datetime in the Events site's timezone.
- * @param string $alias  Trusted event dates table alias.
- * @return array{where: string, prepare: array}
- */
-function ec_users_build_event_timing_condition( string $timing, string $now, string $alias = 'ed' ): array {
-	$start = $alias . '.start_datetime';
-	$end   = $alias . '.end_datetime';
-
-	switch ( $timing ) {
-		case 'upcoming':
-			return array(
-				'where'   => "{$start} >= %s",
-				'prepare' => array( $now ),
-			);
-		case 'ongoing':
-			return array(
-				'where'   => "({$start} < %s AND {$end} >= %s)",
-				'prepare' => array( $now, $now ),
-			);
-		case 'past':
-			return array(
-				'where'   => "({$start} < %s AND COALESCE({$end}, {$start}) < %s)",
-				'prepare' => array( $now, $now ),
-			);
-		case 'active':
-		default:
-			return array(
-				'where'   => "({$start} >= %s OR {$end} >= %s)",
-				'prepare' => array( $now, $now ),
-			);
-	}
-}
-
-/**
- * Build a CASE expression that returns canonical event timing.
- *
- * @param string $now   MySQL datetime in the Events site's timezone.
- * @param string $alias Trusted event dates table alias.
- * @return array{sql: string, prepare: array}
- */
-function ec_users_build_event_timing_case( string $now, string $alias = 'ed' ): array {
-	$upcoming = ec_users_build_event_timing_condition( 'upcoming', $now, $alias );
-	$ongoing  = ec_users_build_event_timing_condition( 'ongoing', $now, $alias );
-
-	return array(
-		'sql'     => "CASE WHEN {$upcoming['where']} THEN 'upcoming' WHEN {$ongoing['where']} THEN 'ongoing' ELSE 'past' END",
-		'prepare' => array_merge( $upcoming['prepare'], $ongoing['prepare'] ),
-	);
-}
-
-/**
- * Determine the timing state of an event.
- *
- * Extra Chill Users is network-activated and runs on every site, but the
- * data-machine-events plugin that owns datamachine_get_event_timing() is
- * Network: false and only active on the events site. Delegating to that
- * function therefore fails (or silently returns 'past') on every other site.
- *
- * Instead we read the per-site datamachine_event_dates table directly using
- * the events-blog prefix — mirroring ec_users_get_user_events() — so timing is
- * computed correctly from any site in the network. The timing rules match the
- * datamachine_get_event_timing() primitive:
- *   upcoming = start >= now
- *   ongoing  = start < now AND end >= now
- *   past     = start < now AND (end < now OR end IS NULL), or no start date.
- *
- * @param int $event_id Event post ID.
- * @param int $blog_id  Events site blog ID. Defaults to the canonical Events site.
- * @return string 'upcoming' | 'ongoing' | 'past'
- */
-function ec_users_get_event_timing( int $event_id, int $blog_id = 0 ): string {
-	global $wpdb;
-
-	$blog_id       = $blog_id ? $blog_id : ec_users_get_events_blog_id();
-	$events_prefix = $wpdb->get_blog_prefix( $blog_id );
-	$dates_table   = $events_prefix . 'datamachine_event_dates';
-	$timing_case   = ec_users_build_event_timing_case( ec_users_get_events_now( $blog_id ) );
-
-	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Trusted table name and shared prepared CASE fragment.
-	$timing = $wpdb->get_var(
-		$wpdb->prepare(
-			"SELECT {$timing_case['sql']} FROM {$dates_table} ed WHERE ed.post_id = %d",
-			...array_merge( $timing_case['prepare'], array( $event_id ) )
-		)
-	);
-	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
-
-	return in_array( $timing, array( 'upcoming', 'ongoing', 'past' ), true ) ? $timing : 'past';
 }
 
 /**
@@ -612,25 +494,24 @@ function ec_users_get_user_events( int $user_id, array $args = array() ): array 
 
 	$table         = extrachill_users_concert_tracking_table_name();
 	$blog_id       = $args['blog_id'] ? (int) $args['blog_id'] : ec_users_get_events_blog_id();
-	$events_prefix = $wpdb->get_blog_prefix( $blog_id );
-	$posts_table   = $events_prefix . 'posts';
+	$events_tables = extrachill_events_table_names( $blog_id );
+	$posts_table   = $events_tables['posts'];
+	$dates_table   = $events_tables['dates'];
 
 	// Build WHERE clauses.
 	$where   = array( 'ct.user_id = %d', 'ct.blog_id = %d', 'p.post_type = %s', 'p.post_status = %s' );
 	$prepare = array( $user_id, $blog_id, 'data_machine_events', 'publish' );
 
-	$dates_table = $events_prefix . 'datamachine_event_dates';
-
 	// Timing uses one Events-site snapshot for filtering, totals, and row labels.
-	$now         = ec_users_get_events_now( $blog_id );
-	$timing_case = ec_users_build_event_timing_case( $now );
+	$now         = extrachill_events_now( $blog_id );
+	$timing_case = extrachill_events_timing_case( $now );
 
 	if ( 'upcoming' === $args['period'] ) {
-		$timing  = ec_users_build_event_timing_condition( 'active', $now );
+		$timing  = extrachill_events_timing_condition( 'active', $now );
 		$where[] = $timing['where'];
 		$prepare = array_merge( $prepare, $timing['prepare'] );
 	} elseif ( 'past' === $args['period'] ) {
-		$timing  = ec_users_build_event_timing_condition( 'past', $now );
+		$timing  = extrachill_events_timing_condition( 'past', $now );
 		$where[] = $timing['where'];
 		$prepare = array_merge( $prepare, $timing['prepare'] );
 	}
@@ -810,7 +691,7 @@ function ec_users_build_show_data( WP_Post $post, array $row ): array {
 		'venue'      => $venue,
 		'city'       => $city,
 		'artists'    => $artists,
-		'timing'     => isset( $row['timing'] ) ? (string) $row['timing'] : ec_users_get_event_timing( $event_id, $blog_id ),
+		'timing'     => isset( $row['timing'] ) ? (string) $row['timing'] : extrachill_events_get_event_timing( $event_id, $blog_id ),
 		'marked_at'  => $row['marked_at'] ?? '',
 		'permalink'  => get_permalink( $event_id ),
 		'thumbnail'  => get_the_post_thumbnail_url( $event_id, 'medium' ),
@@ -837,10 +718,9 @@ function ec_users_get_user_concert_stats( int $user_id, array $args = array() ):
 
 	$blog_id       = ! empty( $args['blog_id'] ) ? (int) $args['blog_id'] : ec_users_get_events_blog_id();
 	$table         = extrachill_users_concert_tracking_table_name();
-	$events_prefix = $wpdb->get_blog_prefix( $blog_id );
-	$posts_table   = $events_prefix . 'posts';
-
-	$dates_table = $events_prefix . 'datamachine_event_dates';
+	$events_tables = extrachill_events_table_names( $blog_id );
+	$posts_table   = $events_tables['posts'];
+	$dates_table   = $events_tables['dates'];
 
 	// Base WHERE for this user + blog.
 	$where   = array( 'ct.user_id = %d', 'ct.blog_id = %d', 'p.post_type = %s', 'p.post_status = %s' );
@@ -855,7 +735,7 @@ function ec_users_get_user_concert_stats( int $user_id, array $args = array() ):
 		$prepare[] = sanitize_text_field( $args['date_from'] );
 	}
 	if ( ! empty( $args['past_only'] ) ) {
-		$past    = ec_users_build_event_timing_condition( 'past', ec_users_get_events_now( $blog_id ) );
+		$past    = extrachill_events_timing_condition( 'past', extrachill_events_now( $blog_id ) );
 		$where[] = $past['where'];
 		$prepare = array_merge( $prepare, $past['prepare'] );
 	}
@@ -926,9 +806,9 @@ function ec_users_get_user_concert_stats( int $user_id, array $args = array() ):
 	}
 
 	try {
-		$term_relationships = $events_prefix . 'term_relationships';
-		$term_taxonomy      = $events_prefix . 'term_taxonomy';
-		$terms_table        = $events_prefix . 'terms';
+		$term_relationships = $events_tables['term_relationships'];
+		$term_taxonomy      = $events_tables['term_taxonomy'];
+		$terms_table        = $events_tables['terms'];
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- table names from trusted prefix, event_ids_csv is integer-cast list.
 
@@ -1671,15 +1551,15 @@ function ec_users_search_events_for_marking( int $user_id, array $args = array()
 	$per_page = max( 1, min( 100, (int) $args['per_page'] ) );
 	$blog_id  = $args['blog_id'] ? (int) $args['blog_id'] : ec_users_get_events_blog_id();
 
-	$events_prefix = $wpdb->get_blog_prefix( $blog_id );
-	$posts_table   = $events_prefix . 'posts';
-	$dates_table   = $events_prefix . 'datamachine_event_dates';
-	$tr_table      = $events_prefix . 'term_relationships';
-	$tt_table      = $events_prefix . 'term_taxonomy';
-	$terms_table   = $events_prefix . 'terms';
+	$events_tables = extrachill_events_table_names( $blog_id );
+	$posts_table   = $events_tables['posts'];
+	$dates_table   = $events_tables['dates'];
+	$tr_table      = $events_tables['term_relationships'];
+	$tt_table      = $events_tables['term_taxonomy'];
+	$terms_table   = $events_tables['terms'];
 
-	$now_mysql   = ec_users_get_events_now( $blog_id );
-	$timing_case = ec_users_build_event_timing_case( $now_mysql );
+	$now_mysql   = extrachill_events_now( $blog_id );
+	$timing_case = extrachill_events_timing_case( $now_mysql );
 
 	$where   = array(
 		"p.post_type = 'data_machine_events'",
@@ -1691,7 +1571,7 @@ function ec_users_search_events_for_marking( int $user_id, array $args = array()
 		// `upcoming` reuses the canonical `active` fragment so ongoing events
 		// remain findable, matching the Upcoming history tab in
 		// ec_users_get_user_events().
-		$timing_condition = ec_users_build_event_timing_condition( 'upcoming' === $period ? 'active' : 'past', $now_mysql );
+		$timing_condition = extrachill_events_timing_condition( 'upcoming' === $period ? 'active' : 'past', $now_mysql );
 		$where[]          = $timing_condition['where'];
 		$prepare          = array_merge( $prepare, $timing_condition['prepare'] );
 	}
@@ -1865,7 +1745,7 @@ function ec_users_set_show_rating( int $user_id, int $event_id, int $blog_id, in
 		return new WP_Error( 'show_not_attended', __( 'Add this show to your shows before rating it.', 'extrachill-users' ), array( 'status' => 403 ) );
 	}
 
-	if ( 'past' !== ec_users_get_event_timing( $event_id, $blog_id ) ) {
+	if ( 'past' !== extrachill_events_get_event_timing( $event_id, $blog_id ) ) {
 		return new WP_Error( 'show_not_past', __( 'You can rate a show once it has happened.', 'extrachill-users' ), array( 'status' => 400 ) );
 	}
 

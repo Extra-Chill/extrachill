@@ -1,0 +1,21 @@
+{
+    "allowlist": {
+        "plugins/extrachill-events/contract.php": "Events contract publishes the Events table names for cross-site joins.",
+        "plugins/extrachill-network/inc/core/site-primitives.php": "Named operations on site-local WordPress core data."
+    },
+    "counts": {
+        "plugins/extrachill-analytics/inc/core/abilities/get-surface-growth.php": 1,
+        "plugins/extrachill-analytics/inc/core/abilities/get-surface-stickiness.php": 1,
+        "plugins/extrachill-analytics/inc/database/link-page-analytics-db.php": 2,
+        "plugins/extrachill-artist-platform/inc/artist-claims/ArtistClaimAdapter.php": 1,
+        "plugins/extrachill-artist-platform/inc/artist-profiles/roster/ArtistOnboardingAdapter.php": 1,
+        "plugins/extrachill-artist-platform/inc/platform-resolution/class-musicbrainz.php": 1,
+        "plugins/extrachill-events/inc/core/ArtistMappingLock.php": 1,
+        "plugins/extrachill-link-pages/inc/owner-reference.php": 1,
+        "plugins/extrachill-network/inc/core/cross-site-rest.php": 1,
+        "plugins/extrachill-search/inc/core/index-health.php": 1,
+        "plugins/extrachill-users/inc/core/abilities/delete-my-account.php": 1,
+        "plugins/extrachill-users/inc/core/abilities/user-administration.php": 1,
+        "plugins/extrachill-users/inc/rank-system/comment-activity.php": 2
+    }
+}

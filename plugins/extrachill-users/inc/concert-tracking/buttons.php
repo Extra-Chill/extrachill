@@ -135,7 +135,7 @@ function ec_users_get_attendance_intent( int $expected_event_id, int $expected_b
  */
 function ec_users_render_attendance_button( int $event_id, array $args = array() ) {
 	$blog_id = get_current_blog_id();
-	$timing  = ec_users_get_event_timing( $event_id );
+	$timing  = extrachill_events_get_event_timing( $event_id, ec_users_get_events_blog_id() );
 	$count   = ec_users_get_event_mark_count( $event_id, $blog_id );
 
 	// Determine button label based on timing.

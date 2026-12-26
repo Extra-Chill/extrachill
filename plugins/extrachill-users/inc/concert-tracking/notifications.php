@@ -686,12 +686,11 @@ function ec_users_reminder_event_timing( int $event_id, int $blog_id ): string {
 function ec_users_reminder_event_start_timestamp( int $event_id, int $blog_id ) {
 	global $wpdb;
 
-	$prefix      = $wpdb->get_blog_prefix( $blog_id ? $blog_id : get_current_blog_id() );
-	$dates_table = $prefix . 'datamachine_event_dates';
+	$dates_table = extrachill_events_table_names( $blog_id ? $blog_id : get_current_blog_id() )['dates'];
 
 	$start = $wpdb->get_var(
 		$wpdb->prepare(
-			"SELECT start_datetime FROM {$dates_table} WHERE post_id = %d LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->get_blog_prefix.
+			"SELECT start_datetime FROM {$dates_table} WHERE post_id = %d LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from the Events contract.
 			$event_id
 		)
 	);

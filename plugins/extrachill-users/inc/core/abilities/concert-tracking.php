@@ -717,7 +717,7 @@ function extrachill_users_ability_set_event_mark( array $input ) {
 	}
 
 	$count      = ec_users_get_event_mark_count( $event_id, $blog_id );
-	$timing     = ec_users_get_event_timing( $event_id );
+	$timing     = extrachill_events_get_event_timing( $event_id, ec_users_get_events_blog_id() );
 	$changed    = (bool) $write_result;
 	$first_mark = $marked && $changed && 1 === ec_users_get_user_event_count( $user_id );
 	$source     = 'intent' === ( $input['source'] ?? 'button' ) ? 'intent' : 'button';
@@ -762,7 +762,7 @@ function extrachill_users_ability_toggle_event_mark( array $input ) {
 	}
 
 	$count  = ec_users_get_event_mark_count( $event_id, $blog_id );
-	$timing = ec_users_get_event_timing( $event_id );
+	$timing = extrachill_events_get_event_timing( $event_id, ec_users_get_events_blog_id() );
 
 	return array(
 		'marked'      => $result['marked'],
@@ -887,7 +887,7 @@ function extrachill_users_ability_get_event_attendance( array $input ) {
 	$blog_id  = ! empty( $input['blog_id'] ) ? (int) $input['blog_id'] : ec_get_blog_id( 'events' );
 
 	$count  = ec_users_get_event_mark_count( $event_id, $blog_id );
-	$timing = ec_users_get_event_timing( $event_id );
+	$timing = extrachill_events_get_event_timing( $event_id, ec_users_get_events_blog_id() );
 
 	$result = array(
 		'count'       => $count,

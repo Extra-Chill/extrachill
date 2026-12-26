@@ -121,10 +121,9 @@ final class EventMatcher {
 	private function find_candidates_for_date( string $date ): array {
 		global $wpdb;
 
-		$prefix = $wpdb->get_blog_prefix( $this->blog_id );
-		$table  = $prefix . 'datamachine_event_dates';
+		$table = extrachill_events_table_names( $this->blog_id )['dates'];
 
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->get_blog_prefix
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from the Events contract
 		$rows = $wpdb->get_col(
 			$wpdb->prepare(
 				"SELECT post_id FROM {$table}

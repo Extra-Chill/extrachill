@@ -78,7 +78,7 @@ class Test_Concert_Tracking_Abilities extends WP_UnitTestCase {
 		try {
 			foreach ( $fixtures as $expected => $dates ) {
 				EventDatesTable::upsert( $this->event_id, $dates[0], $dates[1], 'publish' );
-				$this->assertSame( $expected, ec_users_get_event_timing( $this->event_id, $this->events_blog_id ) );
+				$this->assertSame( $expected, extrachill_events_get_event_timing( $this->event_id, $this->events_blog_id ) );
 			}
 		} finally {
 			restore_current_blog();

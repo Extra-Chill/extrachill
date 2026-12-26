@@ -92,10 +92,10 @@ function ec_users_show_rating_prompt_args( int $user_id, int $event_id, int $blo
 function ec_users_show_rating_event_end( int $event_id, int $blog_id ): ?array {
 	global $wpdb;
 
-	$prefix = $wpdb->get_blog_prefix( $blog_id ? $blog_id : get_current_blog_id() );
-	$row    = $wpdb->get_row(
+	$dates_table = extrachill_events_table_names( $blog_id ? $blog_id : get_current_blog_id() )['dates'];
+	$row         = $wpdb->get_row(
 		$wpdb->prepare(
-			"SELECT start_datetime, end_datetime FROM {$prefix}datamachine_event_dates WHERE post_id = %d LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->get_blog_prefix.
+			"SELECT start_datetime, end_datetime FROM {$dates_table} WHERE post_id = %d LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from the Events contract.
 			$event_id
 		)
 	);

@@ -26,7 +26,7 @@ $event    = get_post( $event_id );
 $party    = extrachill_events_guest_invite_request_party();
 $revoked  = is_wp_error( $party );
 $token    = extrachill_events_guest_invite_request_token();
-$is_past  = 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() );
+$is_past  = 'past' === extrachill_events_get_event_timing( $event_id, (int) get_current_blog_id() );
 
 $guests     = array();
 $spots_line = '';
