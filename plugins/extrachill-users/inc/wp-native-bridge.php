@@ -85,9 +85,7 @@ add_filter( 'wp_native_auth_revalidate_login', 'extrachill_users_wp_native_pre_l
  */
 function extrachill_users_wp_native_decorate_user( array $payload, WP_User $wp_user, array $context ): array {
 	unset( $context );
-	if ( function_exists( 'extrachill_get_user_profile_url' ) ) {
-		$payload['profile_url'] = extrachill_get_user_profile_url( $wp_user->ID, $wp_user->user_email );
-	}
+	$payload['profile_url'] = extrachill_get_user_profile_url( $wp_user->ID, $wp_user->user_email );
 
 	return $payload;
 }

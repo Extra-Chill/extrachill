@@ -58,6 +58,11 @@ parameters:
 		- ../extrachill-events/contract.php
 		- ../extrachill-artist-platform/contract.php
 		- ../extrachill-shop/contract.php
+		- ../extrachill-link-pages/inc/edit-entry.php
+		- ../extrachill-link-pages/inc/owner-reference.php
+		- ../extrachill-link-pages/inc/post-type.php
+		- ../extrachill-link-pages/inc/public-runtime.php
+		- ../extrachill-link-pages/inc/social-types.php
 		- ../extrachill-network/inc/core/site-primitives.php
 		# Constants owned by sibling Extra Chill plugins, not by WordPress.
 		- tests/phpstan-stubs.php

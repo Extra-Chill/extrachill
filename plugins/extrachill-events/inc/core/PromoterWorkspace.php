@@ -260,7 +260,8 @@ final class PromoterWorkspace {
 	 * @param int $promoter_term_id Exact promoter term ID.
 	 */
 	private function link_page( int $promoter_term_id ): array {
-		if ( ! class_exists( PromoterLinkPages::class ) || ! function_exists( 'ec_get_link_page_id_for_owner' ) ) {
+		// LinkPagesProvider loads this class only when the Link Pages runtime validates.
+		if ( ! class_exists( PromoterLinkPages::class ) ) {
 			return array(
 				'status'         => 'unavailable',
 				'management_url' => '',

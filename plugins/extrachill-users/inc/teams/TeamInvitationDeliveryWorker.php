@@ -87,10 +87,6 @@ class TeamInvitationDeliveryWorker {
 		}
 		$body .= '<p>' . esc_html__( 'Powered by Extra Chill.', 'extrachill-users' ) . '</p>';
 
-		if ( ! function_exists( 'ec_send_email' ) ) {
-			$this->repository->finish_delivery( $delivery_id, false );
-			return new \WP_Error( $this->adapter->error_code( 'team_invitation_delivery_unavailable' ), __( 'Synchronous invitation delivery is unavailable.', 'extrachill-users' ), array( 'status' => 503 ) );
-		}
 		$result = ec_send_email(
 			array(
 				'to'        => $user->user_email,

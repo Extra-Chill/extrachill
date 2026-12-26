@@ -57,6 +57,6 @@ class EventsCountProvider extends AbstractMetricProvider {
 			}
 		}
 
-		return function_exists( 'extrachill_events_upcoming_published_count' ) ? extrachill_events_upcoming_published_count() : null;
+		return extrachill_events_upcoming_published_count();
 	}
 }

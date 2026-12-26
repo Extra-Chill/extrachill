@@ -58,7 +58,7 @@ const EXTRACHILL_EVENTS_WHERE_TO_PLAY_LINK_SURFACES = array(
  * @return string
  */
 function extrachill_events_where_to_play_url( string $artist_slug, string $city = '' ): string {
-	$base = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'events' ) : '';
+	$base = (string) ec_get_site_url( 'events' );
 	if ( '' === $base ) {
 		$base = (string) home_url( '/' );
 	}

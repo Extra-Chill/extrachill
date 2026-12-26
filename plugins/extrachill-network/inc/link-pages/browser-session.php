@@ -230,16 +230,13 @@ function ec_network_link_session_mint() {
 	}
 	$user_id = ec_network_link_session_mint_user( $signed_out_at );
 	if ( ! $user_id ) {
-		if ( $prompt && function_exists( 'ec_users_login_url_with_redirect' ) ) {
+		if ( $prompt ) {
 			$resume = ec_network_link_session_mint_url( $return, $challenge );
 			wp_safe_redirect( ec_users_login_url_with_redirect( home_url( '/login/' ), $resume ) );
 		} else {
 			wp_safe_redirect( $return );
 		}
 		exit;
-	}
-	if ( ! function_exists( 'extrachill_users_create_browser_handoff_token' ) ) {
-		wp_die( 'Link Page sign-in is unavailable.', '', array( 'response' => 503 ) );
 	}
 	$token = extrachill_users_create_browser_handoff_token( $user_id, $return, $challenge );
 	wp_safe_redirect( ec_network_link_session_url( 'ec_link_session_finish' ) . '#handoff=' . rawurlencode( $token ) );
@@ -278,7 +275,7 @@ function ec_network_link_session_finish() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The shared service consumes a one-time token, then we verify the browser state cookie.
 	$token = sanitize_text_field( wp_unslash( $_POST['handoff'] ?? '' ) );
 	$state = sanitize_text_field( wp_unslash( $_COOKIE[ ec_network_link_session_state_cookie() ] ?? '' ) );
-	if ( ! preg_match( '/^[a-zA-Z0-9]{64}$/D', $token ) || ! function_exists( 'extrachill_users_consume_browser_handoff_token' ) || ! function_exists( 'extrachill_users_establish_browser_handoff_session' ) ) {
+	if ( ! preg_match( '/^[a-zA-Z0-9]{64}$/D', $token ) ) {
 		wp_die( 'Invalid Link Page sign-in token.', '', array( 'response' => 400 ) );
 	}
 	$payload = extrachill_users_consume_browser_handoff_token( $token );

@@ -42,7 +42,7 @@ function extrachill_events_artist_manager_url( int $artist_id = 0, string $tab =
 		return (string) extrachill_artist_platform_manager_url( max( 0, $artist_id ), $tab );
 	}
 
-	$base = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'artist' ) : '';
+	$base = (string) ec_get_site_url( 'artist' );
 	if ( '' === $base ) {
 		// The current site has no manager; never link to a wrong host.
 		return '';

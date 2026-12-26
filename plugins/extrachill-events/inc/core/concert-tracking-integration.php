@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @param string $timing   Event timing from the details block.
  */
 function ec_events_is_partner_rsvp( int $event_id, string $timing ): bool {
-	if ( 'upcoming' !== $timing || ! ec_is_events_site() || ! function_exists( 'ec_users_render_attendance_button' ) || ! class_exists( PartnerVenueEvents::class ) ) {
+	if ( 'upcoming' !== $timing || ! ec_is_events_site() || ! class_exists( PartnerVenueEvents::class ) ) {
 		return false;
 	}
 
@@ -63,7 +63,6 @@ function ec_events_is_partner_rsvp( int $event_id, string $timing ): bool {
  *
  * Guards:
  * - Only on events.extrachill.com (blog_id check)
- * - Graceful no-op if extrachill-users isn't active
  *
  * @hook data_machine_events_action_buttons
  * @param int    $post_id    Event post ID.
@@ -73,10 +72,6 @@ function ec_events_is_partner_rsvp( int $event_id, string $timing ): bool {
 function ec_events_render_attendance_button( $post_id, $ticket_url, $timing = '' ) {
 	unset( $ticket_url );
 	if ( ! ec_is_events_site() ) {
-		return;
-	}
-
-	if ( ! function_exists( 'ec_users_render_attendance_button' ) ) {
 		return;
 	}
 
@@ -100,7 +95,7 @@ function ec_events_render_attendance_button( $post_id, $ticket_url, $timing = ''
 		// Import-at-intent: once a logged-in visitor is at the point of marking
 		// "I Was There", surface the concert-history import path (setlist.fm /
 		// phish.net) right here rather than the buried /my-shows/ tab.
-		if ( is_user_logged_in() && function_exists( 'ec_users_render_import_nudge' ) ) {
+		if ( is_user_logged_in() ) {
 			ec_users_render_import_nudge();
 		}
 

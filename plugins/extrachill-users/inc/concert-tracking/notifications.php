@@ -346,7 +346,7 @@ function ec_users_deliver_show_reminder( $user_id, $event_id, $blog_id, $attempt
 				}
 			}
 
-			$result = function_exists( 'ec_send_email_queued' ) ? ec_send_email_queued(
+			$result = ec_send_email_queued(
 				array(
 					'to'        => $user->user_email,
 					'subject'   => $title,
@@ -359,7 +359,7 @@ function ec_users_deliver_show_reminder( $user_id, $event_id, $blog_id, $attempt
 						'cta_label'    => __( 'View the show', 'extrachill-users' ),
 					),
 				)
-			) : array();
+			);
 		} catch ( Throwable $exception ) {
 			$result = array();
 		}
@@ -662,19 +662,11 @@ function ec_users_resolve_stale_show_reminders() {
  * or unparseable row counts as 'upcoming' so an unknown event never
  * suppresses a live reminder.
  *
- * When the contract is not loaded yet (deploy order, Extra-Chill/extrachill#2713)
- * the timing is unknown, so it resolves to the same 'upcoming' passed as the
- * contract's `$unknown` state instead of fataling.
- *
  * @param int $event_id Event post ID.
  * @param int $blog_id  Blog ID the event lives on.
  * @return string 'upcoming' | 'ongoing' | 'past'
  */
 function ec_users_reminder_event_timing( int $event_id, int $blog_id ): string {
-	if ( ! function_exists( 'extrachill_events_get_event_timing' ) ) {
-		return 'upcoming';
-	}
-
 	return extrachill_events_get_event_timing( $event_id, $blog_id, 'upcoming' );
 }
 
@@ -801,17 +793,15 @@ function ec_users_render_show_email_details( array $details, bool $calendar = fa
  * Resolve the user's My Shows URL for milestone notifications.
  *
  * Prefers the community profile URL (where My Shows lives) and falls back to
- * the events site home when the profile linker is unavailable.
+ * the events site home when no profile URL resolves.
  *
  * @param int $user_id User ID.
  * @return string
  */
 function ec_users_my_shows_url( int $user_id ): string {
-	if ( function_exists( 'extrachill_get_user_community_profile_url' ) ) {
-		$url = (string) extrachill_get_user_community_profile_url( $user_id );
-		if ( '' !== $url ) {
-			return $url;
-		}
+	$url = (string) extrachill_get_user_community_profile_url( $user_id );
+	if ( '' !== $url ) {
+		return $url;
 	}
 
 	return (string) get_home_url( ec_get_blog_id( 'events' ), '/' );

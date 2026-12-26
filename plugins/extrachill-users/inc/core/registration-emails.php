@@ -19,13 +19,6 @@ use ExtraChill\Users\Teams\TeamOnboardingAdapter;
  * @return array The ec_send_email() result envelope.
  */
 function extrachill_send_registration_email( array $args ) {
-	if ( ! function_exists( 'ec_send_email' ) ) {
-		return array(
-			'success' => false,
-			'error'   => 'ec_send_email() is unavailable — extrachill-network mail layer not loaded.',
-		);
-	}
-
 	return ec_send_email( $args );
 }
 

@@ -73,5 +73,5 @@ function ec_get_shop_product_count_for_user( $user_id = null ) {
 	}
 
 	$user_artists = ec_get_artists_for_user( $user_id );
-	return function_exists( 'extrachill_shop_published_seller_product_count' ) ? extrachill_shop_published_seller_product_count( 'artist', $user_artists ) : 0;
+	return extrachill_shop_published_seller_product_count( 'artist', $user_artists );
 }

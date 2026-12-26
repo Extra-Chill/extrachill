@@ -210,20 +210,9 @@ function extrachill_welcome_email_fallback_maybe_schedule() {
 
 /**
  * Create login page on all network sites.
- *
- * Prefers ec_get_all_site_ids() for dynamic discovery of all active sites,
- * falling back to ec_get_blog_ids() if the multisite plugin is outdated.
  */
 function extrachill_users_create_login_pages_network() {
-	if ( function_exists( 'ec_get_all_site_ids' ) ) {
-		$site_ids = ec_get_all_site_ids();
-	} elseif ( function_exists( 'ec_get_blog_ids' ) ) {
-		$site_ids = array_values( ec_get_blog_ids() );
-	} else {
-		return;
-	}
-
-	foreach ( $site_ids as $blog_id ) {
+	foreach ( ec_get_all_site_ids() as $blog_id ) {
 		$blog_id = (int) $blog_id;
 
 		if ( ! get_blog_details( $blog_id ) ) {

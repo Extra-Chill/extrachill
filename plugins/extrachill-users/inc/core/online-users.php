@@ -57,13 +57,8 @@ function ec_record_user_activity() {
 
 	// The online-users count is owned + cached by the NetworkStats primitive
 	// (extrachill-network) in the community blog's transients. Bust just that
-	// metric so the next read reflects this activity. Guarded so a version
-	// skew during deploy (network plugin a version behind) never fatals. This
+	// metric so the next read reflects this activity. This
 	// runs at most once per user per throttle window, never per request.
-	if ( ! function_exists( 'ec_network_stats_forget' ) ) {
-		return;
-	}
-
 	ec_network_stats_forget( 'online_users', $community_blog_id );
 }
 add_action( 'wp', 'ec_record_user_activity' );

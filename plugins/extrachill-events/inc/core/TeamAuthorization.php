@@ -219,7 +219,7 @@ final class TeamAuthorization {
 		if ( $user_id < 1 || ! self::user_can( $user_id, self::ACCESS_CAPABILITY, $this->use_execution_principal ) ) {
 			return false;
 		}
-		return function_exists( 'ec_feature_available' ) && ec_feature_available( self::FEATURE, $user_id );
+		return ec_feature_available( self::FEATURE, $user_id );
 	}
 
 	/** Resolve the active execution principal, or null for a normal WordPress request. */
@@ -346,7 +346,7 @@ final class TeamAuthorization {
 			return $this->denied( 'promoter' );
 		}
 		if ( self::ACTION_ACCESS_PROMOTER === $action ) {
-			$has_feature = self::user_can( $user_id, self::ACCESS_CAPABILITY, $this->use_execution_principal ) && function_exists( 'ec_feature_available' ) && ec_feature_available( self::FEATURE, $user_id );
+			$has_feature = self::user_can( $user_id, self::ACCESS_CAPABILITY, $this->use_execution_principal ) && ec_feature_available( self::FEATURE, $user_id );
 			return $has_feature ? true : $this->denied( 'promoter' );
 		}
 		if ( ! $membership['is_owner'] ) {

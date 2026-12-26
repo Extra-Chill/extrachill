@@ -101,7 +101,7 @@ function extrachill_events_enqueue_calendar_styles() {
  * @return string Calendar markup with the Filter CTA labeled for analytics.
  */
 function extrachill_events_attach_calendar_analytics( string $html ): string {
-	if ( is_admin() || is_preview() || ! function_exists( 'extrachill_analytics_beacon_url' ) ) {
+	if ( is_admin() || is_preview() ) {
 		return $html;
 	}
 
@@ -110,13 +110,13 @@ function extrachill_events_attach_calendar_analytics( string $html ): string {
 		$asset = 'assets/js/calendar-analytics.js';
 		wp_enqueue_script( $handle, EXTRACHILL_EVENTS_PLUGIN_URL . $asset, array(), (string) filemtime( EXTRACHILL_EVENTS_PLUGIN_DIR . $asset ), true );
 		$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
-		$path        = function_exists( 'extrachill_analytics_normalize_route_path' ) ? extrachill_analytics_normalize_route_path( $request_uri ) : '';
+		$path        = extrachill_analytics_normalize_route_path( $request_uri );
 		wp_localize_script(
 			$handle,
 			'ecCalendarAnalytics',
 			array(
 				'endpoint' => extrachill_analytics_beacon_url( 'wp-abilities/v1/abilities/extrachill/track-calendar-query/run' ),
-				'route'    => '' !== $path && function_exists( 'extrachill_analytics_classify_current_route' ) ? extrachill_analytics_classify_current_route( $path ) : 'other',
+				'route'    => '' !== $path ? extrachill_analytics_classify_current_route( $path ) : 'other',
 			)
 		);
 	}

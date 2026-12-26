@@ -121,14 +121,13 @@ function extrachill_events_skip_network_genre_classification( $should_classify, 
 /**
  * Whether the genre projection can run on this site.
  *
- * Fails closed when the genre taxonomy is not registered (extrachill-network
- * predates the genre module) or the network term-identity resolver is absent.
+ * Fails closed when the genre taxonomy is not registered or the main site is
+ * unknown.
  *
  * @return bool
  */
 function extrachill_events_genre_sync_supported(): bool {
 	return taxonomy_exists( 'genre' )
-		&& function_exists( 'extrachill_network_resolve_term_identity' )
 		&& (int) ec_get_blog_id( 'main' ) > 0;
 }
 
@@ -208,7 +207,7 @@ function extrachill_events_resolve_artist_genres( array $events_artist_term_ids 
  * Resolve artist genres for local misses against the canonical main-site terms.
  *
  * One site switch for the whole batch: each miss is resolved by slug through
- * the network identity resolver (guarded) and the main-site term's `_genres`
+ * the network identity resolver and the main-site term's `_genres`
  * mirror is read while switched. Unresolvable terms stay absent from the
  * returned map.
  *
@@ -216,7 +215,7 @@ function extrachill_events_resolve_artist_genres( array $events_artist_term_ids 
  * @return array<int,string[]> Term ID => genre slugs for the terms that resolved.
  */
 function extrachill_events_bridge_artist_genres( array $term_ids ): array {
-	if ( empty( $term_ids ) || ! function_exists( 'extrachill_network_resolve_term_identity' ) ) {
+	if ( empty( $term_ids ) ) {
 		return array();
 	}
 
@@ -298,7 +297,7 @@ function extrachill_events_artist_term_slugs( array $term_ids ): array {
  * directly), and anything the projection cannot approve is skipped.
  *
  * Fails closed with a single logged warning when the genre taxonomy or the
- * network resolver is unavailable.
+ * main site is unavailable.
  *
  * @param int $post_id Event post ID.
  * @return string[] The genre slugs the event now projects (empty when unsupported).
@@ -312,7 +311,7 @@ function extrachill_events_sync_event_genres( int $post_id ): array {
 			do_action(
 				'datamachine_log',
 				'warning',
-				'Event genre sync unavailable: genre taxonomy or extrachill-network genre resolver is missing.',
+				'Event genre sync unavailable: genre taxonomy or main site is missing.',
 				array( 'post_id' => $post_id )
 			);
 		}
@@ -385,7 +384,7 @@ function extrachill_events_genre_term_ids_for_slugs( array $slugs, bool $ensure 
 			continue;
 		}
 
-		if ( ! $ensure || ! function_exists( 'extrachill_network_project_term' ) ) {
+		if ( ! $ensure ) {
 			$missing[] = $slug;
 			continue;
 		}

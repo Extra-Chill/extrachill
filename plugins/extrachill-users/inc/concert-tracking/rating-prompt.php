@@ -271,7 +271,7 @@ function ec_users_deliver_show_rating_prompt( $user_id, $event_id, $blog_id, $at
 	$event_id = (int) $event_id;
 	$blog_id  = (int) $blog_id;
 	$attempt  = (int) $attempt;
-	if ( $user_id <= 0 || $event_id <= 0 || $blog_id <= 0 || ! function_exists( 'ec_send_email_queued' ) ) {
+	if ( $user_id <= 0 || $event_id <= 0 || $blog_id <= 0 ) {
 		return;
 	}
 

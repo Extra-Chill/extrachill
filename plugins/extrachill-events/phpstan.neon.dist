@@ -31,4 +31,7 @@ parameters:
 		- ../extrachill-users/inc/core/email-typo.php
 		- ../extrachill-users/inc/core/abilities/user-settings.php
 		- ../extrachill-analytics/inc/core/events.php
+		- ../extrachill-analytics/inc/core/route-classifier.php
+		- ../extrachill-analytics/inc/core/assets.php
+		- ../extrachill-cache/inc/purge.php
 		- tests/phpstan-external-stubs.php

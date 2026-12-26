@@ -248,7 +248,7 @@ function ec_users_cancel_guest_show_reminder( int $user_id, array $pending ): vo
  * @param int $requested_at Pending mark generation.
  */
 function ec_users_deliver_guest_show_reminder( int $user_id, int $event_id, int $blog_id, int $requested_at ): void {
-	if ( ! function_exists( 'ec_send_email_queued' ) || ec_users_is_event_marked( $user_id, $event_id, $blog_id ) || ! ec_users_notification_emails_enabled( $user_id ) ) {
+	if ( ec_users_is_event_marked( $user_id, $event_id, $blog_id ) || ! ec_users_notification_emails_enabled( $user_id ) ) {
 		return;
 	}
 
@@ -301,19 +301,12 @@ function ec_users_deliver_guest_show_reminder( int $user_id, int $event_id, int 
  * handles the guest mark. The filter lets the composition (and tests) supply
  * the city.
  *
- * The contract call is guarded so a deploy that lands this plugin before the
- * extrachill-events / extrachill-network releases defining the contract cannot
- * fatal (Extra-Chill/extrachill#2713): the resolved city is null and the
- * filter still runs.
- *
  * @param int $event_id Event post ID.
  * @param int $blog_id  Events blog ID.
  * @return array{slug:string,name:string}|null
  */
 function ec_users_guest_attendance_digest_city( int $event_id, int $blog_id ): ?array {
-	$scene = function_exists( 'extrachill_events_event_scene_city' )
-		? extrachill_events_event_scene_city( $event_id, $blog_id )
-		: null;
+	$scene = extrachill_events_event_scene_city( $event_id, $blog_id );
 	$city  = ! is_array( $scene ) ? null : array(
 		'slug' => $scene['slug'],
 		'name' => $scene['name'],
@@ -415,7 +408,7 @@ function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id =
 	}
 
 	$resolve = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/resolve-account-by-email' ) : null;
-	if ( ! $resolve || ! function_exists( 'ec_send_email_queued' ) ) {
+	if ( ! $resolve ) {
 		return new WP_Error( 'guest_attendance_unavailable', __( 'Email check-in is temporarily unavailable.', 'extrachill-users' ), array( 'status' => 503 ) );
 	}
 
@@ -528,7 +521,7 @@ function ec_users_guest_attendance_request_digest( string $email, int $event_id,
  * @return string
  */
 function ec_users_guest_attendance_event_url( int $event_id, int $blog_id ): string {
-	return function_exists( 'extrachill_events_event_permalink' ) ? extrachill_events_event_permalink( $event_id, $blog_id ) : '';
+	return extrachill_events_event_permalink( $event_id, $blog_id );
 }
 
 /**
@@ -539,7 +532,7 @@ function ec_users_guest_attendance_event_url( int $event_id, int $blog_id ): str
  * @return string
  */
 function ec_users_guest_attendance_event_title( int $event_id, int $blog_id ): string {
-	return function_exists( 'extrachill_events_event_title' ) ? wp_strip_all_tags( extrachill_events_event_title( $event_id, $blog_id ) ) : '';
+	return wp_strip_all_tags( extrachill_events_event_title( $event_id, $blog_id ) );
 }
 
 /**

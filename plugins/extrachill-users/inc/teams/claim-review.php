@@ -59,9 +59,9 @@ function ec_users_team_claims_permission() {
  * @return string
  */
 function ec_users_team_claim_review_url( int $claim_id ): string {
-	$studio = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'studio' ) : '';
+	$studio = (string) ec_get_site_url( 'studio' );
 	if ( '' === $studio ) {
-		$blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'studio' ) : 0;
+		$blog_id = (int) ec_get_blog_id( 'studio' );
 		$studio  = $blog_id > 0 && is_multisite() ? get_home_url( $blog_id ) : home_url();
 	}
 	$url = add_query_arg(

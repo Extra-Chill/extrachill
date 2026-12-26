@@ -305,8 +305,7 @@ final class PartnerVenueEvents {
 			}
 		}
 
-		$network = function_exists( 'ec_get_allowed_redirect_hosts' ) ? (array) ec_get_allowed_redirect_hosts() : array();
-		return in_array( $host, array_map( 'strtolower', $network ), true );
+		return in_array( $host, array_map( 'strtolower', (array) ec_get_allowed_redirect_hosts() ), true );
 	}
 
 	/**
@@ -506,8 +505,7 @@ final class PartnerVenueEvents {
 	 * @return mixed|null
 	 */
 	private static function execute( string $name, array $input ) {
-		$abilities = function_exists( 'wp_get_abilities' ) ? wp_get_abilities() : array();
-		$ability   = $abilities[ $name ] ?? null;
+		$ability = wp_get_abilities()[ $name ] ?? null;
 		if ( null === $ability ) {
 			return null;
 		}

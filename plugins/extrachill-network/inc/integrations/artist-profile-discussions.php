@@ -93,9 +93,7 @@ function extrachill_network_get_artist_discussions( $artist_id, $artist_term_id 
 		return $empty;
 	}
 
-	if ( function_exists( 'extrachill_community_artist_discussions' ) ) {
-		$memo[ $key ] = extrachill_community_artist_discussions( $slug ) ?? $empty;
-	}
+	$memo[ $key ] = extrachill_community_artist_discussions( $slug ) ?? $empty;
 
 	return $memo[ $key ];
 }

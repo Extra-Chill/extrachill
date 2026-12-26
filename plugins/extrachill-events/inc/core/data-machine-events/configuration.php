@@ -30,10 +30,6 @@ add_filter( 'data_machine_events_events_blog_id', 'extrachill_events_configure_e
 function extrachill_events_configure_import_author( int $author_id, array $handler_config, $engine ): int {
 	unset( $handler_config, $engine );
 
-	if ( ! function_exists( 'ec_get_network_bot_user_id' ) ) {
-		return $author_id;
-	}
-
 	$bot_user_id = (int) ec_get_network_bot_user_id();
 	return $bot_user_id > 0 ? $bot_user_id : $author_id;
 }

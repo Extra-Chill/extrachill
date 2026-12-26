@@ -12,6 +12,12 @@ require_once dirname( __DIR__ ) . '/support/fixtures.php';
 
 class Test_Moderation_Session_Revocation extends WP_UnitTestCase {
 
+	/** Moderation reaches the canonical Artist and Link Pages sites. */
+	public static function wpSetUpBeforeClass(): void {
+		ec_users_tests_ensure_site( (int) ec_get_blog_id( 'artist' ) );
+		ec_users_tests_ensure_site( EC_BLOG_ID_LINK_PAGES );
+	}
+
 	/**
 	 * Ensure the optional native-auth integration can be exercised safely.
 	 */
@@ -21,14 +27,6 @@ class Test_Moderation_Session_Revocation extends WP_UnitTestCase {
 		if ( function_exists( 'wp_native_auth_install_refresh_tokens_table' ) ) {
 			wp_native_auth_install_refresh_tokens_table();
 		}
-	}
-
-	/**
-	 * Guard against leaking storage-cutover overrides between tests.
-	 */
-	public function tear_down(): void {
-		unset( $GLOBALS['test_link_page_storage_blog_id'], $GLOBALS['test_link_page_post_type'] );
-		parent::tear_down();
 	}
 
 	/**
@@ -55,63 +53,13 @@ class Test_Moderation_Session_Revocation extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Owned artist profiles and link pages are hidden across the network.
+	 * Owned artist profiles, and their Link Pages on the dedicated storage site, are hidden across the network.
 	 */
 	public function test_moderation_hides_owned_artist_content_cross_site(): void {
-		if ( ! function_exists( 'ec_get_blog_id' ) ) {
-			$this->markTestSkipped( 'The canonical artist-site map is unavailable.' );
-		}
-
-		$user_id        = self::factory()->user->create();
-		$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-		if ( $artist_blog_id <= 0 ) {
-			$this->markTestSkipped( 'The canonical artist site is unavailable.' );
-		}
-
-		$this->install_link_page_storage_stubs();
-
-		switch_to_blog( $artist_blog_id );
-		register_post_type( 'artist_profile', array( 'public' => true ) );
-		register_post_type( 'ec_link_page', array( 'public' => true ) );
-		$artist_id = self::factory()->post->create( array( 'post_type' => 'artist_profile' ) );
-		$link_id   = self::factory()->post->create( array( 'post_type' => 'ec_link_page' ) );
-		update_post_meta( $link_id, '_ec_link_page_owner_reference', 'post:' . $artist_blog_id . ':artist_profile:' . $artist_id );
-		restore_current_blog();
-		ec_users_tests_set_user_artists( $user_id, array( $artist_id ) );
-
-		$origin  = get_current_blog_id();
-		$objects = extrachill_users_get_owned_artist_platform_objects( $user_id );
-		$this->assertContains( array( 'type' => 'post', 'blog_id' => $artist_blog_id, 'object_id' => $artist_id, 'post_type' => 'artist_profile' ), $objects );
-		$this->assertSame( $origin, get_current_blog_id() );
-
-		$result = extrachill_users_apply_moderation_action( $user_id, array( 'reason_key' => 'spam' ) );
-
-		$this->assertNotWPError( $result );
-		switch_to_blog( $artist_blog_id );
-		$this->assertSame( 'draft', get_post_status( $artist_id ) );
-		$this->assertSame( 'draft', get_post_status( $link_id ) );
-		restore_current_blog();
-	}
-
-	/**
-	 * Owned link pages are hidden through the storage helper when the Link
-	 * Page storage cutover has moved them to a dedicated site under the
-	 * `ec_link_page` post type, distinct from the artist blog.
-	 */
-	public function test_moderation_hides_owned_link_pages_from_dedicated_storage_site(): void {
-		if ( ! function_exists( 'ec_get_blog_id' ) ) {
-			$this->markTestSkipped( 'The canonical artist-site map is unavailable.' );
-		}
-
-		$this->install_link_page_storage_stubs();
-
 		$user_id         = self::factory()->user->create();
 		$artist_blog_id  = (int) ec_get_blog_id( 'artist' );
-		$storage_blog_id = $this->get_dedicated_link_page_storage_blog();
-
-		if ( $artist_blog_id <= 0 || null === $storage_blog_id ) {
-			$this->markTestSkipped( 'The canonical artist site or a dedicated storage blog is unavailable.' );
-		}
+		$storage_blog_id = ec_get_link_page_storage_blog_id();
+		$this->assertSame( EC_BLOG_ID_LINK_PAGES, $storage_blog_id );
 
 		switch_to_blog( $artist_blog_id );
 		register_post_type( 'artist_profile', array( 'public' => true ) );
@@ -119,148 +67,44 @@ class Test_Moderation_Session_Revocation extends WP_UnitTestCase {
 		restore_current_blog();
 
 		switch_to_blog( $storage_blog_id );
-		register_post_type( 'ec_link_page', array( 'public' => true ) );
-		$link_id = self::factory()->post->create( array( 'post_type' => 'ec_link_page' ) );
-		update_post_meta( $link_id, '_ec_link_page_owner_reference', 'post:' . $artist_blog_id . ':artist_profile:' . $artist_id );
+		if ( ! post_type_exists( ec_link_page_post_type() ) ) {
+			register_post_type( ec_link_page_post_type(), array( 'public' => true ) );
+		}
+		$link_id = self::factory()->post->create( array( 'post_type' => ec_link_page_post_type() ) );
+		update_post_meta( $link_id, EC_LINK_PAGE_OWNER_META_KEY, 'post:' . $artist_blog_id . ':artist_profile:' . $artist_id );
 		restore_current_blog();
 
 		ec_users_tests_set_user_artists( $user_id, array( $artist_id ) );
 
-		$GLOBALS['test_link_page_storage_blog_id'] = $storage_blog_id;
-		$GLOBALS['test_link_page_post_type']       = 'ec_link_page';
+		$origin = get_current_blog_id();
+		$this->assertSame(
+			array(
+				array(
+					'type'      => 'post',
+					'blog_id'   => $artist_blog_id,
+					'object_id' => $artist_id,
+					'post_type' => 'artist_profile',
+				),
+				array(
+					'type'      => 'post',
+					'blog_id'   => $storage_blog_id,
+					'object_id' => $link_id,
+					'post_type' => 'ec_link_page',
+				),
+			),
+			extrachill_users_get_owned_artist_platform_objects( $user_id )
+		);
+		$this->assertSame( $origin, get_current_blog_id() );
 
-		$result = extrachill_users_apply_moderation_action( $user_id, array( 'reason_key' => 'spam' ) );
-
-		$this->assertNotWPError( $result );
+		$this->assertNotWPError( extrachill_users_apply_moderation_action( $user_id, array( 'reason_key' => 'spam' ) ) );
 
 		switch_to_blog( $artist_blog_id );
 		$this->assertSame( 'draft', get_post_status( $artist_id ), 'The artist profile was not hidden.' );
 		restore_current_blog();
 
 		switch_to_blog( $storage_blog_id );
-		$this->assertSame( 'draft', get_post_status( $link_id ), 'The dedicated-site link page was not hidden.' );
+		$this->assertSame( 'draft', get_post_status( $link_id ), 'The Link Page was not hidden.' );
 		restore_current_blog();
-	}
-
-	/**
-	 * Create (or reuse) a dedicated blog simulating post-cutover Link Page
-	 * storage, distinct from the artist blog.
-	 *
-	 * @return int|null Blog ID, or null when multisite blog creation is
-	 *                   unavailable.
-	 */
-	private function get_dedicated_link_page_storage_blog(): ?int {
-		if ( ! is_multisite() || ! function_exists( 'wpmu_create_blog' ) ) {
-			return null;
-		}
-
-		$domain   = 'linkpagestoragetest.example.org';
-		$existing = get_sites(
-			array(
-				'domain' => $domain,
-				'path'   => '/',
-				'number' => 1,
-				'fields' => 'ids',
-			)
-		);
-
-		if ( ! empty( $existing ) ) {
-			return (int) reset( $existing );
-		}
-
-		$blog_id = wpmu_create_blog( $domain, '/', 'Link Page Storage Test', 1, array( 'public' => 1 ), 1 );
-
-		return is_wp_error( $blog_id ) ? null : (int) $blog_id;
-	}
-
-	/**
-	 * Define the Link Page runtime functions that moderation guards on with
-	 * function_exists(), for the (common) case where extrachill-link-pages is
-	 * not loaded in this test process.
-	 *
-	 * With no $GLOBALS overrides set, these stubs reproduce today's
-	 * fallback behavior exactly (storage blog resolves to the artist blog,
-	 * post type resolves to `ec_link_page`), so installing them never
-	 * changes the outcome of the legacy-storage test above — the two tests
-	 * are safe regardless of PHPUnit execution order.
-	 */
-	private function install_link_page_storage_stubs(): void {
-		// PHP allows a function declaration inside a conditional to define
-		// that function globally, exactly once, the first time this branch
-		// executes — no eval() needed.
-		if ( ! function_exists( 'ec_get_link_page_storage_blog_id' ) ) {
-			function ec_get_link_page_storage_blog_id() {
-				if ( isset( $GLOBALS['test_link_page_storage_blog_id'] ) ) {
-					return (int) $GLOBALS['test_link_page_storage_blog_id'];
-				}
-
-				return function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'artist' ) : 0;
-			}
-		}
-
-		if ( ! function_exists( 'ec_link_page_post_type' ) ) {
-			function ec_link_page_post_type( $blog_id = null ) {
-				unset( $blog_id );
-
-				return $GLOBALS['test_link_page_post_type'] ?? 'ec_link_page';
-			}
-		}
-
-		if ( ! function_exists( 'ec_format_link_page_owner_reference' ) ) {
-			function ec_format_link_page_owner_reference( $owner ) {
-				return sprintf( '%s:%d:%s:%d', $owner['kind'], $owner['blog_id'], $owner['subtype'], $owner['object_id'] );
-			}
-		}
-
-		if ( ! function_exists( 'ec_get_link_page_id_for_owner' ) ) {
-			function ec_get_link_page_id_for_owner( $owner, $allowed_link_pages = array() ) {
-				unset( $allowed_link_pages );
-
-				return ec_with_link_page_storage_blog(
-					static function () use ( $owner ) {
-						$ids = get_posts(
-							array(
-								'post_type'      => ec_link_page_post_type(),
-								'post_status'    => 'any',
-								'posts_per_page' => 1,
-								'fields'         => 'ids',
-								'meta_key'       => '_ec_link_page_owner_reference',
-								'meta_value'     => $owner,
-							)
-						);
-
-						return $ids ? (int) $ids[0] : 0;
-					}
-				);
-			}
-		}
-
-		if ( ! function_exists( 'ec_with_link_page_storage_blog' ) ) {
-			function ec_with_link_page_storage_blog( $callback ) {
-				if ( ! is_callable( $callback ) ) {
-					return new WP_Error( 'invalid_link_page_storage_callback', 'The Link Page storage callback is invalid.' );
-				}
-
-				$storage_blog_id = ec_get_link_page_storage_blog_id();
-				if ( ! $storage_blog_id ) {
-					return new WP_Error( 'link_page_storage_unavailable', 'The canonical Link Page storage blog is unavailable.' );
-				}
-
-				$entry_blog_id = get_current_blog_id();
-				$switched      = $entry_blog_id !== $storage_blog_id;
-				if ( $switched ) {
-					switch_to_blog( $storage_blog_id );
-				}
-
-				try {
-					return call_user_func( $callback, $storage_blog_id );
-				} finally {
-					if ( $switched ) {
-						restore_current_blog();
-					}
-				}
-			}
-		}
 	}
 
 	/**
