@@ -91,7 +91,7 @@ function extrachill_events_guest_rsvp( int $event_id, string $email, array $attr
 		return new WP_Error( 'guest_rsvp_unavailable', __( 'Guest RSVP is not available for this event.', 'extrachill-events' ), array( 'status' => 403 ) );
 	}
 
-	if ( function_exists( 'ec_users_get_event_timing' ) && 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
+	if ( 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
 		return new WP_Error( 'guest_rsvp_closed', __( 'This event has already happened.', 'extrachill-events' ), array( 'status' => 410 ) );
 	}
 
@@ -110,7 +110,7 @@ function extrachill_events_guest_rsvp( int $event_id, string $email, array $attr
 	}
 
 	$resolve = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/resolve-account-by-email' ) : null;
-	if ( ! $resolve || ! function_exists( 'ec_users_mark_event' ) ) {
+	if ( ! $resolve ) {
 		return new WP_Error( 'guest_rsvp_unavailable', __( 'Guest RSVP is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
 	}
 
@@ -249,7 +249,7 @@ function extrachill_events_claim_guest_list_pass( int $event_id, int $user_id, s
 		return new WP_Error( 'guest_list_unavailable', __( 'This event has no guest list.', 'extrachill-events' ), array( 'status' => 403 ) );
 	}
 
-	if ( function_exists( 'ec_users_get_event_timing' ) && 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
+	if ( 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
 		return new WP_Error( 'guest_rsvp_closed', __( 'This event has already happened.', 'extrachill-events' ), array( 'status' => 410 ) );
 	}
 
@@ -258,7 +258,7 @@ function extrachill_events_claim_guest_list_pass( int $event_id, int $user_id, s
 		return $claim_error;
 	}
 
-	if ( ! class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) || ! function_exists( 'ec_users_mark_event' ) ) {
+	if ( ! class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ) {
 		return new WP_Error( 'guest_list_unavailable', __( 'The guest list is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
 	}
 
@@ -384,7 +384,7 @@ function extrachill_events_issue_guest_list_pass( int $event_id, string $passwor
 		return new WP_Error( 'guest_list_unavailable', __( 'This event has no guest list.', 'extrachill-events' ), array( 'status' => 403 ) );
 	}
 
-	if ( function_exists( 'ec_users_get_event_timing' ) && 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
+	if ( 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
 		return new WP_Error( 'guest_rsvp_closed', __( 'This event has already happened.', 'extrachill-events' ), array( 'status' => 410 ) );
 	}
 
@@ -415,7 +415,7 @@ function extrachill_events_issue_guest_list_pass( int $event_id, string $passwor
 		return extrachill_events_guest_list_full_error();
 	}
 
-	if ( $capacity > 0 && function_exists( 'extrachill_cache_purge_post' ) ) {
+	if ( $capacity > 0 ) {
 		extrachill_cache_purge_post( $event_id );
 	}
 
@@ -488,7 +488,7 @@ function extrachill_events_add_guest_list_name( int $event_id, string $name, str
 		return new WP_Error( 'guest_list_unavailable', __( 'Turn on the guest list and save before adding names.', 'extrachill-events' ), array( 'status' => 409 ) );
 	}
 
-	if ( function_exists( 'ec_users_get_event_timing' ) && 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
+	if ( 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
 		return new WP_Error( 'guest_rsvp_closed', __( 'This event has already happened.', 'extrachill-events' ), array( 'status' => 410 ) );
 	}
 
@@ -515,9 +515,7 @@ function extrachill_events_add_guest_list_name( int $event_id, string $name, str
 		return extrachill_events_guest_list_full_error();
 	}
 
-	if ( function_exists( 'extrachill_cache_purge_post' ) ) {
-		extrachill_cache_purge_post( $event_id );
-	}
+	extrachill_cache_purge_post( $event_id );
 
 	$code    = (string) $pass['code'];
 	$emailed = '' !== $email && extrachill_events_send_guest_list_pass_email( $event_id, $email, $code, $name );
@@ -603,9 +601,7 @@ function extrachill_events_add_door_walk_up( int $event_id, string $name, int $s
 	\ExtraChillEvents\Core\RsvpPassesTable::mark_walk_up( $event_id, $code );
 	$redeemed = \ExtraChillEvents\Core\RsvpPassesTable::redeem_for_event( $pass, $event_id, $staff_user_id );
 
-	if ( function_exists( 'extrachill_cache_purge_post' ) ) {
-		extrachill_cache_purge_post( $event_id );
-	}
+	extrachill_cache_purge_post( $event_id );
 
 	$counts = extrachill_events_get_guest_list_counts( $event_id );
 
@@ -760,9 +756,7 @@ function extrachill_events_add_guest_list_name_with_plus_ones( int $event_id, st
 			foreach ( $issued as $code ) {
 				\ExtraChillEvents\Core\RsvpPassesTable::revoke_by_code( $event_id, $code );
 			}
-			if ( function_exists( 'extrachill_cache_purge_post' ) ) {
-				extrachill_cache_purge_post( $event_id );
-			}
+			extrachill_cache_purge_post( $event_id );
 			return $pass;
 		}
 		$issued[]    = (string) $pass['code'];
@@ -803,9 +797,7 @@ function extrachill_events_remove_guest_list_name( int $event_id, string $code )
 		return new WP_Error( 'guest_not_removable', __( 'That guest is not on this list, or has already checked in.', 'extrachill-events' ), array( 'status' => 404 ) );
 	}
 
-	if ( function_exists( 'extrachill_cache_purge_post' ) ) {
-		extrachill_cache_purge_post( $event_id );
-	}
+	extrachill_cache_purge_post( $event_id );
 
 	$counts = extrachill_events_get_guest_list_counts( $event_id );
 	return array(
@@ -853,7 +845,7 @@ function extrachill_events_rename_guest_list_passes( int $event_id, array $names
 		$renamed[ $code ] = $name;
 	}
 
-	if ( $renamed && function_exists( 'extrachill_cache_purge_post' ) ) {
+	if ( $renamed ) {
 		extrachill_cache_purge_post( $event_id );
 	}
 
@@ -879,7 +871,7 @@ function extrachill_events_rename_guest_list_passes( int $event_id, array $names
  */
 function extrachill_events_send_guest_list_pass_email( int $event_id, string $email, string $code, string $name = '', string $subject = '' ): bool {
 	$post = get_post( $event_id );
-	if ( ! $post || ! function_exists( 'ec_send_email_queued' ) ) {
+	if ( ! $post ) {
 		return false;
 	}
 

@@ -89,6 +89,7 @@
 			<file>tests/Unit/SingleEvent/EventCommentsTest.php</file>
 			<file>tests/Unit/SingleEvent/EventDigestOfferTest.php</file>
 			<file>tests/Unit/SingleEventNetworkBridgeTest.php</file>
+			<file>tests/Unit/SingleEvent/RecurringHubLinkTest.php</file>
 			<file>tests/Unit/Templates/CalendarEmptyFallbackTest.php</file>
 			<file>tests/Unit/Abilities/CommerceSellerAbilitiesTest.php</file>
 			<file>tests/Unit/Abilities/TicketAbilitiesTest.php</file>

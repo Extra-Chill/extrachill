@@ -19,9 +19,6 @@ defined( 'ABSPATH' ) || exit;
  * @return string
  */
 function extrachill_events_seller_storefront_url( string $type, int $term_id, string $slug ): string {
-	if ( ! function_exists( 'ec_shop_seller_has_products' ) || ! function_exists( 'ec_get_shop_storefront_url' ) ) {
-		return '';
-	}
 	$seller = array(
 		'type' => $type,
 		'id'   => $term_id,

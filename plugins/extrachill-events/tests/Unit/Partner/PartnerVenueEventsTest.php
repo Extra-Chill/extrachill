@@ -18,7 +18,7 @@ require_once dirname( __DIR__, 2 ) . '/Support/GuestListFixtures.php';
 /**
  * Four real shows at one venue: an outside seller, first-party checkout, a cancelled show and a sold-out one.
  *
- * Only `extrachill/event-schema` is supplied here: extrachill-seo owns it and does not run in this sandbox.
+ * Only `extrachill/event-schema` is supplied here: extrachill-seo owns it and only its recurring-event window loads in this sandbox.
  */
 final class PartnerVenueEventsTest extends WP_UnitTestCase {
 	use GuestListFixtures {

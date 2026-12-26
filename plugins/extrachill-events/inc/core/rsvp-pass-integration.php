@@ -125,7 +125,7 @@ add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_rsvp
 function extrachill_events_get_door_list_rows( int $event_id ): array {
 	$perk_enabled = extrachill_events_perk_enabled( $event_id );
 
-	$attendees = function_exists( 'ec_users_get_event_attendees_full' ) ? (array) ec_users_get_event_attendees_full( $event_id ) : array();
+	$attendees = (array) ec_users_get_event_attendees_full( $event_id );
 	// Turning the guest list off closes it to new names; everyone already
 	// holding a pass stays on the door and checks in (extrachill#2386).
 	$passes = class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ? \ExtraChillEvents\Core\RsvpPassesTable::list_for_event( $event_id ) : array();
@@ -219,7 +219,7 @@ function extrachill_events_enqueue_rsvp_pass_assets() {
 	$gated      = $post_id && extrachill_events_guest_list_is_gated( $post_id );
 	$guest_form = ! $is_verify_page && ! $gated && ! is_user_logged_in();
 	$claim_form = $is_guest_list && $post_id && extrachill_events_guest_list_accepts_claims( $post_id );
-	if ( ( $guest_form || $claim_form ) && function_exists( 'ec_enqueue_turnstile_script' ) ) {
+	if ( $guest_form || $claim_form ) {
 		ec_enqueue_turnstile_script();
 	}
 }

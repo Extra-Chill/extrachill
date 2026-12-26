@@ -74,11 +74,7 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 	?>
 </p>
 <?php if ( ! empty( $guest_form ) && ! $guest_list_full ) : ?>
-	<?php
-	if ( function_exists( 'ec_users_enqueue_email_typo_hint' ) ) {
-		ec_users_enqueue_email_typo_hint();
-	}
-	?>
+	<?php ec_users_enqueue_email_typo_hint(); ?>
 <form
 	id="ec-rsvp-guest-<?php echo esc_attr( (string) $event_id ); ?>"
 	class="ec-rsvp-guest"
@@ -108,11 +104,7 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 		data-wp-bind--disabled="context.done"
 	>
 	<?php endif; ?>
-	<?php
-	if ( function_exists( 'ec_render_turnstile_widget' ) ) {
-		echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
-	}
-	?>
+	<?php echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) ); ?>
 	<button type="submit" class="button-secondary button-medium" data-wp-bind--disabled="context.busy" data-wp-bind--hidden="context.done"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
 	<p class="ec-rsvp-guest__note"><?php esc_html_e( "We'll email your pass and a link to set up your free Extra Chill account.", 'extrachill-events' ); ?></p>
 	<div class="notice ec-rsvp-guest__status" role="status" hidden data-wp-bind--hidden="!context.message" data-wp-class--notice-success="context.success" data-wp-class--notice-error="context.error" data-wp-text="context.message"></div>

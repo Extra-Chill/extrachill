@@ -60,9 +60,7 @@ function extrachill_events_priority_boost_target_grant(): ?array {
 	$target_host    = $target_url ? wp_parse_url( $target_url, PHP_URL_HOST ) : '';
 	$keys           = defined( 'EXTRACHILL_EVENTS_PRIORITY_BOOST_SERVICE_ASSERTION_KEYS' )
 		? constant( 'EXTRACHILL_EVENTS_PRIORITY_BOOST_SERVICE_ASSERTION_KEYS' )
-		: ( function_exists( 'ec_cross_site_service_assertion_service_keys' )
-			? ec_cross_site_service_assertion_service_keys( EXTRACHILL_EVENTS_PRIORITY_BOOST_SERVICE_ID )['keys']
-			: array() );
+		: ec_cross_site_service_assertion_service_keys( EXTRACHILL_EVENTS_PRIORITY_BOOST_SERVICE_ID )['keys'];
 
 	/**
 	 * Filters deployment-provided priority boost assertion keys.
@@ -105,6 +103,5 @@ add_filter( 'ec_cross_site_service_assertion_target_grants', 'extrachill_events_
  * against the target grant registered above.
  */
 function extrachill_events_priority_boost_has_verified_service_authority(): bool {
-	return function_exists( 'ec_cross_site_request_has_service_grant' )
-		&& ec_cross_site_request_has_service_grant( EXTRACHILL_EVENTS_PRIORITY_BOOST_SERVICE_ID, EXTRACHILL_EVENTS_PRIORITY_BOOST_SERVICE_SCOPE );
+	return ec_cross_site_request_has_service_grant( EXTRACHILL_EVENTS_PRIORITY_BOOST_SERVICE_ID, EXTRACHILL_EVENTS_PRIORITY_BOOST_SERVICE_SCOPE );
 }

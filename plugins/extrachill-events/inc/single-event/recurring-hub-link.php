@@ -23,9 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 function ec_events_recurring_hub_link( $post_id, $ticket_url = '', $timing = '' ) {
 	unset( $ticket_url, $timing );
 
-	if ( ! is_singular( 'data_machine_events' )
-		|| ! function_exists( 'ExtraChill\\SEO\\Core\\ec_seo_recurring_event_group' )
-		|| ! function_exists( 'ExtraChill\\SEO\\Core\\ec_seo_recurring_event_limit' ) ) {
+	if ( ! is_singular( 'data_machine_events' ) ) {
 		return;
 	}
 

@@ -61,6 +61,12 @@
             "activate": false
           },
           {
+            "source": "../extrachill-seo",
+            "slug": "extrachill-seo",
+            "pluginFile": "extrachill-seo/inc/core/recurring-events.php",
+            "activate": false
+          },
+          {
             "source": "../extrachill-blog",
             "slug": "extrachill-blog",
             "pluginFile": "extrachill-blog/contract.php",

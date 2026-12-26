@@ -48,29 +48,27 @@ add_action( 'deleted_post_meta', 'extrachill_events_purge_ticket_offer_cache', 2
  */
 function extrachill_events_purge_offer_listing_cache( $post_id ): void {
 	$post_id = (int) $post_id;
-	if ( $post_id < 1 || ! function_exists( 'ec_get_blog_id' ) || get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) || 'data_machine_events' !== get_post_type( $post_id ) ) {
+	if ( $post_id < 1 || get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) || 'data_machine_events' !== get_post_type( $post_id ) ) {
 		return;
 	}
 
 	$owners      = extrachill_events_offer_listing_owners( $post_id );
 	$artist_blog = (int) ec_get_blog_id( 'artist' );
-	if ( $artist_blog > 0 && $owners['profiles'] && function_exists( 'extrachill_cache_delete_url' ) ) {
+	if ( $artist_blog > 0 && $owners['profiles'] ) {
 		foreach ( $owners['profiles'] as $url ) {
 			extrachill_cache_delete_url( $url, $artist_blog );
 		}
 	}
 
-	if ( function_exists( 'ec_get_link_page_id_for_owner' ) && function_exists( 'ec_with_link_page_storage_blog' ) ) {
-		foreach ( $owners['references'] as $reference ) {
-			$link_page_id = ec_get_link_page_id_for_owner( $reference );
-			if ( is_int( $link_page_id ) && $link_page_id > 0 ) {
-				// Link Pages own their public URLs (including tabs) on their storage site.
-				ec_with_link_page_storage_blog(
-					static function () use ( $link_page_id ) {
-						do_action( 'extrachill_cache_purge_post', $link_page_id );
-					}
-				);
-			}
+	foreach ( $owners['references'] as $reference ) {
+		$link_page_id = ec_get_link_page_id_for_owner( $reference );
+		if ( is_int( $link_page_id ) && $link_page_id > 0 ) {
+			// Link Pages own their public URLs (including tabs) on their storage site.
+			ec_with_link_page_storage_blog(
+				static function () use ( $link_page_id ) {
+					do_action( 'extrachill_cache_purge_post', $link_page_id );
+				}
+			);
 		}
 	}
 }
@@ -104,7 +102,7 @@ function extrachill_events_offer_listing_owners( int $event_id ): array {
 				$owners['references'][] = sprintf( 'term:%d:%s:%d', $events_blog, $taxonomy, (int) $term->term_id );
 				continue;
 			}
-			if ( $main_blog < 1 || $artist_blog < 1 || ! function_exists( 'ec_artist_events_mapping_claims' ) ) {
+			if ( $main_blog < 1 || $artist_blog < 1 ) {
 				continue;
 			}
 			$claims = ec_artist_events_mapping_claims( (int) $term->term_id );
@@ -132,7 +130,7 @@ function extrachill_events_offer_listing_owners( int $event_id ): array {
  * @param string    $meta_key Changed metadata key.
  */
 function extrachill_events_purge_artist_links_archive_cache( $meta_ids, $term_id, $meta_key ): void {
-	if ( ! in_array( $meta_key, array( 'links', 'instagram' ), true ) || ! function_exists( 'extrachill_cache_delete_url' ) ) {
+	if ( ! in_array( $meta_key, array( 'links', 'instagram' ), true ) ) {
 		return;
 	}
 
@@ -147,10 +145,6 @@ add_action( 'deleted_term_meta', 'extrachill_events_purge_artist_links_archive_c
 
 /** Purge the public venue archive after its booking form configuration changes. */
 function extrachill_events_purge_booking_archive_cache( $venue_term_id ) {
-	if ( ! function_exists( 'extrachill_cache_delete_url' ) ) {
-		return;
-	}
-
 	$venue_url = get_term_link( absint( $venue_term_id ), 'venue' );
 	if ( ! is_wp_error( $venue_url ) ) {
 		extrachill_cache_delete_url( $venue_url ); // Defaults to the current blog.
