@@ -108,10 +108,6 @@ function extrachill_docs_submit_feedback( $input ) {
 		return new WP_Error( 'docs_feedback_invalid_email', __( 'Enter a valid email address or leave it blank.', 'extrachill-docs' ), array( 'status' => 400 ) );
 	}
 
-	if ( ! function_exists( 'ec_verify_turnstile_response' ) ) {
-		return new WP_Error( 'docs_feedback_turnstile_unavailable', __( 'Security verification is unavailable. Please try again later.', 'extrachill-docs' ), array( 'status' => 503 ) );
-	}
-
 	if ( ! extrachill_docs_feedback_allow_attempt( $user->ID ) ) {
 		return new WP_Error( 'docs_feedback_rate_limited', __( 'Too many feedback attempts. Please try again later.', 'extrachill-docs' ), array( 'status' => 429 ) );
 	}
@@ -145,7 +141,7 @@ function extrachill_docs_deliver_feedback( $post, $message, $user, $email ) {
 	$headers = array( 'Content-Type: text/plain; charset=UTF-8' );
 	if ( $user->ID ) {
 		$name    = sanitize_text_field( $user->display_name );
-		$profile = esc_url_raw( function_exists( 'extrachill_get_user_profile_url' ) ? extrachill_get_user_profile_url( $user->ID ) : get_author_posts_url( $user->ID ) );
+		$profile = esc_url_raw( extrachill_get_user_profile_url( $user->ID ) );
 		$body   .= "From: {$name}\nProfile: {$profile}\n";
 	}
 	if ( '' !== $email ) {
@@ -172,7 +168,7 @@ function extrachill_docs_deliver_feedback( $post, $message, $user, $email ) {
 			'reply'   => ! $user->ID && '' !== $email,
 		)
 	);
-	if ( $notice && function_exists( 'ec_users_queue_team_notice' ) && true === ec_users_queue_team_notice( $notice + array( 'email' => $mail ) ) ) {
+	if ( true === ec_users_queue_team_notice( $notice + array( 'email' => $mail ) ) ) {
 		return array( 'success' => true );
 	}
 
@@ -192,15 +188,8 @@ function extrachill_docs_deliver_feedback( $post, $message, $user, $email ) {
  * @param array $report title, url, user_id, name, profile, message, and reply
  *                      (whether a guest left an address).
  * @return array Notice for ec_users_queue_team_notice(), without its email.
- *               Empty when extrachill-users can't make the report safe to post.
  */
 function extrachill_docs_feedback_notice( array $report ) {
-	if ( ! function_exists( 'ec_users_team_dispatch_neutralize' )
-		|| ! function_exists( 'ec_users_team_dispatch_redact_emails' )
-		|| ! function_exists( 'ec_users_team_dispatch_untrusted_block' ) ) {
-		return array();
-	}
-
 	$is_member = $report['user_id'] > 0;
 	$title     = html_entity_decode( $report['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	$untrusted = $is_member ? "Display name: {$report['name']}\n\n{$report['message']}" : $report['message'];
