@@ -94,6 +94,8 @@ jobs:
         run: php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
       - name: PHPUnit suite coverage check
         run: php plugins/extrachill-network/tests/phpunit-suite-coverage-smoke.php
+      - name: REST route ownership check
+        run: php plugins/extrachill-network/tests/rest-route-ownership-smoke.php
       # Reads the title from the API, so a re-run sees an edited one.
       - name: PR title releases the code it ships
         if: ${{ github.event_name == 'pull_request' }}

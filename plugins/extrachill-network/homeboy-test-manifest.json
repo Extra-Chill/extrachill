@@ -28,6 +28,9 @@
     "tests/phpunit-suite-coverage-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/rest-route-ownership-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/bootstrap-architecture-smoke.php": {
       "environment": "standalone-php"
     },
