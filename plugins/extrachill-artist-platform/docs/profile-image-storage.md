@@ -11,7 +11,10 @@ Attachment IDs are local to one WordPress site, not network-wide.
 - The Link Page editor uploads its image into the Link Page storage site.
 
 The artist title, bio and image are copied to the Link Page once, at creation.
-Later artist saves do not change them; they sync schema type and URL only.
+Later artist saves do not change them; they sync schema type and URL only. The
+one exception is the first bio: when a profile that had no bio gets one and the
+Link Page has none, the bio is copied to the page. A bio already on the page is
+never overwritten.
 
 Cross-site image copies store
 `_ec_source_attachment = <source-blog-id>:<source-attachment-id>` on the copy.
