@@ -137,6 +137,14 @@ php plugins/extrachill-network/tests/phpunit-suite-coverage-smoke.php
 php plugins/extrachill-network/tests/rest-route-ownership-smoke.php
 ```
 
+## Removal conditions check
+
+Plugins deploy one after another, so a function that another component's live version still calls stays as a stub for one release. Tag the stub's docblock with one line per component to wait for, giving the last version that still needs the stub: `@removal-condition extrachill-events > 0.198.5 https://github.com/Extra-Chill/extrachill/issues/2765`. The check fails on a malformed tag or unknown component, and lists a stub as ready to delete, without failing, once every named component's `Version:` header in the checkout is higher.
+
+```sh
+php plugins/extrachill-network/tests/removal-conditions-smoke.php
+```
+
 ## Canonical artist terms and Link Page storage
 
 The `network` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.

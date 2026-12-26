@@ -31,6 +31,9 @@
     "tests/rest-route-ownership-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/removal-conditions-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/bootstrap-architecture-smoke.php": {
       "environment": "standalone-php"
     },
