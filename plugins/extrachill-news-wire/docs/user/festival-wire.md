@@ -1,12 +1,12 @@
 # What the News Wire Is
 
-The News Wire keeps you up to date on music news, especially festivals, without checking a dozen sites. Lineup drops, schedule announcements, ticket news, and what fans are saying about each festival land in one place.
+The News Wire keeps you up to date on music news, especially festivals, without checking a dozen sites. Lineup drops, schedule announcements, ticket news, releases, tours, industry updates, local scenes, and what fans are saying land in one place.
 
 Find festival coverage on the [Extra Chill News Wire](https://wire.extrachill.com/), or go straight to the [Festivals topic](https://wire.extrachill.com/news/topic/festivals/).
 
 ## Where the News Comes From
 
-News Wire stories are short news updates put together automatically from festival announcements and public fan discussions. New stories are added most days. The [News Wire archive](https://wire.extrachill.com/news/) shows when it was last updated.
+News Wire stories are short updates put together from official news outlets, festival sources, and online discussions. They cover festivals, releases, tours, industry updates, and local scenes. The News Wire is updated multiple times per day as new information becomes available. The [News Wire archive](https://wire.extrachill.com/news/) shows when it was last updated.
 
 Each story says where the news came from, and most end with a **Source** link so you can read the original announcement or discussion yourself. If a story matters to your plans, like set times or ticket details, check the source or the festival's own site before you act on it.
 
