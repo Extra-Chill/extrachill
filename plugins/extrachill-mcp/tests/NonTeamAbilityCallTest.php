@@ -14,9 +14,8 @@
  * The Agents API is a validation dependency, so this is the real
  * `agents/ability-call`.
  *
- * No network stub is installed: NetworkAbilityAbsenceTest asserts the
- * network globals stay undefined. With no network the owner resolves to
- * null and the call takes the local hop.
+ * The target is registered here, so its owner resolves to null and the call
+ * takes the local hop.
  *
  * @package ExtraChillMcp\Tests
  */
@@ -31,6 +30,8 @@ use ExtraChillMcp\Network\NetworkDispatch;
 if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 	return;
 }
+
+require_once __DIR__ . '/Support/siblings.php';
 
 /**
  * @group extrachill-mcp

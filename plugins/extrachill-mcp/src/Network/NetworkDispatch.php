@@ -18,10 +18,10 @@ defined( 'ABSPATH' ) || exit;
  * answers "which site owns this ability" and `ec_cross_site_rest_request()`
  * answers "how do I reach it" (in-process `switch_to_blog()` by default,
  * HTTP loopback when the local registry lacks the ability — see
- * extrachill-network's `docs/cross-site-routing.md`). Every method here
- * either delegates directly to one of those, or is guarded to degrade to
- * "local only" when extrachill-network is not active, per Extra-Chill/
- * extrachill-mcp#7.
+ * extrachill-network's `docs/cross-site-routing.md`). extrachill-network is
+ * network-active and loads both on `plugins_loaded`. Nothing here runs until
+ * an ability or MCP request does, after that hook, so every method calls them
+ * directly.
  */
 final class NetworkDispatch {
 
@@ -64,25 +64,11 @@ final class NetworkDispatch {
 	public const LIST_FIELDS = 'name,label,description,category,input_schema';
 
 	/**
-	 * Whether extrachill-network's site-key registry and dispatcher are
-	 * available in this process.
-	 */
-	public static function available(): bool {
-		return function_exists( 'ec_get_blog_ids' )
-			&& function_exists( 'ec_get_blog_slug_by_id' )
-			&& function_exists( 'ec_cross_site_rest_request' );
-	}
-
-	/**
 	 * The current site's own key in extrachill-network's site-key vocabulary
-	 * (e.g. 'main', 'events'), or null when extrachill-network is inactive or
-	 * the current site has no registered key.
+	 * (e.g. 'main', 'events'), or null when the current site has no
+	 * registered key.
 	 */
 	public static function local_site_key(): ?string {
-		if ( ! function_exists( 'ec_get_blog_slug_by_id' ) ) {
-			return null;
-		}
-
 		$slug = ec_get_blog_slug_by_id( get_current_blog_id() );
 
 		return is_string( $slug ) ? $slug : null;
@@ -99,19 +85,8 @@ final class NetworkDispatch {
 	 * @return string[]
 	 */
 	public static function remote_sites(): array {
-		if ( ! self::available() ) {
-			return array();
-		}
-
 		$current_blog_id = (int) get_current_blog_id();
 		$remote          = array();
-
-		// self::available() already proved this exists, but static analysis
-		// cannot follow that indirection. Re-checking inline keeps the type
-		// honest without weakening the guard.
-		if ( ! function_exists( 'ec_get_blog_ids' ) ) {
-			return array();
-		}
 
 		foreach ( ec_get_blog_ids() as $site_key => $blog_id ) {
 			if ( (int) $blog_id === $current_blog_id ) {
@@ -128,18 +103,13 @@ final class NetworkDispatch {
 	 * Resolve the site key that owns an ability.
 	 *
 	 * Returns null when the ability should be attempted locally: already
-	 * registered here, extrachill-network is inactive, the name is unknown
-	 * anywhere in the network index, or ownership is ambiguous. See
-	 * `ec_get_ability_site_affinity()`'s own docblock in extrachill-network
+	 * registered here, the name is unknown anywhere in the network index, or
+	 * ownership is ambiguous. See `ec_get_ability_site_affinity()`'s own docblock in extrachill-network
 	 * for why those distinct cases share one answer — a local attempt
 	 * naturally 404s for the "unknown anywhere" and "ambiguous" cases rather
 	 * than this plugin guessing an owner.
 	 */
 	public static function resolve_owner( string $ability_name ): ?string {
-		if ( ! function_exists( 'ec_get_ability_site_affinity' ) ) {
-			return null;
-		}
-
 		return ec_get_ability_site_affinity( $ability_name );
 	}
 
@@ -152,14 +122,10 @@ final class NetworkDispatch {
 	 * choice, or surface the candidates in an error instead of a misleading
 	 * "not registered" (Extra-Chill/extrachill-mcp#22).
 	 *
-	 * @return string[] Owning site keys; empty when the index is unavailable
-	 *                  or the ability is unknown to it.
+	 * @return string[] Owning site keys; empty when the ability is unknown to
+	 *                  the index.
 	 */
 	public static function owner_candidates( string $ability_name ): array {
-		if ( ! function_exists( 'ec_get_network_ability_owner_index' ) ) {
-			return array();
-		}
-
 		$index  = ec_get_network_ability_owner_index();
 		$owners = $index[ $ability_name ] ?? array();
 
@@ -216,16 +182,9 @@ final class NetworkDispatch {
 	 * @param array<string,mixed> $parameters Ability input.
 	 * @param bool                $force_http Force the HTTP-loopback transport so the
 	 *                                        target site's real plugin bootstrap answers.
-	 * @return array<string,mixed>|\WP_Error
+	 * @return array<string,mixed>|string|\WP_Error
 	 */
 	public static function run_ability( string $site_key, string $ability_name, array $parameters, bool $force_http = false ) {
-		if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-			return new \WP_Error(
-				'extrachill_mcp_network_unavailable',
-				__( 'Cross-site dispatch is unavailable on this site.', 'extrachill-mcp' )
-			);
-		}
-
 		$route    = '/wp-abilities/v1/abilities/' . $ability_name . '/run';
 		$response = null;
 
@@ -289,13 +248,6 @@ final class NetworkDispatch {
 	 * @return array<int,array<string,mixed>>|\WP_Error
 	 */
 	public static function list_abilities( string $site_key, string $category = '', int $max_pages = 10 ) {
-		if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-			return new \WP_Error(
-				'extrachill_mcp_network_unavailable',
-				__( 'Cross-site dispatch is unavailable on this site.', 'extrachill-mcp' )
-			);
-		}
-
 		$ttl       = (int) apply_filters( 'extrachill_mcp_ability_list_ttl', self::LIST_CACHE_TTL, $site_key );
 		$cache_key = 'extrachill_mcp_abilities_' . md5( self::LIST_FIELDS . '|' . $site_key . '|' . $category );
 		if ( $ttl > 0 ) {

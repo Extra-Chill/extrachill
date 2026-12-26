@@ -165,13 +165,6 @@ final class NetworkAbilityCall {
 			return $this->call_local( $name, $parameters );
 		}
 
-		if ( ! NetworkDispatch::available() ) {
-			return new \WP_Error(
-				'extrachill_mcp_network_unavailable',
-				__( 'Cross-site dispatch is unavailable on this site; an explicit "site" cannot be honored.', 'extrachill-mcp' )
-			);
-		}
-
 		$known_sites = NetworkDispatch::remote_sites();
 		if ( null !== $local_site_key ) {
 			$known_sites[] = $local_site_key;
@@ -191,9 +184,9 @@ final class NetworkAbilityCall {
 		}
 
 		// Validate the choice against the ownership index when it knows the
-		// ability at all; an empty candidate list (cold or unavailable index)
-		// falls through to dispatch, where the target's own run route 404s
-		// honestly if the ability genuinely is not there.
+		// ability at all; an empty candidate list (cold index) falls
+		// through to dispatch, where the target's own run route 404s honestly
+		// if the ability genuinely is not there.
 		$candidates = NetworkDispatch::owner_candidates( $name );
 
 		if ( array() !== $candidates && ! in_array( $site_key, $candidates, true ) ) {

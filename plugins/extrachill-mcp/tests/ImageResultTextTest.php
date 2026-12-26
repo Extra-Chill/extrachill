@@ -93,9 +93,7 @@ class ImageResultTextTest extends WP_UnitTestCase {
 	}
 
 	public function test_ability_call_image_result_gains_a_text_block_with_the_url(): void {
-		// Exercise NetworkAbilityCall's own result formatting without the
-		// network stub: installing it here would leak the stub's globals into
-		// NetworkAbilityAbsenceTest, which must see them genuinely absent.
+		// Exercise NetworkAbilityCall's own result formatting.
 		$call   = new NetworkAbilityCall( new \ExtraChillMcp\Access() );
 		$format = new ReflectionMethod( $call, 'format_result' );
 
