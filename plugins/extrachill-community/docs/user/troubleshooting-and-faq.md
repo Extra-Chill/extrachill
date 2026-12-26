@@ -6,6 +6,10 @@ Use these quick checks when something does not work as expected in the community
 
 Sign in first. Posting, replying, and voting require an account session. If you are signed in but the writing area or **Submit** option is missing, check the notice on the page. A closed forum or topic may still let you post if your account has permission.
 
+## My sign-in option did not find my account. What should I do?
+
+Use a sign-in option shown on the page. If its email matches an existing Extra Chill account, it connects to that account automatically so you can use your account across Extra Chill sites. If sign-in does not work, try the email or username and password for your existing account. Never create a duplicate account to fix a sign-in problem.
+
 ## I cannot find my profile changes
 
 Open your profile, choose **Edit Profile**, and save your changes. Then choose **View Public Profile** to check how it appears. Only information you choose to add appears for other members.
@@ -33,5 +37,11 @@ Use **Music Discussion** for general music posts. Use **Live Shows & Scenes** wh
 ## What can other members see on my profile?
 
 Your public profile may show your picture, bio, links, activity, and rank. Only add details and links you are comfortable sharing. See [Set up your profile](setting-up-your-user-profile.md).
+
+## What happens if I delete my account?
+
+Deleting your account is permanent and removes your profile and sign-in from Extra Chill sites. Your forum topics and replies are deleted, including replies in topics you started, and you stop getting the Extra Chill newsletter. Before confirming, note that comments on articles and events can stay public. Some artist profiles or events you added can also stay public; others are deleted with your account. If you want public items removed or need to hand over an artist profile, venue, or shop, [contact the Extra Chill team](https://extrachill.com/contact-us/) before deleting your account.
+
+To delete your account, open **Settings**, find **Delete account**, type **DELETE** to confirm, then choose **Delete my account**. Staff accounts cannot be deleted this way; contact the Extra Chill team.
 
 For help from community members, visit [The Lab](https://community.extrachill.com/r/the-lab), or [contact Extra Chill](https://extrachill.com/contact-us/).

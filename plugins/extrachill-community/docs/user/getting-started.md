@@ -4,7 +4,7 @@ Join music fans and artists for conversations, recommendations, and local music 
 
 ## Find your way around
 
-1. [Create an account](https://community.extrachill.com/login#tab-register), or sign in at [Extra Chill Community](https://community.extrachill.com).
+1. [Create an account](https://community.extrachill.com/login#tab-register), or sign in at [Extra Chill Community](https://community.extrachill.com). Use a sign-in option shown on the page. If its email matches an existing Extra Chill account, it connects to that account so you can use it across Extra Chill sites.
 2. Pick a forum:
    - **Music Discussion:** music talk and recommendations.
    - **Live Shows & Scenes:** live music and local scenes.
