@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.9] - 2026-12-26
+
+### Changed
+- delete support for expired email links
+
 ## [0.78.8] - 2026-12-26
 
 ### Changed

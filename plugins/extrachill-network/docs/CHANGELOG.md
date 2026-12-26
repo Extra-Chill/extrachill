@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.62.12] - 2026-12-26
+
+### Changed
+- delete the finished source-URL redaction and an old admin redirect
+- delete support for expired email links
+
 ## [2.62.11] - 2026-12-26
 
 ### Changed

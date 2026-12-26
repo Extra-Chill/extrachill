@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.70.13] - 2026-12-26
+
+### Changed
+- delete the finished source-URL redaction and an old admin redirect
+
 ## [0.70.12] - 2026-12-26
 
 ### Changed

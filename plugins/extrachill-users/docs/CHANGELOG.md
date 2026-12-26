@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.102.5] - 2026-12-26
+
+### Changed
+- delete support for expired email links
+
 ## [0.102.4] - 2026-12-26
 
 ### Changed
