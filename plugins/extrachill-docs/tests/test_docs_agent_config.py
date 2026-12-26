@@ -160,6 +160,8 @@ class DocsAgentConfigTest(unittest.TestCase):
         self.assertEqual(config.resolve("extrachill-shop", MAP)["max_turns"], 120)
         self.assertEqual(config.resolve("extrachill-news-wire", MAP)["max_turns"], 80)
         self.assertEqual(config.resolve("extrachill-content-blocks", MAP)["max_turns"], 80)
+        self.assertEqual(config.resolve("extrachill-studio", MAP)["max_turns"], 80)
+        self.assertEqual(config.resolve("extrachill-api", MAP)["max_turns"], 80)
         workflow = (ROOT / ".github/workflows/docs-agent.yml").read_text()
         self.assertIn("max_turns: ${{ matrix.config.max_turns }}", workflow)
         for bad in (0, 121, "80", True):
