@@ -957,39 +957,6 @@ function extrachill_artist_platform_register_abilities() {
 	);
 
 	wp_register_ability(
-		'extrachill/artist-backfill-local-scenes',
-		array(
-			'label'               => __( 'Backfill artist Local Scenes', 'extrachill-artist-platform' ),
-			'description'         => __( 'Maps legacy free-text artist locations to canonical Local Scenes. Dry run unless apply is true; existing scenes are never overwritten.', 'extrachill-artist-platform' ),
-			'category'            => 'extrachill-artists',
-			'input_schema'        => array(
-				'type'                 => 'object',
-				'properties'           => array(
-					'apply' => array(
-						'type'    => 'boolean',
-						'default' => false,
-					),
-				),
-				'additionalProperties' => false,
-			),
-			'output_schema'       => array(
-				'type'  => 'array',
-				'items' => array( 'type' => 'object' ),
-			),
-			'execute_callback'    => 'extrachill_artist_platform_ability_backfill_local_scenes',
-			'permission_callback' => 'extrachill_artist_platform_ability_admin_permission',
-			'meta'                => array(
-				'show_in_rest' => false,
-				'annotations'  => array(
-					'readonly'    => false,
-					'destructive' => false,
-					'idempotent'  => true,
-				),
-			),
-		)
-	);
-
-	wp_register_ability(
 		'extrachill/artist-get-local-support-availability',
 		array(
 			'label'               => __( 'Get artist local support availability', 'extrachill-artist-platform' ),

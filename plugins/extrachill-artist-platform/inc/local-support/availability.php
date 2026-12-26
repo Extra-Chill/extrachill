@@ -51,59 +51,6 @@ function extrachill_artist_platform_resolve_local_support_scene( $slug ) {
 }
 
 /**
- * Map legacy artist labels without overwriting an existing canonical scene.
- * Dry run by default. Returns every considered row, including unresolved labels.
- *
- * @param bool $apply Persist matched scenes.
- * @return array|WP_Error
- */
-function extrachill_artist_platform_backfill_local_scenes( $apply = false ) {
-	$ids  = get_posts(
-		array(
-			'post_type'      => 'artist_profile',
-			'post_status'    => 'any',
-			'posts_per_page' => -1,
-			'fields'         => 'ids',
-		)
-	);
-	$rows = array();
-	foreach ( $ids as $id ) {
-		if ( '' !== (string) get_post_meta( $id, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true ) ) {
-			continue;
-		}
-		$label  = (string) get_post_meta( $id, '_local_city', true );
-		$result = extrachill_users_resolve_legacy_local_city( $label );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-		$slug = $result['location']['slug'] ?? '';
-		if ( $apply && 'matched' === $result['status'] ) {
-			$saved = extrachill_artist_platform_set_local_scene( $id, $slug );
-			if ( is_wp_error( $saved ) ) {
-				return $saved;
-			}
-		}
-		$rows[] = array(
-			'artist_id'   => $id,
-			'local_city'  => $label,
-			'local_scene' => $slug,
-			'status'      => $result['status'],
-		);
-	}
-	return $rows;
-}
-
-/**
- * Ability callback for extrachill/artist-backfill-local-scenes.
- *
- * @param array $input Ability input.
- * @return array|WP_Error
- */
-function extrachill_artist_platform_ability_backfill_local_scenes( $input = array() ) {
-	return extrachill_artist_platform_backfill_local_scenes( ! empty( $input['apply'] ) );
-}
-
-/**
  * Read one artist's local support preference.
  *
  * @param int $artist_id Artist profile ID.

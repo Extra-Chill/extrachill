@@ -278,21 +278,6 @@ class Test_User_Settings_Default_Event_Location extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Legacy city text resolves only when it names one canonical location.
-	 */
-	public function test_legacy_local_city_resolves_exact_matches_and_never_guesses_namesakes(): void {
-		foreach ( array( 'Charleston, SC', 'Charleston SC', 'Charleston, South Carolina', 'charleston-sc' ) as $value ) {
-			$resolution = extrachill_users_resolve_legacy_local_city( $value );
-			$this->assertSame( 'matched', $resolution['status'], $value );
-			$this->assertSame( 'charleston-sc', $resolution['location']['slug'], $value );
-		}
-
-		$this->assertSame( array( 'status' => 'ambiguous' ), extrachill_users_resolve_legacy_local_city( 'Charleston' ) );
-		$this->assertSame( array( 'status' => 'unmatched' ), extrachill_users_resolve_legacy_local_city( 'Nowhere' ) );
-		$this->assertSame( array( 'status' => 'unmatched' ), extrachill_users_resolve_legacy_local_city( '' ) );
-	}
-
-	/**
 	 * Visibility defaults public and private scenes hide both canonical and legacy city output.
 	 */
 	public function test_local_scene_visibility_controls_public_profile(): void {
