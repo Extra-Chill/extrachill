@@ -44,10 +44,6 @@ function ec_wire_network_bridge() {
 		return;
 	}
 
-	if ( ! function_exists( 'extrachill_render_network_bridge' ) ) {
-		return;
-	}
-
 	extrachill_render_network_bridge(
 		array(
 			'post_id'           => get_the_ID(),

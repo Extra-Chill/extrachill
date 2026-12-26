@@ -57,10 +57,6 @@ function ec_news_wire_notify_entity_subscribers_on_publish( $new_status, $old_st
 		return;
 	}
 
-	if ( ! function_exists( 'extrachill_users_entity_subscription_recipients' ) || ! function_exists( 'ec_users_notify_with_receipts' ) ) {
-		return;
-	}
-
 	$entities = array();
 	foreach ( EC_NEWS_WIRE_NOTIFICATION_ENTITIES as $entity_type => $taxonomy ) {
 		$slugs = wp_get_post_terms( $post->ID, $taxonomy, array( 'fields' => 'slugs' ) );
