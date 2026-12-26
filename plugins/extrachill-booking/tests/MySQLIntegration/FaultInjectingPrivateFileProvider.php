@@ -30,6 +30,12 @@ final class FaultInjectingPrivateFileProvider implements BookingPrivateFileProvi
 	public $after_stage = null;
 	/** Bytes delivered instead of the stored ones, as damaged or substituted storage would. */
 	public ?string $delivered_bytes = null;
+	/** Fields a claim reports instead of the stored ones, as untrustworthy storage would. */
+	public array $reported_metadata = array();
+	/** Whether claiming crashes. */
+	public bool $throw_on_claim = false;
+	/** Whether marking a failed claim for recovery is refused. */
+	public bool $fail_release = false;
 	private string $root;
 	private LocalBookingPrivateFileProvider $storage;
 
@@ -51,6 +57,20 @@ final class FaultInjectingPrivateFileProvider implements BookingPrivateFileProvi
 			}
 		}
 		return $references;
+	}
+
+	/** Stored record of one object, including its claims. */
+	public function record( string $reference ): array {
+		return json_decode( file_get_contents( $this->record_path( $reference ) ), true );
+	}
+
+	/** Change one object's stored record, as time passing or damage would. */
+	public function rewrite_record( string $reference, callable $change ): void {
+		file_put_contents( $this->record_path( $reference ), wp_json_encode( $change( $this->record( $reference ) ) ) );
+	}
+
+	private function record_path( string $reference ): string {
+		return $this->root . '/objects/' . substr( $reference, 0, 2 ) . '/' . substr( $reference, 2, 2 ) . '/' . $reference . '.json';
 	}
 
 	/** Remove the storage directory. */
@@ -79,13 +99,17 @@ final class FaultInjectingPrivateFileProvider implements BookingPrivateFileProvi
 		if ( ++$this->claim_count === $this->fail_claim_at ) {
 			return new WP_Error( 'simulated_claim_failure' );
 		}
+		if ( $this->throw_on_claim ) {
+			throw new RuntimeException( 'simulated claim exception' );
+		}
 		$this->claims[] = array( $storage_reference, $claim_key );
-		return $this->storage->claim( $storage_reference, $claim_key, $purpose );
+		$metadata       = $this->storage->claim( $storage_reference, $claim_key, $purpose );
+		return is_array( $metadata ) ? array_merge( $metadata, $this->reported_metadata ) : $metadata;
 	}
 
 	public function release_claim( string $storage_reference, string $claim_key ) {
 		$this->released[] = array( $storage_reference, $claim_key );
-		return $this->storage->release_claim( $storage_reference, $claim_key );
+		return $this->fail_release ? new WP_Error( 'simulated_release_failure' ) : $this->storage->release_claim( $storage_reference, $claim_key );
 	}
 
 	public function inspect_claims( ?string $cursor = null ) {

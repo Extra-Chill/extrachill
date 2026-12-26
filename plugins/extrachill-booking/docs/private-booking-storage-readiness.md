@@ -116,6 +116,6 @@ These steps are intentionally not claimed by this repository change. Keep #336 o
 
 ## Repository Evidence
 
-`tests/BookingPrivateStorageReadinessTest.php` covers healthy synthetic evidence, absent/unsafe/public paths, ownership and permission failures, missing/stale attestations, prohibited-document policy, scanner policy, retention/legal holds, backup/restore, static/application denial, layer limit mismatch, capacity pressure, resolver gating, and redaction. Provider tests separately exercise real temporary-directory containment and permissions.
+`tests/MySQLIntegration/BookingPrivateStorageReadinessTest.php` covers healthy synthetic evidence, absent/unsafe/public paths, ownership and permission failures, missing/stale attestations, prohibited-document policy, scanner policy, retention/legal holds, backup/restore, static/application denial, layer limit mismatch, capacity pressure, resolver gating, and redaction. Provider tests separately exercise real temporary-directory containment and permissions.
 
 This work supports #336. It does not complete live provisioning, backup restore, scanner approval, limit changes, capacity rehearsal, or staging access proof.

@@ -15,9 +15,7 @@
 			<file>tests/PluginSmokeTest.php</file>
 			<file>tests/EventsPathCouplingTest.php</file>
 			<file>tests/BookingFoundationTest.php</file>
-			<file>tests/BookingAttachmentTest.php</file>
 			<file>tests/BookingPrivateFileProviderTest.php</file>
-			<file>tests/BookingPrivateStorageReadinessTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>
