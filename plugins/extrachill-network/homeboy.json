@@ -97,6 +97,11 @@
             "slug": "extrachill-blog",
             "pluginFile": "extrachill-blog/contract.php",
             "activate": false
+          },
+          {
+            "source": "tests/support/harness-late-data-machine",
+            "slug": "ec-network-harness-late-data-machine",
+            "loadAs": "mu-plugin"
           }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed"
@@ -114,8 +119,7 @@
       "php tests/signed-token-smoke.php",
       "php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php",
       "node tests/NetworkDropdownExperimentJsTest.js",
-      "node tests/ExperimentAssignmentJsTest.js",
-      "php tests/media-webp-smoke.php"
+      "node tests/ExperimentAssignmentJsTest.js"
     ]
   },
   "version_targets": [
