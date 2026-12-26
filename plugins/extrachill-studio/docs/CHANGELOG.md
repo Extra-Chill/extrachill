@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.37.5] - 2026-12-26
+
+### Changed
+- delete finished cron, credential, key and term cleanups
+
 ## [0.37.4] - 2026-12-26
 
 ### Changed

@@ -1,5 +1,11 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.20.3] - 2026-12-26
+
+### Changed
+- delete the finished sync and stray-post cleanups
+- delete finished source-key, local-scene and image-vote migrations
+
 ## [0.20.2] - 2026-12-26
 
 ### Changed

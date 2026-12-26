@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.18.3] - 2026-12-26
+
+### Changed
+- delete finished source-key, local-scene and image-vote migrations
+
 ## [1.18.2] - 2026-12-26
 
 ### Changed

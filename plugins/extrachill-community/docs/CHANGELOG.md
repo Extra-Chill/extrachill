@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.38.7] - 2026-12-26
+
+### Changed
+- delete finished ban, notification, guest list and booking upgrades
+
 ## [1.38.6] - 2026-12-26
 
 ### Changed

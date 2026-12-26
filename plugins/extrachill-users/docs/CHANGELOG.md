@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.102.4] - 2026-12-26
+
+### Changed
+- delete finished ban, notification, guest list and booking upgrades
+- delete finished source-key, local-scene and image-vote migrations
+
 ## [0.102.3] - 2026-12-26
 
 ### Changed
