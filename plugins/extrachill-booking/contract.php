@@ -72,3 +72,4 @@ if ( ! function_exists( 'ec_booking_public_inquiry' ) ) {
 		} );
 	}
 }
+// CI probe.

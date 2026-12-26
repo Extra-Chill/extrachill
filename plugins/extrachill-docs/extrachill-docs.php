@@ -93,3 +93,4 @@ function extrachill_docs_activate() {
 	// Flush rewrite rules for clean URLs.
 	flush_rewrite_rules();
 }
+// CI probe.

@@ -249,3 +249,4 @@ class ExtraChill_Search_Plugin {
 }
 
 ExtraChill_Search_Plugin::get_instance();
+// CI probe.

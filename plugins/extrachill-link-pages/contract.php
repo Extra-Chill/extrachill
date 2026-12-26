@@ -68,3 +68,4 @@ if ( ! function_exists( 'extrachill_link_pages_sample_background' ) ) {
 		return ec_with_blog( $site, $sample_background );
 	}
 }
+// CI probe.

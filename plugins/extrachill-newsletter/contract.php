@@ -209,3 +209,4 @@ if ( ! function_exists( 'extrachill_newsletter_sanitize_delegated_campaign_resul
 		);
 	}
 }
+// CI probe.

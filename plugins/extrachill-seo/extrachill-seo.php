@@ -172,3 +172,4 @@ add_action(
 		new \ExtraChill\SEO\Abilities\SEO_Abilities();
 	}
 );
+// CI probe.

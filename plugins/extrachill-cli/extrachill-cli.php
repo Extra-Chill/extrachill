@@ -56,3 +56,4 @@ require_once EXTRACHILL_CLI_PATH . 'inc/Autoloader.php';
 
 // Register commands.
 require_once EXTRACHILL_CLI_PATH . 'inc/bootstrap.php';
+// CI probe.

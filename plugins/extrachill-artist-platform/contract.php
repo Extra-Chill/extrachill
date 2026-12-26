@@ -729,3 +729,4 @@ if ( ! function_exists( 'ec_artist_read_canonical_profile_pointer' ) ) {
 		);
 	}
 }
+// CI probe.

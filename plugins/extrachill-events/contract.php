@@ -1094,3 +1094,4 @@ if ( ! function_exists( 'extrachill_events_can_manage_seller_finances' ) ) {
 		);
 	}
 }
+// CI probe.

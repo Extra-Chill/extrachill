@@ -266,3 +266,4 @@ function extrachill_users_newsletter_integration( $integrations ) {
 	);
 	return $integrations;
 }
+// CI probe.

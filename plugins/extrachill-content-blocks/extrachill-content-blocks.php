@@ -245,3 +245,4 @@ function extrachill_content_blocks_studio_allowlist( $allowed_blocks ) {
 	return array_values( array_unique( array_merge( $allowed_blocks, extrachill_content_blocks_get_block_names() ) ) );
 }
 add_filter( 'extrachill_studio_allowed_blocks', 'extrachill_content_blocks_studio_allowlist' );
+// CI probe.

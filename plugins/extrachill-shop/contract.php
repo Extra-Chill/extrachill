@@ -57,3 +57,4 @@ if ( ! function_exists( 'extrachill_shop_published_seller_product_count' ) ) {
 		);
 	}
 }
+// CI probe.

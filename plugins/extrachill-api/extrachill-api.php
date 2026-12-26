@@ -118,3 +118,4 @@ final class ExtraChill_API_Plugin {
 }
 
 ExtraChill_API_Plugin::get_instance();
+// CI probe.

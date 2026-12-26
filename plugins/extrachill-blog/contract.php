@@ -276,3 +276,4 @@ if ( ! function_exists( 'ec_blog_roundup_photo_credit_for_content' ) ) {
 		);
 	}
 }
+// CI probe.

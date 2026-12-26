@@ -185,3 +185,4 @@ function extrachill_studio_render_homepage() {
 	include EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/templates/studio-homepage.php';
 }
 add_action( 'extrachill_homepage_content', 'extrachill_studio_render_homepage' );
+// CI probe.

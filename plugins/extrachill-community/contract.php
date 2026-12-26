@@ -244,3 +244,4 @@ if ( ! function_exists( 'extrachill_community_member_title' ) ) {
 		return is_scalar( $title ) ? (string) $title : '';
 	}
 }
+// CI probe.

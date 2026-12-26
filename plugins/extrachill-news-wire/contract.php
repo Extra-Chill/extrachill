@@ -48,3 +48,4 @@ if ( ! function_exists( 'extrachill_wire_legacy_post_target' ) ) {
 		);
 	}
 }
+// CI probe.
