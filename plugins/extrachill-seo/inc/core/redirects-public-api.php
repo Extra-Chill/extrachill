@@ -25,7 +25,7 @@ if ( ! function_exists( 'extrachill_seo_normalize_redirect_url' ) ) {
 	 * (inc/core/redirects-matcher.php): strip query/fragment, ensure a
 	 * leading slash, and strip the trailing slash.
 	 *
-	 * @param string $url Raw URL or path.
+	 * @param mixed $url Raw URL or path. Anything but a string yields ''.
 	 * @return string Normalized path (leading slash, no trailing slash), or '' if empty/root.
 	 */
 	function extrachill_seo_normalize_redirect_url( $url ) {
@@ -41,12 +41,7 @@ if ( ! function_exists( 'extrachill_seo_normalize_redirect_url' ) ) {
 		}
 
 		// Strip query string and fragment for matching.
-		$path = strtok( $path, '?' );
-		$path = strtok( $path, '#' );
-
-		if ( false === $path || '' === $path ) {
-			return '';
-		}
+		$path = substr( $path, 0, strcspn( $path, '?#' ) );
 
 		// Normalize: ensure leading slash, strip trailing slash.
 		$path = '/' . ltrim( $path, '/' );

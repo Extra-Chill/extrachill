@@ -130,7 +130,7 @@ function extrachill_seo_delete_redirect( $id ) {
  * Get a redirect rule by source URL.
  *
  * @param string $from_url Source URL path.
- * @return object|null Redirect row or null.
+ * @return \stdClass|null Redirect row or null.
  */
 function extrachill_seo_get_redirect_by_url( $from_url ) {
 	global $wpdb;
@@ -327,7 +327,7 @@ function extrachill_seo_record_redirect_hit( $id ) {
  * @param object $rule The matched redirect rule row (needs ->id, ->to_url).
  */
 function extrachill_seo_record_redirect_fire( $rule ) {
-	if ( ! is_object( $rule ) || empty( $rule->id ) ) {
+	if ( empty( $rule->id ) ) {
 		return;
 	}
 

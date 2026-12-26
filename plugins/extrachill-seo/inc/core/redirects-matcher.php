@@ -32,8 +32,7 @@ add_action(
 		$raw_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
 
 		// Strip query string for matching.
-		$request_path = strtok( $raw_uri, '?' );
-		$request_path = strtok( $request_path, '#' );
+		$request_path = substr( $raw_uri, 0, strcspn( $raw_uri, '?#' ) );
 
 		// Normalize: ensure leading slash, strip trailing slash.
 		$request_path = '/' . ltrim( $request_path, '/' );

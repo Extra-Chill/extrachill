@@ -43,8 +43,7 @@ add_action(
 		$raw_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
 
 		// Strip query string and fragment.
-		$request_path = strtok( $raw_uri, '?' );
-		$request_path = strtok( $request_path, '#' );
+		$request_path = substr( $raw_uri, 0, strcspn( $raw_uri, '?#' ) );
 
 		// Only handle /tag/{slug}/ requests.
 		if ( ! preg_match( '#^/tag/([^/]+)/?$#', $request_path, $matches ) ) {
@@ -61,7 +60,7 @@ add_action(
 		foreach ( EXTRACHILL_SEO_TAG_FALLBACK_TAXONOMIES as $taxonomy ) {
 			$term = get_term_by( 'slug', $slug, $taxonomy );
 
-			if ( ! $term || is_wp_error( $term ) ) {
+			if ( ! $term ) {
 				continue;
 			}
 

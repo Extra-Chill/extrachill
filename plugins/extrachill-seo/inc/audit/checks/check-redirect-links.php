@@ -158,14 +158,15 @@ function ec_seo_check_url_redirect( $url ) {
 
 		if ( $code >= 300 && $code < 400 ) {
 			$location = wp_remote_retrieve_header( $response, 'location' );
-			if ( empty( $location ) ) {
+			// A repeated header arrives as an array; follow the last one, as WP_Http does.
+			if ( is_array( $location ) ) {
+				$location = (string) end( $location );
+			}
+			if ( '' === $location ) {
 				break;
 			}
 
-			if ( 0 === strpos( $location, '/' ) ) {
-				$parsed   = wp_parse_url( $current_url );
-				$location = $parsed['scheme'] . '://' . $parsed['host'] . $location;
-			}
+			$location = \WP_Http::make_absolute_url( $location, $current_url );
 
 			$result['redirects']   = true;
 			$result['status_code'] = $code;
