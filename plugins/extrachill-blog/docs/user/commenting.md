@@ -4,7 +4,7 @@ Have a take on an article? Leave a comment below the story to share it with othe
 
 ## Leave a comment
 
-1. Sign in to your Extra Chill account. If you are signed out, the article shows a prompt to log in or register, along with **Log in to leave a comment.** Google sign-in is also available.
+1. Sign in to your Extra Chill account. If you are signed out, an article that is open for comments shows a prompt to log in or register, along with **Log in to leave a comment.** Google sign-in is also available.
 2. Open the article and scroll below the story to the comment form.
 3. Write your comment and submit it.
 

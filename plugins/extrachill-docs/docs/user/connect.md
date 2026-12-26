@@ -60,9 +60,6 @@ Your client can help with the same things you can do when signed in:
 - Mark shows you are attending and import your concert history.
 - Submit event sources, venue claims, and booking inquiries.
 - Request artist access.
-- Delete your own account. Only non-staff members can do this. Deletion is permanent and removes your profile, your sign-in across Extra Chill, articles you wrote, concert history, and ratings. It also removes your forum topics and replies. If you started a topic, everyone’s replies in it are removed too. You stop getting the Extra Chill newsletter.
-
-Your comments and some artist profiles or events you added can stay public; others are deleted with your account. Contact the Extra Chill team before deleting your account if you want those comments or pages removed, or need to hand over an artist profile, venue, or shop.
 
 Artists can also manage the artist profiles and link pages they own. Venue operators and promoters can run guest lists and door check-in for their own events, and use the booking, settlement, and reporting features they have been granted access to. Extra Chill team members can reach their team tools.
 

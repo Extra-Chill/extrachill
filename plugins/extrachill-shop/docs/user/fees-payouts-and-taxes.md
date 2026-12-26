@@ -52,7 +52,7 @@ If fees ever go up, we'll give you at least 30 days' notice. The new rate only a
 
 ## Refunds and Disputes
 
-- **Full merch refund:** the 10% item fee comes back to you. Shipping is also returned to you unless it already paid for a label.
+- **Full merch refund:** Extra Chill's fee comes back to you. So does the $5 shipping, unless it already paid for a label.
 - **Partial merch refund:** you get back the same share of the fee. Refund $10 of a $25 order and $10/$25 of the fee comes back.
 - **Ticket refund:** the buyer gets back everything, service fee included. Extra Chill's share comes back to you.
 

@@ -18,7 +18,7 @@ It can show recent forum topics and replies, along with comments on articles and
 
 ## Where can I read my article comments?
 
-On your Community profile, select the count of blog comments you have left. Your profile shows the count for article comments, while the comments feed includes your approved comments on articles and events. Anyone who visits your profile can open it. If you're signed out, sign in to view your own comments feed.
+On your Community profile, select the count of blog comments you have left. Your profile shows the count for article comments, while the comments feed includes your approved comments on articles and events. Anyone who visits your profile can open it.
 
 ## What if I cannot comment?
 

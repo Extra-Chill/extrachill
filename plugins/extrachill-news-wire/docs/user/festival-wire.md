@@ -6,7 +6,7 @@ Find festival coverage on the [Extra Chill News Wire](https://wire.extrachill.co
 
 ## Where the News Comes From
 
-News Wire stories are short updates put together from official news outlets, festival sources, and online discussions. They cover festivals, releases, tours, industry updates, and local scenes. The News Wire is updated multiple times per day as new information becomes available. The [News Wire archive](https://wire.extrachill.com/news/) shows when it was last updated.
+News Wire stories are short updates put together automatically from official news outlets, festival sources, and online discussions. They cover festivals, releases, tours, industry updates, and local scenes. The News Wire is updated multiple times per day as new information becomes available. The [News Wire archive](https://wire.extrachill.com/news/) shows when it was last updated.
 
 Each story says where the news came from, and most end with a **Source** link so you can read the original announcement or discussion yourself. If a story matters to your plans, like set times or ticket details, check the source or the festival's own site before you act on it.
 
