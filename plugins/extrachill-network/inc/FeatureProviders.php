@@ -139,7 +139,6 @@ function extrachill_network_boot_presentation_provider() {
 /** Boot network-administration screens. */
 function extrachill_network_boot_administration_provider() {
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'admin/network-menu.php';
-	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'admin/legacy-admin-tools-redirect.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'admin/network-security-settings.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'admin/network-payments-settings.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'admin/network-oauth-settings.php';

@@ -394,6 +394,35 @@ final class PublicWriteIntegrityTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
+	 * The event writer stores only canonical source URLs, for every caller.
+	 *
+	 * @dataProvider stored_source_url_provider
+	 *
+	 * @param string $source_url Source URL handed to the writer.
+	 * @param string $expected   Source URL stored on the row.
+	 */
+	public function test_event_writer_stores_canonical_source_url( $source_url, $expected ): void {
+		$this->assertSame( $expected, extrachill_analytics_canonicalize_tracked_url( $source_url ) );
+
+		$this->assertGreaterThan( 0, extrachill_track_analytics_event( 'pageview', array(), $source_url ) );
+		$this->assertSame( 1, $this->event_count() );
+		$this->assertSame( $expected, $this->event_rows()[0]->source_url );
+	}
+
+	/**
+	 * Source URLs and the values the writer stores for them.
+	 *
+	 * @return array<string,array{string,string}>
+	 */
+	public function stored_source_url_provider() {
+		return array(
+			'query and fragment removed' => array( 'https://extrachill.com/login/?token=fixture#form', 'https://extrachill.com/login/' ),
+			'clean URL unchanged'        => array( 'https://extrachill.com/story/', 'https://extrachill.com/story/' ),
+			'invalid value emptied'      => array( 'not a URL', '' ),
+		);
+	}
+
+	/**
 	 * Malformed and non-HTTP event URLs fail closed.
 	 *
 	 * @dataProvider invalid_tracked_url_provider
