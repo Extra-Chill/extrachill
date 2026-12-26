@@ -15,8 +15,9 @@
  * - Blocked users are excluded from the core user sitemap and from the
  *   points leaderboard listing.
  *
- * Every seam into extrachill-users is guarded with function_exists() so the
- * profile keeps working if that plugin is absent.
+ * extrachill-users is network-active, so its moderation helpers are always
+ * loaded in production. The extrachill_users_is_blocked() checks remain for
+ * tests/blocked-profile-dependency-absent-smoke.php.
  *
  * @package ExtraChill\Community
  */
@@ -35,6 +36,7 @@ defined( 'ABSPATH' ) || exit;
  */
 function extrachill_community_user_is_blocked( $user_id ) {
 	$user_id = (int) $user_id;
+	// Missing only when a dependency-absent smoke test loads this file without extrachill-users.
 	if ( $user_id <= 0 || ! function_exists( 'extrachill_users_is_blocked' ) ) {
 		return false;
 	}
@@ -60,17 +62,14 @@ function extrachill_community_get_blocked_user_ids() {
 		return $blocked;
 	}
 
+	// Missing only when a dependency-absent smoke test loads this file without extrachill-users.
 	if ( ! function_exists( 'extrachill_users_is_blocked' ) ) {
 		$blocked = array();
 		return $blocked;
 	}
 
-	$moderation_key = function_exists( 'extrachill_users_moderation_meta_key' )
-		? extrachill_users_moderation_meta_key()
-		: 'extrachill_user_moderation';
-	$legacy_key     = function_exists( 'extrachill_users_legacy_ban_meta_key' )
-		? extrachill_users_legacy_ban_meta_key()
-		: 'extrachill_user_ban';
+	$moderation_key = extrachill_users_moderation_meta_key();
+	$legacy_key     = extrachill_users_legacy_ban_meta_key();
 
 	$candidates = get_users(
 		array(

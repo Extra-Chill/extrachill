@@ -25,12 +25,6 @@ if ( $heatmap_user_id <= 0 || ! function_exists( 'extrachill_community_get_contr
 	return;
 }
 
-// The dated-contributions seam is owned by extrachill-users. If absent, skip
-// the card entirely (graceful — no fatal, no dead chart).
-if ( ! function_exists( 'ec_get_contribution_events' ) ) {
-	return;
-}
-
 $heatmap_calendar = extrachill_community_get_contribution_calendar( $heatmap_user_id );
 
 $heatmap_user = get_userdata( $heatmap_user_id );

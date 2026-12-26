@@ -45,16 +45,12 @@ function extrachill_community_get_public_local_scene( $user_id ) {
  *
  * Resolves artist post IDs through the canonical extrachill-users seam and
  * reads titles/slugs from the artist site. Returns an empty array when the
- * user has none or the seam is unavailable.
+ * user has none.
  *
  * @param int $user_id User ID.
  * @return array<string,string> Artist name => artist profile URL.
  */
 function extrachill_community_get_artist_memberships( $user_id ) {
-	if ( ! function_exists( 'ec_get_artists_for_user' ) ) {
-		return array();
-	}
-
 	$artist_ids = ec_get_artists_for_user( (int) $user_id );
 	if ( empty( $artist_ids ) ) {
 		return array();

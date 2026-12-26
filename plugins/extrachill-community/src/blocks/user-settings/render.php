@@ -27,28 +27,22 @@ $artist_site_url = ec_get_site_url( 'artist' );
 
 $current_user_id = get_current_user_id();
 
-$has_artists = function_exists( 'ec_get_artists_for_user' )
-	? ! empty( ec_get_artists_for_user( $current_user_id ) )
-	: false;
+$has_artists = ! empty( ec_get_artists_for_user( $current_user_id ) );
 
-$can_create_artists = function_exists( 'ec_can_create_artist_profiles' )
-	? ec_can_create_artist_profiles( $current_user_id )
-	: false;
+$can_create_artists = ec_can_create_artist_profiles( $current_user_id );
 
 /*
  * Self-serve account deletion. The extrachill-users ability owns the rule
  * (self-only, staff refused); this only decides what the section shows:
  * 'allowed' renders the Delete account form, 'staff' renders a contact-the-team
- * note, and anything else (ability missing, other refusal) renders nothing.
+ * note, and any other refusal renders nothing.
  */
-$account_deletion = 'unavailable';
-if ( function_exists( 'extrachill_users_can_delete_own_account' ) ) {
-	$can_delete_account = extrachill_users_can_delete_own_account();
-	if ( true === $can_delete_account ) {
-		$account_deletion = 'allowed';
-	} elseif ( is_wp_error( $can_delete_account ) && 'account_deletion_refused' === $can_delete_account->get_error_code() ) {
-		$account_deletion = 'staff';
-	}
+$account_deletion   = 'unavailable';
+$can_delete_account = extrachill_users_can_delete_own_account();
+if ( true === $can_delete_account ) {
+	$account_deletion = 'allowed';
+} elseif ( is_wp_error( $can_delete_account ) && 'account_deletion_refused' === $can_delete_account->get_error_code() ) {
+	$account_deletion = 'staff';
 }
 
 /*
@@ -57,8 +51,7 @@ if ( function_exists( 'extrachill_users_can_delete_own_account' ) ) {
  * they are missing the Security tab shows nothing about two-step sign-in and
  * never links to a WordPress or Two Factor screen.
  */
-$two_factor_settings = function_exists( 'extrachill_users_two_factor_settings_available' )
-	&& extrachill_users_two_factor_settings_available();
+$two_factor_settings = extrachill_users_two_factor_settings_available();
 
 // Reuse the QR library Two Factor registers so desktop members can scan the setup code.
 if ( $two_factor_settings && wp_script_is( 'two-factor-qr-code-generator', 'registered' ) ) {
@@ -71,7 +64,7 @@ if ( $two_factor_settings && wp_script_is( 'two-factor-qr-code-generator', 'regi
  */
 // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only status flag.
 $email_change_status = isset( $_GET['ec_email_change'] ) ? sanitize_key( wp_unslash( $_GET['ec_email_change'] ) ) : '';
-$email_change_notice = ( '' !== $email_change_status && function_exists( 'extrachill_users_email_change_notice' ) )
+$email_change_notice = '' !== $email_change_status
 	? extrachill_users_email_change_notice( $email_change_status )
 	: null;
 if ( $email_change_notice ) {
