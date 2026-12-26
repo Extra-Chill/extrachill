@@ -36,7 +36,7 @@ function ec_seo_maybe_serve_llms_txt(): bool {
 		return false;
 	}
 
-	$site_key = function_exists( 'ec_get_blog_slug_by_id' ) ? ec_get_blog_slug_by_id( get_current_blog_id() ) : null;
+	$site_key = ec_get_blog_slug_by_id( get_current_blog_id() );
 	if ( ! in_array( $site_key, array( 'main', 'link_pages', 'events' ), true ) ) {
 		return false;
 	}
