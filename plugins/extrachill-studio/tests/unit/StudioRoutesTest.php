@@ -17,8 +17,9 @@ class Test_Studio_Routes extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
-	private function request( string $method, string $route, array $body = array() ): WP_REST_Response {
+	private function request( string $method, string $route, array $body = array(), array $query = array() ): WP_REST_Response {
 		$request = new WP_REST_Request( $method, $route );
+		$request->set_query_params( $query );
 		if ( array() !== $body ) {
 			$request->set_header( 'Content-Type', 'application/json' );
 			$request->set_body( (string) wp_json_encode( $body ) );
@@ -121,6 +122,73 @@ class Test_Studio_Routes extends WP_UnitTestCase {
 		$this->assert_denied( 404, 'rest_post_invalid_id', $this->request( 'GET', self::COMPOSE . '/posts/999999' ) );
 		$this->assert_denied( 409, 'ec_studio_compose_post_state_conflict', $this->request( 'POST', self::COMPOSE . '/posts/' . $published, array( 'title' => 'Late' ) ) );
 		$this->assert_denied( 400, 'no_file', $this->request( 'POST', self::COMPOSE . '/media' ) );
+	}
+
+	public function test_reading_a_draft_returns_the_main_site_response(): void {
+		$user_id = $this->sign_in( 'access_studio' );
+		$draft   = array(
+			'post_content' => 'Day one.',
+			'post_status'  => 'draft',
+		);
+		$post_id = self::factory()->post->create( $draft + array( 'post_author' => $user_id ) );
+
+		$read = $this->request( 'GET', self::COMPOSE . '/posts/' . $post_id, array(), array( 'context' => 'edit' ) );
+		$this->assertSame( 200, $read->get_status(), (string) wp_json_encode( $read->get_data() ) );
+		$this->assertSame( 'Day one.', $read->get_data()['content']['raw'] );
+		$this->assertStringContainsString( 'rel="alternate"', $read->get_headers()['Link'] );
+
+		$other = self::factory()->post->create( $draft + array( 'post_author' => self::factory()->user->create() ) );
+		$this->assert_denied( 403, 'rest_forbidden_context', $this->request( 'GET', self::COMPOSE . '/posts/' . $other, array(), array( 'context' => 'edit' ) ) );
+	}
+
+	public function test_reading_a_post_from_studio_asks_the_main_site(): void {
+		$query     = array(
+			'context'        => 'edit',
+			'password'       => 'backstage',
+			'excerpt_length' => '20',
+			'_fields'        => 'id',
+			'_embed'         => '1',
+		);
+		$calls     = array();
+		$transport = static function ( $preempt, $args, $url ) use ( &$calls ) {
+			$calls[] = array( $args['method'], $args['headers']['Host'], $url );
+			return array(
+				'response' => array( 'code' => 200 ),
+				'headers'  => array( 'link' => '<https://example.org/?p=5>; rel="alternate"' ),
+				'body'     => '{"id":5}',
+			);
+		};
+		$user_id   = $this->sign_in();
+		$studio    = self::factory()->blog->create( array( 'domain' => 'studio.example.org' ) );
+		add_user_to_blog( $studio, $user_id, 'author' );
+		add_filter( 'pre_http_request', $transport, 10, 3 );
+		try {
+			$read = ec_with_blog(
+				$studio,
+				function () use ( $user_id, $query ) {
+					get_user_by( 'id', $user_id )->add_cap( 'access_studio' );
+					wp_set_current_user( 0 );
+					wp_set_current_user( $user_id );
+					return $this->request( 'GET', self::COMPOSE . '/posts/5', array(), $query + array( 'not_forwarded' => 'ignored' ) );
+				}
+			);
+		} finally {
+			remove_filter( 'pre_http_request', $transport, 10 );
+		}
+
+		$this->assertSame( 200, $read->get_status(), (string) wp_json_encode( $read->get_data() ) );
+		$this->assertSame( array( 'id' => 5 ), $read->get_data() );
+		$this->assertSame( '<https://example.org/?p=5>; rel="alternate"', $read->get_headers()['Link'] );
+		$this->assertSame(
+			array(
+				array(
+					'GET',
+					wp_parse_url( ec_get_site_url( 'main' ), PHP_URL_HOST ),
+					'https://127.0.0.1/wp-json/wp/v2/posts/5?' . http_build_query( $query ),
+				),
+			),
+			$calls
+		);
 	}
 
 	public function test_a_team_member_reads_media(): void {

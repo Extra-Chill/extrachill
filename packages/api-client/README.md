@@ -69,7 +69,7 @@ ExtraChillClient
     ├── auth       login, register, refresh, Google OAuth, browser handoff
     ├── artists    CRUD, links, socials, roster, subscribers, analytics
     ├── events     calendar, venues, geocode, submissions
-    ├── blog       band name, rapper name, voting, AI adventure
+    ├── blog       band name, rapper name, voting
     ├── community  drafts, upvotes, taxonomy counts
     ├── analytics  event tracking, summaries, link page analytics
     ├── media      upload, delete
