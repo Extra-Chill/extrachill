@@ -24,6 +24,7 @@ Paths in this reference use the `/wp-json/extrachill/v1` namespace. Route-level 
 ### Community and accounts
 
 - [Forums, stats, taxonomy counts and notifications](community/discovery-and-notifications.md)
+- [Notification links](notifications/links.md)
 - [Topics and replies](community/topics-and-replies.md)
 - [Topic and reply editors](community/editors.md)
 - [Drafts](community/drafts.md)

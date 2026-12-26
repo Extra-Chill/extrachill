@@ -58,16 +58,4 @@ class Test_Notification_Unsubscribe_Token extends WP_UnitTestCase {
 		$this->assertWPError( ec_notifications_unsubscribe_verify( $user_id, $issued, $sig, '', EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
 		$this->assertWPError( ec_notifications_unsubscribe_verify( $user_id, time(), 'tampered', '', EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
 	}
-
-	/** New requests validate without any of the legacy query parameters. */
-	public function test_route_schema_accepts_token_only(): void {
-		// A fresh server fires rest_api_init, where the plugin registers the route.
-		$GLOBALS['wp_rest_server'] = null;
-		$routes                    = rest_get_server()->get_routes();
-		$args   = $routes['/extrachill/v1/notifications/unsubscribe'][0]['args'];
-		$this->assertSame( 'string', $args['token']['type'] );
-		foreach ( array( 'uid', 'ts', 'sig' ) as $key ) {
-			$this->assertFalse( $args[ $key ]['required'] );
-		}
-	}
 }

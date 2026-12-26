@@ -17,6 +17,9 @@
  *     ability (extrachill/mark-notifications-read), then 302-redirects to the
  *     target URL. The bell badge naturally decrements per click.
  *
+ * extrachill-api registers both routes (inc/routes/notifications/read.php) and
+ * calls the handlers here.
+ *
  * Security (single source of truth — same model as the one-click unsubscribe
  * handler in inc/notifications/unsubscribe.php):
  *   - The authority is an HMAC signature in the URL, NOT REST cookie auth.
@@ -191,76 +194,6 @@ function ec_notifications_read_legacy_verify( $user_id, $notification_id, $sig, 
 		return compact( 'user_id', 'notification_id' );
 	}
 	return null;
-}
-
-add_action( 'rest_api_init', 'ec_notifications_register_read_redirect_route' );
-
-/**
- * Register the click-to-read + mark-all-read redirect REST routes.
- *
- * Both GET + public (permission_callback __return_true): the HMAC token in the
- * URL authorizes the scoped per-user write. The token is the authority, so the
- * routes do not depend on REST cookie/nonce auth (which a plain notification
- * card link cannot satisfy).
- *
- * @return void
- */
-function ec_notifications_register_read_redirect_route() {
-	register_rest_route(
-		'extrachill/v1',
-		'/notifications/read',
-		array(
-			'methods'             => 'GET',
-			'callback'            => 'ec_notifications_handle_read_redirect',
-			'permission_callback' => '__return_true',
-			'args'                => array(
-				'token' => array( 'type' => 'string' ),
-				'id'    => array(
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'uid'   => array(
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'sig'   => array(
-					'type'              => 'string',
-					'sanitize_callback' => 'sanitize_text_field',
-				),
-				'to'    => array(
-					'required'          => false,
-					'type'              => 'string',
-					'sanitize_callback' => 'esc_url_raw',
-				),
-			),
-		)
-	);
-
-	register_rest_route(
-		'extrachill/v1',
-		'/notifications/read-all',
-		array(
-			'methods'             => 'GET',
-			'callback'            => 'ec_notifications_handle_read_all',
-			'permission_callback' => '__return_true',
-			'args'                => array(
-				'token' => array( 'type' => 'string' ),
-				'uid'   => array(
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'sig'   => array(
-					'type'              => 'string',
-					'sanitize_callback' => 'sanitize_text_field',
-				),
-				'to'    => array(
-					'required'          => false,
-					'type'              => 'string',
-					'sanitize_callback' => 'esc_url_raw',
-				),
-			),
-		)
-	);
 }
 
 /**
