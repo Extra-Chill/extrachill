@@ -10,3 +10,10 @@ parameters:
 		- tests/phpstan-external-stubs.php
 		- ../extrachill-blog/contract.php
 		- ../extrachill-network/inc/core/site-primitives.php
+		- ../extrachill-network/inc/core/cross-site-rest.php
+		- ../extrachill-network/inc/core/mail.php
+		- ../extrachill-users/inc/core/gating.php
+		- ../extrachill-users/inc/notifications/publish-notify.php
+		- ../extrachill-users/inc/review-submissions-permissions.php
+		- ../extrachill-users/inc/team-members.php
+		- ../extrachill-users/inc/teams/claim-review.php

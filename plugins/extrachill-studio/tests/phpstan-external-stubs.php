@@ -25,14 +25,4 @@ function extrachill_breadcrumbs(): void {}
 // extrachill-network inc/core/blog-ids.php, which the PHPStan runner scans as a
 // declared validation dependency (#446). Do not re-declare them here.
 
-/** @return array<string, mixed> */
-function ec_send_email( array $args ) {}
-
-/** @return array<string, mixed>|string|WP_Error */
-function ec_cross_site_rest_request( string $site_key, string $method, string $path, array $args = array() ) {}
-
-function ec_is_team_member( $user_id = 0 ): bool {}
-
-function ec_feature_available( $feature, $user_id = null ): bool {}
-
 // phpcs:enable

@@ -58,18 +58,11 @@ const EC_STUDIO_PUBLISH_NOTIFY_TYPE = 'studio_published';
  * descriptor is persisted network-wide, which is exactly how it becomes visible
  * to the observer on main.
  *
- * Guards on the substrate function existing so Studio degrades cleanly if
- * extrachill-users is absent or predates the contract.
- *
  * @since 0.20.1
  *
  * @return void
  */
 function ec_studio_register_publish_notify_source(): void {
-	if ( ! function_exists( 'ec_users_register_publish_notify_source' ) ) {
-		return;
-	}
-
 	ec_users_register_publish_notify_source(
 		EC_STUDIO_PUBLISH_NOTIFY_CONTEXT,
 		array(

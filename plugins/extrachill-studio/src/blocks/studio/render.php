@@ -27,23 +27,12 @@ $wrapper_attributes = get_block_wrapper_attributes(
 	)
 );
 
-if ( ! function_exists( 'ec_is_team_member' ) ) :
-	?>
-	<div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() returns escaped HTML attributes. ?> >
-		<div class="ec-studio-card ec-studio-card--dependency-missing notice notice-error">
-			<p><?php esc_html_e( 'Extra Chill Studio requires the Extra Chill Users plugin to load team permissions.', 'extrachill-studio' ); ?></p>
-		</div>
-	</div>
-	<?php
-	return;
-endif;
-
 if ( ! is_user_logged_in() ) {
 	return;
 }
 
 $can_review_submissions = function_exists( 'ec_studio_can_review_submissions' ) && ec_studio_can_review_submissions();
-$can_review_claims      = function_exists( 'ec_users_can_review_team_claims' ) && ec_users_can_review_team_claims();
+$can_review_claims      = ec_users_can_review_team_claims();
 
 // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Granted by extrachill-users to active and pending members.
 if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'access_studio' ) && ! $can_review_submissions && ! $can_review_claims ) :
@@ -118,10 +107,9 @@ if ( false === $network_sites_json ) {
  * network-wide), so it is gated behind the EC `brand_socials` rollout feature
  * (admin-only by default) or an explicit per-person capability grant. The
  * boolean is passed to the React app, which drops the Socials tab when false.
- * Missing gate dependencies fail closed unless the explicit capability exists.
  */
 $can_brand_socials = current_user_can( 'manage_brand_socials' )
-	|| ( function_exists( 'ec_feature_available' ) && ec_feature_available( 'brand_socials' ) );
+	|| ec_feature_available( 'brand_socials' );
 
 $guidelines_acknowledged = function_exists( 'ec_studio_has_acknowledged_guidelines' )
 	? ec_studio_has_acknowledged_guidelines( (int) $studio_user->ID )

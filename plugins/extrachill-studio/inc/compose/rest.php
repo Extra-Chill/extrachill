@@ -372,25 +372,6 @@ function ec_studio_compose_permission_check() {
 }
 
 /**
- * Guard that extrachill-multisite's cross-site primitive is available.
- *
- * @since 0.16.0
- *
- * @return true|\WP_Error True when available, WP_Error otherwise.
- */
-function ec_studio_compose_require_cross_site() {
-	if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-		return new \WP_Error(
-			'multisite_helper_missing',
-			__( 'extrachill-multisite is required for cross-site compose.', 'extrachill-studio' ),
-			array( 'status' => 500 )
-		);
-	}
-
-	return true;
-}
-
-/**
  * Normalize a cross-site response into a REST response, preserving WP_Error.
  *
  * @since 0.16.0
@@ -435,11 +416,6 @@ function ec_studio_compose_relay_envelope( $result ) {
  * @return \WP_REST_Response|\WP_Error
  */
 function ec_studio_compose_list_drafts( \WP_REST_Request $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required REST callback signature.
-	$guard = ec_studio_compose_require_cross_site();
-	if ( is_wp_error( $guard ) ) {
-		return $guard;
-	}
-
 	$user_id = (int) get_current_user_id();
 
 	$query = array(
@@ -477,11 +453,6 @@ function ec_studio_compose_list_drafts( \WP_REST_Request $request ) { // phpcs:i
  * @return \WP_REST_Response|\WP_Error
  */
 function ec_studio_compose_create_post( \WP_REST_Request $request ) {
-	$guard = ec_studio_compose_require_cross_site();
-	if ( is_wp_error( $guard ) ) {
-		return $guard;
-	}
-
 	$user_id = (int) get_current_user_id();
 	$params  = ec_studio_compose_whitelist_post_params( $request->get_json_params() );
 
@@ -574,11 +545,6 @@ function ec_studio_compose_get_post( \WP_REST_Request $request ) {
  * @return \WP_REST_Response|\WP_Error
  */
 function ec_studio_compose_update_post( \WP_REST_Request $request ) {
-	$guard = ec_studio_compose_require_cross_site();
-	if ( is_wp_error( $guard ) ) {
-		return $guard;
-	}
-
 	$user_id = (int) get_current_user_id();
 	$post_id = (int) $request['id'];
 	$params  = ec_studio_compose_whitelist_post_params( $request->get_json_params() );
@@ -771,11 +737,6 @@ function ec_studio_compose_stamp_origin_meta( $response, int $user_id ): void {
  * @return \WP_REST_Response|\WP_Error
  */
 function ec_studio_compose_list_autosaves( \WP_REST_Request $request ) {
-	$guard = ec_studio_compose_require_cross_site();
-	if ( is_wp_error( $guard ) ) {
-		return $guard;
-	}
-
 	$user_id = (int) get_current_user_id();
 	$post_id = (int) $request['id'];
 
@@ -806,11 +767,6 @@ function ec_studio_compose_list_autosaves( \WP_REST_Request $request ) {
  * @return \WP_REST_Response|\WP_Error
  */
 function ec_studio_compose_create_autosave( \WP_REST_Request $request ) {
-	$guard = ec_studio_compose_require_cross_site();
-	if ( is_wp_error( $guard ) ) {
-		return $guard;
-	}
-
 	$user_id = (int) get_current_user_id();
 	$post_id = (int) $request['id'];
 
@@ -949,11 +905,6 @@ function ec_studio_compose_list_media( \WP_REST_Request $request ) {
  * @return \WP_REST_Response|\WP_Error
  */
 function ec_studio_compose_get_media_item( \WP_REST_Request $request ) {
-	$guard = ec_studio_compose_require_cross_site();
-	if ( is_wp_error( $guard ) ) {
-		return $guard;
-	}
-
 	$user_id       = (int) get_current_user_id();
 	$attachment_id = (int) $request['id'];
 	$query         = $request->get_query_params();
