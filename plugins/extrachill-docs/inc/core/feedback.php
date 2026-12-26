@@ -19,8 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return bool
  */
 function extrachill_docs_is_feedback_article( $post ) {
-	return function_exists( 'ec_get_blog_id' )
-		&& ec_get_blog_id( 'docs' ) === get_current_blog_id()
+	return ec_get_blog_id( 'docs' ) === get_current_blog_id()
 		&& $post instanceof WP_Post
 		&& 'page' === $post->post_type
 		&& 'publish' === $post->post_status
@@ -56,7 +55,7 @@ function extrachill_docs_feedback_markup() {
 	}
 
 	$support_url = trailingslashit( ec_get_site_url( 'community' ) ) . 'r/tech-support';
-	$widget      = function_exists( 'ec_render_turnstile_widget' ) ? ec_render_turnstile_widget( array( 'id' => 'docs-feedback-turnstile' ) ) : '';
+	$widget      = ec_render_turnstile_widget( array( 'id' => 'docs-feedback-turnstile' ) );
 	$logged_in   = '' !== $widget && is_user_logged_in();
 
 	ob_start();
@@ -137,9 +136,7 @@ function extrachill_docs_enqueue_feedback() {
 		return;
 	}
 
-	if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
-		ec_enqueue_turnstile_script();
-	}
+	ec_enqueue_turnstile_script();
 
 	wp_enqueue_script(
 		'extrachill-docs-feedback',
