@@ -136,16 +136,6 @@ function execute_get_redirect_conversion_stats( $input ) {
 	$limit          = isset( $input['limit'] ) ? max( 1, (int) $input['limit'] ) : 50;
 
 	// The analytics events table is the canonical first-party visitor history.
-	// Without it there is nothing to measure against.
-	if ( ! function_exists( 'extrachill_analytics_events_table' ) ) {
-		return array(
-			'error'  => 'extrachill-analytics is not active; no first-party events to read.',
-			'rules'  => array(),
-			'totals' => array(),
-			'days'   => $days,
-		);
-	}
-
 	$events_table   = extrachill_analytics_events_table();
 	$redirect_table = Core\extrachill_seo_redirects_table();
 

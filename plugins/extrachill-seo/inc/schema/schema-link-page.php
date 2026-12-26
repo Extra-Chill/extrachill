@@ -26,20 +26,13 @@ function ec_seo_emit_link_page_schema( $graph ) {
 	// Link Pages are served by the dedicated Link Pages site as `ec_link_page`
 	// (extrachill-link-pages#34). Resolve it for the blog rendering this
 	// request, since that is where is_singular() looks.
-	$link_page_type = function_exists( 'ec_link_page_post_type' )
-		? ec_link_page_post_type( get_current_blog_id() )
-		: 'ec_link_page';
-
-	if ( ! is_singular( $link_page_type ) ) {
+	if ( ! is_singular( ec_link_page_post_type( get_current_blog_id() ) ) ) {
 		return $graph;
 	}
 
 	$post = get_queried_object();
 
 	// The runtime owner reference is the only Link Page/artist binding.
-	if ( ! function_exists( 'ec_get_link_page_owner' ) || ! function_exists( 'ec_get_blog_id' ) ) {
-		return $graph;
-	}
 	$owner          = ec_get_link_page_owner( $post->ID );
 	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
 	if ( is_wp_error( $owner ) || 'post' !== $owner['kind'] || 'artist_profile' !== $owner['subtype'] || $artist_blog_id <= 0 || $artist_blog_id !== (int) $owner['blog_id'] ) {

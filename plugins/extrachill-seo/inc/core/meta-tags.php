@@ -43,10 +43,6 @@ add_filter(
 add_filter(
 	'document_title_parts',
 	function ( $title_parts ) {
-		if ( ! function_exists( 'ec_get_blog_slug_by_id' ) ) {
-			return $title_parts;
-		}
-
 		$blog_id   = (int) get_current_blog_id();
 		$site_slug = ec_get_blog_slug_by_id( $blog_id );
 

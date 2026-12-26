@@ -17,22 +17,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Gets allowed post types for the current blog context.
  *
  * Uses extrachill_get_site_post_types() from extrachill-search as the source of truth.
- * Falls back to 'post' and 'page' if the function is unavailable or blog not mapped.
+ * Falls back to 'post' and 'page' if the blog is not mapped.
  *
  * @return array Array of allowed post type slugs for current site.
  */
 function ec_seo_get_allowed_post_types() {
-	$blog_id = get_current_blog_id();
-
-	if ( function_exists( 'extrachill_get_site_post_types' ) ) {
-		$site_post_types = extrachill_get_site_post_types();
-
-		if ( isset( $site_post_types[ $blog_id ] ) ) {
-			return $site_post_types[ $blog_id ];
-		}
-	}
-
-	return array( 'post', 'page' );
+	return extrachill_get_site_post_types()[ get_current_blog_id() ] ?? array( 'post', 'page' );
 }
 
 /**
@@ -113,10 +103,6 @@ function ec_seo_url_is_broken( $url ) {
  * @return array Associative array of slug => blog_id for available sites.
  */
 function ec_seo_get_available_blog_ids() {
-	if ( ! function_exists( 'ec_get_blog_ids' ) ) {
-		return array();
-	}
-
 	$available = array();
 
 	foreach ( ec_get_blog_ids() as $slug => $blog_id ) {
@@ -136,10 +122,6 @@ function ec_seo_get_available_blog_ids() {
  * @return array Array of domain strings.
  */
 function ec_seo_get_network_domains() {
-	if ( ! function_exists( 'ec_get_domain_map' ) ) {
-		return array();
-	}
-
 	return array_keys( ec_get_domain_map() );
 }
 

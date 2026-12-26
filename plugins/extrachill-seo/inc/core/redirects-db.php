@@ -324,19 +324,10 @@ function extrachill_seo_record_redirect_hit( $id ) {
  * anonymous fire (NULL visitor_id) so hit volume stays honest, but they are
  * excluded from per-visitor conversion metrics by the reader.
  *
- * No-ops cleanly when extrachill-analytics is absent (function_exists guard) —
- * extrachill-seo never hard-depends on it.
- *
  * @param object $rule The matched redirect rule row (needs ->id, ->to_url).
  */
 function extrachill_seo_record_redirect_fire( $rule ) {
 	if ( ! is_object( $rule ) || empty( $rule->id ) ) {
-		return;
-	}
-
-	// The analytics substrate owns the events table + visitor resolver. If it
-	// is not present, there is nothing to capture against — silently no-op.
-	if ( ! function_exists( 'extrachill_track_analytics_event' ) ) {
 		return;
 	}
 
@@ -346,7 +337,7 @@ function extrachill_seo_record_redirect_fire( $rule ) {
 		? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) )
 		: '';
 
-	if ( function_exists( 'extrachill_analytics_is_bot' ) && extrachill_analytics_is_bot( $user_agent ) ) {
+	if ( extrachill_analytics_is_bot( $user_agent ) ) {
 		return;
 	}
 

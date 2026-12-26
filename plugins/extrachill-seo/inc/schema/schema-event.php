@@ -691,8 +691,7 @@ function ec_seo_get_event_schema( int $post_id ): ?array {
 		return array_merge( array( '@context' => 'https://schema.org' ), ec_seo_normalize_schema_values( $event ) );
 	};
 
-	$events_blog = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
-	return function_exists( 'ec_with_blog' ) ? ec_with_blog( $events_blog, $build ) : $build();
+	return ec_with_blog( (int) ec_get_blog_id( 'events' ), $build );
 }
 
 /**

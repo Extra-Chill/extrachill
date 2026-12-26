@@ -20,6 +20,8 @@
           "../extrachill-network",
           "../extrachill-users",
           "../extrachill-link-pages",
+          "../extrachill-analytics",
+          "../extrachill-search",
           "../extrachill-artist-platform",
           "../extrachill-news-wire"
         ],
