@@ -55,10 +55,6 @@ class AvatarSnapshotCommand {
 	 * @when after_wp_load
 	 */
 	public function backfill( $args, $assoc_args ) {
-		if ( ! function_exists( 'extrachill_users_backfill_avatar_snapshots' ) ) {
-			WP_CLI::error( 'extrachill_users_backfill_avatar_snapshots() is unavailable. Is extrachill-users active?' );
-		}
-
 		$report = extrachill_users_backfill_avatar_snapshots(
 			array(
 				'batch_size' => isset( $assoc_args['batch-size'] ) ? (int) $assoc_args['batch-size'] : 100,

@@ -425,7 +425,7 @@ class NewsletterCommand {
 		}
 
 		// Call the execute callback directly (bypasses permission check for CLI).
-		$result = $this->call_dependency( 'extrachill_newsletter_ability_get_settings', array() );
+		$result = extrachill_newsletter_ability_get_settings( array() );
 
 		$format = $assoc_args['format'] ?? 'json';
 
@@ -496,8 +496,7 @@ class NewsletterCommand {
 	 * @when after_wp_load
 	 */
 	public function campaigns( $args, $assoc_args ) {
-		$result = $this->call_dependency(
-			'extrachill_newsletter_ability_list_campaigns',
+		$result = extrachill_newsletter_ability_list_campaigns(
 			array(
 				'per_page' => (int) ( $assoc_args['per-page'] ?? 20 ),
 				'status'   => $assoc_args['status'] ?? '',
@@ -506,6 +505,7 @@ class NewsletterCommand {
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
+			return;
 		}
 
 		$format = $assoc_args['format'] ?? 'table';
@@ -552,7 +552,7 @@ class NewsletterCommand {
 			WP_CLI::error( 'Campaign ID is required.' );
 		}
 
-		$result = $this->call_dependency( 'extrachill_newsletter_ability_get_campaign', array( 'campaign_id' => $campaign_id ) );
+		$result = extrachill_newsletter_ability_get_campaign( array( 'campaign_id' => $campaign_id ) );
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
@@ -586,10 +586,11 @@ class NewsletterCommand {
 			WP_CLI::error( 'Campaign ID is required.' );
 		}
 
-		$result = $this->call_dependency( 'extrachill_newsletter_ability_delete_campaign', array( 'campaign_id' => $campaign_id ) );
+		$result = extrachill_newsletter_ability_delete_campaign( array( 'campaign_id' => $campaign_id ) );
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
+			return;
 		}
 
 		WP_CLI::success( $result['message'] );
@@ -636,12 +637,7 @@ class NewsletterCommand {
 	 * @when after_wp_load
 	 */
 	public function subscribers( $args, $assoc_args ) {
-		if ( ! function_exists( 'extrachill_newsletter_ability_subscriber_stats' ) ) {
-			WP_CLI::error( 'extrachill/newsletter-subscriber-stats ability not available. Ensure extrachill-newsletter plugin is activated.' );
-		}
-
-		$result = $this->call_dependency(
-			'extrachill_newsletter_ability_subscriber_stats',
+		$result = extrachill_newsletter_ability_subscriber_stats(
 			array(
 				'force_refresh' => ! empty( $assoc_args['refresh'] ),
 				'source'        => $assoc_args['source'] ?? 'auto',
@@ -650,6 +646,7 @@ class NewsletterCommand {
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
+			return;
 		}
 
 		$format = $assoc_args['format'] ?? 'table';
@@ -686,21 +683,5 @@ class NewsletterCommand {
 		}
 
 		\WP_CLI\Utils\format_items( 'table', $rows, array( 'List ID', 'Name', 'Active' ) );
-	}
-
-	/**
-	 * Invoke a function supplied by the Newsletter runtime.
-	 *
-	 * @param string $callback Function name.
-	 * @param mixed  ...$args Function arguments.
-	 * @return mixed
-	 */
-	private function call_dependency( $callback, ...$args ) {
-		if ( ! is_callable( $callback ) ) {
-			WP_CLI::error( sprintf( 'Newsletter function %s is not available.', $callback ) );
-			return null;
-		}
-
-		return $callback( ...$args );
 	}
 }

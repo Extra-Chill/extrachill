@@ -66,10 +66,6 @@ class TeamCommand {
 	 * @when after_wp_load
 	 */
 	public function sweep( $args, $assoc_args ) {
-		if ( ! function_exists( 'ec_users_sweep_team_tiers' ) ) {
-			WP_CLI::error( 'extrachill-users plugin is required (team sweep not found).' );
-		}
-
 		$dry_run = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'dry-run', false );
 		$changes = ec_users_sweep_team_tiers( $dry_run );
 		if ( ! $changes ) {
