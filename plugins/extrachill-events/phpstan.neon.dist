@@ -1,4 +1,5 @@
 # Rate limiting, service-assertion grants and currency units are supplied by the network foundation.
+# Analytics and Cache are network-active but are not validation dependencies.
 # The shared term matcher (TermMatcher, extrachill_search_term_suggestions()) comes from extrachill-search.
 parameters:
 	scanFiles:
@@ -33,5 +34,7 @@ parameters:
 		- ../extrachill-analytics/inc/core/events.php
 		- ../extrachill-analytics/inc/core/route-classifier.php
 		- ../extrachill-analytics/inc/core/assets.php
+		- ../extrachill-analytics/inc/core/calendar-query-report.php
+		- ../extrachill-cache/inc/cache-store.php
 		- ../extrachill-cache/inc/purge.php
 		- tests/phpstan-external-stubs.php

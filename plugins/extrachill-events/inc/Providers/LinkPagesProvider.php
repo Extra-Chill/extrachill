@@ -165,17 +165,14 @@ final class LinkPagesProvider {
 		if ( ! in_array( self::PLUGIN, $active, true ) && ! isset( $network_active[ self::PLUGIN ] ) ) {
 			return new \WP_Error( 'venue_link_pages_runtime_not_configured', 'Extra Chill Link Pages must be active before venue Link Pages can load.' );
 		}
-		if ( ! function_exists( 'ec_validate_link_pages_runtime' ) || ! class_exists( '\\ExtraChill\\LinkPages\\Owned_Link_Pages' ) ) {
-			return new \WP_Error( 'venue_link_pages_runtime_incomplete', 'The configured Extra Chill Link Pages runtime is incomplete.' );
-		}
 		$valid = ec_validate_link_pages_runtime();
 		if ( is_wp_error( $valid ) ) {
 			return new \WP_Error( 'venue_link_pages_runtime_incompatible', $valid->get_error_message(), array( 'cause' => $valid->get_error_code() ) );
 		}
-		if ( ! function_exists( 'ec_link_pages_runtime_ready' ) || true !== ec_link_pages_runtime_ready() ) {
+		if ( true !== ec_link_pages_runtime_ready() ) {
 			return new \WP_Error( 'venue_link_pages_runtime_incomplete', 'The configured Extra Chill Link Pages runtime is not ready.' );
 		}
-		if ( ! function_exists( 'ec_get_link_page_storage_blog_id' ) || ! ec_get_link_page_storage_blog_id() ) {
+		if ( ! ec_get_link_page_storage_blog_id() ) {
 			return new \WP_Error( 'venue_link_pages_storage_unavailable', 'The canonical Link Page storage blog is unavailable.' );
 		}
 		return true;

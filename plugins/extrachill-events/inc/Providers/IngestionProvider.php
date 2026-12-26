@@ -47,6 +47,7 @@ final class IngestionProvider {
 	 * @return array
 	 */
 	public static function register_tasks( array $tasks ): array {
+		// Missing when Data Machine, a separate plugin, is inactive.
 		if ( ! class_exists( '\\DataMachine\\Engine\\AI\\System\\Tasks\\SystemTask' ) ) {
 			return $tasks;
 		}

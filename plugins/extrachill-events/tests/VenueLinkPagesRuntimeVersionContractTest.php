@@ -45,7 +45,6 @@ final class VenueLinkPagesRuntimeVersionContractTest extends TestCase {
 	public function unusableRuntimeProvider(): array {
 		return array(
 			'plugin not active'       => array( 'inactive', 'venue_link_pages_runtime_not_configured' ),
-			'validator missing'       => array( 'missing', 'venue_link_pages_runtime_incomplete' ),
 			'runtime reports invalid' => array( 'invalid', 'venue_link_pages_runtime_incompatible' ),
 			'runtime not ready'       => array( 'not-ready', 'venue_link_pages_runtime_incomplete' ),
 			'storage blog unresolved' => array( 'no-storage', 'venue_link_pages_storage_unavailable' ),

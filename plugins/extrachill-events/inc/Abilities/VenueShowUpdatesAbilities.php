@@ -131,7 +131,7 @@ class VenueShowUpdatesAbilities {
 	 * @return array|\WP_Error
 	 */
 	public static function export_for_venue( \WP_Term $venue ) {
-		if ( ! function_exists( 'extrachill_users_entity_subscription_recipients' ) || ! function_exists( 'extrachill_events_local_scene_digest_unsubscribe_url' ) ) {
+		if ( ! function_exists( 'extrachill_events_local_scene_digest_unsubscribe_url' ) ) {
 			return new \WP_Error( 'dependency_missing', __( 'Venue show updates are unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
 		}
 

@@ -70,6 +70,22 @@ class EventSubmissionJoinPromptTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '/login?redirect_to=', $importer );
 	}
 
+	/** Without Turnstile keys the form cannot be submitted, so the visitor is told. */
+	public function test_missing_turnstile_keys_show_the_support_notice(): void {
+		$notice = 'Security challenge unavailable. Please contact support.';
+		delete_site_option( 'ec_turnstile_site_key' );
+		delete_site_option( 'ec_turnstile_secret_key' );
+		$html = $this->render();
+		$this->assertStringContainsString( $notice, $html );
+		$this->assertStringNotContainsString( 'data-ec-event-turnstile', $html );
+
+		update_site_option( 'ec_turnstile_site_key', 'site-key' );
+		update_site_option( 'ec_turnstile_secret_key', 'secret-key' );
+		$html = $this->render();
+		$this->assertStringNotContainsString( $notice, $html );
+		$this->assertMatchesRegularExpression( '/<div[^>]* data-ec-event-turnstile="1"/', $html );
+	}
+
 	public function test_teaser_classes_follow_the_design_system_allow_list(): void {
 		$importer = $this->importer();
 		$teaser   = substr( $importer, (int) strpos( $importer, '<div class="ec-event-submission__url-import"' ) );

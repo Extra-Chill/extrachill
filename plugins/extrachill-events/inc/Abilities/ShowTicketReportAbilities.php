@@ -163,9 +163,6 @@ class ShowTicketReportAbilities {
 	 * @return array[]|null Order rows, or null when Shop refuses or is unreachable.
 	 */
 	public static function shop_orders( int $event_id ): ?array {
-		if ( ! function_exists( 'ec_cross_site_rest_request_http' ) ) {
-			return null;
-		}
 		$result = ec_cross_site_rest_request_http(
 			'shop',
 			'GET',

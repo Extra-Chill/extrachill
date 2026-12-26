@@ -239,9 +239,6 @@ class TicketSalesAbilities {
 		if ( is_wp_error( $status ) ) {
 			return $status;
 		}
-		if ( ! function_exists( 'ec_cross_site_rest_request_http' ) ) {
-			return new \WP_Error( 'ticket_refunds_unavailable', __( 'Sales are off, but refunds are unavailable right now. Try again shortly.', 'extrachill-events' ), array( 'status' => 503 ) );
-		}
 		$result = ec_cross_site_rest_request_http(
 			'shop',
 			'POST',
@@ -403,14 +400,12 @@ class TicketSalesAbilities {
 		if ( 'artist' !== $type ) {
 			return $this->sellers->shop_manager_url( $type, $id );
 		}
-		return function_exists( 'ec_get_shop_manager_url' )
-			? (string) ec_get_shop_manager_url(
-				array(
-					'type' => 'artist',
-					'id'   => $id,
-				)
+		return (string) ec_get_shop_manager_url(
+			array(
+				'type' => 'artist',
+				'id'   => $id,
 			)
-			: '';
+		);
 	}
 
 	/**

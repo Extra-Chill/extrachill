@@ -135,9 +135,6 @@ final class EventPublicationEmailProvider {
 
 	/** Only describe the simple per-ticket schedule when the settings support it. */
 	private static function ticket_fee_copy( int $event_id ): string {
-		if ( ! function_exists( 'ec_commerce_fee_settings' ) ) {
-			return '';
-		}
 		$fees = ec_commerce_fee_settings(
 			array(
 				'kind'     => 'extrachill_ticket',
@@ -171,6 +168,6 @@ final class EventPublicationEmailProvider {
 
 	/** Account claim link, owned by extrachill-users (extrachill-users#451). */
 	private static function build_claim_url( \WP_User $user ): string {
-		return function_exists( 'ec_users_build_account_claim_url' ) ? (string) ec_users_build_account_claim_url( $user ) : '';
+		return (string) ec_users_build_account_claim_url( $user );
 	}
 }

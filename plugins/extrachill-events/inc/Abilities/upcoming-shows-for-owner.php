@@ -102,10 +102,6 @@ function extrachill_events_ability_upcoming_shows_for_owner( array $input ): arr
 		'owner_type' => '',
 		'upcoming'   => array(),
 	);
-	if ( ! function_exists( 'ec_parse_link_page_owner_reference' ) || ! function_exists( 'ec_get_blog_id' ) ) {
-		return $empty;
-	}
-
 	$owner = ec_parse_link_page_owner_reference( $input['owner_reference'] ?? '' );
 	if ( ! is_array( $owner ) ) {
 		return $empty;
@@ -113,7 +109,7 @@ function extrachill_events_ability_upcoming_shows_for_owner( array $input ): arr
 
 	$taxonomy = $owner['subtype'];
 	$term_id  = $owner['object_id'];
-	if ( 'post' === $owner['kind'] && 'artist_profile' === $taxonomy && (int) ec_get_blog_id( 'artist' ) === $owner['blog_id'] && function_exists( 'ec_get_artist_identity' ) ) {
+	if ( 'post' === $owner['kind'] && 'artist_profile' === $taxonomy && (int) ec_get_blog_id( 'artist' ) === $owner['blog_id'] ) {
 		$identity = ec_get_artist_identity( array( 'profile_id' => $owner['object_id'] ) );
 		if ( empty( $identity['binding_valid'] ) || 'publish' !== $identity['status'] ) {
 			return $empty;

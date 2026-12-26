@@ -22,7 +22,7 @@ class CommerceSellerNotifications {
 			'name'       => '',
 			'recipients' => array(),
 		);
-		$blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
+		$blog_id = (int) ec_get_blog_id( 'events' );
 		if ( ! $blog_id || $id < 1 || ! in_array( $type, array( 'venue', 'promoter' ), true ) ) {
 			return $result;
 		}

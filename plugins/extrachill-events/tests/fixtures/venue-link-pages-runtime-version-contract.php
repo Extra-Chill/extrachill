@@ -11,7 +11,6 @@
  * Usage: php venue-link-pages-runtime-version-contract.php <mode>
  *   valid      - active, valid, ready runtime with a storage blog.
  *   inactive   - Link Pages is not configured as an active plugin.
- *   missing    - active, but the runtime never loaded its validator.
  *   invalid    - ec_validate_link_pages_runtime() returns a WP_Error.
  *   not-ready  - ec_link_pages_runtime_ready() returns false.
  *   no-storage - the canonical storage blog does not resolve.
@@ -53,21 +52,19 @@ function do_action() {}
 function update_option() {}
 function delete_option() {}
 
-if ( 'missing' !== $mode ) {
-	function ec_validate_link_pages_runtime( $check_readiness = true ) {
-		global $mode;
-		unset( $check_readiness );
-		return 'invalid' === $mode ? new WP_Error( 'ec_link_pages_runtime_incompatible', 'The Link Pages runtime uses an incompatible function contract.' ) : true; }
-	function ec_link_pages_runtime_ready() {
-		global $mode;
-		return 'not-ready' !== $mode; }
-	function ec_get_link_page_storage_blog_id() {
-		global $mode;
-		return 'no-storage' === $mode ? 0 : 13; }
+function ec_validate_link_pages_runtime( $check_readiness = true ) {
+	global $mode;
+	unset( $check_readiness );
+	return 'invalid' === $mode ? new WP_Error( 'ec_link_pages_runtime_incompatible', 'The Link Pages runtime uses an incompatible function contract.' ) : true; }
+function ec_link_pages_runtime_ready() {
+	global $mode;
+	return 'not-ready' !== $mode; }
+function ec_get_link_page_storage_blog_id() {
+	global $mode;
+	return 'no-storage' === $mode ? 0 : 13; }
 
-	$link_pages_engine = getenv( 'LINK_PAGES_WORKTREE' ) ? getenv( 'LINK_PAGES_WORKTREE' ) : dirname( __DIR__, 3 ) . '/extrachill-link-pages';
-	require_once $link_pages_engine . '/inc/class-owned-link-pages.php';
-}
+$link_pages_engine = getenv( 'LINK_PAGES_WORKTREE' ) ? getenv( 'LINK_PAGES_WORKTREE' ) : dirname( __DIR__, 3 ) . '/extrachill-link-pages';
+require_once $link_pages_engine . '/inc/class-owned-link-pages.php';
 
 require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Providers/LinkPagesProvider.php';
 

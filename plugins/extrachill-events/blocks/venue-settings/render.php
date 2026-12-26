@@ -69,7 +69,7 @@ if ( $ticket_sales_mode ) {
 	}
 	$artist_sales = ec_events_get_artist_ticket_sales_seller( $user_id, $requested_artist_id );
 	if ( ! $artist_sales ) {
-		$denied = function_exists( 'ec_get_artists_for_user' ) && ec_get_artists_for_user( $user_id )
+		$denied = ec_get_artists_for_user( $user_id )
 			? __( 'Ticket sales are only for artist members with finance access. A manager who has finance access can give it to you in Profile Managers.', 'extrachill-events' )
 			: __( 'You don\'t sell tickets for an artist yet.', 'extrachill-events' );
 		?>
@@ -96,13 +96,13 @@ if ( $ticket_sales_mode ) {
 	$context_id             = wp_unique_id( 'ec-venue-settings-context-' );
 	$context                = array(
 		'artist_sales'     => $artist_sales,
-		'shop_manager_url' => function_exists( 'ec_get_shop_manager_url' ) ? (string) ec_get_shop_manager_url(
+		'shop_manager_url' => (string) ec_get_shop_manager_url(
 			array(
 				'type' => 'artist',
 				'id'   => $artist_sales['id'],
 			)
-		) : '',
-		'abilityMethods'   => (object) ( function_exists( 'wp_get_abilities' ) ? ec_events_get_venue_settings_ability_methods( wp_get_abilities() ) : array() ),
+		),
+		'abilityMethods'   => (object) ec_events_get_venue_settings_ability_methods( wp_get_abilities() ),
 	);
 	?>
 	<div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by get_block_wrapper_attributes(). ?>>
@@ -192,8 +192,7 @@ foreach ( $managed_venues as &$venue ) {
 	$venue['timezone']    = is_array( $venue_data ) ? (string) ( $venue_data['timezone'] ?? '' ) : '';
 	$venue['link_page']   = array( 'status' => 'unavailable' );
 	if (
-		function_exists( 'ec_link_page_editor_is_available' ) && ec_link_page_editor_is_available()
-		&& function_exists( 'ec_get_link_page_id_for_owner' )
+		ec_link_page_editor_is_available()
 		&& class_exists( '\\ExtraChillEvents\\Core\\VenueLinkPages' )
 	) {
 		$reference = \ExtraChillEvents\Core\VenueLinkPages::owner_reference( $venue_id );
@@ -250,7 +249,7 @@ $context = array(
 		'name'              => wp_get_current_user()->display_name,
 		'is_admin'          => $is_admin,
 		// The venue claims queue keys on review_team_claims (extrachill#2291).
-		'can_review_claims' => $user_id > 0 && function_exists( 'ec_users_can_review_team_claims' ) && ec_users_can_review_team_claims( $user_id ),
+		'can_review_claims' => $user_id > 0 && ec_users_can_review_team_claims( $user_id ),
 	),
 	'route_url'        => home_url( '/venue-settings' ),
 	'workspace'        => $workspace,
@@ -277,13 +276,11 @@ if ( ! $promoter_mode ) {
 }
 $context                               = apply_filters( 'extrachill_events_venue_settings_boot_data', $context, $selected, $managed_venues );
 $context_id                            = wp_unique_id( 'ec-venue-settings-context-' );
-$editor_available                      = function_exists( 'ec_enqueue_link_page_editor' ) && ec_enqueue_link_page_editor();
+$editor_available                      = ec_enqueue_link_page_editor();
 $context['link_page_editor_available'] = $editor_available;
 // A network user can own a venue without a local site role. The REST runner
 // still checks each ability's permissions and input before executing it.
-$context['abilityMethods'] = (object) ( function_exists( 'wp_get_abilities' )
-	? ec_events_get_venue_settings_ability_methods( wp_get_abilities() )
-	: array() );
+$context['abilityMethods'] = (object) ec_events_get_venue_settings_ability_methods( wp_get_abilities() );
 ?>
 <div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by get_block_wrapper_attributes(). ?>>
 	<div class="ec-venue-settings__root" data-context-id="<?php echo esc_attr( $context_id ); ?>">

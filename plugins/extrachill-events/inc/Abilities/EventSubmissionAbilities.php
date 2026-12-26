@@ -203,17 +203,15 @@ class EventSubmissionAbilities {
 		$result        = $this->submitEvent( $input, $authenticated );
 		$failed        = is_wp_error( $result );
 
-		if ( function_exists( 'extrachill_track_analytics_event' ) ) {
-			extrachill_track_analytics_event(
-				'event_submission_result',
-				array(
-					'outcome'       => $failed ? $result->get_error_code() : 'ok',
-					'authenticated' => $authenticated,
-					'has_flyer'     => self::hasFlyer( $input['flyer'] ?? null ),
-					'published'     => ! $failed && $result['published'],
-				)
-			);
-		}
+		extrachill_track_analytics_event(
+			'event_submission_result',
+			array(
+				'outcome'       => $failed ? $result->get_error_code() : 'ok',
+				'authenticated' => $authenticated,
+				'has_flyer'     => self::hasFlyer( $input['flyer'] ?? null ),
+				'published'     => ! $failed && $result['published'],
+			)
+		);
 
 		if ( ! $failed ) {
 			unset( $result['published'] );
@@ -596,16 +594,11 @@ class EventSubmissionAbilities {
 			);
 		}
 
-		$local_part = strstr( $email, '@', true );
-		$username   = function_exists( 'ec_generate_username_from_email' )
-			? ec_generate_username_from_email( $email )
-			: sanitize_title( substr( false !== $local_part && '' !== $local_part ? $local_part : 'user', 0, 50 ) );
-
 		$result = $create->execute(
 			array(
 				'email'               => $email,
 				'password'            => wp_generate_password( 24 ),
-				'username'            => $username,
+				'username'            => ec_generate_username_from_email( $email ),
 				'role'                => 'subscriber',
 				'unclaimed'           => true,
 				'registration_source' => 'event_submission',
@@ -642,7 +635,7 @@ class EventSubmissionAbilities {
 	private function buildClaimUrl( \WP_User $user ): string {
 		// Claim-link format and key minting are owned by extrachill-users
 		// (extrachill-users#451), shared with every guest/unclaimed flow.
-		return function_exists( 'ec_users_build_account_claim_url' ) ? (string) ec_users_build_account_claim_url( $user ) : '';
+		return (string) ec_users_build_account_claim_url( $user );
 	}
 
 	/**
@@ -1233,8 +1226,7 @@ class EventSubmissionAbilities {
 	 * Dispatch an outgoing notification through the EC mail layer.
 	 *
 	 * Uses `ec_send_email()`, which sends as the system (extrachill-network#318),
-	 * so the anonymous submitter's request context does not matter. Falls back
-	 * to the raw ability when the network mail layer is absent. Failures are
+	 * so the anonymous submitter's request context does not matter. Failures are
 	 * logged (never thrown) so a transient send error does not break submission.
 	 *
 	 * @param array  $args  Arguments forwarded to the ability.
@@ -1242,20 +1234,11 @@ class EventSubmissionAbilities {
 	 * @return bool Whether the email was sent.
 	 */
 	public static function dispatchEmail( array $args, string $audience ): bool {
-		$result = null;
-
 		// The workflow job already exists when this runs. A notification
 		// failure in any lower layer must never turn an accepted submission
 		// into an error for the visitor (extrachill-network#316).
 		try {
-			if ( function_exists( 'ec_send_email' ) ) {
-				$result = ec_send_email( $args );
-			} elseif ( function_exists( 'wp_get_ability' ) ) {
-				$send_ability = wp_get_ability( 'datamachine/send-email' );
-				if ( $send_ability ) {
-					$result = $send_ability->execute( $args );
-				}
-			}
+			$result = ec_send_email( $args );
 		} catch ( \Throwable $e ) {
 			$result = array(
 				'success' => false,
@@ -1263,7 +1246,7 @@ class EventSubmissionAbilities {
 			);
 		}
 
-		$sent = is_array( $result ) ? (bool) ( $result['success'] ?? false ) : false;
+		$sent = (bool) ( $result['success'] ?? false );
 
 		if ( ! $sent ) {
 			do_action(
@@ -1274,7 +1257,7 @@ class EventSubmissionAbilities {
 					'audience' => $audience,
 					'to'       => $args['to'] ?? '',
 					'subject'  => $args['subject'] ?? '',
-					'result'   => is_array( $result ) ? $result : array( 'result' => $result ),
+					'result'   => $result,
 				)
 			);
 		}

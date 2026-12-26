@@ -28,10 +28,9 @@
  * `_genres` unless overwriting: `_genres` (JSON slug array), `_genres_source`
  * (deterministic|ai), and `_genres_confidence`.
  *
- * Proposals need the network genre vocabulary
+ * Proposals use the network genre vocabulary
  * (`extrachill_network_get_genre_vocabulary()` /
- * `extrachill_network_resolve_genres()`); see
- * {@see ArtistGenreClassifier::vocabulary_available()}.
+ * `extrachill_network_resolve_genres()`).
  *
  * Consumed by the `wp extrachill artists classify-genre` adapter in
  * extrachill-cli, which owns argument parsing and report formatting.
@@ -132,15 +131,6 @@ class ArtistGenreClassifier {
 	 */
 	public function warnings(): array {
 		return $this->warnings;
-	}
-
-	/**
-	 * Whether the network genre vocabulary resolver is loaded on this site.
-	 *
-	 * @return bool
-	 */
-	public static function vocabulary_available(): bool {
-		return function_exists( 'extrachill_network_get_genre_vocabulary' ) && function_exists( 'extrachill_network_resolve_genres' );
 	}
 
 	/**

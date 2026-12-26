@@ -999,12 +999,7 @@ class RsvpPassAbilities {
 	 * @return array|\WP_Error
 	 */
 	public function list_event_door_attendees( array $input ) {
-		$event_id = (int) $input['event_id'];
-
-		if ( ! function_exists( 'ec_users_get_event_attendees_full' ) ) {
-			return new \WP_Error( 'door_list_unavailable', __( 'The attendee list is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
-		}
-
+		$event_id  = (int) $input['event_id'];
 		$attendees = ec_users_get_event_attendees_full( $event_id );
 		$passes    = RsvpPassesTable::list_for_event( $event_id );
 
@@ -1151,7 +1146,7 @@ class RsvpPassAbilities {
 		$result['undone'] = $owner_pass
 			? RsvpPassesTable::undo_check_in( (int) $pass['id'], $event_id )
 			: RsvpPassesTable::undo_redeem( $pass );
-		if ( $result['undone'] && function_exists( 'extrachill_cache_purge_post' ) ) {
+		if ( $result['undone'] ) {
 			extrachill_cache_purge_post( $event_id );
 		}
 

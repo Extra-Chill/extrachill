@@ -121,14 +121,14 @@ if ( ! function_exists( 'extrachill_events_contract_blog_id' ) ) {
 	 * The Events blog a contract helper reads from.
 	 *
 	 * @param int $blog_id Explicit Events blog ID, or 0 for the canonical one.
-	 * @return int 0 when no Events blog resolves (single-site, pure tests).
+	 * @return int 0 when no Events blog resolves.
 	 */
 	function extrachill_events_contract_blog_id( int $blog_id = 0 ): int {
 		if ( $blog_id > 0 ) {
 			return $blog_id;
 		}
 
-		return function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
+		return (int) ec_get_blog_id( 'events' );
 	}
 }
 
@@ -138,8 +138,8 @@ if ( ! function_exists( 'extrachill_events_contract_run' ) ) {
 	 *
 	 * Reuses extrachill-network's ec_with_blog(), which skips the switch when
 	 * the Events blog is already current and restores the caller's blog in
-	 * `finally`. Without extrachill-network (single-site, pure tests) there is
-	 * no other blog to switch to, so the callback runs in place.
+	 * `finally`. When no Events blog resolves there is no other blog to switch
+	 * to, so the callback runs in place.
 	 *
 	 * @template T
 	 * @param callable(): T $callback Callback.
@@ -148,7 +148,7 @@ if ( ! function_exists( 'extrachill_events_contract_run' ) ) {
 	 */
 	function extrachill_events_contract_run( callable $callback, int $blog_id = 0 ) {
 		$blog_id = extrachill_events_contract_blog_id( $blog_id );
-		if ( $blog_id < 1 || ! function_exists( 'ec_with_blog' ) ) {
+		if ( $blog_id < 1 ) {
 			return $callback();
 		}
 
@@ -403,6 +403,7 @@ if ( ! function_exists( 'extrachill_events_concert_stats' ) ) {
 	 */
 	function extrachill_events_concert_stats( int $user_id ): ?array {
 		$blog_id = extrachill_events_contract_blog_id();
+		// Users is absent when Community's profile renders without it (concert-history-dependency-absent-smoke.php).
 		if ( $user_id < 1 || $blog_id < 1 || ! function_exists( 'extrachill_users_ability_get_user_concert_stats' ) ) {
 			return null;
 		}
@@ -767,9 +768,6 @@ if ( ! function_exists( 'extrachill_events_artist_profile_city' ) ) {
 	 * @return string
 	 */
 	function extrachill_events_artist_profile_city( WP_Term $term ): string {
-		if ( ! function_exists( 'ec_get_blog_id' ) ) {
-			return '';
-		}
 		$state      = extrachill_events_artist_claim_term_state( (int) $term->term_id );
 		$profile_id = is_array( $state ) ? (int) $state['artist_id'] : 0;
 		if ( $profile_id < 1 ) {
@@ -859,7 +857,7 @@ if ( ! function_exists( 'extrachill_events_artist_instagram_url' ) ) {
 }
 
 if ( ! function_exists( 'extrachill_events_invalidate_artist_claim_cache' ) ) {
-	/** Purge the legacy Events transient and the optional public archive cache. */
+	/** Purge the legacy Events transient and the public archive cache. */
 	function extrachill_events_invalidate_artist_claim_cache( int $term_id, string $archive_url ): void {
 		$blog_id = (int) ec_get_blog_id( 'events' );
 		if ( $term_id < 1 || $blog_id < 1 ) {
@@ -868,7 +866,7 @@ if ( ! function_exists( 'extrachill_events_invalidate_artist_claim_cache' ) ) {
 		extrachill_events_contract_run( static function () use ( $term_id ): void {
 			delete_transient( 'extrachill_events_artist_claim_state_' . $term_id );
 		} );
-		if ( '' !== $archive_url && function_exists( 'extrachill_cache_delete_url' ) ) {
+		if ( '' !== $archive_url ) {
 			extrachill_cache_delete_url( $archive_url, $blog_id );
 		}
 	}

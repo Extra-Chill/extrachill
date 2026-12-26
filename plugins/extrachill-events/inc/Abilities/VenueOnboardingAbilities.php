@@ -166,7 +166,7 @@ class VenueOnboardingAbilities {
 
 	/** Require team claim review access (`review_team_claims`). */
 	public function can_review_claims() {
-		if ( function_exists( 'ec_users_team_claims_permission' ) && true === ec_users_team_claims_permission() ) {
+		if ( true === ec_users_team_claims_permission() ) {
 			return true;
 		}
 		return new \WP_Error( 'venue_action_forbidden', __( 'Team claim review access is required.', 'extrachill-events' ), array( 'status' => get_current_user_id() > 0 ? 403 : 401 ) );

@@ -28,6 +28,7 @@ require_once dirname( __DIR__, 2 ) . '/Support/EventSubmissionReviewFixtures.php
 class EventSubmissionAbilitiesTest extends WP_UnitTestCase {
 	use EventSubmissionReviewFixtures {
 		set_up as private enter_review;
+		wpSetUpBeforeClass as private install_review;
 	}
 
 	private EventSubmissionAbilities $abilities;
@@ -47,6 +48,16 @@ class EventSubmissionAbilitiesTest extends WP_UnitTestCase {
 		'contact_name'  => 'Deborah',
 		'contact_email' => 'deborahrcrooks@gmail.com',
 	);
+
+	/** Install the analytics table outside the per-test transaction. */
+	public static function wpSetUpBeforeClass(): void {
+		self::install_review();
+		// The sandbox mounts extrachill-analytics without activating it; load only what this suite calls.
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/event-types.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/database/events-db.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/events.php';
+		extrachill_analytics_events_create_table();
+	}
 
 	public function set_up(): void {
 		$this->enter_review();
