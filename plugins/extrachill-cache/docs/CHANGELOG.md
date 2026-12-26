@@ -2,6 +2,11 @@
 
 All notable changes to extrachill-cache are documented here.
 
+## [0.6.4] - 2026-12-26
+
+### Changed
+- Internal improvements
+
 ## [0.6.3] - 2026-12-17
 
 ### Fixed
