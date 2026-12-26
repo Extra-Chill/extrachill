@@ -71,11 +71,9 @@ function extrachill_community_register_infrastructure_abilities() {
 			'execute_callback'    => 'extrachill_community_ability_get_stats',
 			'permission_callback' => '__return_true',
 			'meta'                => array(
-				// Not exposed on the generic core Abilities REST surface. The
-				// cross-site NetworkStats loopback (blog 1 → community blog)
-				// reaches this ability through the canonical
-				// /extrachill/v1/community/stats thin route in extrachill-api,
-				// and the local fast path uses in-process wp_get_ability().
+				// Not exposed on the generic core Abilities REST surface. The public
+				// door is the /extrachill/v1/community/stats route in extrachill-api;
+				// PHP on other sites calls extrachill_community_stats().
 				'show_in_rest' => false,
 				'annotations'  => array(
 					'readonly'    => true,
@@ -198,40 +196,12 @@ function extrachill_community_register_infrastructure_abilities() {
 // ─── Execute callbacks ─────────────────────────────────────────────────────────
 
 /**
- * Get overall community statistics.
+ * Get overall community statistics, from the same reader other sites use.
  *
- * @return array
+ * @return array|WP_Error
  */
 function extrachill_community_ability_get_stats() {
-	global $wpdb;
-
-	$forum_count = function_exists( 'bbp_get_forum_post_type' )
-		? (int) wp_count_posts( bbp_get_forum_post_type() )->publish
-		: 0;
-
-	$topic_count = function_exists( 'bbp_get_topic_post_type' )
-		? (int) wp_count_posts( bbp_get_topic_post_type() )->publish
-		: 0;
-
-	$reply_count = function_exists( 'bbp_get_reply_post_type' )
-		? (int) wp_count_posts( bbp_get_reply_post_type() )->publish
-		: 0;
-
-	$user_count = (int) $wpdb->get_var(
-		"SELECT COUNT(DISTINCT user_id) FROM {$wpdb->usermeta} WHERE meta_key = 'extrachill_total_points'"
-	);
-
-	$total_upvotes = (int) $wpdb->get_var(
-		"SELECT COALESCE(SUM(meta_value), 0) FROM {$wpdb->postmeta} WHERE meta_key = 'upvote_count'"
-	);
-
-	return array(
-		'forums'        => $forum_count,
-		'topics'        => $topic_count,
-		'replies'       => $reply_count,
-		'active_users'  => $user_count,
-		'total_upvotes' => $total_upvotes,
-	);
+	return extrachill_community_stats();
 }
 
 /**

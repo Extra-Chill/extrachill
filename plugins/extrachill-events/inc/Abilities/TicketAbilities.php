@@ -288,7 +288,7 @@ class TicketAbilities {
 					return $finance_error;
 				}
 			} else {
-				$seller = ( new CommerceSellerAbilities( null, false ) )->execute( $next_seller );
+				$seller = ( new CommerceSellerAbilities( false ) )->execute( $next_seller );
 				if ( is_wp_error( $seller ) ) {
 					return $seller;
 				}

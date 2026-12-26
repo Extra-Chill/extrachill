@@ -215,7 +215,7 @@ Registered in `inc/core/infrastructure-abilities.php`.
 - **Input:** None.
 - **Output:** `{forums, topics, replies, active_users, total_upvotes}`. Forums, topics and replies are published counts. `active_users` is the number of users with `extrachill_total_points` meta. `total_upvotes` is the sum of `upvote_count` post meta.
 - **Permission:** `__return_true`.
-- **Exposure:** `show_in_rest: false`. Called by `GET /extrachill/v1/community/stats`, by extrachill-network's `CommunityStatsProvider` (in-process, or a loopback through the stats route), and by `wp extrachill community stats` and `engagement`.
+- **Exposure:** `show_in_rest: false`. Called by `GET /extrachill/v1/community/stats`, and by `wp extrachill community stats` and `engagement`. PHP on other sites, such as extrachill-network's `CommunityStatsProvider`, reads the same totals in-process with the contract function `extrachill_community_stats()`.
 
 ### `extrachill/community-list-forums`
 

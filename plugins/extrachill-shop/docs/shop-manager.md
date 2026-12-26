@@ -26,7 +26,7 @@ All of them build the URL with `ec_get_shop_manager_url( $seller )` (Users), or 
 
 ## Authority
 
-- Discovery: `ec_get_manageable_shop_sellers()` in Users lists artist memberships plus the venues and promoters Events' `extrachill/list-commerce-sellers` reports with finance authority.
+- Discovery: `ec_get_manageable_shop_sellers()` in Users lists artist memberships plus the venues and promoters whose finances they manage, read in-process from the Events contract function `extrachill_events_managed_sellers()`.
 - `ec_can_manage_shop()` keeps the `shop` rollout gate and requires at least one manageable seller.
 - Shop stores no "who manages what". Every ability re-checks the seller it is given against the owning site.
 

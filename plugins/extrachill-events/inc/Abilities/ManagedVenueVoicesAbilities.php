@@ -7,8 +7,6 @@
 
 namespace ExtraChillEvents\Abilities;
 
-use ExtraChillEvents\Core\VenueMembershipRepository;
-
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -16,20 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Registers the bounded current-user venue representation contract. */
 class ManagedVenueVoicesAbilities {
 
-	/**
-	 * Canonical membership reader.
-	 *
-	 * @var VenueMembershipRepository
-	 */
-	private $memberships;
-
-	/**
-	 * Construct the ability registrar.
-	 *
-	 * @param VenueMembershipRepository|null $memberships Optional membership reader.
-	 */
-	public function __construct( ?VenueMembershipRepository $memberships = null ) {
-		$this->memberships = $memberships ? $memberships : new VenueMembershipRepository();
+	/** Construct the ability registrar. */
+	public function __construct() {
 		add_action( 'wp_abilities_api_init', array( $this, 'register' ) );
 	}
 
@@ -101,51 +87,8 @@ class ManagedVenueVoicesAbilities {
 			return $allowed;
 		}
 
-		$user_id        = get_current_user_id();
-		$events_blog_id = absint( ec_get_blog_id( 'events' ) );
-		if ( $events_blog_id < 1 ) {
-			return new \WP_Error( 'events_site_unresolved', __( 'Could not resolve the Events site.', 'extrachill-events' ), array( 'status' => 500 ) );
-		}
-
-		if ( get_current_blog_id() !== $events_blog_id ) {
-			$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run', array(
-				'target_runtime' => true,
-				'query'          => array( 'input' => $input ),
-			) );
-			if ( is_string( $result ) ) {
-				return new \WP_Error( 'events_runtime_invalid_response', __( 'The Events site returned an invalid response.', 'extrachill-events' ), array( 'status' => 502 ) );
-			}
-			return $result;
-		}
-
-		$venue_ids = $this->memberships->list_active_venue_ids_for_user( $user_id );
-		if ( is_wp_error( $venue_ids ) ) {
-			return $venue_ids;
-		}
-
-		$voices = array();
-		foreach ( $venue_ids as $venue_id ) {
-			$term = get_term( $venue_id, 'venue' );
-			if ( ! $term || is_wp_error( $term ) || 'venue' !== $term->taxonomy ) {
-				continue;
-			}
-
-			$url = get_term_link( $term );
-			if ( is_wp_error( $url ) ) {
-				continue;
-			}
-
-			$voices[] = array(
-				'reference'   => 'venue:' . (int) $term->term_id,
-				'term_id'     => (int) $term->term_id,
-				'name'        => sanitize_text_field( (string) $term->name ),
-				'slug'        => sanitize_title( (string) $term->slug ),
-				'url'         => esc_url_raw( $url ),
-				'description' => wp_strip_all_tags( (string) $term->description ),
-			);
-		}
-
-		return array( 'voices' => $voices );
+		$voices = extrachill_events_managed_venue_voices( get_current_user_id() );
+		return is_wp_error( $voices ) ? $voices : array( 'voices' => $voices );
 	}
 
 	/** Return the exact public consumer contract for one venue voice. */

@@ -29,7 +29,7 @@ final class CommerceSellerAbilitiesTest extends WP_UnitTestCase {
 
 	public function set_up(): void {
 		$this->set_up_events_site();
-		$this->ability  = new CommerceSellerAbilities( null, false );
+		$this->ability  = new CommerceSellerAbilities( false );
 		$this->venue    = $this->create_term( 'venue', 'Lo-Fi Brewing' );
 		$this->promoter = $this->create_term( 'promoter', 'Real South' );
 		$this->owner    = $this->create_user();
@@ -95,23 +95,51 @@ final class CommerceSellerAbilitiesTest extends WP_UnitTestCase {
 		$this->assertSame( 'commerce_seller_authentication_required', $this->ability->execute_list()->get_error_code() );
 	}
 
-	public function test_list_routes_to_events_and_restores_after_success_and_error(): void {
-		$artist_blog = (int) ec_get_blog_id( 'artist' );
-		switch_to_blog( $artist_blog );
-		try {
-			$this->answer_site_requests( static fn() => array( 'sellers' => array() ) );
-			$this->assertSame( array( 'sellers' => array() ), $this->ability->execute_list() );
-			$this->assertCount( 1, $this->site_requests );
-			$this->assertSame( 'GET', $this->site_requests[0]['method'] );
-			$this->assertSame( '/wp-abilities/v1/abilities/extrachill/list-commerce-sellers/run', $this->site_requests[0]['path'] );
-			$this->assertSame( $artist_blog, get_current_blog_id() );
+	public function test_another_site_lists_the_same_sellers_in_process(): void {
+		$this->answer_site_requests( static fn() => new WP_Error( 'unexpected_http', 'No HTTP.' ) );
+		$expected = $this->ability->execute_list();
+		$this->assertCount( 2, $expected['sellers'] );
+		$without_url = static fn( array $seller ): array => array_diff_key( $seller, array( 'url' => true ) );
+		$revoked     = $this->create_user();
+		$this->add_team_member( 'venue', $this->venue, $revoked, true, 'revoked' );
+		$this->add_team_member( 'promoter', $this->promoter, $revoked, true, 'revoked' );
 
-			$this->answer_site_requests( static fn() => new WP_Error( 'read_failed', 'No.' ) );
-			$this->assertSame( 'read_failed', $this->ability->execute_list()->get_error_code() );
-			$this->assertSame( $artist_blog, get_current_blog_id() );
-		} finally {
-			restore_current_blog();
+		$artist_blog = (int) ec_get_blog_id( 'artist' );
+		ec_with_blog(
+			$artist_blog,
+			function () use ( $artist_blog, $expected, $without_url, $revoked ): void {
+				$this->assertSame( $expected, $this->ability->execute_list() );
+				$this->assertSame( array_map( $without_url, $expected['sellers'] ), extrachill_events_managed_sellers( $this->owner ) );
+				$this->assertSame( array(), extrachill_events_managed_sellers( $this->member ), 'A member without finance access sells nothing.' );
+				$this->assertSame( array(), extrachill_events_managed_sellers( $revoked ) );
+				$this->assertSame( 'commerce_seller_authentication_required', extrachill_events_managed_sellers( 0 )->get_error_code() );
+				$this->assertSame( $artist_blog, get_current_blog_id() );
+			}
+		);
+		$this->assertSame( array(), $this->site_requests );
+	}
+
+	public function test_a_failed_read_is_an_error_not_an_empty_list(): void {
+		global $wpdb;
+		$failing    = '';
+		$suppressed = $wpdb->suppress_errors( true );
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$failing, $wpdb ) {
+				return '' !== $failing && str_contains( $query, $failing ) ? 'SELECT unavailable FROM ' . $wpdb->terms : $query;
+			}
+		);
+		foreach ( array(
+			'venue_membership_list_failed'    => "team_type = 'venue'",
+			'promoter_membership_list_failed' => "team_type = 'promoter'",
+			'events_team_terms_read_failed'   => 'tt.description',
+		) as $code => $query ) {
+			$failing = $query;
+			$result  = $this->ability->execute_list();
+			$this->assertWPError( $result, $code );
+			$this->assertSame( $code, $result->get_error_code() );
 		}
+		$wpdb->suppress_errors( $suppressed );
 	}
 
 	public function test_list_is_registered_for_rest_with_authenticated_permission(): void {

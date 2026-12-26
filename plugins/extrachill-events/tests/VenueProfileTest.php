@@ -307,7 +307,8 @@ final class VenueProfileTest extends WP_UnitTestCase {
 						'term_id'     => $this->venue,
 						'name'        => 'The Royal American',
 						'slug'        => $term->slug,
-						'url'         => get_term_link( $term ),
+						// The suite's rewrite rules belong to the main site, so get_term_link() is not canonical here.
+						'url'         => home_url( '/venue/' . $term->slug . '/' ),
 						'description' => 'Neighborhood venue.',
 					),
 				),
@@ -334,22 +335,30 @@ final class VenueProfileTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'voices' => array() ), ( new ManagedVenueVoicesAbilities() )->execute( array() ) );
 	}
 
-	/** Another site asks the Events site as the current user instead of switching into it. */
-	public function test_managed_venue_voices_dispatch_without_switching_context(): void {
-		$voices = array( 'voices' => array( array( 'reference' => 'venue:' . $this->venue ) ) );
-		$this->answer_site_requests( static fn() => $voices );
+	/** Another site gets the same voices in-process, and a failed read is an error. */
+	public function test_managed_venue_voices_are_read_in_process_from_another_site(): void {
+		global $wpdb;
+		$stranger = $this->create_user();
+		$this->answer_site_requests( static fn() => new WP_Error( 'unexpected_http', 'No HTTP.' ) );
 		wp_set_current_user( $this->owner );
-		$main = (int) ec_get_blog_id( 'main' );
+		$voices = ( new ManagedVenueVoicesAbilities() )->execute( array() );
+		$main   = (int) ec_get_blog_id( 'main' );
 		ec_with_blog(
 			$main,
-			function () use ( $main, $voices ): void {
+			function () use ( $main, $voices, $stranger ): void {
 				$this->assertSame( $voices, ( new ManagedVenueVoicesAbilities() )->execute( array() ) );
+				$this->assertSame( $voices['voices'], extrachill_events_managed_venue_voices( $this->owner ) );
+				$this->assertSame( array( 'venue:' . $this->venue ), array_column( $voices['voices'], 'reference' ) );
+				$this->assertSame( array(), extrachill_events_managed_venue_voices( $stranger ) );
+				$this->assert_error( 'managed_venue_voice_authentication_required', extrachill_events_managed_venue_voices( 0 ) );
 				$this->assertSame( $main, get_current_blog_id() );
 			}
 		);
-		$this->assertCount( 1, $this->site_requests );
-		$this->assertSame( '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run', $this->site_requests[0]['path'] );
-		$this->assertSame( 'GET', $this->site_requests[0]['method'] );
-		$this->assertSame( $this->owner, $this->site_requests[0]['user'] );
+		$this->assertSame( array(), $this->site_requests );
+
+		$suppressed = $wpdb->suppress_errors( true );
+		add_filter( 'query', static fn( $query ) => str_contains( $query, 'tt.description' ) ? 'SELECT unavailable FROM ' . $wpdb->terms : $query );
+		$this->assert_error( 'events_team_terms_read_failed', extrachill_events_managed_venue_voices( $this->owner ) );
+		$wpdb->suppress_errors( $suppressed );
 	}
 }

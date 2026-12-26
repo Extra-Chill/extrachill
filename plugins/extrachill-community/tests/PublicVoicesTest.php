@@ -12,8 +12,8 @@ class PublicVoicesTest extends WP_UnitTestCase {
 		tear_down as tear_down_community_site;
 	}
 
-	private const ARTIST      = 'artist:4101';
-	private const VENUES_PATH = '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run';
+	private const ARTIST     = 'artist:4101';
+	private const READ_ERROR = 'venue_membership_user_limit_exceeded';
 
 	private int $member = 0;
 	private int $forum  = 0;
@@ -21,10 +21,7 @@ class PublicVoicesTest extends WP_UnitTestCase {
 	private int $reply  = 0;
 	private string $venue = '';
 
-	/** The Events site's answer: a voices list, or null when it is unavailable. */
-	private ?array $venues = array();
-
-	/** Requests sent to the Events site. */
+	/** URLs requested over HTTP. */
 	private array $requests = array();
 
 	protected static function fixture_site_keys(): array {
@@ -57,36 +54,20 @@ class PublicVoicesTest extends WP_UnitTestCase {
 		$teams = new \ExtraChill\Users\Teams\TeamMembershipRepository();
 		$teams->insert( 'artist', $teams->new_row( 'artist', 4101, $this->member, true, $this->member ) );
 
-		$venue        = ec_with_blog(
+		$venue       = ec_with_blog(
 			(int) ec_get_blog_id( 'events' ),
 			static function (): int {
 				update_option( 'permalink_structure', '/%postname%/' );
 				return self::factory()->term->create( array( 'taxonomy' => 'venue', 'name' => 'The Royal American' ) );
 			}
 		);
-		$this->venue  = 'venue:' . $venue;
-		$this->venues = array(
-			array(
-				'reference'   => $this->venue,
-				'term_id'     => $venue,
-				'name'        => 'The Royal American',
-				'slug'        => 'the-royal-american',
-				'url'         => 'https://events.extrachill.com/venue/the-royal-american/',
-				'description' => 'Public description only.',
-			),
-		);
+		$this->venue = 'venue:' . $venue;
+		$teams->insert( 'venue', $teams->new_row( 'venue', $venue, $this->member, true, $this->member ) );
 		add_filter(
 			'pre_http_request',
 			function ( $response, array $args, string $url ) {
-				if ( ! str_contains( $url, self::VENUES_PATH ) ) {
-					return $response;
-				}
-				$this->requests[] = array( $args['method'], $args['headers']['Host'], $url );
-				return array(
-					'headers'  => array(),
-					'response' => array( 'code' => null === $this->venues ? 503 : 200, 'message' => '' ),
-					'body'     => (string) wp_json_encode( null === $this->venues ? array( 'code' => 'events_unavailable', 'message' => 'Events unavailable.' ) : array( 'voices' => $this->venues ) ),
-				);
+				$this->requests[] = $url;
+				return new WP_Error( 'http_forbidden', 'Voices are read in-process.' );
 			},
 			10,
 			3
@@ -99,12 +80,24 @@ class PublicVoicesTest extends WP_UnitTestCase {
 		$this->tear_down_community_site();
 	}
 
-	/** Venue answers that neither grant nor revoke authority. */
-	private static function unverifiable(): array {
-		return array(
-			'events_unavailable'           => null,
-			'managed_venue_voices_invalid' => array( array( 'reference' => 'venue:55' ) ),
-		);
+	/**
+	 * Make Events unable to list the member's venues.
+	 *
+	 * Events refuses more than 500. A refused list keeps the test's transaction,
+	 * which SQLite abandons after a query error.
+	 */
+	private function fail_venue_reads(): void {
+		$teams = new \ExtraChill\Users\Teams\TeamMembershipRepository();
+		for ( $id = 900001; $id <= 900501; $id++ ) {
+			$teams->insert( 'venue', $teams->new_row( 'venue', $id, $this->member, false, $this->member ) );
+		}
+		$this->assertSame( self::READ_ERROR, extrachill_community_get_managed_venue_voices( $this->member )->get_error_code() );
+	}
+
+	/** End every venue relationship the member has. */
+	private function revoke_venues(): void {
+		global $wpdb;
+		$wpdb->update( \ExtraChill\Users\Teams\TeamMembershipRepository::table(), array( 'status' => 'revoked' ), array( 'team_type' => 'venue', 'user_id' => $this->member ) );
 	}
 
 	private function set_voice( int $post_id, string $reference ): void {
@@ -166,27 +159,34 @@ class PublicVoicesTest extends WP_UnitTestCase {
 		$this->assertSame( ec_get_blog_id( 'community' ), get_current_blog_id() );
 	}
 
-	public function test_managed_venues_come_from_the_events_runtime(): void {
-		$this->assertSame( array( $this->venue ), array_keys( extrachill_community_get_managed_venue_voices() ) );
-		$this->assertSame( array( array( 'GET', 'events.extrachill.com', 'https://127.0.0.1/wp-json' . self::VENUES_PATH ) ), $this->requests );
+	public function test_managed_venues_come_from_the_events_contract_without_http(): void {
+		$venues = extrachill_community_get_managed_venue_voices( $this->member );
+		$this->assertSame( array( $this->venue ), array_keys( $venues ) );
+		$this->assertSame( 'The Royal American', $venues[ $this->venue ]['name'] );
+		$this->assertSame( array(), extrachill_community_get_managed_venue_voices( $this->create_member() ), 'Another member has no venues.' );
 
-		$loopback = static fn( string $site, string $method ): bool => apply_filters( 'ec_cross_site_use_http_loopback', false, $site, $method, self::VENUES_PATH, array() );
-		$this->assertTrue( $loopback( 'events', 'GET' ) );
-		$this->assertFalse( $loopback( 'events', 'POST' ) );
-		$this->assertFalse( $loopback( 'community', 'GET' ) );
-		switch_to_blog( ec_get_blog_id( 'events' ) );
-		$this->assertFalse( $loopback( 'events', 'GET' ), 'Events reads its own venues in process.' );
+		$this->revoke_venues();
+		$this->assertSame( array(), extrachill_community_get_managed_venue_voices( $this->member ) );
+		$this->assertSame( array(), $this->requests );
+		$this->assertSame( ec_get_blog_id( 'community' ), get_current_blog_id() );
 	}
 
 	public function test_authorization_fails_closed(): void {
 		$code = fn( string $reference ): string => (string) extrachill_community_authorize_public_voice( $reference, $this->member )->get_error_code();
 		$this->assertSame( 'invalid_public_voice', $code( $this->venue . '<script>' ) );
-		$this->venues = array();
+		$this->fail_venue_reads();
+		$this->assertSame( self::READ_ERROR, $code( $this->venue ) );
+		$this->revoke_venues();
 		$this->assertSame( 'public_voice_not_managed', $code( $this->venue ) );
-		foreach ( self::unverifiable() as $error => $answer ) {
-			$this->venues = $answer;
-			$this->assertSame( $error, $code( $this->venue ) );
-		}
+	}
+
+	public function test_a_failed_database_read_is_an_error_not_a_revoked_venue(): void {
+		global $wpdb;
+		$suppressed = $wpdb->suppress_errors( true );
+		add_filter( 'query', static fn( $query ) => str_contains( $query, 'tt.description' ) ? 'SELECT unavailable FROM ' . $wpdb->users : $query );
+		$result = extrachill_community_authorize_public_voice( $this->venue, $this->member );
+		$wpdb->suppress_errors( $suppressed );
+		$this->assertSame( 'events_team_terms_read_failed', $result->get_error_code() );
 	}
 
 	public function test_create_abilities_store_the_voice_and_keep_the_human_author(): void {
@@ -202,21 +202,19 @@ class PublicVoicesTest extends WP_UnitTestCase {
 		$this->assertSame( $this->member, $reply['author_id'] );
 		$this->assertSame( $this->venue, $this->voice( $reply['reply_id'] ) );
 
-		$before       = self::content();
-		$this->venues = null;
-		$this->assertSame( 'events_unavailable', extrachill_community_ability_create_reply( $input )->get_error_code() );
+		$before = self::content();
+		$this->fail_venue_reads();
+		$this->assertSame( self::READ_ERROR, extrachill_community_ability_create_reply( $input )->get_error_code() );
 		$this->assertSame( $before, self::content(), 'Nothing is written without authority.' );
 	}
 
 	public function test_edits_clear_a_voice_only_when_it_is_revoked(): void {
 		$this->set_voice( $this->topic, $this->venue );
 		$edit = array( 'topic_id' => $this->topic, 'content' => 'Edited' );
-		foreach ( self::unverifiable() as $answer ) {
-			$this->venues = $answer;
-			$this->assertNotWPError( extrachill_community_ability_update_topic( $edit ) );
-			$this->assertSame( $this->venue, $this->voice( $this->topic ) );
-		}
-		$this->venues = array();
+		$this->fail_venue_reads();
+		$this->assertNotWPError( extrachill_community_ability_update_topic( $edit ) );
+		$this->assertSame( $this->venue, $this->voice( $this->topic ) );
+		$this->revoke_venues();
 		$this->assertNotWPError( extrachill_community_ability_update_topic( $edit ) );
 		$this->assertSame( '', $this->voice( $this->topic ) );
 	}
@@ -286,18 +284,16 @@ class PublicVoicesTest extends WP_UnitTestCase {
 
 	public function test_edit_form_preserves_a_voice_it_cannot_verify(): void {
 		$this->set_voice( $this->topic, $this->venue );
-		foreach ( self::unverifiable() as $answer ) {
-			$this->venues = $answer;
-			$form         = $this->edit_form();
-			$this->assertStringContainsString( 'bbp_public_voice_preserve', $form );
-			$this->assertMatchesRegularExpression( "/<select[^>]*disabled='disabled'/", $form );
-			$this->assertStringContainsString( 'will be preserved', $form );
-			$this->assertStringNotContainsString( 'will be cleared', $form );
+		$this->fail_venue_reads();
+		$form = $this->edit_form();
+		$this->assertStringContainsString( 'bbp_public_voice_preserve', $form );
+		$this->assertMatchesRegularExpression( "/<select[^>]*disabled='disabled'/", $form );
+		$this->assertStringContainsString( 'will be preserved', $form );
+		$this->assertStringNotContainsString( 'will be cleared', $form );
 
-			$this->save_edit( array( 'bbp_public_voice' => $this->venue, 'bbp_public_voice_preserve' => '1' ) );
-			$this->assertFalse( bbp_has_errors() );
-			$this->assertSame( $this->venue, $this->voice( $this->topic ) );
-		}
+		$this->save_edit( array( 'bbp_public_voice' => $this->venue, 'bbp_public_voice_preserve' => '1' ) );
+		$this->assertFalse( bbp_has_errors() );
+		$this->assertSame( $this->venue, $this->voice( $this->topic ) );
 
 		$this->set_voice( $this->topic, 'venue:999999' );
 		$form = $this->edit_form();
@@ -308,8 +304,8 @@ class PublicVoicesTest extends WP_UnitTestCase {
 
 	public function test_edit_form_clears_a_revoked_voice(): void {
 		$this->set_voice( $this->topic, $this->venue );
-		$this->venues = array();
-		$form         = $this->edit_form();
+		$this->revoke_venues();
+		$form = $this->edit_form();
 		$this->assertStringContainsString( 'No managed venue voices are available.', $form );
 		$this->assertStringContainsString( 'will be cleared', $form );
 		$this->assertStringNotContainsString( 'bbp_public_voice_preserve', $form );
