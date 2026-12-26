@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.36.2] - 2026-12-26
+
+### Changed
+- call always-loaded sibling functions directly
+
 ## [2.36.1] - 2026-12-26
 
 ### Changed

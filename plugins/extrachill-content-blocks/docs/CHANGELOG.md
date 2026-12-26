@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.18.2] - 2026-12-26
+
+### Changed
+- call always-loaded sibling functions directly
+
 ## [1.18.1] - 2026-12-26
 
 ### Changed

@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.12] - 2026-12-26
+
+### Changed
+- call the public-write rate limiter directly
+
 ## [1.3.11] - 2026-12-25
 
 ### Changed
