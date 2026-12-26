@@ -157,15 +157,6 @@ class ClassifyGenreCommand {
 
 		OwnerSiteAbility::require_service( 'events', 'Events', ArtistGenreClassifier::class );
 
-		if ( ! ArtistGenreClassifier::vocabulary_available() ) {
-			\WP_CLI::error(
-				'The genre vocabulary resolver (extrachill-network genre module) is not available on this site. '
-				. 'Upgrade extrachill-network, or load inc/taxonomy/genre.php from the extrachill-network checkout '
-				. 'through a read-only `wp eval-file` harness before invoking this command.'
-			);
-			return;
-		}
-
 		$apply          = ! empty( $assoc_args['apply'] );
 		$overwrite      = ! empty( $assoc_args['overwrite'] );
 		$no_ai          = ! \WP_CLI\Utils\get_flag_value( $assoc_args, 'ai', true );

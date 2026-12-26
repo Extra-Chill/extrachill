@@ -846,9 +846,7 @@ function extrachill_events_purge_on_perk_meta_change( $meta_ids, $object_id, $me
 		return;
 	}
 
-	if ( function_exists( 'extrachill_cache_purge_post' ) ) {
-		extrachill_cache_purge_post( (int) $object_id );
-	}
+	extrachill_cache_purge_post( (int) $object_id );
 }
 add_action( 'added_post_meta', 'extrachill_events_purge_on_perk_meta_change', 20, 3 );
 add_action( 'updated_post_meta', 'extrachill_events_purge_on_perk_meta_change', 20, 3 );
