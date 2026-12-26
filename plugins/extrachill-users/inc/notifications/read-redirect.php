@@ -10,9 +10,9 @@
  * actually clicked — then forwards them to the real target.
  *
  * Flow:
- *   - Notification cards link to extrachill/v1/notifications/read?id=<id>&to=<url>
+ *   - Notification cards link to extrachill/v1/notifications/read?token=<token>&to=<url>
  *     instead of linking straight at the target.
- *   - Hitting the route (GET) verifies an HMAC token bound to that user +
+ *   - Hitting the route (GET) verifies a signed token bound to that user +
  *     notification, marks that single row read via the canonical substrate
  *     ability (extrachill/mark-notifications-read), then 302-redirects to the
  *     target URL. The bell badge naturally decrements per click.
@@ -22,16 +22,16 @@
  *
  * Security (single source of truth — same model as the one-click unsubscribe
  * handler in inc/notifications/unsubscribe.php):
- *   - The authority is an HMAC signature in the URL, NOT REST cookie auth.
+ *   - The authority is a signed token in the URL, NOT REST cookie auth.
  *     WordPress REST cookie auth requires a `_wpnonce`, which a plain
  *     browser-navigation link from a notification card does not carry — so an
  *     `is_user_logged_in()` permission_callback rejects every click with
  *     `rest_forbidden` (401). That was the regression. Instead the link is
- *     signed with an HMAC keyed by wp_salt('auth') binding the recipient
- *     user_id and the notification id, so the route authorizes the single,
+ *     signed with extrachill_sign(), binding the recipient user_id and the
+ *     notification id for 90 days, so the route authorizes the single,
  *     scoped "mark this user's notification read" action without depending on
  *     session/nonce state at all.
- *   - The signature binds user_id + notification_id (+ a fixed action context),
+ *   - The token binds user_id + notification_id (+ a fixed purpose),
  *     so a token minted for one notification can't be replayed against another,
  *     and a user can only ever mark their OWN notifications read (the substrate
  *     UPDATE is keyed by the user_id carried in the verified token).
@@ -55,49 +55,11 @@ defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/service.php';
 
 /**
- * Action context strings mixed into the HMAC so a signature minted for one
- * notification flow can't be replayed against the other (or any other
- * wp_hash-style use).
- */
-const EC_NOTIFICATIONS_READ_ACTION     = 'ec_notifications_read';
-const EC_NOTIFICATIONS_READ_ALL_ACTION = 'ec_notifications_read_all';
-
-/**
- * Compute the legacy HMAC signature for an already-issued click-to-read link.
- *
- * Keyed by wp_salt('auth') (per-install secret). Binds the recipient user id,
- * the single notification id, and a fixed action context so the signature is
- * non-transferable across users, notifications, and flows.
- *
- * @param int $user_id         Recipient user ID.
- * @param int $notification_id Notification row ID.
- * @return string Hex HMAC signature.
- */
-function ec_notifications_read_signature( $user_id, $notification_id ) {
-	$message = EC_NOTIFICATIONS_READ_ACTION . '|' . (int) $user_id . '|' . (int) $notification_id;
-	return hash_hmac( 'sha256', $message, wp_salt( 'auth' ) );
-}
-
-/**
- * Compute the legacy HMAC signature for an already-issued mark-all-read link.
- *
- * Keyed by wp_salt('auth'). Binds the recipient user id and a fixed action
- * context (no per-notification id, since this flow clears all unread).
- *
- * @param int $user_id Recipient user ID.
- * @return string Hex HMAC signature.
- */
-function ec_notifications_read_all_signature( $user_id ) {
-	$message = EC_NOTIFICATIONS_READ_ALL_ACTION . '|' . (int) $user_id;
-	return hash_hmac( 'sha256', $message, wp_salt( 'auth' ) );
-}
-
-/**
  * Build the click-to-read redirect URL for a single notification.
  *
  * Wraps a notification's real target URL so that visiting it first marks that
  * one notification read, then forwards to the target. The link carries the
- * recipient user id + an HMAC signature so the route can authorize the scoped
+ * recipient in a signed token so the route can authorize the scoped
  * write without REST cookie/nonce auth. Returns the raw target unchanged when
  * inputs are unusable so callers never emit a broken link.
  *
@@ -141,8 +103,8 @@ function ec_notifications_read_redirect_url( $notification_id, $target_url, $use
  *
  * A GET link (no AJAX) into the read-all route that marks every unread
  * notification read, then redirects back to the supplied target (the
- * notifications page). The link carries the recipient user id + an HMAC
- * signature; the token is the authority — no per-request nonce needed.
+ * notifications page). The signed token in the link is the authority — no
+ * per-request nonce needed.
  *
  * @param string $target_url Where to return after marking all read.
  * @param int    $user_id    Optional. Recipient user ID. Defaults to current user.
@@ -170,27 +132,19 @@ function ec_notifications_mark_all_read_url( $target_url, $user_id = 0 ) {
 	return add_query_arg( $args, rest_url( 'extrachill/v1/notifications/read-all' ) );
 }
 
-/** Verify the purpose-bound token first, then temporary legacy email links. */
-function ec_notifications_read_verify( $user_id, $notification_id, $sig, $token = '', $all = false, ?int $now = null ) {
-	$now     = $now ?? time();
-	$purpose = $all ? 'users.notification_read_all' : 'users.notification_read';
-	$claims  = extrachill_verify( $purpose, $token, $now );
-	if ( null !== $claims ) {
-		$user_id         = (int) ( $claims['user_id'] ?? 0 );
-		$notification_id = $all ? 0 : (int) ( $claims['notification_id'] ?? 0 );
-		if ( $user_id > 0 && ( $all || $notification_id > 0 ) && get_userdata( $user_id ) ) {
-			return compact( 'user_id', 'notification_id' );
-		}
-	} elseif ( $now < EXTRACHILL_SIGN_LEGACY_UNTIL ) {
-		return ec_notifications_read_legacy_verify( $user_id, $notification_id, $sig, $all );
-	}
-	return null;
-}
-
-/** @internal Temporary legacy verification; delete after the cutoff. */
-function ec_notifications_read_legacy_verify( $user_id, $notification_id, $sig, $all ) {
-	$expected = $all ? ec_notifications_read_all_signature( $user_id ) : ec_notifications_read_signature( $user_id, $notification_id );
-	if ( $user_id > 0 && ( $all || $notification_id > 0 ) && '' !== $sig && hash_equals( $expected, $sig ) && get_userdata( $user_id ) ) {
+/**
+ * Verify the purpose-bound token in a read or read-all link.
+ *
+ * @param string   $token Signed token from the link.
+ * @param bool     $all   Whether the link marks everything read.
+ * @param int|null $now   Optional time for the expiry check.
+ * @return array{user_id:int,notification_id:int}|null Verified target, or null.
+ */
+function ec_notifications_read_verify( $token, $all = false, ?int $now = null ) {
+	$claims          = extrachill_verify( $all ? 'users.notification_read_all' : 'users.notification_read', $token, $now );
+	$user_id         = (int) ( $claims['user_id'] ?? 0 );
+	$notification_id = $all ? 0 : (int) ( $claims['notification_id'] ?? 0 );
+	if ( $user_id > 0 && ( $all || $notification_id > 0 ) && get_userdata( $user_id ) ) {
 		return compact( 'user_id', 'notification_id' );
 	}
 	return null;
@@ -208,20 +162,16 @@ function ec_notifications_read_legacy_verify( $user_id, $notification_id, $sig, 
  * @return void Always redirects and exits.
  */
 function ec_notifications_handle_read_all( WP_REST_Request $request ) {
-	$user_id = (int) $request->get_param( 'uid' );
-	$sig     = (string) $request->get_param( 'sig' );
-	$target  = (string) $request->get_param( 'to' );
-
-	$verified = ec_notifications_read_verify( $user_id, 0, $sig, (string) $request->get_param( 'token' ), true );
+	$target   = (string) $request->get_param( 'to' );
+	$verified = ec_notifications_read_verify( (string) $request->get_param( 'token' ), true );
 
 	if ( null !== $verified ) {
-		$user_id = $verified['user_id'];
 		// The HMAC proves the caller is this user. Establish them as the current
 		// user for this request so the substrate ability's session-based checks
 		// (is_user_logged_in + own-notifications-only) pass legitimately — a
 		// cookie-only REST request carries no nonce, so WordPress would not
 		// otherwise set the current user here.
-		ec_notifications_mark_read_for_user( $user_id, 0 );
+		ec_notifications_mark_read_for_user( $verified['user_id'], 0 );
 	}
 
 	wp_safe_redirect( ec_notifications_read_redirect_safe_target( $target ) );
@@ -241,20 +191,14 @@ function ec_notifications_handle_read_all( WP_REST_Request $request ) {
  * @return void Always redirects and exits.
  */
 function ec_notifications_handle_read_redirect( WP_REST_Request $request ) {
-	$notification_id = (int) $request->get_param( 'id' );
-	$user_id         = (int) $request->get_param( 'uid' );
-	$sig             = (string) $request->get_param( 'sig' );
-	$target          = (string) $request->get_param( 'to' );
-
-	$verified = ec_notifications_read_verify( $user_id, $notification_id, $sig, (string) $request->get_param( 'token' ) );
+	$target   = (string) $request->get_param( 'to' );
+	$verified = ec_notifications_read_verify( (string) $request->get_param( 'token' ) );
 
 	if ( null !== $verified ) {
-		$user_id         = $verified['user_id'];
-		$notification_id = $verified['notification_id'];
 		// Scoped to this user + this single id. The HMAC proves the caller is
 		// this user; the substrate UPDATE is keyed by user_id so even a valid
 		// token can only touch its own row.
-		ec_notifications_mark_read_for_user( $user_id, $notification_id );
+		ec_notifications_mark_read_for_user( $verified['user_id'], $verified['notification_id'] );
 	}
 
 	$destination = ec_notifications_read_redirect_safe_target( $target );

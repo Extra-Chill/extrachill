@@ -107,13 +107,10 @@ final class EventManagementAuthorityTest extends WP_UnitTestCase {
 		$this->assertFalse( extrachill_events_user_can_manage_event( $this->venue_member(), 999999 ) );
 	}
 
-	/**
-	 * extrachill_events_user_can_manage_event_door_list() is kept as a thin
-	 * back-compat alias for the function's original, narrower name.
-	 */
-	public function test_the_door_list_named_alias_delegates_to_the_general_check(): void {
-		$this->assertTrue( extrachill_events_user_can_manage_event_door_list( $this->venue_member(), $this->event ) );
-		$this->assertFalse( extrachill_events_user_can_manage_event_door_list( $this->create_user(), $this->event ) );
+	/** A venue member manages the event; an unrelated user does not. */
+	public function test_venue_members_manage_the_event_and_other_users_do_not(): void {
+		$this->assertTrue( extrachill_events_user_can_manage_event( $this->venue_member(), $this->event ) );
+		$this->assertFalse( extrachill_events_user_can_manage_event( $this->create_user(), $this->event ) );
 	}
 
 	public function test_filter_grants_when_the_events_authority_check_passes(): void {

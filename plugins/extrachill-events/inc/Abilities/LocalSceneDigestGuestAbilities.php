@@ -101,34 +101,20 @@ class LocalSceneDigestGuestAbilities {
 				'description'         => __( 'Resolve a signed Local Scene digest unsubscribe link. Without confirm it returns a scanner-safe confirmation page and never changes consent; with confirm it removes only that location\'s (or venue\'s) digest subscription.', 'extrachill-events' ),
 				'category'            => 'extrachill-events',
 				'input_schema'        => array(
-					'type'                 => 'object',
-					'properties'           => array(
-						'confirm'   => array(
+					'type'       => 'object',
+					'properties' => array(
+						'confirm' => array(
 							'type'        => 'boolean',
 							'description' => __( 'Perform the unsubscribe (POST) instead of rendering the confirmation (GET).', 'extrachill-events' ),
 						),
-						'token'     => array(
+						'token'   => array(
 							'type'        => 'string',
 							'description' => __( 'Signed unsubscribe token.', 'extrachill-events' ),
 						),
-						'user'      => array(
-							'type'        => 'integer',
-							'description' => __( 'Legacy signed link user ID.', 'extrachill-events' ),
-						),
-						'location'  => array(
-							'type'        => 'string',
-							'description' => __( 'Legacy signed link location slug.', 'extrachill-events' ),
-						),
-						'expires'   => array(
-							'type'        => 'integer',
-							'description' => __( 'Legacy signed link expiry timestamp.', 'extrachill-events' ),
-						),
-						'signature' => array(
-							'type'        => 'string',
-							'description' => __( 'Legacy signed link HMAC.', 'extrachill-events' ),
-						),
 					),
-					'additionalProperties' => false,
+					// No additionalProperties: false. An extrachill-api release that
+					// still forwards the retired user/location/expires/signature fields
+					// must get the invalid-link page, not a schema error.
 				),
 				'output_schema'       => array(
 					'type'       => 'object',
@@ -253,12 +239,7 @@ class LocalSceneDigestGuestAbilities {
 			return new \WP_Error( 'local_scene_digest_unsubscribe_unavailable', __( 'Unsubscribe is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
 		}
 
-		$params = array();
-		foreach ( array( 'token', 'user', 'location', 'expires', 'signature' ) as $key ) {
-			if ( isset( $input[ $key ] ) ) {
-				$params[ $key ] = $input[ $key ];
-			}
-		}
+		$params = array( 'token' => (string) ( $input['token'] ?? '' ) );
 
 		return extrachill_events_local_scene_digest_unsubscribe_page( $params, ! empty( $input['confirm'] ) );
 	}

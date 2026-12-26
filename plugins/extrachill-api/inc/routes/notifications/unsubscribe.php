@@ -31,22 +31,6 @@ function extrachill_api_register_notification_unsubscribe_route() {
 				'token' => array(
 					'type' => 'string',
 				),
-				// `uid`, `ts` and `sig` authorize links issued before signed tokens.
-				'uid'   => array(
-					'required'          => false,
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'ts'    => array(
-					'required'          => false,
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'sig'   => array(
-					'required'          => false,
-					'type'              => 'string',
-					'sanitize_callback' => 'sanitize_text_field',
-				),
 			),
 		)
 	);

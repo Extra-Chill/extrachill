@@ -964,19 +964,6 @@ function extrachill_events_erase_guest_digest_requests( string $email_address, i
 }
 
 /**
- * Sign a confirm link. The `confirm|` prefix keeps these from ever matching
- * an unsubscribe signature over the same user, city and expiry.
- *
- * @param int    $user_id User ID.
- * @param string $slug    City slug.
- * @param int    $expires Expiry timestamp.
- * @return string
- */
-function extrachill_events_guest_digest_signature( int $user_id, string $slug, int $expires ): string {
-	return hash_hmac( 'sha256', 'confirm|' . $user_id . '|' . $slug . '|' . $expires, wp_salt( 'auth' ) );
-}
-
-/**
  * Mint the signed confirm link, landing on the city's calendar.
  *
  * Venue confirm links add a `scope: venue` claim and land on the venue page.
@@ -1015,11 +1002,11 @@ function extrachill_events_guest_digest_confirm_url( int $user_id, WP_Term $term
 /**
  * Verify a confirm link's parameters. Does not change anything.
  *
- * @param array $params `user`, `location`, `expires`, `signature`.
- * @return array{user_id:int,term:WP_Term,scope:string,token?:string,expires?:int,signature?:string}|WP_Error
+ * @param array    $params Confirm link parameters (`token`).
+ * @param int|null $now    Verification time; defaults to now.
+ * @return array{user_id:int,term:WP_Term,scope:string,token:string}|WP_Error
  */
 function extrachill_events_verify_guest_digest_confirm( array $params, ?int $now = null ) {
-	$now    = $now ?? time();
 	$token  = is_string( $params['token'] ?? null ) ? $params['token'] : '';
 	$claims = extrachill_verify( 'events.guest_digest_confirm', $token, $now );
 	if ( null !== $claims ) {
@@ -1031,39 +1018,8 @@ function extrachill_events_verify_guest_digest_confirm( array $params, ?int $now
 		if ( $user_id > 0 && null !== $term && get_userdata( $user_id ) ) {
 			return compact( 'user_id', 'term', 'token', 'scope' );
 		}
-	} elseif ( $now < EXTRACHILL_SIGN_LEGACY_UNTIL ) {
-		return extrachill_events_guest_digest_confirm_legacy_verify( $params );
 	}
 	return new WP_Error( 'invalid_guest_digest_confirm', __( 'This confirmation link is invalid or expired.', 'extrachill-events' ), array( 'status' => 403 ) );
-}
-
-/** @internal Temporary legacy verification; delete after the cutoff. */
-function extrachill_events_guest_digest_confirm_legacy_verify( array $params ) {
-	$user_id   = absint( $params['user'] ?? 0 );
-	$slug      = sanitize_title( (string) ( $params['location'] ?? '' ) );
-	$expires   = absint( $params['expires'] ?? 0 );
-	$signature = is_scalar( $params['signature'] ?? null ) ? (string) $params['signature'] : '';
-	$invalid   = new WP_Error( 'invalid_guest_digest_confirm', __( 'This confirmation link is invalid or expired.', 'extrachill-events' ), array( 'status' => 403 ) );
-
-	if ( $user_id <= 0 || '' === $slug || $expires < time() || $expires > time() + EXTRACHILL_EVENTS_GUEST_DIGEST_CONFIRM_TTL ) {
-		return $invalid;
-	}
-	if ( ! hash_equals( extrachill_events_guest_digest_signature( $user_id, $slug, $expires ), $signature ) ) {
-		return $invalid;
-	}
-
-	$term = extrachill_events_guest_digest_city( $slug );
-	if ( null === $term || ! get_userdata( $user_id ) ) {
-		return $invalid;
-	}
-
-	return array(
-		'user_id'   => $user_id,
-		'term'      => $term,
-		'expires'   => $expires,
-		'signature' => $signature,
-		'scope'     => 'location',
-	);
 }
 
 /**
@@ -1238,16 +1194,15 @@ function extrachill_events_send_guest_digest_confirm_email( int $user_id, string
  * @hook template_redirect
  */
 function extrachill_events_handle_guest_digest_confirm(): void {
-	// phpcs:disable WordPress.Security.NonceVerification -- The HMAC signature is the authorization; there is no session to bind a nonce to.
+	// phpcs:disable WordPress.Security.NonceVerification -- The signed token is the authorization; there is no session to bind a nonce to.
 	$source = 'POST' === ( isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_text_field( (string) wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : '' ) ? $_POST : $_GET;
 	if ( empty( $source[ EXTRACHILL_EVENTS_GUEST_DIGEST_QUERY_VAR ] ) ) {
 		return;
 	}
 
-	$params = array();
-	foreach ( array( 'token', 'user', 'location', 'expires', 'signature' ) as $key ) {
-		$params[ $key ] = isset( $source[ $key ] ) && is_scalar( $source[ $key ] ) ? sanitize_text_field( (string) wp_unslash( $source[ $key ] ) ) : '';
-	}
+	$params  = array(
+		'token' => isset( $source['token'] ) && is_scalar( $source['token'] ) ? sanitize_text_field( (string) wp_unslash( $source['token'] ) ) : '',
+	);
 	$is_post = $source === $_POST;
 	// phpcs:enable WordPress.Security.NonceVerification
 
@@ -1266,7 +1221,7 @@ add_action( 'template_redirect', 'extrachill_events_handle_guest_digest_confirm'
  * the `local_scene_digest_subscribed` event as a person instead of a bot.
  * Scanners that only GET still never subscribe anyone.
  *
- * @param array $params  Confirm link parameters (`user`, `location`, `expires`, `signature`).
+ * @param array $params  Confirm link parameters (`token`).
  * @param bool  $is_post Whether the request is the button's POST.
  * @return array{title:string,message:string,action_html:string,page_assets:bool}
  */
@@ -1327,9 +1282,7 @@ function extrachill_events_guest_digest_confirm_page( array $params, bool $is_po
 function extrachill_events_build_guest_digest_confirm_form( array $params ): string {
 	$html  = '<form method="post" action="">';
 	$html .= '<input type="hidden" name="' . esc_attr( EXTRACHILL_EVENTS_GUEST_DIGEST_QUERY_VAR ) . '" value="1">';
-	foreach ( array( 'token', 'user', 'location', 'expires', 'signature' ) as $key ) {
-		$html .= '<input type="hidden" name="' . esc_attr( $key ) . '" value="' . esc_attr( (string) ( $params[ $key ] ?? '' ) ) . '">';
-	}
+	$html .= '<input type="hidden" name="token" value="' . esc_attr( (string) ( $params['token'] ?? '' ) ) . '">';
 	$html .= '<button type="submit">' . esc_html__( 'Yes, send me the weekly email', 'extrachill-events' ) . '</button></form>';
 
 	return $html;

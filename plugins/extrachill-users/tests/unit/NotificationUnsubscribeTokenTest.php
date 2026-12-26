@@ -19,19 +19,18 @@ class Test_Notification_Unsubscribe_Token extends WP_UnitTestCase {
 		// routing, not payload.
 		unset( $params['rest_route'] );
 		$this->assertSame( array( 'token' ), array_keys( $params ) );
-		$this->assertSame( $user_id, ec_notifications_unsubscribe_verify( 0, 0, '', $params['token'] ) );
+		$this->assertSame( $user_id, ec_notifications_unsubscribe_verify( $params['token'] ) );
 		$this->assertNull( extrachill_verify( 'users.notifications_unsubscribe', $params['token'], time() + EC_NOTIFICATIONS_UNSUBSCRIBE_TTL + 1 ) );
 	}
 
-	/** Old inbox links work before the cutoff, but not at or after it. */
-	public function test_legacy_cutoff(): void {
+	/** Links signed the old way (uid, ts, sig) are rejected, even with a correct signature. */
+	public function test_old_style_links_are_rejected(): void {
 		$user_id = self::factory()->user->create();
 		$issued  = time();
-		$sig     = ec_notifications_unsubscribe_signature( $user_id, $issued );
-		$this->assertSame( 1797724800, EXTRACHILL_SIGN_LEGACY_UNTIL );
-		$this->assertSame( $user_id, ec_notifications_unsubscribe_verify( $user_id, $issued, $sig, '', EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
-		$this->assertWPError( ec_notifications_unsubscribe_verify( $user_id, $issued, $sig, '', EXTRACHILL_SIGN_LEGACY_UNTIL ) );
-		$this->assertWPError( ec_notifications_unsubscribe_verify( $user_id, $issued, $sig, '', EXTRACHILL_SIGN_LEGACY_UNTIL + 1 ) );
+		$sig     = hash_hmac( 'sha256', "ec_notifications_unsubscribe|$user_id|$issued", wp_salt( 'auth' ) );
+
+		$this->assertWPError( ec_notifications_unsubscribe_verify( '' ) );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( $sig ) );
 	}
 
 	/** Purpose separation, expiry, and recipient existence remain mandatory. */
@@ -39,23 +38,24 @@ class Test_Notification_Unsubscribe_Token extends WP_UnitTestCase {
 		$user_id = self::factory()->user->create();
 		$claims  = array( 'user_id' => $user_id );
 		$foreign = extrachill_sign( 'users.notification_read_all', $claims, EC_NOTIFICATIONS_UNSUBSCRIBE_TTL );
-		$this->assertWPError( ec_notifications_unsubscribe_verify( 0, 0, '', $foreign ) );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( $foreign ) );
 		$foreign = extrachill_sign( 'users.notification_read', $claims, HOUR_IN_SECONDS );
-		$this->assertWPError( ec_notifications_unsubscribe_verify( 0, 0, '', $foreign ) );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( $foreign ) );
 		$missing = extrachill_sign( 'users.notifications_unsubscribe', array( 'user_id' => 999999999 ), HOUR_IN_SECONDS );
-		$this->assertWPError( ec_notifications_unsubscribe_verify( 0, 0, '', $missing ) );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( $missing ) );
 		$token = extrachill_sign( 'users.notifications_unsubscribe', $claims, EC_NOTIFICATIONS_UNSUBSCRIBE_TTL );
-		$this->assertWPError( ec_notifications_unsubscribe_verify( 0, 0, '', $token, time() + EC_NOTIFICATIONS_UNSUBSCRIBE_TTL + 1 ) );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( $token, time() + EC_NOTIFICATIONS_UNSUBSCRIBE_TTL + 1 ) );
 		$token = extrachill_sign( 'users.notifications_unsubscribe', array( 'user_id' => 0 ), EC_NOTIFICATIONS_UNSUBSCRIBE_TTL );
-		$this->assertWPError( ec_notifications_unsubscribe_verify( 0, 0, '', $token ) );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( $token ) );
 	}
 
-	/** The original legacy checks still reject tampering and old timestamps. */
-	public function test_invalid_legacy_links(): void {
-		$user_id = self::factory()->user->create();
-		$issued  = time() - EC_NOTIFICATIONS_UNSUBSCRIBE_TTL - 1;
-		$sig     = ec_notifications_unsubscribe_signature( $user_id, $issued );
-		$this->assertWPError( ec_notifications_unsubscribe_verify( $user_id, $issued, $sig, '', EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
-		$this->assertWPError( ec_notifications_unsubscribe_verify( $user_id, time(), 'tampered', '', EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
+	/** Changing the claims or the signature invalidates the token. */
+	public function test_tampered_tokens_are_rejected(): void {
+		$token             = extrachill_sign( 'users.notifications_unsubscribe', array( 'user_id' => self::factory()->user->create() ), HOUR_IN_SECONDS );
+		$other             = extrachill_sign( 'users.notifications_unsubscribe', array( 'user_id' => self::factory()->user->create() ), HOUR_IN_SECONDS );
+		list( $claims )    = explode( '.', $other );
+		list( , $foreign ) = explode( '.', $token );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( $claims . '.' . $foreign ) );
+		$this->assertWPError( ec_notifications_unsubscribe_verify( $claims . '.tampered' ) );
 	}
 }

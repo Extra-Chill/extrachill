@@ -6,7 +6,7 @@
  * GET  /extrachill/v1/local-scene-digest/unsubscribe  scanner-safe confirmation page
  * POST /extrachill/v1/local-scene-digest/unsubscribe  location-scoped unsubscribe
  *
- * Digest emails link here. The signature in the link is the authorization,
+ * Digest emails link here. The signed token in the link is the authorization,
  * so the route is public. The ability owns verification, the consent change
  * and the page copy; this adapter maps the HTTP method onto `confirm` and
  * serves the returned standalone document as text/html instead of JSON. The
@@ -54,27 +54,7 @@ function extrachill_api_register_local_scene_digest_unsubscribe_route() {
  */
 function extrachill_api_local_scene_digest_unsubscribe_args() {
 	return array(
-		'token'     => array( 'type' => 'string' ),
-		'user'      => array(
-			'required'          => false,
-			'type'              => 'integer',
-			'sanitize_callback' => 'absint',
-		),
-		'location'  => array(
-			'required'          => false,
-			'type'              => 'string',
-			'sanitize_callback' => 'sanitize_title',
-		),
-		'expires'   => array(
-			'required'          => false,
-			'type'              => 'integer',
-			'sanitize_callback' => 'absint',
-		),
-		'signature' => array(
-			'required'          => false,
-			'type'              => 'string',
-			'sanitize_callback' => 'sanitize_text_field',
-		),
+		'token' => array( 'type' => 'string' ),
 	);
 }
 
@@ -93,11 +73,9 @@ function extrachill_api_handle_local_scene_digest_unsubscribe( WP_REST_Request $
 	}
 
 	$input = array( 'confirm' => 'POST' === $request->get_method() );
-	foreach ( array( 'token', 'user', 'location', 'expires', 'signature' ) as $key ) {
-		$value = $request->get_param( $key );
-		if ( null !== $value ) {
-			$input[ $key ] = $value;
-		}
+	$token = $request->get_param( 'token' );
+	if ( null !== $token ) {
+		$input['token'] = $token;
 	}
 
 	$result = $ability->execute( $input );

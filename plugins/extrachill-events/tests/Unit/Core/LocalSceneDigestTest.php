@@ -805,31 +805,26 @@ class LocalSceneDigestTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'unsubscribed' => true ), extrachill_events_local_scene_digest_unsubscribe( $valid ) );
 		$this->assertFalse( $this->is_subscribed( $this->fan, 'austin' ) );
 
-		$tampered = $this->unsubscribe_request( 'denver', $expires, hash_hmac( 'sha256', $this->fan . '|austin|' . $expires, wp_salt( 'auth' ) ) );
+		$tampered = $this->tampered_params( 'denver', 'austin' );
 		$this->assertWPError( extrachill_events_local_scene_digest_unsubscribe_confirmation( $tampered ) );
 		$this->assertWPError( extrachill_events_local_scene_digest_unsubscribe( $tampered ) );
-		$this->assertWPError( extrachill_events_local_scene_digest_unsubscribe( $this->unsubscribe_request( 'denver', time() - 1 ) ) );
+		$this->assertWPError( extrachill_events_verify_local_scene_digest_unsubscribe( $this->signed_params( 'denver', $expires ), $expires + 1 ) );
 		$this->assertTrue( $this->is_subscribed( $this->fan, 'denver' ), 'Only the signed city is removed.' );
 		$page = extrachill_events_build_local_scene_digest_unsubscribe_page( "You're unsubscribed", 'Only this scene changed.' );
 		$this->assertStringContainsString( 'noindex,nofollow', $page );
 		$this->assertStringContainsString( 'Only this scene changed.', $page );
 	}
 
-	public function test_signed_unsubscribe_and_legacy_cutoff(): void {
+	public function test_signed_unsubscribe_accepts_only_its_own_valid_token(): void {
 		$params = $this->signed_params( 'austin' );
 		$this->assertSame( array( 'token' ), array_keys( $params ) );
 		$verified = extrachill_events_verify_local_scene_digest_unsubscribe( $params );
 		$this->assertSame( $this->fan, $verified['user_id'] );
 		$this->assertSame( 'austin', $verified['slug'] );
 		$this->assertStringContainsString( 'name="token"', extrachill_events_build_local_scene_digest_unsubscribe_form( $verified ) );
-		$legacy = $this->unsubscribe_request( 'austin', time() + 60 );
-		$this->assertIsArray( extrachill_events_verify_local_scene_digest_unsubscribe( $legacy, EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
-		$this->assertWPError( extrachill_events_verify_local_scene_digest_unsubscribe( $legacy, EXTRACHILL_SIGN_LEGACY_UNTIL ) );
-		$this->assertWPError( extrachill_events_verify_local_scene_digest_unsubscribe( $legacy, EXTRACHILL_SIGN_LEGACY_UNTIL + 1 ) );
-		$tampered = $this->unsubscribe_request( 'denver', time() + 60, $legacy['signature'] );
-		$this->assertWPError( extrachill_events_verify_local_scene_digest_unsubscribe( $tampered, EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
-		$expired = $this->unsubscribe_request( 'austin', time() - 1 );
-		$this->assertWPError( extrachill_events_verify_local_scene_digest_unsubscribe( $expired, EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
+		$this->assertSame( array( 'user_id', 'slug', 'token', 'scope' ), array_keys( $verified ) );
+		$this->assertWPError( extrachill_events_verify_local_scene_digest_unsubscribe( $this->tampered_params( 'denver', 'austin' ) ) );
+		$this->assertWPError( extrachill_events_verify_local_scene_digest_unsubscribe( $params, time() + 30 * DAY_IN_SECONDS + 1 ) );
 		$wrong = array(
 			'token' => extrachill_sign(
 				'events.guest_digest_confirm',
@@ -841,6 +836,27 @@ class LocalSceneDigestTest extends WP_UnitTestCase {
 			),
 		);
 		$this->assertWPError( extrachill_events_verify_local_scene_digest_unsubscribe( $wrong ) );
+	}
+
+	/** The ability answers a correctly signed old link with the invalid page, on GET and POST. */
+	public function test_old_style_unsubscribe_links_are_rejected(): void {
+		$this->subscribe( $this->fan, 'austin' );
+		$expires = time() + 60;
+		$old     = array(
+			'user'      => $this->fan,
+			'location'  => 'austin',
+			'expires'   => $expires,
+			'signature' => hash_hmac( 'sha256', $this->fan . '|austin|' . $expires, wp_salt( 'auth' ) ),
+		);
+
+		$this->assertWPError( extrachill_events_verify_local_scene_digest_unsubscribe( $old ) );
+		foreach ( array( false, true ) as $confirm ) {
+			$page = wp_get_ability( 'extrachill/unsubscribe-local-scene-digest' )->execute( $old + array( 'confirm' => $confirm ) );
+			$this->assertNotWPError( $page, 'Fields an older API release forwards must not fail validation.' );
+			$this->assertSame( 'invalid', $page['status'] );
+			$this->assertSame( '', $page['action_html'] );
+		}
+		$this->assertTrue( $this->is_subscribed( $this->fan, 'austin' ) );
 	}
 
 	public function test_unsubscribe_page_maps_each_outcome_without_get_mutation(): void {
@@ -860,9 +876,9 @@ class LocalSceneDigestTest extends WP_UnitTestCase {
 		$this->assertFalse( $this->is_subscribed( $this->fan, 'austin' ) );
 
 		$this->subscribe( $this->fan, 'austin' );
-		$expired = $this->unsubscribe_request( 'austin', time() - 1 );
-		$this->assertSame( 'invalid', extrachill_events_local_scene_digest_unsubscribe_page( $expired, false )['status'] );
-		$this->assertSame( 'invalid', extrachill_events_local_scene_digest_unsubscribe_page( $expired, true )['status'] );
+		$tampered = $this->tampered_params( 'austin', 'denver' );
+		$this->assertSame( 'invalid', extrachill_events_local_scene_digest_unsubscribe_page( $tampered, false )['status'] );
+		$this->assertSame( 'invalid', extrachill_events_local_scene_digest_unsubscribe_page( $tampered, true )['status'] );
 		$this->assertTrue( $this->is_subscribed( $this->fan, 'austin' ) );
 	}
 
@@ -983,13 +999,10 @@ class LocalSceneDigestTest extends WP_UnitTestCase {
 		return $params;
 	}
 
-	/** Build a legacy unsubscribe request. */
-	private function unsubscribe_request( string $slug, int $expires, ?string $signature = null ): array {
-		return array(
-			'user'      => $this->fan,
-			'location'  => $slug,
-			'expires'   => $expires,
-			'signature' => $signature ?? hash_hmac( 'sha256', $this->fan . '|' . $slug . '|' . $expires, wp_salt( 'auth' ) ),
-		);
+	/** Claims for one city carrying the signature of another city's token. */
+	private function tampered_params( string $slug, string $signed_slug ): array {
+		list( $claims )      = explode( '.', $this->signed_params( $slug )['token'] );
+		list( , $signature ) = explode( '.', $this->signed_params( $signed_slug )['token'] );
+		return array( 'token' => $claims . '.' . $signature );
 	}
 }

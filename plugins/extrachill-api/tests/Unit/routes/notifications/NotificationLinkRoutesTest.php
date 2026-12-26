@@ -39,9 +39,9 @@ class NotificationLinkRoutesTest extends WP_UnitTestCase {
 	/** Each route has one public GET handler, owned by Users, with the arguments its links use. */
 	public function test_routes_are_registered_once(): void {
 		$expected = array(
-			'read'        => array( 'ec_notifications_handle_read_redirect', array( 'token', 'id', 'uid', 'sig', 'to' ) ),
-			'read-all'    => array( 'ec_notifications_handle_read_all', array( 'token', 'uid', 'sig', 'to' ) ),
-			'unsubscribe' => array( 'ec_notifications_handle_unsubscribe', array( 'token', 'uid', 'ts', 'sig' ) ),
+			'read'        => array( 'ec_notifications_handle_read_redirect', array( 'token', 'to' ) ),
+			'read-all'    => array( 'ec_notifications_handle_read_all', array( 'token', 'to' ) ),
+			'unsubscribe' => array( 'ec_notifications_handle_unsubscribe', array( 'token' ) ),
 		);
 		$routes   = rest_get_server()->get_routes( 'extrachill/v1' );
 		foreach ( $expected as $path => list( $callback, $args ) ) {
@@ -119,16 +119,55 @@ class NotificationLinkRoutesTest extends WP_UnitTestCase {
 		$html = $this->render(
 			$this->link(
 				'unsubscribe',
+				array( 'token' => 'forged' )
+			)
+		);
+
+		$this->assertStringContainsString( '<h1>Unsubscribe link invalid</h1>', $html );
+		$this->assertFalse( ec_notifications_email_user_opted_out( $this->user_id ) );
+	}
+
+	/** Correctly signed links from before signed tokens still redirect, but mark nothing read. */
+	public function test_old_style_read_links_change_nothing_and_redirect(): void {
+		$ids = $this->notify( array( 'a', 'b' ) );
+		$old = array(
+			'read'     => array(
+				'id'  => $ids[0],
+				'uid' => $this->user_id,
+				'sig' => $this->old_signature( "ec_notifications_read|{$this->user_id}|{$ids[0]}" ),
+			),
+			'read-all' => array(
+				'uid' => $this->user_id,
+				'sig' => $this->old_signature( "ec_notifications_read_all|{$this->user_id}" ),
+			),
+		);
+		foreach ( $old as $path => $args ) {
+			$this->assertSame( '302 ' . home_url( '/' ), $this->follow( $this->link( $path, $args + array( 'to' => rawurlencode( home_url( '/' ) ) ) ) ) );
+		}
+		$this->assertSame( $ids, $this->unread() );
+	}
+
+	/** A correctly signed unsubscribe link from before signed tokens renders the invalid page. */
+	public function test_old_style_unsubscribe_link_changes_nothing(): void {
+		$issued = time();
+		$html   = $this->render(
+			$this->link(
+				'unsubscribe',
 				array(
 					'uid' => $this->user_id,
-					'ts'  => time(),
-					'sig' => 'forged',
+					'ts'  => $issued,
+					'sig' => $this->old_signature( "ec_notifications_unsubscribe|{$this->user_id}|$issued" ),
 				)
 			)
 		);
 
 		$this->assertStringContainsString( '<h1>Unsubscribe link invalid</h1>', $html );
 		$this->assertFalse( ec_notifications_email_user_opted_out( $this->user_id ) );
+	}
+
+	/** Sign a message the way links were signed before extrachill_sign(). */
+	private function old_signature( string $message ): string {
+		return hash_hmac( 'sha256', $message, wp_salt( 'auth' ) );
 	}
 
 	private function link( string $path, array $args ): string {

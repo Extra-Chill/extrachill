@@ -111,24 +111,6 @@ function ec_events_redirect_post_type_archive() {
 add_action( 'template_redirect', 'ec_events_redirect_post_type_archive' );
 
 /**
- * Accept invitation links delivered before the generic team route existed.
- *
- * Those links used the `ec_accept_venue_invitation` action and may omit
- * `team_type`; route them through the users-owned team acceptance handler.
- */
-function ec_events_accept_legacy_venue_invitation() {
-	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The signed single-use invitation token authenticates this email callback.
-	if ( empty( $_GET['team_type'] ) ) {
-		$_GET['team_type'] = 'venue';
-	}
-	$_GET['action'] = 'ec_accept_team_invitation';
-	// phpcs:enable WordPress.Security.NonceVerification.Recommended
-	ec_accept_team_invitation();
-}
-add_action( 'admin_post_ec_accept_venue_invitation', 'ec_events_accept_legacy_venue_invitation' );
-add_action( 'admin_post_nopriv_ec_accept_venue_invitation', 'ec_events_accept_legacy_venue_invitation' );
-
-/**
  * Contribute approved artist tour-URL submissions to the community rank engine.
  *
  * Hooks `ec_points_sources` (owned by extrachill-users). Each approved
