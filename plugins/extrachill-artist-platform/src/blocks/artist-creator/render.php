@@ -20,14 +20,6 @@ if ( ! is_user_logged_in() ) {
 
 $current_user_id = get_current_user_id();
 
-// Ensure required functions exist
-if ( ! function_exists( 'ec_can_create_artist_profiles' ) ) {
-	echo '<div class="notice notice-error">';
-	echo '<p>' . esc_html__( 'Artist platform is not properly configured.', 'extrachill-artist-platform' ) . '</p>';
-	echo '</div>';
-	return;
-}
-
 // Check permission
 $can_create = ec_can_create_artist_profiles( $current_user_id );
 
@@ -45,10 +37,7 @@ if ( ! $can_create ) {
 // the notice + management actions and do NOT mount the React creation form.
 // Falling through here previously left the blank creation form fully usable
 // below the notice, allowing the same user to create duplicate profiles (#82).
-$existing_artists = array();
-if ( function_exists( 'ec_get_artists_for_user' ) ) {
-	$existing_artists = ec_get_artists_for_user( $current_user_id );
-}
+$existing_artists = ec_get_artists_for_user( $current_user_id );
 
 if ( ! empty( $existing_artists ) ) {
 	$artist_count = count( $existing_artists );
@@ -114,7 +103,7 @@ $config = array(
 	'manageArtistUrl'      => home_url( '/manage-artist' ),
 	'createLinkPageUrl'    => home_url( '/manage-link-page' ),
 	// Shown once the shop rollout reaches this user; the new artist makes them a seller.
-	'createShopUrl'        => function_exists( 'ec_feature_available' ) && ec_feature_available( 'shop', get_current_user_id() ) && function_exists( 'ec_get_shop_manager_url' ) ? ec_get_shop_manager_url() : '',
+	'createShopUrl'        => ec_feature_available( 'shop', get_current_user_id() ) ? ec_get_shop_manager_url() : '',
 );
 
 // Enqueue frontend script and styles

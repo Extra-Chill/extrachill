@@ -47,10 +47,6 @@ function extrachill_artist_platform_set_local_scene( $artist_id, $slug ) {
  * @return array|WP_Error
  */
 function extrachill_artist_platform_resolve_local_support_scene( $slug ) {
-	if ( ! function_exists( 'extrachill_users_resolve_local_scene' ) ) {
-		return new WP_Error( 'local_scene_dependency_missing', __( 'Local Scene lookup is unavailable right now. Please try again later.', 'extrachill-artist-platform' ) );
-	}
-
 	return extrachill_users_resolve_local_scene( sanitize_title( $slug ) );
 }
 
@@ -62,9 +58,6 @@ function extrachill_artist_platform_resolve_local_support_scene( $slug ) {
  * @return array|WP_Error
  */
 function extrachill_artist_platform_backfill_local_scenes( $apply = false ) {
-	if ( ! function_exists( 'extrachill_users_resolve_legacy_local_city' ) ) {
-		return new WP_Error( 'local_scene_dependency_missing', 'Legacy Local Scene resolution is unavailable.' );
-	}
 	$ids  = get_posts(
 		array(
 			'post_type'      => 'artist_profile',
@@ -156,7 +149,7 @@ function extrachill_artist_platform_get_local_support_availability( $artist_id )
 function extrachill_artist_platform_update_local_support_availability( $artist_id, $available, $scene_slug, $actor_id ) {
 	$artist_id = absint( $artist_id );
 	$actor_id  = absint( $actor_id );
-	if ( ! $artist_id || ! $actor_id || ! function_exists( 'ec_can_manage_artist' ) || ! ec_can_manage_artist( $actor_id, $artist_id ) ) {
+	if ( ! $artist_id || ! $actor_id || ! ec_can_manage_artist( $actor_id, $artist_id ) ) {
 		return new WP_Error( 'artist_access_denied', __( 'You are not allowed to manage this artist.', 'extrachill-artist-platform' ) );
 	}
 
@@ -179,10 +172,8 @@ function extrachill_artist_platform_update_local_support_availability( $artist_i
 		$scene = extrachill_artist_platform_resolve_local_support_scene( $scene_slug );
 	} elseif ( '' !== $artist_scene_slug ) {
 		$scene = extrachill_artist_platform_resolve_local_support_scene( $artist_scene_slug );
-	} elseif ( function_exists( 'extrachill_users_get_local_scene' ) ) {
-		$scene = extrachill_users_get_local_scene( $actor_id );
 	} else {
-		$scene = new WP_Error( 'local_scene_dependency_missing', __( 'Local Scene lookup is unavailable right now. Please try again later.', 'extrachill-artist-platform' ) );
+		$scene = extrachill_users_get_local_scene( $actor_id );
 	}
 
 	if ( is_wp_error( $scene ) ) {
@@ -243,10 +234,7 @@ function extrachill_artist_platform_resolve_local_support_candidates( $producer,
 	}
 
 	$requested_genre_values = ec_artist_normalize_genre_input( $genres );
-	if ( ! empty( $requested_genre_values ) && ! function_exists( 'extrachill_network_resolve_genre' ) ) {
-		return new WP_Error( 'genre_vocabulary_unavailable', __( 'The genre vocabulary is unavailable, so genres cannot be resolved.', 'extrachill-artist-platform' ) );
-	}
-	$requested_genre_slugs = array();
+	$requested_genre_slugs  = array();
 	foreach ( $requested_genre_values as $genre_value ) {
 		$genre_slug = extrachill_network_resolve_genre( $genre_value );
 		if ( '' !== $genre_slug ) {

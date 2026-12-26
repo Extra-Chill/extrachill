@@ -28,7 +28,7 @@ function extrachill_artist_platform_ability_artist_finance_permission( $input ) 
 	if ( $actor['trusted_system'] ) {
 		return true;
 	}
-	return function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( (int) $actor['user_id'], $artist_id );
+	return ec_can_manage_artist_finances( (int) $actor['user_id'], $artist_id );
 }
 
 /**
@@ -44,7 +44,7 @@ function extrachill_artist_platform_ability_artist_set_member_finance_access( ar
 	if ( ! extrachill_artist_platform_ability_artist_finance_permission( $input ) ) {
 		return new WP_Error( 'artist_access_denied', __( 'Only members with finance access can change who has it.', 'extrachill-artist-platform' ), array( 'status' => 403 ) );
 	}
-	if ( ! $user_id || ! class_exists( '\ExtraChill\Users\Teams\TeamMembershipRepository' ) ) {
+	if ( ! $user_id ) {
 		return new WP_Error( 'artist_member_not_found', __( 'That person is not a manager of this artist.', 'extrachill-artist-platform' ), array( 'status' => 404 ) );
 	}
 

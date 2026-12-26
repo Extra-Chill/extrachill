@@ -27,7 +27,7 @@ function ec_artist_home_example() {
 	}
 
 	$link_page_id = apply_filters( 'ec_get_link_page_id', $artist->ID );
-	$link_url     = $link_page_id && function_exists( 'ec_get_link_page_public_url' ) ? ec_get_link_page_public_url( $link_page_id ) : '';
+	$link_url     = $link_page_id ? ec_get_link_page_public_url( $link_page_id ) : '';
 	$profile_url  = get_permalink( $artist->ID );
 	if ( ! $profile_url || ! $link_url ) {
 		return null;

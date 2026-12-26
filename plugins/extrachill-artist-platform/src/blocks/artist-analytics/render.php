@@ -23,18 +23,11 @@ if ( ! is_user_logged_in() ) {
 $current_user_id = get_current_user_id();
 
 // Get user's artists.
-if ( ! function_exists( 'ec_get_artists_for_user' ) ) {
-	echo '<div class="notice notice-error">';
-	echo '<p>' . esc_html__( 'Artist platform is not properly configured.', 'extrachill-artist-platform' ) . '</p>';
-	echo '</div>';
-	return;
-}
-
 $user_artists = ec_get_artists_for_user( $current_user_id, true );
 
 // No artists - show creation prompt.
 if ( empty( $user_artists ) ) {
-	if ( function_exists( 'ec_can_create_artist_profiles' ) && ec_can_create_artist_profiles( $current_user_id ) ) {
+	if ( ec_can_create_artist_profiles( $current_user_id ) ) {
 		echo '<div class="notice notice-info">';
 		echo '<p>' . esc_html__( 'Create an artist profile to start tracking analytics.', 'extrachill-artist-platform' ) . '</p>';
 		echo '<a href="' . esc_url( site_url( '/create-artist' ) ) . '" class="button-primary">' . esc_html__( 'Create Artist Profile', 'extrachill-artist-platform' ) . '</a>';
@@ -81,12 +74,10 @@ if ( empty( $user_artists_data ) ) {
 }
 
 // Get the artist to view (prefer latest with a link page).
-$artist_id = 0;
-if ( function_exists( 'ec_get_latest_artist_for_user' ) ) {
-	$latest_artist_id = ec_get_latest_artist_for_user( $current_user_id );
-	if ( $latest_artist_id && in_array( (int) $latest_artist_id, $user_artist_ids_with_link_pages, true ) ) {
-		$artist_id = (int) $latest_artist_id;
-	}
+$artist_id        = 0;
+$latest_artist_id = ec_get_latest_artist_for_user( $current_user_id );
+if ( $latest_artist_id && in_array( (int) $latest_artist_id, $user_artist_ids_with_link_pages, true ) ) {
+	$artist_id = (int) $latest_artist_id;
 }
 
 if ( ! $artist_id ) {

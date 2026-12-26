@@ -56,7 +56,7 @@ const EC_ARTIST_CLAIM_EVENTS_STATE_CACHE_PREFIX = 'extrachill_events_artist_clai
  * @param int $profile_id Artist profile ID.
  */
 function ec_artist_claim_is_active_member( int $user_id, int $profile_id ): bool {
-	if ( $user_id < 1 || $profile_id < 1 || ! class_exists( '\ExtraChill\Users\Teams\TeamMembershipRepository' ) ) {
+	if ( $user_id < 1 || $profile_id < 1 ) {
 		return false;
 	}
 	$row = ( new \ExtraChill\Users\Teams\TeamMembershipRepository() )->get( 'artist', $profile_id, $user_id );
@@ -178,9 +178,7 @@ function ec_artist_claim_bind( array $claim, int $artist_id = 0 ) {
 	// resolves the state in-process, extrachill#2346).
 	$events_blog_id = (int) ec_get_blog_id( 'events' );
 	if ( $events_blog_id > 0 ) {
-		$purge_page = function_exists( 'extrachill_cache_delete_url' ) && function_exists( 'ec_artist_claim_term_url' );
-		$events_url = $purge_page ? ec_artist_claim_term_url( $events_term_id ) : '';
-		extrachill_events_invalidate_artist_claim_cache( $events_term_id, $events_url );
+		extrachill_events_invalidate_artist_claim_cache( $events_term_id, ec_artist_claim_term_url( $events_term_id ) );
 	}
 
 	return array(
@@ -540,7 +538,7 @@ function ec_artist_claim_verification_text(): string {
  * @return string Profile URL, or ''.
  */
 function ec_artist_claim_known_instagram_url( int $events_term_id, int $claimant ): string {
-	return function_exists( 'extrachill_events_artist_instagram_url' ) ? extrachill_events_artist_instagram_url( $events_term_id, $claimant ) : '';
+	return extrachill_events_artist_instagram_url( $events_term_id, $claimant );
 }
 
 /**

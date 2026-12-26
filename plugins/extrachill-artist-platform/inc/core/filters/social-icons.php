@@ -52,56 +52,9 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 */
 	public function get_supported_types() {
 		if ( null === $this->supported_types ) {
-			if ( function_exists( 'ec_social_link_types' ) ) {
-				$this->supported_types = ec_social_link_types();
-			} elseif ( function_exists( 'ec_link_page_social_types' ) ) {
-				// Link Pages runtimes before the shared primitive expose the
-				// same catalog under its historical name.
-				$this->supported_types = ec_link_page_social_types();
-			} else {
-				$this->supported_types = array();
-			}
+			$this->supported_types = ec_social_link_types();
 		}
 		return $this->supported_types;
-	}
-
-	/**
-	 * Whether the Link Pages runtime (page storage + shared primitive) is loaded.
-	 *
-	 * Without it the plugin runs its rolling fallback runtime, where socials
-	 * stay on the artist profile as before.
-	 *
-	 * @return bool
-	 */
-	private function page_storage_available() {
-		return function_exists( 'ec_sanitize_social_links' ) && function_exists( 'ec_save_link_page_persistence' ) && function_exists( 'ec_with_link_page_storage_blog' );
-	}
-
-	/**
-	 * Minimal normalization for the fallback runtime (no shared catalog).
-	 *
-	 * @param mixed $link Candidate link.
-	 * @return array|false
-	 */
-	private function fallback_normalize_link( $link ) {
-		if ( ! is_array( $link ) || empty( $link['type'] ) || empty( $link['url'] ) ) {
-			return false;
-		}
-		$url = esc_url_raw( trim( (string) $link['url'] ), array( 'http', 'https' ) );
-		if ( '' === $url ) {
-			return false;
-		}
-		$normalized = array(
-			'type' => sanitize_key( (string) $link['type'] ),
-			'url'  => $url,
-		);
-		if ( ! empty( $link['id'] ) ) {
-			$normalized['id'] = sanitize_text_field( (string) $link['id'] );
-		}
-		if ( ! empty( $link['custom_label'] ) ) {
-			$normalized['custom_label'] = sanitize_text_field( (string) $link['custom_label'] );
-		}
-		return $normalized;
 	}
 
 	/**
@@ -121,9 +74,6 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 * @return bool
 	 */
 	private function page_owns_socials( $link_page_id ) {
-		if ( ! function_exists( 'ec_with_link_page_storage_blog' ) ) {
-			return false;
-		}
 		$owns = ec_with_link_page_storage_blog(
 			static function () use ( $link_page_id ) {
 				return metadata_exists( 'post', $link_page_id, self::PAGE_META_KEY );
@@ -162,8 +112,8 @@ class ExtraChillArtistPlatform_SocialLinks {
 			return array();
 		}
 
-		$link_page_id = $this->page_storage_available() ? $this->link_page_id( $artist_id ) : 0;
-		if ( $link_page_id && $this->page_owns_socials( $link_page_id ) && function_exists( 'ec_read_link_page_persistence' ) ) {
+		$link_page_id = $this->link_page_id( $artist_id );
+		if ( $link_page_id && $this->page_owns_socials( $link_page_id ) ) {
 			$data  = ec_read_link_page_persistence( $link_page_id );
 			$links = is_wp_error( $data ) ? array() : $data['social_links'];
 		} else {
@@ -224,11 +174,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 		 */
 		$sanitized_links = apply_filters( 'extrachill_artist_platform_save_social_links', $sanitized_links, $artist_id, $social_links );
 
-		if ( $this->page_storage_available() ) {
-			$result = $this->write_page_socials( $artist_id, $sanitized_links, $composed );
-		} else {
-			$result = ec_artist_contract_save_legacy_socials( $artist_id, $sanitized_links ) ? true : new WP_Error( 'save_failed', __( 'Failed to save social links.', 'extrachill-artist-platform' ) );
-		}
+		$result = $this->write_page_socials( $artist_id, $sanitized_links, $composed );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -304,9 +250,6 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 * @return array|false Normalized link or false if invalid
 	 */
 	private function validate_and_normalize_link( $link ) {
-		if ( ! $this->page_storage_available() ) {
-			return $this->fallback_normalize_link( $link );
-		}
 		if ( ! is_array( $link ) ) {
 			return false;
 		}
@@ -333,18 +276,6 @@ class ExtraChillArtistPlatform_SocialLinks {
 		if ( ! is_array( $social_links ) ) {
 			return new WP_Error( 'invalid_data', __( 'Social links must be an array.', 'extrachill-artist-platform' ) );
 		}
-		if ( ! $this->page_storage_available() ) {
-			$clean = array();
-			foreach ( array_values( $social_links ) as $index => $link ) {
-				$normalized = $this->fallback_normalize_link( $link );
-				if ( false === $normalized ) {
-					/* translators: %d: Link index number */
-					return new WP_Error( 'validation_failed', sprintf( __( 'Invalid social link at position %d.', 'extrachill-artist-platform' ), $index + 1 ) );
-				}
-				$clean[] = $normalized;
-			}
-			return $clean;
-		}
 		$clean = ec_sanitize_social_links( array_values( $social_links ) );
 		if ( is_wp_error( $clean ) ) {
 			return new WP_Error( 'validation_failed', $clean->get_error_message(), array( 'cause' => $clean->get_error_code() ) + (array) $clean->get_error_data() );
@@ -363,11 +294,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 	public function get_icon_class( $type, $link_data = array() ) {
 		$link_data         = is_array( $link_data ) ? $link_data : array();
 		$link_data['type'] = $type;
-		if ( function_exists( 'ec_social_link_icon_class' ) ) {
-			return ec_social_link_icon_class( $link_data );
-		}
-		$types = $this->get_supported_types();
-		return isset( $types[ $type ]['icon'] ) && preg_match( '/^[a-z0-9 -]+$/', (string) $types[ $type ]['icon'] ) ? (string) $types[ $type ]['icon'] : 'fas fa-globe';
+		return ec_social_link_icon_class( $link_data );
 	}
 
 	/**
@@ -378,17 +305,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 * @return string Link label
 	 */
 	public function get_link_label( $link ) {
-		if ( function_exists( 'ec_social_link_label' ) ) {
-			return ec_social_link_label( $link );
-		}
-		if ( ! is_array( $link ) || empty( $link['type'] ) ) {
-			return __( 'Social Link', 'extrachill-artist-platform' );
-		}
-		if ( ! empty( $link['custom_label'] ) ) {
-			return sanitize_text_field( (string) $link['custom_label'] );
-		}
-		$types = $this->get_supported_types();
-		return isset( $types[ $link['type'] ]['label'] ) ? (string) $types[ $link['type'] ]['label'] : ucfirst( str_replace( '_', ' ', (string) $link['type'] ) );
+		return ec_social_link_label( $link );
 	}
 
 	/**

@@ -92,7 +92,7 @@ final class LinkPageProvisioningOnCreateTest extends EC_Artist_Platform_TestCase
 		$draft = static function () use ( $page_id ) {
 			wp_update_post( array( 'ID' => $page_id, 'post_status' => 'draft' ) );
 		};
-		function_exists( 'ec_with_link_page_storage_blog' ) ? ec_with_link_page_storage_blog( $draft ) : $draft();
+		ec_with_link_page_storage_blog( $draft );
 		$this->assertFalse( ec_artist_link_page_is_published( $page_id ) );
 
 		$again = extrachill_artist_platform_ability_create_artist_link_page( array( 'artist_id' => (int) $artist['id'] ) );

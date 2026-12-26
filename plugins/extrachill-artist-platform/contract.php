@@ -436,7 +436,7 @@ if ( ! function_exists( 'ec_artist_genre_mirrors_by_slug' ) ) {
 	 */
 	function ec_artist_genre_mirrors_by_slug( array $slugs ): array {
 		$main = (int) ec_get_blog_id( 'main' );
-		if ( $main < 1 || ! function_exists( 'extrachill_network_resolve_term_identity' ) ) {
+		if ( $main < 1 ) {
 			return array();
 		}
 		return extrachill_artist_contract_run(

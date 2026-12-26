@@ -73,8 +73,7 @@ function ec_artist_shows_submit_url() {
  * @return bool
  */
 function ec_artist_shows_can_manage( $artist_id ) {
-	return $artist_id > 0 && function_exists( 'ec_can_manage_artist' )
-		&& ec_can_manage_artist( get_current_user_id(), $artist_id );
+	return $artist_id > 0 && ec_can_manage_artist( get_current_user_id(), $artist_id );
 }
 
 /**
@@ -140,10 +139,6 @@ function ec_artist_shows_gather( $artist_term_id ) {
 	 * The adapter is registered only on the events blog. Force the existing
 	 * cross-site seam's HTTP-loopback strategy so that site's plugins are loaded.
 	 */
-	if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-		return $empty;
-	}
-
 	if ( $artist_term_id <= 0 ) {
 		return $empty;
 	}
@@ -370,12 +365,8 @@ function ec_render_artist_shows_group( $heading, $shows ) {
 					<?php endif; ?>
 
 					<?php
-					/*
-					 * Past-row "I Was There" affordance. Owned by extrachill-users
-					 * (active network-wide); guard with function_exists so this
-					 * no-ops cleanly if that plugin is ever inactive on a blog.
-					 */
-					if ( $is_past && $event_id > 0 && function_exists( 'ec_users_render_attendance_button' ) ) :
+					// Past-row "I Was There" affordance, owned by extrachill-users.
+					if ( $is_past && $event_id > 0 ) :
 						?>
 						<div class="artist-show-attendance">
 							<?php ec_users_render_attendance_button( $event_id ); ?>

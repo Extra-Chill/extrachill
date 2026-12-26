@@ -62,7 +62,7 @@ function extrachill_artist_subscriber_email_fingerprint( string $email ): string
  * @return string Absolute URL, or '' on invalid input.
  */
 function extrachill_artist_subscriber_unsubscribe_url( int $artist_id, string $email, int $subscriber_id = 0 ): string {
-	if ( $artist_id <= 0 || ! is_email( $email ) || ! function_exists( 'extrachill_sign' ) ) {
+	if ( $artist_id <= 0 || ! is_email( $email ) ) {
 		return '';
 	}
 
@@ -94,7 +94,7 @@ function extrachill_artist_subscriber_unsubscribe_url( int $artist_id, string $e
  */
 function extrachill_artist_verify_subscriber_unsubscribe_token( string $token ) {
 	$invalid = new WP_Error( 'invalid_artist_unsubscribe', __( 'This unsubscribe link is invalid.', 'extrachill-artist-platform' ), array( 'status' => 403 ) );
-	if ( '' === $token || ! function_exists( 'extrachill_verify' ) ) {
+	if ( '' === $token ) {
 		return $invalid;
 	}
 

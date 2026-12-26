@@ -83,12 +83,13 @@ final class ArtistStorageContractsTest extends EC_Artist_Platform_TestCase {
 		}
 	}
 
-	public function test_legacy_socials_round_trip_from_off_site(): void {
+	public function test_legacy_socials_are_read_and_deleted_from_off_site(): void {
 		$profile = $this->create_artist_profile( 'Storage Contract Socials' );
 		$links   = array( array( 'type' => 'website', 'url' => 'https://example.com/' ) );
 		$caller  = get_current_blog_id();
-		$this->assertTrue( ec_artist_contract_save_legacy_socials( $profile, $links ) );
-		$this->assertTrue( ec_artist_contract_save_legacy_socials( $profile, $links ) );
+		switch_to_blog( $this->artist_blog_id() );
+		update_post_meta( $profile, '_artist_profile_social_links', $links );
+		restore_current_blog();
 		$this->assertSame( $links, ec_artist_contract_legacy_socials( $profile ) );
 		ec_artist_contract_delete_legacy_socials( $profile );
 		$this->assertSame( array(), ec_artist_contract_legacy_socials( $profile ) );

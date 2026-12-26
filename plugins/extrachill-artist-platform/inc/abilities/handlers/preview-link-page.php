@@ -110,7 +110,7 @@ function extrachill_artist_platform_preview_image_average( $styles, $settings ) 
 	if ( preg_match( '/^url\([\'\"]?(.*?)[\'\"]?\)$/', $url, $match ) ) {
 		$url = $match[1];
 	}
-	return function_exists( 'extrachill_link_pages_sample_background' ) ? extrachill_link_pages_sample_background( $id, $url ) : null;
+	return extrachill_link_pages_sample_background( $id, $url );
 }
 
 /**

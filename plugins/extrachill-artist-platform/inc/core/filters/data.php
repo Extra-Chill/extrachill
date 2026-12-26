@@ -11,7 +11,7 @@
  */
 function ec_get_artist_link_page_edit_url( $artist_id ) {
 	$link_page_id = (int) ec_get_link_page_for_artist( $artist_id );
-	if ( $link_page_id && function_exists( 'ec_get_link_page_tool_url' ) ) {
+	if ( $link_page_id ) {
 		$url = ec_get_link_page_tool_url( $link_page_id, 'edit' );
 		if ( $url ) {
 			return $url;
@@ -36,14 +36,12 @@ function ec_artist_link_page_status( $link_page_id ) {
 	if ( $link_page_id <= 0 ) {
 		return false;
 	}
-	$read = static function () use ( $link_page_id ) {
-		return get_post_type( $link_page_id ) === extrachill_artist_platform_link_page_post_type() ? get_post_status( $link_page_id ) : false;
-	};
-	if ( function_exists( 'ec_with_link_page_storage_blog' ) ) {
-		$status = ec_with_link_page_storage_blog( $read );
-		return is_wp_error( $status ) ? false : $status;
-	}
-	return $read();
+	$status = ec_with_link_page_storage_blog(
+		static function () use ( $link_page_id ) {
+			return get_post_type( $link_page_id ) === extrachill_artist_platform_link_page_post_type() ? get_post_status( $link_page_id ) : false;
+		}
+	);
+	return is_wp_error( $status ) ? false : $status;
 }
 
 /**
@@ -66,7 +64,7 @@ function ec_artist_link_page_is_published( $link_page_id ) {
  * @return string
  */
 function ec_get_user_link_page_manage_url( $user_id = 0 ) {
-	$url = function_exists( 'ec_users_get_link_page_tool_url' ) ? ec_users_get_link_page_tool_url( $user_id, 'edit' ) : '';
+	$url = ec_users_get_link_page_tool_url( $user_id, 'edit' );
 	if ( $url ) {
 		return $url;
 	}
@@ -134,7 +132,7 @@ function ec_get_link_page_for_artist( $artist_id, $any_status = false ) {
  */
 function ec_get_artist_for_link_page( $link_page_id ) {
 	$link_page_id = absint( $link_page_id );
-	if ( ! $link_page_id || ! function_exists( 'ec_get_link_page_owner' ) ) {
+	if ( ! $link_page_id ) {
 		return 0;
 	}
 	$owner = ec_get_link_page_owner( $link_page_id );

@@ -127,7 +127,6 @@ function extrachill_artist_platform_ability_artist_permission( $input ) {
 	}
 
 	return $artist_id
-		&& function_exists( 'ec_user_can' )
 		&& ec_user_can(
 			'manage_artist',
 			array(
@@ -160,8 +159,7 @@ function extrachill_artist_platform_ability_create_permission( $input ) {
 		return user_can( $actor_user_id, 'manage_options' ) || user_can( $actor_user_id, 'manage_network_options' );
 	}
 
-	return function_exists( 'ec_user_can' )
-		&& ec_user_can( 'create_artist_profile', array( 'user_id' => $actor_user_id ) );
+	return ec_user_can( 'create_artist_profile', array( 'user_id' => $actor_user_id ) );
 }
 
 /**
@@ -217,7 +215,7 @@ function extrachill_artist_platform_id_meta_key_map() {
  * @return mixed|WP_Error
  */
 function extrachill_artist_platform_on_link_page_storage( callable $callback ) {
-	return function_exists( 'ec_with_link_page_storage_blog' ) ? ec_with_link_page_storage_blog( $callback ) : $callback();
+	return ec_with_link_page_storage_blog( $callback );
 }
 
 /**

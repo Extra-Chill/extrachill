@@ -72,9 +72,6 @@ function ec_artist_normalize_genre_input( $value ) {
  * @return string[] Unrecognized values as typed.
  */
 function ec_artist_unrecognized_genres( $input ) {
-	if ( ! function_exists( 'extrachill_network_unrecognized_genres' ) ) {
-		return array();
-	}
 	return extrachill_network_unrecognized_genres( implode( ', ', ec_artist_normalize_genre_input( $input ) ) );
 }
 
@@ -152,7 +149,7 @@ function ec_artist_set_genres( $profile_id, $input ) {
 		);
 	}
 
-	if ( ! function_exists( 'extrachill_network_resolve_genres' ) || ! taxonomy_exists( 'genre' ) ) {
+	if ( ! taxonomy_exists( 'genre' ) ) {
 		return new WP_Error(
 			'genre_vocabulary_unavailable',
 			__( 'The genre vocabulary is unavailable, so genres cannot be written.', 'extrachill-artist-platform' )
@@ -173,7 +170,7 @@ function ec_artist_set_genres( $profile_id, $input ) {
 	$term_ids = array();
 	foreach ( $slugs as $slug ) {
 		$term = get_term_by( 'slug', $slug, 'genre' );
-		if ( ! $term && function_exists( 'extrachill_network_project_term' ) ) {
+		if ( ! $term ) {
 			$projected = extrachill_network_project_term( 'artist', 'artist_profile', 'genre', $slug );
 			if ( ! is_wp_error( $projected ) && ! empty( $projected['term_id'] ) ) {
 				$term = get_term( (int) $projected['term_id'], 'genre' );

@@ -13,7 +13,7 @@ add_filter( 'ec_link_page_editor_configuration', 'extrachill_artist_link_page_ed
  * @return string Absolute URL, or an empty string when the main site is unknown.
  */
 function extrachill_artist_platform_managed_qr_url() {
-	$main = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'main' ) : '';
+	$main = (string) ec_get_site_url( 'main' );
 	if ( '' === $main ) {
 		return '';
 	}
@@ -27,7 +27,7 @@ function extrachill_artist_platform_managed_qr_url() {
  * @return mixed
  */
 function extrachill_artist_link_page_editor_configuration( $configuration, $attributes = array() ) {
-	if ( ! is_user_logged_in() || ! function_exists( 'ec_get_artists_for_user' ) ) {
+	if ( ! is_user_logged_in() ) {
 		return $configuration;
 	}
 	$identities        = array();
@@ -48,10 +48,10 @@ function extrachill_artist_link_page_editor_configuration( $configuration, $attr
 		$identities[] = array(
 			'id'        => (int) $artist_id,
 			'label'     => $post->post_title,
-			'publicUrl' => function_exists( 'ec_get_link_page_public_url' ) ? ec_get_link_page_public_url( $link_page_id ) : 'https://extrachill.link/' . $post->post_name,
+			'publicUrl' => ec_get_link_page_public_url( $link_page_id ),
 		);
 	}
-	if ( ! $identities || ( $requested_page_id && ! $requested_artist ) || ! function_exists( 'ec_enqueue_link_page_editor' ) || ! ec_enqueue_link_page_editor() ) {
+	if ( ! $identities || ( $requested_page_id && ! $requested_artist ) || ! ec_enqueue_link_page_editor() ) {
 		return $configuration;
 	}
 	$asset_file = EXTRACHILL_ARTIST_PLATFORM_PLUGIN_DIR . 'build/blocks/link-page-editor/adapter.asset.php';
@@ -80,7 +80,7 @@ function extrachill_artist_link_page_editor_configuration( $configuration, $attr
 	}
 	if ( $requested_artist ) {
 		$initial = $requested_artist;
-	} elseif ( function_exists( 'ec_get_latest_artist_for_user' ) ) {
+	} else {
 		$latest = (int) ec_get_latest_artist_for_user( get_current_user_id() );
 		if ( in_array( $latest, array_column( $identities, 'id' ), true ) ) {
 			$initial = $latest;

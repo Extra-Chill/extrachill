@@ -51,7 +51,7 @@ const EXTRACHILL_ARTIST_MANAGER_TABS = array(
  * @return string
  */
 function extrachill_artist_platform_manager_url( int $artist_id = 0, string $tab = '' ): string {
-	$base = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'artist' ) : '';
+	$base = (string) ec_get_site_url( 'artist' );
 	if ( '' === $base ) {
 		$base = (string) home_url( '/' );
 	}
@@ -77,7 +77,7 @@ function extrachill_artist_platform_manager_url( int $artist_id = 0, string $tab
  * @param int $artist_id Artist profile ID.
  */
 function extrachill_artist_platform_manager_can_manage( int $user_id, int $artist_id ): bool {
-	return $user_id > 0 && $artist_id > 0 && function_exists( 'ec_can_manage_artist' ) && ec_can_manage_artist( $user_id, $artist_id );
+	return $user_id > 0 && $artist_id > 0 && ec_can_manage_artist( $user_id, $artist_id );
 }
 
 /**
@@ -137,10 +137,10 @@ function extrachill_artist_platform_manager_where_to_play_prefill( int $artist_i
  * @return string
  */
 function extrachill_artist_platform_ticket_sales_url( int $artist_id, int $user_id ): string {
-	if ( $artist_id < 1 || $user_id < 1 || ! function_exists( 'ec_can_manage_artist_finances' ) || ! ec_can_manage_artist_finances( $user_id, $artist_id ) ) {
+	if ( $artist_id < 1 || $user_id < 1 || ! ec_can_manage_artist_finances( $user_id, $artist_id ) ) {
 		return '';
 	}
-	$events = function_exists( 'ec_get_site_url' ) ? untrailingslashit( (string) ec_get_site_url( 'events' ) ) : '';
+	$events = untrailingslashit( (string) ec_get_site_url( 'events' ) );
 	return '' === $events ? '' : $events . '/ticket-sales/?artist=' . $artist_id;
 }
 
@@ -161,16 +161,14 @@ function extrachill_artist_platform_manager_state( int $user_id, array $query ):
 		'selectedId'  => 0,
 		'initialTab'  => '',
 	);
-	if ( $user_id < 1 || ! function_exists( 'ec_get_artists_for_user' ) ) {
+	if ( $user_id < 1 ) {
 		return $state;
 	}
 
 	// Include pending so join-flow prefills can proceed.
 	$user_artists = array_map( 'intval', (array) ec_get_artists_for_user( $user_id, true ) );
 	if ( ! empty( $user_artists ) ) {
-		$state['selectedId'] = function_exists( 'ec_get_latest_artist_for_user' )
-			? (int) ec_get_latest_artist_for_user( $user_id )
-			: (int) reset( $user_artists );
+		$state['selectedId'] = (int) ec_get_latest_artist_for_user( $user_id );
 	}
 
 	$request = extrachill_artist_platform_manager_request( $query, $user_id );

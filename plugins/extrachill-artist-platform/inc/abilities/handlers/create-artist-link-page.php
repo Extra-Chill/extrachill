@@ -76,6 +76,6 @@ function extrachill_artist_platform_publish_link_page( $link_page_id ) {
 		return is_wp_error( $updated ) ? $updated : true;
 	};
 
-	$result = function_exists( 'ec_with_link_page_storage_blog' ) ? ec_with_link_page_storage_blog( $publish ) : $publish();
+	$result = ec_with_link_page_storage_blog( $publish );
 	return is_wp_error( $result ) ? $result : true;
 }

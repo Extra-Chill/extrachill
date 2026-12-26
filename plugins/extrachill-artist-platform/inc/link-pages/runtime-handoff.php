@@ -30,6 +30,7 @@ const EXTRACHILL_ARTIST_PLATFORM_NO_LINK_PAGE_POST_TYPE = 'ec_link_page_missing'
  * @return string
  */
 function extrachill_artist_platform_link_page_post_type() {
+	// Missing when Link Pages is inactive or activated later in the request; see tests/fixtures/link-pages-*-smoke.php.
 	return function_exists( 'ec_link_page_post_type' ) ? ec_link_page_post_type() : EXTRACHILL_ARTIST_PLATFORM_NO_LINK_PAGE_POST_TYPE;
 }
 
@@ -44,6 +45,7 @@ function extrachill_artist_platform_link_page_post_type() {
  * @return true|WP_Error
  */
 function extrachill_artist_platform_validate_link_pages_runtime() {
+	// Missing when Link Pages is inactive or activated later in the request; see tests/fixtures/link-pages-*-smoke.php.
 	if ( ! function_exists( 'ec_validate_link_pages_runtime' ) ) {
 		return new WP_Error( 'extrachill_link_pages_runtime_missing', 'Extra Chill Artist Platform requires the Extra Chill Link Pages plugin. Activate extrachill-link-pages to enable artist Link Pages.' );
 	}
@@ -54,10 +56,10 @@ function extrachill_artist_platform_validate_link_pages_runtime() {
 	if ( ! class_exists( \ExtraChill\LinkPages\Owned_Link_Pages::class ) ) {
 		return new WP_Error( 'extrachill_link_pages_runtime_incompatible', 'The Extra Chill Link Pages runtime does not provide the owned Link Page engine.' );
 	}
-	if ( ! function_exists( 'ec_link_pages_runtime_ready' ) || true !== ec_link_pages_runtime_ready() ) {
+	if ( true !== ec_link_pages_runtime_ready() ) {
 		return new WP_Error( 'extrachill_link_pages_runtime_incomplete', 'The Extra Chill Link Pages runtime reported that it is not ready.' );
 	}
-	if ( ! function_exists( 'ec_get_link_page_storage_blog_id' ) || ! ec_get_link_page_storage_blog_id() ) {
+	if ( ! ec_get_link_page_storage_blog_id() ) {
 		return new WP_Error( 'extrachill_link_pages_storage_unavailable', 'The canonical Link Page storage blog is unavailable.' );
 	}
 

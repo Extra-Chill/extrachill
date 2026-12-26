@@ -146,10 +146,6 @@ function ec_join_flow_existing_account_nudge() {
 		return;
 	}
 
-	if ( ! class_exists( 'EC_Redirect_Handler' ) || ! function_exists( 'email_exists' ) ) {
-		return;
-	}
-
 	// Verify the registration nonce before reading the email, mirroring the
 	// canonical handler in extrachill-users. This guarantees we only act on a
 	// genuine form submission, not an arbitrary crafted request.
