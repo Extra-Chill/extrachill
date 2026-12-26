@@ -81,6 +81,31 @@ abstract class CacheTestCase extends WP_UnitTestCase {
 		}
 	}
 
+	/** Store one small page with a chosen modification time and return its file. */
+	protected function write_entry( string $name, int $blog_id, int $mtime, int $expires = 0 ): string {
+		$key = extrachill_cache_key( 'https://example.com/' . $name . '/' );
+		$this->assertTrue( extrachill_cache_write( $key, str_repeat( '<p>Event</p>', 20 ), array(), $blog_id, $expires ) );
+		$path = extrachill_cache_file_path( $key, $blog_id );
+		$this->set_mtime( $path, $mtime );
+		return $path;
+	}
+
+	protected function set_mtime( string $path, int $mtime ): void {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_touch -- Eviction order depends on the age of local cache files.
+		$this->assertTrue( touch( $path, $mtime ) );
+		clearstatcache( true, $path );
+	}
+
+	/** Set the byte budget of one partition; the others keep the default. */
+	protected function set_budget( int $blog_id, int $max_bytes ): void {
+		add_filter(
+			'extrachill_cache_max_bytes',
+			static fn( $default_bytes, $partition ) => $blog_id === $partition ? $max_bytes : $default_bytes,
+			10,
+			2
+		);
+	}
+
 	protected function assert_cached( string $url, int $blog_id = 0, string $message = '' ): void {
 		foreach ( $this->cache_files( $url, $blog_id ) as $file ) {
 			$this->assertFileExists( $file, "{$message} ({$url} stays cached)" );
