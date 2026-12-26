@@ -197,27 +197,6 @@ final class SendyProviderTest extends WP_UnitTestCase {
 		$this->assertSame( '1', $identity['brand_id'] );
 	}
 
-	public function test_legacy_credentials_are_deleted_once_the_provider_is_configured(): void {
-		$legacy   = array(
-			'sendy_api_key' => 'legacy-secret',
-			'sendy_url'     => 'https://mail.example.test',
-			'from_name'     => 'Extra Chill',
-		);
-		$database = array( 'db' => array( 'host' => 'localhost' ) );
-		$this->save_newsletter_settings( $legacy );
-		update_site_option( 'datamachine_sendy_config', $database );
-
-		extrachill_newsletter_remove_legacy_sendy_credentials();
-		$this->assertSame( $legacy, get_site_option( 'extrachill_newsletter_settings' ) );
-		$this->assertSame( $database, get_site_option( 'datamachine_sendy_config' ) );
-
-		$this->configure_sendy();
-		$configured = get_site_option( 'datamachine_sendy_config' );
-		extrachill_newsletter_remove_legacy_sendy_credentials();
-		$this->assertSame( array( 'from_name' => 'Extra Chill' ), get_site_option( 'extrachill_newsletter_settings' ) );
-		$this->assertSame( $configured, get_site_option( 'datamachine_sendy_config' ) );
-	}
-
 	public function test_settings_report_connection_status_only(): void {
 		$settings = $this->run_ability( 'extrachill/get-newsletter-settings' );
 		$this->assertArrayNotHasKey( 'sendy_api_key', $settings['settings'] );

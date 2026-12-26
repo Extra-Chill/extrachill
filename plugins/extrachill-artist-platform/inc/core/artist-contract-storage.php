@@ -58,25 +58,6 @@ if ( ! function_exists( 'ec_artist_contract_invalidate_slug_cache' ) ) {
 		} );
 	}
 
-	/** List all artist profile IDs eligible for the binding backfill. */
-	function ec_artist_contract_profile_ids_for_backfill( int $blog_id ): array {
-		if ( $blog_id < 1 ) {
-			return array();
-		}
-		return ec_with_blog( $blog_id, static function () {
-			$profile_ids = get_posts(
-				array(
-					'post_type'        => 'artist_profile',
-					'post_status'      => 'any',
-					'posts_per_page'   => -1,
-					'fields'           => 'ids',
-					'suppress_filters' => false,
-				)
-			);
-			return array_map( 'intval', $profile_ids );
-		} );
-	}
-
 	/** Project artist roster relationships for network administration. */
 	function ec_artist_contract_admin_relationships( string $view, string $search, int $blog_id ): array {
 		if ( $blog_id < 1 ) {

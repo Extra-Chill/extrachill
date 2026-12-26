@@ -15,10 +15,7 @@ use ExtraChill\SEO\Tests\Support\SeoTestCase;
 use function ExtraChill\SEO\Core\ec_seo_indexnow_is_meaningful_update;
 use function ExtraChill\SEO\Core\ec_seo_indexnow_is_supported_post;
 use function ExtraChill\SEO\Core\ec_seo_indexnow_submit_urls;
-use function ExtraChill\SEO\Core\ec_seo_migrate_indexnow_key;
 use function ExtraChill\SEO\Core\ec_seo_set_indexnow_key;
-
-use const ExtraChill\SEO\Core\EC_SEO_OPTION_INDEXNOW_KEY;
 
 require_once dirname( __DIR__, 2 ) . '/Support/SeoTestCase.php';
 
@@ -124,30 +121,6 @@ final class IndexNowDelegationTest extends SeoTestCase {
 		$this->assertSame( 3, $GLOBALS['wp_filter']['datamachine_indexnow_skip_auto_submit']->callbacks[10][ $callback ]['accepted_args'] );
 		$post = self::factory()->post->create_and_get();
 		$this->assertTrue( apply_filters( 'datamachine_indexnow_skip_auto_submit', false, $post->ID, $post ) );
-	}
-
-	public function test_legacy_network_key_migrates_to_sites_without_a_canonical_key(): void {
-		$main   = (int) ec_get_blog_id( 'main' );
-		$artist = (int) ec_get_blog_id( 'artist' );
-		$events = (int) ec_get_blog_id( 'events' );
-		update_blog_option( $main, 'datamachine_settings', array() );
-		update_blog_option( $artist, 'datamachine_settings', array( 'indexnow_api_key' => 'canonical-key' ) );
-		update_blog_option( $events, 'datamachine_settings', array( 'indexnow_enabled' => true ) );
-		update_blog_option( (int) ec_get_blog_id( 'link_pages' ), 'datamachine_settings', array( 'indexnow_api_key' => 'other-key' ) );
-		update_site_option( EC_SEO_OPTION_INDEXNOW_KEY, 'legacy-key' );
-		$this->assertSame( '', PluginSettings::get( 'indexnow_api_key', '' ) );
-		$this->settings_writes = array();
-
-		ec_seo_migrate_indexnow_key();
-
-		$this->assertSame( 'legacy-key', get_blog_option( $main, 'datamachine_settings' )['indexnow_api_key'] );
-		$this->assertSame( 'canonical-key', get_blog_option( $artist, 'datamachine_settings' )['indexnow_api_key'] );
-		$this->assertFalse( get_site_option( EC_SEO_OPTION_INDEXNOW_KEY ) );
-		$this->assertSame( array( 'indexnow_enabled' => true, 'indexnow_api_key' => 'legacy-key' ), get_blog_option( $events, 'datamachine_settings' ) );
-		$this->assertSame( array( $main, $events ), $this->settings_writes, 'Each write runs in the site it migrates.' );
-		$this->assertSame( $main, get_current_blog_id() );
-		// Data Machine drops its cached settings from the option's update hook.
-		$this->assertSame( 'legacy-key', PluginSettings::get( 'indexnow_api_key' ) );
 	}
 
 	public function test_config_writes_the_canonical_key_and_enabled_state(): void {
