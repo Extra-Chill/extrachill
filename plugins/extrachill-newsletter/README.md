@@ -42,7 +42,6 @@ Standalone checks are listed in `homeboy.json` under `self_checks.test`. Run
 these from this plugin directory, for example:
 
 ```sh
-php tests/newsletter-site-detection-smoke.php
 php tests/newsletter-form-tracking-smoke.php
 ```
 

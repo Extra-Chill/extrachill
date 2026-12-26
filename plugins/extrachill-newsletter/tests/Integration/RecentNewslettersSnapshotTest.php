@@ -81,6 +81,10 @@ final class RecentNewslettersSnapshotTest extends WP_UnitTestCase {
 		// A same-type post on the rendering site must never be shown.
 		$this->create_newsletter( array( 'post_title' => 'Wrong site' ) );
 		delete_site_option( self::OPTION );
+		// Register assets as a frontend request does, then clear the queue so only the widget can enqueue them.
+		newsletter_enqueue_frontend_assets();
+		wp_dequeue_script( 'extrachill-newsletter' );
+		wp_dequeue_style( 'extrachill-newsletter-sidebar' );
 		$blog_id = get_current_blog_id();
 
 		$cold = $this->render();

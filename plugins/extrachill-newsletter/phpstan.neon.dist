@@ -4,6 +4,7 @@ parameters:
 		- tests/phpstan/theme-stubs.php
 		- ../extrachill-community/contract.php
 		- ../extrachill-network/inc/core/blog-ids.php
+		- ../extrachill-network/inc/core/extrachill-turnstile.php
 		- ../extrachill-network/inc/core/site-content.php
 		- ../extrachill-network/inc/core/signed-token.php
 		- ../extrachill-network/inc/core/cross-site-rest.php

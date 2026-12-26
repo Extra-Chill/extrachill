@@ -80,11 +80,9 @@ $heading_tag   = tag_escape( $args['heading_level'] );
 		// challenge is required, and resolves silently for most legitimate users.
 		// Bots that skip the JS-side Turnstile execution will be rejected by the
 		// REST permission_callback in extrachill-api.
-		if ( function_exists( 'ec_render_turnstile_widget' ) ) {
-			echo ec_render_turnstile_widget( array( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- widget output is built from escaped attrs internally.
-				'data-size' => 'invisible',
-			) );
-		}
+		echo ec_render_turnstile_widget( array( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- widget output is built from escaped attrs internally.
+			'data-size' => 'invisible',
+		) );
 		?>
 
 		<button type="submit" class="button-secondary button-medium"><?php echo esc_html( $args['button_text'] ); ?></button>
