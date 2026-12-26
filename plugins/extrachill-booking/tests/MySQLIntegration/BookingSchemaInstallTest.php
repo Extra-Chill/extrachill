@@ -102,19 +102,39 @@ final class BookingSchemaInstallTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_assignment_storage_migration_removes_obsolete_contract_and_preserves_booking(): void {
+	public function test_fresh_install_creates_every_table_and_passes_health(): void {
+		$this->assertSame( array(), $this->tables() );
+		$this->assertTrue( BookingSchema::install() );
+		$this->assertEqualsCanonicalizing(
+			array(
+				BookingSchema::bookings_table(),
+				BookingSchema::activity_table(),
+				BookingSchema::communication_state_table(),
+				BookingSchema::attachments_table(),
+				BookingSchema::attachment_deliveries_table(),
+				BookingSchema::holds_table(),
+				BookingSchema::ticket_sources_table(),
+				BookingSchema::sales_reports_table(),
+				BookingSchema::sales_resolutions_table(),
+				BookingSchema::settlements_table(),
+				BookingSchema::show_settlements_table(),
+				BookingSchema::show_settlement_actions_table(),
+			),
+			$this->tables()
+		);
+		$this->assertTrue( BookingSchema::health() );
+		$this->assertSame( '16', get_option( BookingSchema::VERSION_OPTION ) );
+	}
+
+	public function test_retired_assignment_storage_fails_health(): void {
 		$this->assertTrue( BookingSchema::install() );
 		$bookings = BookingSchema::bookings_table();
-		$this->alter( $bookings, 'ADD COLUMN assignee_user_id BIGINT UNSIGNED NULL, ADD KEY assignee_status (assignee_user_id, status)' );
-		$booking_id = $this->insert_booking( array( 'assignee_user_id' => 12 ) );
-		update_option( BookingSchema::VERSION_OPTION, '15', false );
-
-		$this->assertTrue( BookingSchema::maybe_install() );
-		$this->assertNull( $this->index( $bookings, 'assignee_status' ) );
-		$row = $this->row( $bookings, $booking_id );
-		$this->assertSame( 'Preserved Artist', $row['artist_name'] );
-		$this->assertArrayNotHasKey( 'assignee_user_id', $row );
-		$this->assertSame( BookingSchema::SCHEMA_VERSION, get_option( BookingSchema::VERSION_OPTION ) );
+		$this->alter( $bookings, 'ADD COLUMN assignee_user_id BIGINT UNSIGNED NULL' );
+		$this->assertSame( 'booking_schema_obsolete_column_present', BookingSchema::health()->get_error_code() );
+		$this->alter( $bookings, 'DROP COLUMN assignee_user_id, ADD KEY assignee_status (status)' );
+		$this->assertSame( 'booking_schema_obsolete_index_present', BookingSchema::health()->get_error_code() );
+		$this->alter( $bookings, 'DROP INDEX assignee_status' );
+		$this->assertTrue( BookingSchema::health() );
 	}
 
 	public function test_unrepairable_column_attributes_are_not_stamped(): void {
@@ -282,7 +302,7 @@ final class BookingSchemaInstallTest extends WP_UnitTestCase {
 		$this->assertNotFalse( $wpdb->query( "ALTER TABLE `{$table}` {$change}" ), $wpdb->last_error );
 	}
 
-	private function insert_booking( array $columns = array() ): int {
+	private function insert_booking(): int {
 		global $wpdb;
 		$row = array(
 			'public_id'      => wp_generate_uuid4(),
@@ -292,7 +312,7 @@ final class BookingSchemaInstallTest extends WP_UnitTestCase {
 			'created_at'     => '2026-08-04 00:00:00',
 			'updated_at'     => '2026-08-04 00:00:00',
 		);
-		$this->assertSame( 1, $wpdb->insert( BookingSchema::bookings_table(), array_merge( $row, $columns ) ), $wpdb->last_error );
+		$this->assertSame( 1, $wpdb->insert( BookingSchema::bookings_table(), $row ), $wpdb->last_error );
 		return (int) $wpdb->insert_id;
 	}
 
