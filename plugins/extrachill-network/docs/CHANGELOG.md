@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.8] - 2026-12-26
+
+### Fixed
+- let queued and approved booking marketing reach Socials and Newsletter
+
 ## [2.62.7] - 2026-12-25
 
 ### Changed
