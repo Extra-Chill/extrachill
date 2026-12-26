@@ -181,7 +181,18 @@ final class LayoutSetupTest extends LinkPagesTestCase {
 			ec_link_page_platform_preset_action( null, 'shop', 'post:4:artist_profile:20' )
 		);
 		$this->assertNull( ec_link_page_platform_preset_action( null, 'shop', 'post:4:profile:20' ) );
+		$this->assertNull( ec_link_page_platform_preset_action( null, 'shop', 'post:7:artist_profile:20' ), 'Only profiles on the artist site sell.' );
 		$this->assertNull( ec_link_page_platform_preset_action( null, 'news', 'post:4:artist_profile:20' ) );
+	}
+
+	public function test_empty_shows_suggestion_links_artists_to_manage_artist(): void {
+		$this->assertSame(
+			array(
+				'url'   => 'https://artist.extrachill.com/manage-artist',
+				'label' => 'Add a show',
+			),
+			ec_link_page_platform_preset_action( null, 'shows', 'post:4:artist_profile:20' )
+		);
 	}
 
 	public function test_public_render_hides_all_empty_managed_tabs_and_their_urls_fall_back(): void {

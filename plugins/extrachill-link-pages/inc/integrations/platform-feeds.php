@@ -85,10 +85,10 @@ function ec_link_page_platform_preset_action( $action, $preset, $reference ) {
 	// Same seller rule as extrachill_shop_link_page_owner_seller(); the shop
 	// plugin is not loaded on the sites where the editor runs.
 	if ( ! is_array( $owner ) || 'post' !== $owner['kind'] || 'artist_profile' !== $owner['subtype']
-		|| ( function_exists( 'ec_get_blog_id' ) && (int) ec_get_blog_id( 'artist' ) !== $owner['blog_id'] ) ) {
+		|| (int) ec_get_blog_id( 'artist' ) !== $owner['blog_id'] ) {
 		return null;
 	}
-	if ( 'shop' === $preset && function_exists( 'ec_get_shop_manager_url' ) ) {
+	if ( 'shop' === $preset ) {
 		$url = (string) ec_get_shop_manager_url(
 			array(
 				'type' => 'artist',
@@ -100,7 +100,7 @@ function ec_link_page_platform_preset_action( $action, $preset, $reference ) {
 			'label' => 'List your first item',
 		);
 	}
-	if ( 'shows' === $preset && function_exists( 'ec_get_artist_manage_url' ) ) {
+	if ( 'shows' === $preset ) {
 		$url = (string) ec_get_artist_manage_url();
 		return '' === $url ? null : array(
 			'url'   => $url,
@@ -113,11 +113,11 @@ function ec_link_page_platform_preset_action( $action, $preset, $reference ) {
 /** Use the canonical artist binding, not a mutable display name or slug. */
 function ec_link_page_feed_artist_term( $reference ) {
 	$owner = ec_parse_link_page_owner_reference( $reference );
-	if ( ! is_array( $owner ) || 'post' !== $owner['kind'] || 'artist_profile' !== $owner['subtype'] || ! function_exists( 'ec_get_blog_id' ) || (int) ec_get_blog_id( 'artist' ) !== $owner['blog_id'] || ! function_exists( 'ec_get_artist_identity' ) ) {
+	if ( ! is_array( $owner ) || 'post' !== $owner['kind'] || 'artist_profile' !== $owner['subtype'] || (int) ec_get_blog_id( 'artist' ) !== $owner['blog_id'] ) {
 		return 0;
 	}
 	$identity = ec_get_artist_identity( array( 'profile_id' => $owner['object_id'] ) );
-	return ! empty( $identity['binding_valid'] ) && 'publish' === ( $identity['status'] ?? '' ) ? (int) $identity['term_id'] : 0;
+	return ! empty( $identity['binding_valid'] ) && 'publish' === $identity['status'] ? (int) $identity['term_id'] : 0;
 }
 
 /**
@@ -183,7 +183,7 @@ function ec_link_page_owner_author_id( $reference ) {
  */
 function ec_link_page_shows_connect( $source, $context ) {
 	$artist_term_id = ec_link_page_feed_artist_term( (string) ( $context['owner_reference'] ?? '' ) );
-	if ( $artist_term_id > 0 && function_exists( 'ec_cross_site_rest_request' ) ) {
+	if ( $artist_term_id > 0 ) {
 		ec_cross_site_rest_request(
 			'events',
 			'POST',
@@ -210,10 +210,8 @@ function ec_link_page_shows_feed_items( $context, $config, $limit ) {
 	);
 	if ( function_exists( 'extrachill_events_ability_upcoming_shows_for_owner' ) ) {
 		$result = extrachill_events_ability_upcoming_shows_for_owner( $input );
-	} elseif ( function_exists( 'ec_cross_site_rest_request' ) ) {
-		$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill-events/upcoming-shows-for-owner/run', array( 'query' => array( 'input' => $input ) ) );
 	} else {
-		return array();
+		$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill-events/upcoming-shows-for-owner/run', array( 'query' => array( 'input' => $input ) ) );
 	}
 	if ( ! is_array( $result ) ) {
 		return array();
@@ -285,7 +283,7 @@ function ec_link_page_products_feed_items( $context, $config, $limit ) {
 	}
 	if ( function_exists( 'extrachill_shop_link_page_products_feed_items' ) ) {
 		$items = extrachill_shop_link_page_products_feed_items( $context, array(), $limit );
-	} elseif ( function_exists( 'ec_cross_site_rest_request' ) ) {
+	} else {
 		$result = ec_cross_site_rest_request(
 			'shop',
 			'GET',
@@ -300,21 +298,19 @@ function ec_link_page_products_feed_items( $context, $config, $limit ) {
 			)
 		);
 		$items  = is_array( $result ) ? ( $result['items'] ?? array() ) : array();
-	} else {
-		return array();
 	}
 	return is_array( $items ) ? array_values( array_filter( $items, 'is_array' ) ) : array();
 }
 
 /** Read published, non-password-protected coverage from the canonical main site. */
 function ec_link_page_coverage_feed_items( $context, $config, $limit ) {
-	$blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'main' ) : 0;
+	$blog_id = (int) ec_get_blog_id( 'main' );
 	$author  = (int) ( $config['author_id'] ?? 0 );
 	$term    = (int) ( $config['artist_term_id'] ?? 0 );
 	if ( ! $author && ! $term ) {
 		$term = ec_link_page_feed_artist_term( $context['owner_reference'] );
 	}
-	if ( ! $blog_id || ( ! $author && ! $term ) || ! function_exists( 'ec_with_blog' ) ) {
+	if ( ! $blog_id || ( ! $author && ! $term ) ) {
 		return array();
 	}
 	return ec_with_blog(

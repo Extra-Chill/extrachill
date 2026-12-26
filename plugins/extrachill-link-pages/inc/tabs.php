@@ -18,9 +18,9 @@ if ( function_exists( 'add_filter' ) ) {
 	);
 }
 
-/** Fail closed for layout authoring when the Users gate is unavailable. */
+/** Whether the Users rollout gate lets the current user author layouts. */
 function ec_link_page_tabs_available() {
-	return function_exists( 'ec_feature_available' ) && ec_feature_available( 'link_page_tabs' );
+	return ec_feature_available( 'link_page_tabs' );
 }
 
 /** Normalize groups against persistent section IDs, dropping stale references. */
