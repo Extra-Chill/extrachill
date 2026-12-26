@@ -35,6 +35,12 @@
             "activate": false
           },
           {
+            "source": "../extrachill-cache",
+            "slug": "extrachill-cache",
+            "pluginFile": "extrachill-cache/inc/cache-store.php",
+            "activate": false
+          },
+          {
             "source": "tests/support/harness-topology",
             "slug": "ec-artist-harness-topology",
             "loadAs": "mu-plugin"
