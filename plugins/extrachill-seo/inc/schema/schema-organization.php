@@ -24,10 +24,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return array Network sites with name, url, description
  */
 function ec_seo_get_network_sites() {
-	if ( ! function_exists( 'ec_get_blog_ids' ) ) {
-		return array();
-	}
-
 	$blog_ids = ec_get_blog_ids();
 	$sites    = array();
 
