@@ -62,8 +62,8 @@ function extrachill_analytics_install_network_schema() {
 	try {
 		extrachill_analytics_events_create_table();
 		extrachill_analytics_php_error_create_table();
-		// Revenue storage is owned by the Data Machine Business revenue ledger;
-		// the retired Mediavine table is never created here (see revenue-ledger.php).
+		// Revenue storage is owned by the Data Machine Business revenue ledger
+		// (see revenue-ledger.php), so no revenue table is created here.
 	} finally {
 		delete_site_option( EXTRACHILL_ANALYTICS_SCHEMA_LOCK_OPTION );
 	}

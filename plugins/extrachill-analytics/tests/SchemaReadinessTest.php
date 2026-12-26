@@ -17,12 +17,10 @@ final class SchemaReadinessTest extends Extrachill_Analytics_TestCase {
 	public function test_fresh_activation_prepares_frontend_event_write_without_admin_init(): void {
 		delete_site_option( EXTRACHILL_ANALYTICS_EVENTS_DB_VERSION_OPTION );
 		delete_site_option( EXTRACHILL_ANALYTICS_PHP_ERROR_DB_VERSION_OPTION );
-		delete_site_option( EXTRACHILL_ANALYTICS_REVENUE_DB_VERSION_OPTION );
 		delete_site_option( EXTRACHILL_ANALYTICS_SCHEMA_LOCK_OPTION );
 
 		delete_site_option( EXTRACHILL_ANALYTICS_EVENTS_DB_VERSION_OPTION );
 		delete_site_option( EXTRACHILL_ANALYTICS_PHP_ERROR_DB_VERSION_OPTION );
-		delete_site_option( EXTRACHILL_ANALYTICS_REVENUE_DB_VERSION_OPTION );
 		delete_site_option( EXTRACHILL_ANALYTICS_SCHEMA_LOCK_OPTION );
 
 		extrachill_analytics_activate( true );
@@ -55,7 +53,6 @@ final class SchemaReadinessTest extends Extrachill_Analytics_TestCase {
 	public function test_active_migration_lock_prevents_concurrent_dbdelta(): void {
 		delete_site_option( EXTRACHILL_ANALYTICS_EVENTS_DB_VERSION_OPTION );
 		delete_site_option( EXTRACHILL_ANALYTICS_PHP_ERROR_DB_VERSION_OPTION );
-		delete_site_option( EXTRACHILL_ANALYTICS_REVENUE_DB_VERSION_OPTION );
 		update_site_option( EXTRACHILL_ANALYTICS_SCHEMA_LOCK_OPTION, time() );
 
 		$this->assertFalse( extrachill_analytics_install_network_schema() );

@@ -1,6 +1,6 @@
 <?php
 /**
- * Revenue ledger adapter, legacy migration, parity, guarded drop, and ARC reads.
+ * Revenue ledger adapter: row mapping, ingest store, paged reads, and ARC reads.
  *
  * @package ExtraChill\Analytics
  */
@@ -8,20 +8,19 @@
 require_once __DIR__ . '/class-extrachill-analytics-test-case.php';
 require_once __DIR__ . '/class-fake-revenue-ledger.php';
 require_once dirname( __DIR__ ) . '/inc/core/content-format-classifier.php';
-require_once dirname( __DIR__ ) . '/inc/database/mediavine-revenue-db.php';
+require_once dirname( __DIR__ ) . '/inc/database/revenue-import-period.php';
 require_once dirname( __DIR__ ) . '/inc/database/revenue-ledger.php';
 require_once dirname( __DIR__ ) . '/inc/core/mediavine-csv-import.php';
 require_once dirname( __DIR__ ) . '/inc/core/revenue-ad-policy.php';
 require_once dirname( __DIR__ ) . '/inc/core/revenue-content-attribution.php';
 require_once dirname( __DIR__ ) . '/inc/core/abilities/ingest-revenue.php';
 require_once dirname( __DIR__ ) . '/inc/core/abilities/get-content-revenue.php';
-require_once dirname( __DIR__ ) . '/inc/core/abilities/migrate-revenue-ledger.php';
 require_once dirname( __DIR__ ) . '/inc/database/class-extrachill-analytics-revenue-store.php';
 
 /**
  * Covers extrachill-analytics consuming the Data Machine Business revenue ledger.
  */
-final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
+final class RevenueLedgerTest extends Extrachill_Analytics_TestCase {
 
 	/**
 	 * In-memory ledger.
@@ -48,15 +47,12 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
-	 * A legacy row maps to source-agnostic ledger fields and maps back losslessly.
+	 * A revenue record maps to source-agnostic ledger fields and maps back losslessly.
 	 */
-	public function test_migration_maps_legacy_row_to_ledger_fields(): void {
-		$plan = extrachill_analytics_revenue_migration_plan( array( $this->legacy_row( 'resolved-post', 12.3456, 1500, 42, 7 ) ) );
-
-		$this->assertCount( 1, $plan['snapshots'] );
-		$snapshot = reset( $plan['snapshots'] );
-		$this->assertSame( 'extrachill:blog-1:mediavine-revenue-2026-05', $snapshot['account'] );
-		$row = $snapshot['rows'][0];
+	public function test_record_maps_to_ledger_fields_and_back(): void {
+		$account = extrachill_analytics_revenue_ledger_account( 1, 'mediavine-revenue-2026-05' );
+		$this->assertSame( 'extrachill:blog-1:mediavine-revenue-2026-05', $account );
+		$row = extrachill_analytics_revenue_ledger_row_from_record( $this->revenue_record( 'resolved-post', 12.3456, 1500, 42, 7 ) );
 
 		$this->assertSame( 'ad_revenue', $row['kind'] );
 		$this->assertSame( '12.345600', $row['amount'] );
@@ -79,7 +75,7 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 				$row,
 				array(
 					'id'      => 9,
-					'account' => $snapshot['account'],
+					'account' => $account,
 				)
 			),
 			1,
@@ -93,176 +89,16 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( '2026-05', $back->period_label );
 		$this->assertSame( 'mediavine-revenue-2026-05', $back->import_batch );
 
-		$unresolved = extrachill_analytics_revenue_ledger_row_from_record( $this->legacy_row( 'old-ghost.html', 1.0, 10 ) );
+		$unresolved = extrachill_analytics_revenue_ledger_row_from_record( $this->revenue_record( 'old-ghost.html', 1.0, 10 ) );
 		$this->assertNull( $unresolved['object_ref'] );
 		$this->assertNull( $unresolved['blog_id'] );
-	}
-
-	/**
-	 * Dry run writes nothing, reports before totals, and parity does not yet hold.
-	 */
-	public function test_dry_run_writes_nothing_and_reports_per_period_totals(): void {
-		$result = extrachill_analytics_revenue_migrate_legacy( array(), $this->legacy_fixture() );
-
-		$this->assertTrue( $result['success'] );
-		$this->assertTrue( $result['dry_run'] );
-		$this->assertSame( array(), $this->ledger->rows );
-		$this->assertCount( 2, $result['before'] );
-		$this->assertSame( array(), $result['after'] );
-		$this->assertFalse( $result['parity']['holds'] );
-		$this->assertSame( 2, $result['parity']['missing'] );
-		$this->assertSame( array( 'would_migrate', 'would_migrate' ), wp_list_pluck( $result['snapshots'], 'status' ) );
-		$this->assertSame( 'kept', $result['legacy_table'] );
-
-		$by_label = array_column( $result['before'], null, 'period_label' );
-		$this->assertSame( 2, $by_label['2026-05']['rows'] );
-		$this->assertSame( 3000, $by_label['2026-05']['views'] );
-		$this->assertSame( 15.5, $by_label['2026-05']['revenue'] );
-	}
-
-	/**
-	 * Execute migrates, parity holds, and a re-run never duplicates or overwrites.
-	 */
-	public function test_execute_reaches_parity_and_rerun_is_idempotent(): void {
-		$result = extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $this->legacy_fixture() );
-
-		$this->assertTrue( $result['success'] );
-		$this->assertFalse( $result['dry_run'] );
-		$this->assertTrue( $result['parity']['holds'] );
-		$this->assertSame( 2, $result['parity']['matched'] );
-		$this->assertSame( $result['before'], $result['after'] );
-		$this->assertCount( 3, $this->ledger->rows );
-		foreach ( $this->ledger->rows as $row ) {
-			$this->assertSame( 'mediavine', $row['source'] );
-			$this->assertSame( 'ad_revenue', $row['kind'] );
-		}
-
-		$again = extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $this->legacy_fixture() );
-		$this->assertTrue( $again['parity']['holds'] );
-		$this->assertSame( array( 'already_migrated', 'already_migrated' ), wp_list_pluck( $again['snapshots'], 'status' ) );
-		$this->assertCount( 3, $this->ledger->rows );
-	}
-
-	/**
-	 * A ledger snapshot that differs from legacy is a conflict and is never overwritten.
-	 */
-	public function test_conflicting_ledger_snapshot_is_not_overwritten(): void {
-		extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $this->legacy_fixture() );
-		$this->ledger->rows[0]['amount'] = '99.000000';
-
-		$result = extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $this->legacy_fixture() );
-
-		$this->assertContains( 'conflict', wp_list_pluck( $result['snapshots'], 'status' ) );
-		$this->assertFalse( $result['parity']['holds'] );
-		$this->assertSame( 1, $result['parity']['mismatched'] );
-		$this->assertSame( '99.000000', $this->ledger->rows[0]['amount'] );
-	}
-
-	/**
-	 * Undated (all-time) legacy rows are reported, never migrated.
-	 */
-	public function test_undated_rows_are_reported_not_migrated(): void {
-		$legacy   = $this->legacy_fixture();
-		$alltime  = $this->legacy_row( 'lifetime', 500.0, 99999 );
-		$alltime  = array_merge(
-			$alltime,
-			array(
-				'period_label' => 'all-time',
-				'period_start' => null,
-				'period_end'   => null,
-				'import_batch' => 'flat-file',
-			)
-		);
-		$legacy[] = $alltime;
-
-		$result = extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $legacy );
-
-		$this->assertSame( 1, $result['undated']['rows'] );
-		$this->assertSame( array( 'all-time' ), $result['undated']['periods'] );
-		$this->assertTrue( $result['parity']['holds'] );
-		$this->assertCount( 3, $this->ledger->rows );
-	}
-
-	/**
-	 * The drop refuses without parity and never calls the dropper.
-	 */
-	public function test_drop_refuses_without_parity(): void {
-		$dropped = false;
-		$dropper = static function () use ( &$dropped ) {
-			$dropped = true;
-			return true;
-		};
-
-		$result = extrachill_analytics_revenue_drop_legacy( array( 'execute' => true ), $this->legacy_fixture(), $dropper );
-
-		$this->assertTrue( $result['refused'] );
-		$this->assertFalse( $result['dropped'] );
-		$this->assertFalse( $result['success'] );
-		$this->assertFalse( $dropped );
-		$this->assertStringContainsString( 'Parity does not hold', implode( ' ', $result['reasons'] ) );
-	}
-
-	/**
-	 * The drop is dry-run by default and only drops on execute once parity holds.
-	 */
-	public function test_drop_is_dry_run_by_default_and_drops_only_with_parity(): void {
-		extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $this->legacy_fixture() );
-		$calls   = 0;
-		$dropper = static function () use ( &$calls ) {
-			++$calls;
-			return true;
-		};
-
-		$dry = extrachill_analytics_revenue_drop_legacy( array(), $this->legacy_fixture(), $dropper );
-		$this->assertTrue( $dry['dry_run'] );
-		$this->assertTrue( $dry['would_drop'] );
-		$this->assertFalse( $dry['dropped'] );
-		$this->assertSame( 0, $calls );
-
-		$real = extrachill_analytics_revenue_drop_legacy( array( 'execute' => true ), $this->legacy_fixture(), $dropper );
-		$this->assertTrue( $real['success'] );
-		$this->assertTrue( $real['dropped'] );
-		$this->assertSame( 1, $calls );
-	}
-
-	/**
-	 * Undated legacy rows block the drop unless explicitly allowed.
-	 */
-	public function test_drop_refuses_undated_rows_unless_allowed(): void {
-		$legacy   = $this->legacy_fixture();
-		$legacy[] = array_merge(
-			$this->legacy_row( 'lifetime', 500.0, 99999 ),
-			array(
-				'period_label' => 'all-time',
-				'period_start' => null,
-				'period_end'   => null,
-			)
-		);
-		extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $legacy );
-		$dropper = static function () {
-			return true;
-		};
-
-		$refused = extrachill_analytics_revenue_drop_legacy( array( 'execute' => true ), $legacy, $dropper );
-		$this->assertTrue( $refused['refused'] );
-		$this->assertStringContainsString( 'undated', implode( ' ', $refused['reasons'] ) );
-
-		$allowed = extrachill_analytics_revenue_drop_legacy(
-			array(
-				'execute'       => true,
-				'allow_undated' => true,
-			),
-			$legacy,
-			$dropper
-		);
-		$this->assertTrue( $allowed['dropped'] );
 	}
 
 	/**
 	 * The revenue ARC reads ledger rows through revenue-query, chronologically.
 	 */
 	public function test_arc_reads_from_ledger_rows(): void {
-		extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $this->legacy_fixture() );
+		$this->store_records( $this->two_month_fixture() );
 		$this->ledger->calls = array();
 
 		$response = extrachill_analytics_revenue_timeseries_response( 1, false );
@@ -288,10 +124,10 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
-	 * Row-level reads keep the legacy scope semantics (period label + batch).
+	 * Row-level reads scope by period label, batch, and window.
 	 */
 	public function test_get_rows_scopes_by_period_and_batch(): void {
-		extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $this->legacy_fixture() );
+		$this->store_records( $this->two_month_fixture() );
 
 		$may = extrachill_analytics_revenue_get_rows(
 			array(
@@ -328,7 +164,7 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 		$this->assertTrue( $store->begin() );
 		$this->assertSame( array(), $store->get_snapshot( 1, '2026-06', 'mediavine-abc-2026-06' ) );
 		$record = array_merge(
-			$this->legacy_row( 'june-post', 3.25, 300, 11, 1 ),
+			$this->revenue_record( 'june-post', 3.25, 300, 11, 1 ),
 			array(
 				'period_label' => '2026-06',
 				'period_start' => '2026-06-01',
@@ -372,8 +208,8 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 	 * A period with more than 1000 rows is read in full by paging offset.
 	 */
 	public function test_snapshot_read_pages_past_query_row_limit(): void {
-		$legacy = $this->large_period_fixture( 2345 );
-		extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $legacy );
+		$records = $this->large_period_fixture( 2345 );
+		$this->store_records( $records );
 		$this->assertCount( 2345, $this->ledger->rows );
 		$this->ledger->calls = array();
 
@@ -399,12 +235,12 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 	 * The ARC total for a >1000-row period equals the full sum, not the first page.
 	 */
 	public function test_arc_totals_equal_full_sum_past_row_limit(): void {
-		$legacy = $this->large_period_fixture( 1537 );
-		extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $legacy );
+		$records = $this->large_period_fixture( 1537 );
+		$this->store_records( $records );
 
 		$expected_revenue = 0.0;
 		$expected_views   = 0;
-		foreach ( $legacy as $row ) {
+		foreach ( $records as $row ) {
 			$expected_revenue += (float) $row['revenue'];
 			$expected_views   += (int) $row['views'];
 		}
@@ -420,30 +256,10 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
-	 * Migrate parity matches for a period with more than 1000 rows.
-	 */
-	public function test_migrate_parity_matches_past_row_limit(): void {
-		$legacy = $this->large_period_fixture( 1537 );
-
-		$result = extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $legacy );
-
-		$this->assertTrue( $result['parity']['holds'] );
-		$this->assertSame( 1, $result['parity']['matched'] );
-		$this->assertSame( 0, $result['parity']['mismatched'] );
-		$this->assertSame( 'match', $result['parity']['periods'][0]['status'] );
-		$this->assertSame( 1537, $result['parity']['periods'][0]['ledger_rows'] );
-		$this->assertSame( $result['before'], $result['after'] );
-
-		$again = extrachill_analytics_revenue_migrate_legacy( array(), $legacy );
-		$this->assertTrue( $again['parity']['holds'] );
-		$this->assertSame( array( 'already_migrated' ), wp_list_pluck( $again['snapshots'], 'status' ) );
-	}
-
-	/**
 	 * A provider that ignores offset terminates and the snapshot stays truncated.
 	 */
 	public function test_offset_ignoring_provider_terminates_and_flags_truncated(): void {
-		extrachill_analytics_revenue_migrate_legacy( array( 'execute' => true ), $this->large_period_fixture( 2345 ) );
+		$this->store_records( $this->large_period_fixture( 2345 ) );
 
 		foreach ( array( false, true ) as $echo ) {
 			$this->ledger->ignore_offset       = true;
@@ -465,7 +281,27 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
-	 * Legacy fixture: one 2026-10 snapshot with $count distinct URL rows.
+	 * Store records through the production ingest store, one write per snapshot.
+	 *
+	 * @param array<int, array> $records Revenue records.
+	 */
+	private function store_records( array $records ): void {
+		$snapshots = array();
+		foreach ( $records as $record ) {
+			$snapshots[ $record['import_batch'] ][] = $record;
+		}
+		foreach ( $snapshots as $snapshot ) {
+			$store = new Extrachill_Analytics_Revenue_Store( 'replace', 'mediavine' );
+			$this->assertTrue( $store->begin() );
+			foreach ( $snapshot as $record ) {
+				$this->assertTrue( $store->upsert( $record ) );
+			}
+			$this->assertTrue( $store->commit(), $store->last_error() );
+		}
+	}
+
+	/**
+	 * Fixture: one 2026-10 snapshot with $count distinct URL rows.
 	 *
 	 * @param int $count Rows.
 	 * @return array<int, array>
@@ -474,7 +310,7 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 		$rows = array();
 		for ( $i = 1; $i <= $count; $i++ ) {
 			$rows[] = array_merge(
-				$this->legacy_row( 'post-' . $i, round( 0.01 + ( $i % 97 ) * 0.0317, 4 ), 10 + ( $i % 13 ) ),
+				$this->revenue_record( 'post-' . $i, round( 0.01 + ( $i % 97 ) * 0.0317, 4 ), 10 + ( $i % 13 ) ),
 				array(
 					'id'           => $i,
 					'period_label' => '2026-10',
@@ -488,13 +324,13 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
-	 * Legacy fixture: two May rows (one resolved, one unresolved) and one April row.
+	 * Fixture: two May rows (one resolved, one unresolved) and one April row.
 	 *
 	 * @return array<int, array>
 	 */
-	private function legacy_fixture(): array {
+	private function two_month_fixture(): array {
 		$april = array_merge(
-			$this->legacy_row( 'april-post', 4.0, 500, 5, 1 ),
+			$this->revenue_record( 'april-post', 4.0, 500, 5, 1 ),
 			array(
 				'id'           => 3,
 				'period_label' => '2026-04',
@@ -504,14 +340,14 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 			)
 		);
 		return array(
-			array_merge( $this->legacy_row( 'resolved-post', 12.5, 1500, 42, 7 ), array( 'id' => 1 ) ),
-			array_merge( $this->legacy_row( 'old-ghost.html', 3.0, 1500 ), array( 'id' => 2 ) ),
+			array_merge( $this->revenue_record( 'resolved-post', 12.5, 1500, 42, 7 ), array( 'id' => 1 ) ),
+			array_merge( $this->revenue_record( 'old-ghost.html', 3.0, 1500 ), array( 'id' => 2 ) ),
 			$april,
 		);
 	}
 
 	/**
-	 * Build one legacy table row (as $wpdb ARRAY_A would return it).
+	 * Build one revenue record.
 	 *
 	 * @param string $slug            Slug.
 	 * @param float  $revenue         Revenue.
@@ -520,7 +356,7 @@ final class RevenueLedgerMigrationTest extends Extrachill_Analytics_TestCase {
 	 * @param int    $content_blog_id Owning content blog.
 	 * @return array
 	 */
-	private function legacy_row( string $slug, float $revenue, int $views, int $post_id = 0, int $content_blog_id = 0 ): array {
+	private function revenue_record( string $slug, float $revenue, int $views, int $post_id = 0, int $content_blog_id = 0 ): array {
 		return array(
 			'id'                       => 1,
 			'blog_id'                  => '1',

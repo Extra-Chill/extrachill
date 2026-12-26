@@ -311,7 +311,6 @@ abstract class Extrachill_Analytics_TestCase extends WP_UnitTestCase {
 		foreach ( array(
 			$wpdb->base_prefix . 'extrachill_analytics_events',
 			$wpdb->base_prefix . 'extrachill_analytics_php_errors',
-			$wpdb->base_prefix . 'extrachill_analytics_mediavine_revenue',
 			$wpdb->base_prefix . 'extrachill_link_page_analytics',
 		) as $table ) {
 			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {

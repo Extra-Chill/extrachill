@@ -1,86 +1,16 @@
 <?php
 /**
- * Legacy Mediavine revenue table (retired storage).
+ * Revenue import periods.
  *
- * Extra Chill no longer owns revenue storage: every revenue row is written to
- * and read from the Data Machine Business revenue ledger (see
- * revenue-ledger.php). This file keeps only what the one-time migration needs
- * to read the retired `{base_prefix}extrachill_analytics_mediavine_revenue`
- * table, the explicit, parity-guarded drop of that table, the advisory lock
- * that serializes per-period ingestion, and the period-token resolver.
- *
- * The table is never created, written, or dropped automatically.
+ * The advisory lock that serializes ingestion of one period, and the resolver
+ * that turns an operator-supplied period token into a label and date range.
+ * Revenue rows live in the Data Machine Business ledger (see revenue-ledger.php).
  *
  * @package ExtraChill\Analytics
  * @since 0.16.0
  */
 
 defined( 'ABSPATH' ) || exit;
-
-define( 'EXTRACHILL_ANALYTICS_REVENUE_DB_VERSION', '1.2' );
-define( 'EXTRACHILL_ANALYTICS_REVENUE_DB_VERSION_OPTION', 'extrachill_analytics_revenue_db_version' );
-
-/**
- * Get the legacy Mediavine revenue table name.
- *
- * @return string Table name with base prefix.
- */
-function extrachill_analytics_revenue_table() {
-	global $wpdb;
-	return $wpdb->base_prefix . 'extrachill_analytics_mediavine_revenue';
-}
-
-/**
- * Whether the legacy revenue table still exists.
- *
- * @return bool
- */
-function extrachill_analytics_revenue_legacy_table_exists() {
-	global $wpdb;
-	$table = extrachill_analytics_revenue_table();
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- schema probe.
-	return $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
-}
-
-/**
- * Read every row of the legacy revenue table (migration source).
- *
- * @param int $blog_id Restrict to one blog; 0 = every blog.
- * @return array<int, array> Legacy rows (empty when the table is gone).
- */
-function extrachill_analytics_revenue_legacy_rows( $blog_id = 0 ) {
-	if ( ! extrachill_analytics_revenue_legacy_table_exists() ) {
-		return array();
-	}
-
-	global $wpdb;
-	$table = extrachill_analytics_revenue_table();
-	if ( (int) $blog_id > 0 ) {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-time migration read of a plugin-owned table.
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE blog_id = %d ORDER BY id ASC', $table, (int) $blog_id ), ARRAY_A );
-	} else {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-time migration read of a plugin-owned table.
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY id ASC', $table ), ARRAY_A );
-	}
-
-	return is_array( $rows ) ? $rows : array();
-}
-
-/**
- * Drop the legacy revenue table and forget its schema version.
- *
- * Only ever called by the explicit, parity-guarded drop
- * (extrachill_analytics_revenue_drop_legacy()).
- *
- * @return bool True when the table no longer exists.
- */
-function extrachill_analytics_revenue_drop_legacy_table() {
-	global $wpdb;
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- explicit operator-confirmed drop of a retired plugin-owned table.
-	$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', extrachill_analytics_revenue_table() ) );
-	delete_site_option( EXTRACHILL_ANALYTICS_REVENUE_DB_VERSION_OPTION );
-	return ! extrachill_analytics_revenue_legacy_table_exists();
-}
 
 /**
  * Acquire a named advisory lock to serialize ingestion for one period.

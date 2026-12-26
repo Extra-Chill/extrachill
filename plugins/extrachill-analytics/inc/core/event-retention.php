@@ -14,7 +14,7 @@
  * stays out of the policy:
  * - 404_error: the 404 abilities, purge-404-events and `wp extrachill seo
  *   redirects import` all read a rolling window (default 7–30 days).
- * - search: get-search-gaps (default 28 days) and the is_bot backfill.
+ * - search: get-search-gaps (default 28 days).
  * - search_attack: get-attack-summary and `wp extrachill analytics attacks`
  *   (default 28 days).
  * - redirect_fire: extrachill-seo get-redirect-conversion-stats (default 90

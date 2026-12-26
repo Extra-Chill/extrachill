@@ -155,8 +155,7 @@ function extrachill_analytics_revenue_ledger_period_label( $start, $end ) {
 /**
  * Map one Extra Chill revenue record to a normalized ledger row.
  *
- * Pure. Used by the ingest store and the one-time legacy migration so both
- * write identical ledger rows.
+ * Pure. Used by the ingest store.
  *
  * @param array|object $record Legacy-shaped revenue record.
  * @return array Ledger row for datamachine/revenue-ingest.

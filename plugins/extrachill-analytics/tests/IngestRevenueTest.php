@@ -17,7 +17,7 @@
 require_once __DIR__ . '/class-platform-contract-fixture.php';
 require_once __DIR__ . '/class-extrachill-analytics-test-case.php';
 require_once dirname( __DIR__ ) . '/inc/core/content-format-classifier.php';
-require_once dirname( __DIR__ ) . '/inc/database/mediavine-revenue-db.php';
+require_once dirname( __DIR__ ) . '/inc/database/revenue-import-period.php';
 require_once dirname( __DIR__ ) . '/inc/core/mediavine-csv-import.php';
 require_once dirname( __DIR__ ) . '/inc/core/revenue-content-attribution.php';
 require_once dirname( __DIR__ ) . '/inc/core/abilities/ingest-revenue.php';
