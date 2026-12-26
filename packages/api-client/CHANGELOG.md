@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.14.3] - 2026-12-26
+
+### Changed
+- delete the dead AI Adventure method and stale Studio checks
+
 ## [0.14.2] - 2026-12-17
 
 ### Fixed
