@@ -60,4 +60,4 @@ Export safety: extrachill-docs never invokes MDI export. Future site-to-repo syn
 
 Deploy through Homeboy. The deploy publishing step runs `extrachill-docs/publish-plugin-docs` against installed help. Review publishing errors and orphan reports after deploy. Changelogs and version strings are release-owned.
 
-Run `wp --url=https://docs.extrachill.com extrachill docs migrate-source-keys` to preview key rewrites, adoption, fingerprint changes, and legacy redirects/trashing. Add `--apply` to write. Unmatched legacy posts are reported and left untouched. Repeated runs are safe.
+Addresses of retired docs posts redirect to their pages through the stored `extrachill_docs_legacy_redirects` option (`/<platform>/<slug>/` → page ID), read by `inc/core/rewrite-rules.php`. Nothing rebuilds this option, so keep it.

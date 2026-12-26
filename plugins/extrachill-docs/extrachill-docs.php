@@ -79,8 +79,6 @@ require_once EXTRACHILL_DOCS_PLUGIN_DIR . 'inc/core/sync-cleanup.php';
 // (e.g. docs/user/README.md). See inc/core/stray-doc-posts-cleanup.php.
 require_once EXTRACHILL_DOCS_PLUGIN_DIR . 'inc/core/stray-doc-posts-cleanup.php';
 
-require_once EXTRACHILL_DOCS_PLUGIN_DIR . 'inc/abilities/migrate-source-keys.php';
-
 register_activation_hook( __FILE__, 'extrachill_docs_activate' );
 
 /**

@@ -51,17 +51,6 @@ function extrachill_content_blocks_image_vote_count( $post_id, $instance_id ) {
 }
 
 /**
- * Comment meta key marking an image_vote comment created by the legacy
- * backfill (wp extrachill-content-blocks backfill-image-votes).
- *
- * Backfilled comments represent votes that are still recorded in the legacy
- * voteCount/voters block attributes, so the read path must not count both.
- */
-if ( ! defined( 'EXTRACHILL_IMAGE_VOTE_BACKFILL_META' ) ) {
-	define( 'EXTRACHILL_IMAGE_VOTE_BACKFILL_META', 'legacy_backfill' );
-}
-
-/**
  * Legacy vote count recorded in a block's attributes.
  *
  * Before votes moved to image_vote comments (issue #13) every vote rewrote
@@ -162,48 +151,11 @@ function extrachill_content_blocks_image_vote_legacy_votes( $post_id, $instance_
 }
 
 /**
- * Count image_vote comments for an instance that came from the legacy backfill.
- *
- * @param int    $post_id     Post ID containing the block.
- * @param string $instance_id Unique block instance ID.
- * @return int Backfilled vote count.
- */
-function extrachill_content_blocks_image_vote_backfilled_count( $post_id, $instance_id ): int {
-	$count = get_comments(
-		array(
-			'post_id'    => (int) $post_id,
-			'type'       => EXTRACHILL_IMAGE_VOTE_COMMENT_TYPE,
-			'status'     => 'approve',
-			'count'      => true,
-			'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Two-key lookup on a single post's votes.
-				array(
-					'key'   => 'instance_id',
-					'value' => (string) $instance_id,
-				),
-				array(
-					'key'   => EXTRACHILL_IMAGE_VOTE_BACKFILL_META,
-					'value' => '1',
-				),
-			),
-		)
-	);
-
-	return (int) $count;
-}
-
-/**
  * Total displayed vote count for an image-voting block instance.
  *
- * Combines votes cast since the move to comment storage with the historical
- * count still recorded in the block's legacy voteCount/voters attributes.
- * Comments created by the legacy backfill stand in for those same historical
- * votes, so they are reconciled with max() rather than added:
- *
- *   total = live comments + max( legacy attribute count, backfilled comments )
- *
- * This renders correctly before the backfill (legacy attrs only), after it
- * (no double count), and after the legacy attrs are stripped from
- * post_content (backfilled comments only).
+ * Adds the votes stored as comments to the historical count still recorded in
+ * the block's legacy voteCount/voters attributes. The two never overlap: votes
+ * recorded in the attributes were not copied into comments.
  *
  * @param int      $post_id      Post ID containing the block.
  * @param string   $instance_id  Unique block instance ID.
@@ -212,21 +164,12 @@ function extrachill_content_blocks_image_vote_backfilled_count( $post_id, $insta
  * @return int Vote count.
  */
 function extrachill_content_blocks_image_vote_total( $post_id, $instance_id, $legacy_count = null ): int {
-	$all = extrachill_content_blocks_image_vote_count( $post_id, $instance_id );
-
 	if ( null === $legacy_count ) {
 		$legacy       = extrachill_content_blocks_image_vote_legacy_votes( $post_id, $instance_id );
 		$legacy_count = $legacy['count'];
 	}
 
-	$legacy_count = max( 0, (int) $legacy_count );
-	if ( 0 === $legacy_count ) {
-		return $all;
-	}
-
-	$backfilled = min( $all, extrachill_content_blocks_image_vote_backfilled_count( $post_id, $instance_id ) );
-
-	return ( $all - $backfilled ) + max( $legacy_count, $backfilled );
+	return extrachill_content_blocks_image_vote_count( $post_id, $instance_id ) + max( 0, (int) $legacy_count );
 }
 
 /**

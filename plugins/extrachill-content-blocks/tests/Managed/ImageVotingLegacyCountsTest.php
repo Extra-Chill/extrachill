@@ -4,8 +4,8 @@
  *
  * Posts that predate image_vote comment storage keep their historical votes
  * in the block's voteCount/voters attributes. The read path must surface
- * those counts, add votes cast since, and reconcile comments created by the
- * legacy backfill instead of double counting them.
+ * those counts, add votes cast since, and reject repeat votes from the
+ * recorded voters.
  *
  * @package ExtraChillContentBlocks
  */
@@ -13,7 +13,7 @@
 require_once dirname( __DIR__ ) . '/support/NetworkSites.php';
 
 /**
- * Legacy attribute counts, read path, dedup and backfill idempotency.
+ * Legacy attribute counts, read path and dedup.
  */
 class ImageVotingLegacyCountsTest extends WP_UnitTestCase {
 	use NetworkSites;
@@ -26,10 +26,6 @@ class ImageVotingLegacyCountsTest extends WP_UnitTestCase {
 		parent::set_up_before_class();
 		// Saving a comment schedules a rebuild of the community site's recent activity.
 		self::create_network_site( 'community' );
-		// The plugin loads its command only under WP-CLI.
-		if ( ! class_exists( Extrachill_Content_Blocks_Image_Votes_Backfill_Command::class ) ) {
-			require_once EXTRACHILL_CONTENT_BLOCKS_PLUGIN_DIR . 'inc/cli/class-image-votes-backfill-command.php';
-		}
 	}
 
 	public static function tear_down_after_class(): void {
@@ -143,48 +139,6 @@ class ImageVotingLegacyCountsTest extends WP_UnitTestCase {
 		$this->assertFalse( $result['success'] );
 		$this->assertSame( 'already_voted', $result['code'] );
 		$this->assertSame( 0, extrachill_content_blocks_image_vote_count( $post_id, self::INSTANCE_B ) );
-	}
-
-	public function test_backfill_does_not_double_count_and_is_idempotent() {
-		$post_id = $this->createLegacyPost();
-		extrachill_content_blocks_process_image_vote( $post_id, self::INSTANCE_A, 'new@example.com' );
-
-		$plan = Extrachill_Content_Blocks_Image_Votes_Backfill_Command::plan_post( $post_id );
-		$this->assertIsArray( $plan );
-		$by_instance = array_column( $plan, null, 'instance_id' );
-		$this->assertSame( 103, $by_instance[ self::INSTANCE_A ]['emailless'], 'Live votes are not mistaken for migrated ones.' );
-		$this->assertSame( array( 'fan@example.com', 'other@example.com', 'third@example.com' ), $by_instance[ self::INSTANCE_B ]['emails'] );
-		$this->assertSame( 0, $by_instance[ self::INSTANCE_B ]['emailless'] );
-
-		// Planning is read-only.
-		$this->assertSame( 1, extrachill_content_blocks_image_vote_count( $post_id, self::INSTANCE_A ) );
-
-		$this->assertSame( 106, Extrachill_Content_Blocks_Image_Votes_Backfill_Command::apply_plan( $post_id, $plan ) );
-
-		$this->assertSame( 104, extrachill_content_blocks_image_vote_count( $post_id, self::INSTANCE_A ) );
-		$this->assertSame( 104, extrachill_content_blocks_image_vote_total( $post_id, self::INSTANCE_A ) );
-		$this->assertSame( 3, extrachill_content_blocks_image_vote_total( $post_id, self::INSTANCE_B ) );
-
-		// Second run plans nothing.
-		$again = Extrachill_Content_Blocks_Image_Votes_Backfill_Command::plan_post( $post_id );
-		$this->assertIsArray( $again );
-		foreach ( $again as $instance ) {
-			$this->assertSame( array(), $instance['emails'] );
-			$this->assertSame( 0, $instance['emailless'] );
-		}
-	}
-
-	public function test_backfilled_counts_survive_stripping_legacy_attributes() {
-		$post_id = $this->createLegacyPost();
-		$plan    = Extrachill_Content_Blocks_Image_Votes_Backfill_Command::plan_post( $post_id );
-		$this->assertIsArray( $plan );
-		Extrachill_Content_Blocks_Image_Votes_Backfill_Command::apply_plan( $post_id, $plan );
-
-		// Strip voteCount/voters as the documented post-backfill cleanup does.
-		$this->setBlocks( $post_id, array(), array() );
-
-		$this->assertSame( 103, extrachill_content_blocks_image_vote_total( $post_id, self::INSTANCE_A ) );
-		$this->assertSame( 3, extrachill_content_blocks_image_vote_total( $post_id, self::INSTANCE_B ) );
 	}
 
 	public function test_posts_without_legacy_votes_count_comments_only() {

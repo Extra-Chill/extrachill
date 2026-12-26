@@ -38,8 +38,7 @@ $block_instance_id = isset( $attributes['uniqueBlockId'] ) ? $attributes['unique
 
 // Displayed count = votes stored as image_vote comments plus the historical
 // count still recorded in the legacy voteCount/voters attributes (posts that
-// predate comment storage and have not been backfilled). See
-// extrachill_content_blocks_image_vote_total() for the reconciliation rule.
+// predate comment storage). See extrachill_content_blocks_image_vote_total().
 $legacy_attrs      = isset( $attributes ) && is_array( $attributes ) ? $attributes : array();
 $legacy_vote_count = function_exists( 'extrachill_content_blocks_image_vote_legacy_count_from_attrs' )
 	? extrachill_content_blocks_image_vote_legacy_count_from_attrs( $legacy_attrs )
