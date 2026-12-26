@@ -401,9 +401,7 @@ function extrachill_events_party_remove_guest_list_name( string $token, string $
 		return new WP_Error( 'guest_not_removable', __( 'That guest is not on your list, or has already checked in.', 'extrachill-events' ), array( 'status' => 404 ) );
 	}
 
-	if ( function_exists( 'extrachill_cache_purge_post' ) ) {
-		extrachill_cache_purge_post( $event_id );
-	}
+	extrachill_cache_purge_post( $event_id );
 
 	return array( 'removed' => true );
 }
@@ -637,7 +635,7 @@ function extrachill_events_door_ticket_prefix( array $pass, array $type_names ):
  */
 function extrachill_events_send_guest_list_party_invite_email( int $event_id, array $party, string $invite_url ): bool {
 	$post = get_post( $event_id );
-	if ( ! $post || ! function_exists( 'ec_send_email_queued' ) ) {
+	if ( ! $post ) {
 		return false;
 	}
 

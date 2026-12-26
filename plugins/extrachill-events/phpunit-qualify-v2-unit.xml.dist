@@ -25,6 +25,7 @@
 			<directory>tests/Unit/Core</directory>
 			<!-- WP_UnitTestCase tests need real WordPress; they run in
 			     phpunit-managed.xml.dist. -->
+			<exclude>tests/Unit/Core/CalendarAnalyticsTest.php</exclude>
 			<exclude>tests/Unit/Core/LocationTermCreationTest.php</exclude>
 			<exclude>tests/Unit/Core/ArtistMappingLockTest.php</exclude>
 			<exclude>tests/Unit/Core/ArtistInstagramContractTest.php</exclude>

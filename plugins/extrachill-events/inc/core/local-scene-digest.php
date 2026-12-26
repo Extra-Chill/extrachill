@@ -136,21 +136,17 @@ function extrachill_events_authorize_local_scene_digest_producer( $authorized, $
  *
  * Reads the extrachill-users counts-only aggregate as the scope's own
  * producer, so no audience is ever resolved. Degrades to empty maps when
- * extrachill-users is absent or the read fails.
+ * the read fails.
  *
  * @param string          $scope location|venue.
  * @param string|int|null $since Optional UTC datetime or timestamp; `new` counts rows created since.
  * @return array{total:array<string,int>,new:array<string,int>}
  */
 function extrachill_events_digest_subscriber_counts( string $scope, $since = null ): array {
-	$empty = array(
+	$empty      = array(
 		'total' => array(),
 		'new'   => array(),
 	);
-	if ( ! function_exists( 'extrachill_users_entity_subscription_counts' ) ) {
-		return $empty;
-	}
-
 	$definition = extrachill_events_digest_scope( $scope );
 	$counts     = extrachill_users_entity_subscription_counts( $definition['producer'], $definition['entity'], $definition['taxonomy'], $since );
 	if ( is_wp_error( $counts ) ) {
@@ -288,8 +284,7 @@ function extrachill_events_run_scoped_digest( string $scope, array $params = arr
 		'retryable_failures'          => 0,
 	);
 
-	$missing_scope_dependency = 'venue' === $scope && ! function_exists( 'extrachill_users_entity_subscription_slugs' );
-	if ( $missing_scope_dependency || ! function_exists( 'data_machine_events_query_events' ) || ! function_exists( 'data_machine_events_parse_event_data' ) || ! function_exists( 'extrachill_users_entity_subscription_recipients' ) || ! absint( ec_get_blog_id( 'events' ) ) ) {
+	if ( ! function_exists( 'data_machine_events_query_events' ) || ! function_exists( 'data_machine_events_parse_event_data' ) || ! absint( ec_get_blog_id( 'events' ) ) ) {
 		$counts['retryable_failures'] = 1;
 		return array(
 			'dry_run'           => $dry_run,
@@ -604,7 +599,7 @@ function extrachill_events_select_local_scene_digest_events( array $candidates, 
 		return array();
 	}
 	foreach ( $candidates as $candidate ) {
-		if ( function_exists( 'ec_users_is_event_marked' ) && ec_users_is_event_marked( $user_id, $candidate['post_id'], $blog ) ) {
+		if ( ec_users_is_event_marked( $user_id, $candidate['post_id'], $blog ) ) {
 			$going[] = $candidate;
 		} else {
 			$more[] = $candidate;
@@ -709,16 +704,8 @@ function extrachill_events_local_scene_digest_is_placeholder_end( string $end_da
 function extrachill_events_deliver_local_scene_digest( int $user_id, WP_Term $location, array $events, bool $email_eligible, string $scope = 'location' ): array {
 	$definition = extrachill_events_digest_scope( $scope );
 	$scope      = $definition['scope'];
-	if ( ! function_exists( 'ec_users_notify_with_receipts' ) || ! function_exists( 'ec_users_release_notification_receipt' ) || ! function_exists( 'ec_get_network_bot_user_id' ) ) {
-		return array(
-			'status'            => 'failed',
-			'reason'            => 'delivery_dependency_unavailable',
-			'retryable_failure' => true,
-		);
-	}
-
-	$actor_id = absint( ec_get_network_bot_user_id() );
-	$link     = extrachill_events_local_scene_digest_tracked_url( get_term_link( $location ), $scope );
+	$actor_id   = absint( ec_get_network_bot_user_id() );
+	$link       = extrachill_events_local_scene_digest_tracked_url( get_term_link( $location ), $scope );
 	if ( ! $actor_id || ! wp_http_validate_url( $link ) ) {
 		return array(
 			'status' => 'failed',
@@ -767,7 +754,7 @@ function extrachill_events_deliver_local_scene_digest( int $user_id, WP_Term $lo
 	}
 
 	$user = get_userdata( $user_id );
-	if ( ! $user instanceof WP_User || empty( $user->user_email ) || ! is_email( $user->user_email ) || ! function_exists( 'ec_send_email_queued' ) ) {
+	if ( ! $user instanceof WP_User || empty( $user->user_email ) || ! is_email( $user->user_email ) ) {
 		return extrachill_events_release_local_scene_digest_receipt( $result, $notification_id, $user_id, $idempotency_key, false, $scope );
 	}
 
@@ -853,7 +840,7 @@ function extrachill_events_build_local_scene_digest_email( int $user_id, WP_Term
 		);
 	}
 	foreach ( $events as $event ) {
-		$is_going = function_exists( 'ec_users_is_event_marked' ) && ec_users_is_event_marked( $user_id, $event['post_id'], $blog );
+		$is_going = ec_users_is_event_marked( $user_id, $event['post_id'], $blog );
 		if ( $is_going ) {
 			$going[] = $event;
 		} else {
@@ -1182,9 +1169,6 @@ function extrachill_events_local_scene_digest_unsubscribe( array $params ) {
 	$verified = extrachill_events_verify_local_scene_digest_unsubscribe( $params );
 	if ( is_wp_error( $verified ) ) {
 		return $verified;
-	}
-	if ( ! function_exists( 'extrachill_users_unsubscribe_from_entity' ) ) {
-		return new WP_Error( 'local_scene_digest_unsubscribe_unavailable', __( 'Unsubscribe is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
 	}
 
 	$definition = extrachill_events_digest_scope( (string) ( $verified['scope'] ?? 'location' ) );

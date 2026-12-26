@@ -763,9 +763,6 @@ class WhereToPlayService {
 	 * @return true|int|\WP_Error
 	 */
 	public static function default_limiter( string $key, int $limit, int $window ) {
-		if ( ! function_exists( 'extrachill_rate_limit_admit' ) ) {
-			return new \WP_Error( 'rate_limit_unavailable', 'Rate limiter unavailable.' );
-		}
 		return extrachill_rate_limit_admit( $key, $limit, $window );
 	}
 
