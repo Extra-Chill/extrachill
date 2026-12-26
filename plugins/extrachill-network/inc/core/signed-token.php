@@ -7,13 +7,6 @@
 
 defined( 'ABSPATH' ) || exit;
 
-// Unused in this tree. Network deploys before Users, and Users releases up to
-// 0.102.3 read this constant unguarded when a link's token is invalid. Delete it
-// once a Users release without those reads is live.
-if ( ! defined( 'EXTRACHILL_SIGN_LEGACY_UNTIL' ) ) {
-	define( 'EXTRACHILL_SIGN_LEGACY_UNTIL', 1797724800 ); // 2026-12-20 00:00:00 UTC.
-}
-
 // Token envelope owned by this primitive. Consumers that describe a token in a
 // schema must derive from these (see extrachill_signed_token_schema()) rather
 // than re-describe the format, or the next envelope change breaks them (#1352).

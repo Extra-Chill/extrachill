@@ -74,14 +74,6 @@ final class RuntimeTest extends LinkPagesTestCase {
 		$this->assertSame( array( 'post:4:profile:20' ), get_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY ) );
 	}
 
-	/** Live Events versions make exactly these calls until their next release. */
-	public function test_retained_compatibility_registration_is_accepted_and_ignored(): void {
-		$callback = array( '\\ExtraChill\\LinkPages\\Owned_Link_Pages', 'compatibility_provider' );
-		$this->assertTrue( ec_can_register_link_page_owner_compatibility_provider( 'events-venues', $callback ) );
-		$this->assertTrue( ec_register_link_page_owner_compatibility_provider( 'events-venues', $callback ) );
-		$this->assertSame( 0, ec_get_link_page_id_for_owner( $this->owner() ) );
-	}
-
 	public function test_page_stored_under_another_owner_is_neither_found_nor_reassigned(): void {
 		$this->create_profile( 21 );
 		update_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY, 'post:4:profile:21' );

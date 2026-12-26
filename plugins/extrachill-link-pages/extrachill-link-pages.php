@@ -62,32 +62,6 @@ require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/managed-qr/codes.php';
 require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/class-owned-link-pages.php';
 require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/editor-preview.php';
 
-/**
- * Answer deployed consumers that still ask whether Link Pages is valid.
- *
- * Plugins deploy one after another, so older versions may run beside this one.
- *
- * @removal-condition Remove once the Artist Platform and Events versions that stopped calling them are live (#2765).
- *
- * @param bool $check_readiness Unused.
- * @return true
- */
-function ec_validate_link_pages_runtime( $check_readiness = true ) {
-	unset( $check_readiness );
-	return true;
-}
-
-/**
- * Answer deployed consumers that still ask whether Link Pages is ready.
- *
- * @removal-condition Remove once the Artist Platform and Events versions that stopped calling them are live (#2765).
- *
- * @return true
- */
-function ec_link_pages_runtime_ready() {
-	return true;
-}
-
 /** Display the stored runtime failure to administrators. */
 function ec_link_pages_runtime_error_notice() {
 	$error = $GLOBALS['ec_link_pages_runtime_error'] ?? null;

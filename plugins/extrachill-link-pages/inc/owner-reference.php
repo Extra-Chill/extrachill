@@ -7,38 +7,6 @@
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Accept and ignore an owner compatibility provider from a deployed consumer.
- *
- * Plugins deploy one after another, so an older Events version may run beside this one.
- *
- * @removal-condition Remove once the Events version that stopped calling them is live (#2765).
- *
- * @param mixed $name     Unused.
- * @param mixed $callback Unused.
- * @param mixed $priority Unused.
- * @return true
- */
-function ec_register_link_page_owner_compatibility_provider( $name, $callback, $priority = 10 ) {
-	unset( $name, $callback, $priority );
-	return true;
-}
-
-/**
- * Tell a deployed consumer that its owner compatibility provider can register.
- *
- * @removal-condition Remove once the Events version that stopped calling them is live (#2765).
- *
- * @param mixed $name     Unused.
- * @param mixed $callback Unused.
- * @param mixed $priority Unused.
- * @return true
- */
-function ec_can_register_link_page_owner_compatibility_provider( $name, $callback, $priority = 10 ) {
-	unset( $name, $callback, $priority );
-	return true;
-}
-
 /** Parse an opaque owner reference. */
 function ec_parse_link_page_owner_reference( $reference ) {
 	if ( ! is_string( $reference ) || 1 !== preg_match( '/^(post|term):([1-9][0-9]*):([a-z0-9_-]+):([1-9][0-9]*)$/', $reference, $matches ) ) {

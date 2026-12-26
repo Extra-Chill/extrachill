@@ -64,8 +64,6 @@ final class BootstrapAndPurity extends TestCase {
 				'ec_with_link_page_storage_blog',
 				'ec_get_link_page_owner',
 				'ec_get_link_page_id_for_owner',
-				'ec_can_register_link_page_owner_compatibility_provider',
-				'ec_register_link_page_owner_compatibility_provider',
 				'ec_register_link_page_operation_provider',
 				'ec_register_link_page_public_projection_provider',
 				'ec_prepare_link_page_operation',
@@ -115,13 +113,6 @@ final class BootstrapAndPurity extends TestCase {
 		$this->assertFalse( $result['error'] );
 	}
 
-	/** Deployed consumers call these until their next release. */
-	public function test_retained_validation_functions_return_true(): void {
-		$result = $this->fixture( 'plugin-load.php' );
-		$this->assertTrue( $result['validation'] );
-		$this->assertTrue( $result['ready'] );
-	}
-
 	public function test_multisite_storage_constant_is_validated(): void {
 		$this->assertSame( 4, $this->fixture( 'storage-resolution.php', array( 'STORAGE_BLOG_ID' => '4' ) )['storage_blog_id'] );
 		$this->assertSame( 0, $this->fixture( 'storage-resolution.php', array( 'STORAGE_BLOG_ID' => '999' ) )['storage_blog_id'] );
@@ -157,8 +148,6 @@ final class BootstrapAndPurity extends TestCase {
 			$source .= file_get_contents( $file );
 		}
 		$source = strtolower( $source );
-		// The retained validation functions name the consumers that decide when they can go.
-		$source = str_replace( 'remove once the artist platform and events versions that stopped calling them are live', '', $source );
 		$historical_contract_identifiers = array(
 			'artist_link_page',
 			'extrachill_artist_link_page_minimal_head',
