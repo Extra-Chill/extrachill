@@ -147,7 +147,7 @@ function extrachill_community_resolve_report_target( $input, $user_id ) {
 			return new WP_Error( 'cannot_report_self', 'You cannot report yourself.', array( 'status' => 400 ) );
 		}
 
-		$url = function_exists( 'extrachill_get_user_profile_url' ) ? (string) extrachill_get_user_profile_url( $target_id ) : '';
+		$url = (string) extrachill_get_user_profile_url( $target_id );
 
 		return array(
 			'type'      => 'user',
@@ -282,22 +282,20 @@ function extrachill_community_notify_report( $report_id, $reporter_id, array $ta
 	$queue_url = admin_url( 'edit.php?post_type=' . EXTRACHILL_COMMUNITY_REPORT_POST_TYPE . '&post_status=' . EXTRACHILL_COMMUNITY_REPORT_OPEN );
 	$title     = sprintf( 'Reported for %s: %s', strtolower( $reasons[ $reason ] ?? $reason ), $target['label'] );
 
-	if ( function_exists( 'ec_users_notify_with_receipts' ) ) {
-		$moderators = extrachill_community_report_moderator_ids( $reporter_id );
-		if ( $moderators ) {
-			ec_users_notify_with_receipts(
-				$moderators,
-				array(
-					'actor_id'        => (int) $reporter_id,
-					'type'            => 'content_report',
-					'title'           => $title,
-					'link'            => $queue_url,
-					'item_id'         => (int) $report_id,
-					'producer'        => 'extrachill-community/reports',
-					'idempotency_key' => 'report:' . (int) $report_id,
-				)
-			);
-		}
+	$moderators = extrachill_community_report_moderator_ids( $reporter_id );
+	if ( $moderators ) {
+		ec_users_notify_with_receipts(
+			$moderators,
+			array(
+				'actor_id'        => (int) $reporter_id,
+				'type'            => 'content_report',
+				'title'           => $title,
+				'link'            => $queue_url,
+				'item_id'         => (int) $report_id,
+				'producer'        => 'extrachill-community/reports',
+				'idempotency_key' => 'report:' . (int) $report_id,
+			)
+		);
 	}
 
 	/**

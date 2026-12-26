@@ -289,7 +289,7 @@ function extrachill_community_ability_list_blocked_users() {
 			continue;
 		}
 
-		$profile_url = function_exists( 'extrachill_get_user_profile_url' ) ? (string) extrachill_get_user_profile_url( $blocked_id ) : '';
+		$profile_url = (string) extrachill_get_user_profile_url( $blocked_id );
 		$users[]     = array(
 			'user_id'      => (int) $blocked_id,
 			'display_name' => (string) $blocked->display_name,

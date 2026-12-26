@@ -19,17 +19,10 @@
 /**
  * Blog IDs whose comments appear on community profiles.
  *
- * Falls back to the main site alone when extrachill-users is unavailable.
- *
  * @return int[]
  */
 function extrachill_community_get_comment_activity_blog_ids() {
-	if ( function_exists( 'ec_users_get_comment_activity_blog_ids' ) ) {
-		return ec_users_get_comment_activity_blog_ids();
-	}
-
-	$main_blog_id = (int) ec_get_blog_id( 'main' );
-	return $main_blog_id > 0 ? array( $main_blog_id ) : array();
+	return ec_users_get_comment_activity_blog_ids();
 }
 
 /**

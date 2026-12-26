@@ -56,92 +56,82 @@ defined( 'ABSPATH' ) || exit;
 		<?php
 		// "Last seen" status. Composes the ec_get_last_seen() primitive from
 		// extrachill-users (Network: true), which formats the centralized
-		// last_active timestamp into "Online now" / "Last seen X ago". Guarded
-		// so the profile renders cleanly if that plugin's helper is absent
-		// (e.g. before it is deployed). Shown on all profiles — last_active is
-		// a public signal.
-		if ( function_exists( 'ec_get_last_seen' ) ) {
-			$last_seen = ec_get_last_seen( bbp_get_displayed_user_id() );
-			if ( '' !== $last_seen ) {
-				// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Intentional comparison against the extrachill-users plugin's own localized string, which owns ec_get_last_seen().
-				$is_online = ( __( 'Online now', 'extrachill-users' ) === $last_seen );
-				printf(
-					'<p class="bbp-user-last-seen%s">%s</p>',
-					$is_online ? ' is-online' : '',
-					esc_html( $last_seen )
-				);
-			}
+		// last_active timestamp into "Online now" / "Last seen X ago". Shown on
+		// all profiles — last_active is a public signal.
+		$last_seen = ec_get_last_seen( bbp_get_displayed_user_id() );
+		if ( '' !== $last_seen ) {
+			// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Intentional comparison against the extrachill-users plugin's own localized string, which owns ec_get_last_seen().
+			$is_online = ( __( 'Online now', 'extrachill-users' ) === $last_seen );
+			printf(
+				'<p class="bbp-user-last-seen%s">%s</p>',
+				$is_online ? ' is-online' : '',
+				esc_html( $last_seen )
+			);
 		}
 		?>
 		<?php
-		// Rank-progress bar. Depends on ec_get_rank_progress() from extrachill-users
-		// (Network: true). Guard so the profile renders cleanly if it is absent
-		// (e.g. before that plugin's rank-registry change is deployed).
-		if ( function_exists( 'ec_get_rank_progress' ) ) {
-			$rank_progress = ec_get_rank_progress( (float) extrachill_display_user_points( bbp_get_displayed_user_id() ) );
+		// Rank-progress bar, from ec_get_rank_progress() in extrachill-users.
+		$rank_progress = ec_get_rank_progress( (float) extrachill_display_user_points( bbp_get_displayed_user_id() ) );
 
-			$rp_percent = (float) $rank_progress['percent'];
-			$rp_percent = max( 0.0, min( 100.0, $rp_percent ) );
+		$rp_percent = (float) $rank_progress['percent'];
+		$rp_percent = max( 0.0, min( 100.0, $rp_percent ) );
 
-			$rp_current_label = isset( $rank_progress['current']['label'] ) ? (string) $rank_progress['current']['label'] : '';
-			$rp_is_max        = ! empty( $rank_progress['is_max'] );
+		$rp_current_label = isset( $rank_progress['current']['label'] ) ? (string) $rank_progress['current']['label'] : '';
+		$rp_is_max        = ! empty( $rank_progress['is_max'] );
 
-			if ( $rp_is_max ) {
-				$rp_aria_label = sprintf(
-					/* translators: %s: current rank label */
-					__( 'Rank progress: %s, maximum rank reached', 'extra-chill-community' ),
-					$rp_current_label
-				);
-			} else {
-				$rp_aria_label = sprintf(
-					/* translators: 1: current rank label, 2: rounded percent toward next rank */
-					__( 'Rank progress: %1$s, %2$d%% toward next rank', 'extra-chill-community' ),
-					$rp_current_label,
-					(int) round( $rp_percent )
-				);
-			}
-
-			$rp_current_text = sprintf(
+		if ( $rp_is_max ) {
+			$rp_aria_label = sprintf(
 				/* translators: %s: current rank label */
-				__( 'Current: %s', 'extra-chill-community' ),
+				__( 'Rank progress: %s, maximum rank reached', 'extra-chill-community' ),
 				$rp_current_label
 			);
-			?>
-			<div class="rank-progress" role="img" aria-label="<?php echo esc_attr( $rp_aria_label ); ?>">
-				<div class="rank-progress-meta">
-					<span class="rank-progress-current"><?php echo esc_html( $rp_current_text ); ?></span>
-					<span class="rank-progress-percent"><?php echo esc_html( (string) (int) round( $rp_percent ) ); ?>%</span>
-					<?php
-					if ( ! $rp_is_max && ! empty( $rank_progress['next']['label'] ) ) :
-						$rp_next_text = sprintf(
-							/* translators: %s: next rank label */
-							__( 'Next: %s', 'extra-chill-community' ),
-							(string) $rank_progress['next']['label']
-						);
-						?>
-						<span class="rank-progress-next"><?php echo esc_html( $rp_next_text ); ?></span>
-					<?php elseif ( $rp_is_max ) : ?>
-						<span class="rank-progress-next"><?php esc_html_e( 'Max rank reached', 'extra-chill-community' ); ?></span>
-					<?php endif; ?>
-				</div>
-				<div class="rank-progress-track">
-					<div class="rank-progress-fill<?php echo $rp_is_max ? ' is-max' : ''; ?>" style="width:<?php echo esc_attr( (string) $rp_percent ); ?>%"></div>
-				</div>
+		} else {
+			$rp_aria_label = sprintf(
+				/* translators: 1: current rank label, 2: rounded percent toward next rank */
+				__( 'Rank progress: %1$s, %2$d%% toward next rank', 'extra-chill-community' ),
+				$rp_current_label,
+				(int) round( $rp_percent )
+			);
+		}
+
+		$rp_current_text = sprintf(
+			/* translators: %s: current rank label */
+			__( 'Current: %s', 'extra-chill-community' ),
+			$rp_current_label
+		);
+		?>
+		<div class="rank-progress" role="img" aria-label="<?php echo esc_attr( $rp_aria_label ); ?>">
+			<div class="rank-progress-meta">
+				<span class="rank-progress-current"><?php echo esc_html( $rp_current_text ); ?></span>
+				<span class="rank-progress-percent"><?php echo esc_html( (string) (int) round( $rp_percent ) ); ?>%</span>
 				<?php
-				if ( ! $rp_is_max && ! empty( $rank_progress['next']['label'] ) && null !== $rank_progress['points_to_next'] ) :
-					$rp_hint_text = sprintf(
-						/* translators: 1: points remaining, 2: next rank label */
-						__( '%1$s points to %2$s', 'extra-chill-community' ),
-						(int) ceil( (float) $rank_progress['points_to_next'] ),
+				if ( ! $rp_is_max && ! empty( $rank_progress['next']['label'] ) ) :
+					$rp_next_text = sprintf(
+						/* translators: %s: next rank label */
+						__( 'Next: %s', 'extra-chill-community' ),
 						(string) $rank_progress['next']['label']
 					);
 					?>
-					<div class="rank-progress-hint"><?php echo esc_html( $rp_hint_text ); ?></div>
+					<span class="rank-progress-next"><?php echo esc_html( $rp_next_text ); ?></span>
+				<?php elseif ( $rp_is_max ) : ?>
+					<span class="rank-progress-next"><?php esc_html_e( 'Max rank reached', 'extra-chill-community' ); ?></span>
 				<?php endif; ?>
 			</div>
+			<div class="rank-progress-track">
+				<div class="rank-progress-fill<?php echo $rp_is_max ? ' is-max' : ''; ?>" style="width:<?php echo esc_attr( (string) $rp_percent ); ?>%"></div>
+			</div>
 			<?php
-		}
-		?>
+			if ( ! $rp_is_max && ! empty( $rank_progress['next']['label'] ) && null !== $rank_progress['points_to_next'] ) :
+				$rp_hint_text = sprintf(
+					/* translators: 1: points remaining, 2: next rank label */
+					__( '%1$s points to %2$s', 'extra-chill-community' ),
+					(int) ceil( (float) $rank_progress['points_to_next'] ),
+					(string) $rank_progress['next']['label']
+				);
+				?>
+				<div class="rank-progress-hint"><?php echo esc_html( $rp_hint_text ); ?></div>
+			<?php endif; ?>
+		</div>
 		<div class="bbp-user-actions-area">
 				<?php if ( bbp_get_displayed_user_id() === get_current_user_id() ) : ?>
 					<a href="/settings" class="button-secondary button-small"><?php esc_html_e('Settings', 'extra-chill-community'); ?></a>

@@ -10,7 +10,7 @@
  * Requires at least: 5.0
  * Requires PHP: 8.4
  * Tested up to: 6.4
- * Requires Plugins: bbpress
+ * Requires Plugins: bbpress, extrachill-network, extrachill-users
  * Text Domain: extra-chill-community
  * Domain Path: /languages
  */

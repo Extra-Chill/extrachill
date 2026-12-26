@@ -24,7 +24,8 @@ function ec_community_get_artist_platform_action() {
 
 	$artist_site_url = rtrim( $artist_site_url, '/' );
 	if ( is_user_logged_in() ) {
-		$user_id         = get_current_user_id();
+		$user_id = get_current_user_id();
+		// Missing only when a dependency-absent smoke test loads this file without extrachill-users.
 		$user_artist_ids = function_exists( 'ec_get_artists_for_user' )
 			? ec_get_artists_for_user( $user_id )
 			: array();
@@ -36,6 +37,7 @@ function ec_community_get_artist_platform_action() {
 			);
 		}
 
+		// Missing only when a dependency-absent smoke test loads this file without extrachill-users.
 		if ( function_exists( 'ec_can_create_artist_profiles' ) && ec_can_create_artist_profiles( $user_id ) ) {
 			return array(
 				'url'   => $artist_site_url . '/create-artist',

@@ -82,22 +82,12 @@ add_filter( 'ec_points_sources', 'extrachill_community_forum_points_sources', 10
  * community.extrachill.com where bbPress content lives), so $wpdb->posts is the
  * community blog's posts table. No switch_to_blog needed.
  *
- * The helper lives in extrachill-users; if that plugin is not loaded, this
- * contributor returns $events unchanged (graceful-guard pattern, consistent
- * with the engine-call guards elsewhere).
- *
  * @param array  $events    Running event list.
  * @param int    $user_id   WordPress user ID.
  * @param string $since_ymd Inclusive start date (YYYY-MM-DD), or '' for all.
  * @return array
  */
 function extrachill_community_forum_contribution_events( $events, $user_id, $since_ymd ) {
-	// The shared day-bucketing helper lives in extrachill-users. Guard so the
-	// contributor no-ops gracefully if the engine is not loaded.
-	if ( ! function_exists( 'ec_bucket_utc_events_by_local_day' ) ) {
-		return $events;
-	}
-
 	global $wpdb;
 
 	$topic_type = bbp_get_topic_post_type();

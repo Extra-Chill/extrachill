@@ -119,28 +119,26 @@ function extrachill_community_get_contribution_calendar( $user_id, $days = 365, 
 	// Consume the dated-contributions seam. The seam merges every registered
 	// source (forum, main posts, concerts) and converts UTC → site-local day.
 	$counts = array();
-	if ( function_exists( 'ec_get_contribution_events' ) ) {
-		// Cross-plugin seam (extrachill-users ships separately): keep the shape
-		// checks below rather than trusting the provider's declared return type.
-		/** @var mixed $events */
-		$events = ec_get_contribution_events( $user_id, $window_start );
-		if ( is_array( $events ) ) {
-			foreach ( $events as $event ) {
-				if ( ! is_array( $event ) ) {
-					continue;
-				}
-				$date  = isset( $event['date'] ) ? (string) $event['date'] : '';
-				$count = isset( $event['count'] ) ? (int) $event['count'] : 0;
-				if ( '' === $date || $count < 1 ) {
-					continue;
-				}
-				// Guard the upper bound (no future days) even though sources
-				// should not emit any.
-				if ( $date > $window_end ) {
-					continue;
-				}
-				$counts[ $date ] = ( $counts[ $date ] ?? 0 ) + $count;
+	// Any plugin can filter the events, so keep the shape checks below rather
+	// than trusting the declared return type.
+	/** @var mixed $events */
+	$events = ec_get_contribution_events( $user_id, $window_start );
+	if ( is_array( $events ) ) {
+		foreach ( $events as $event ) {
+			if ( ! is_array( $event ) ) {
+				continue;
 			}
+			$date  = isset( $event['date'] ) ? (string) $event['date'] : '';
+			$count = isset( $event['count'] ) ? (int) $event['count'] : 0;
+			if ( '' === $date || $count < 1 ) {
+				continue;
+			}
+			// Guard the upper bound (no future days) even though sources
+			// should not emit any.
+			if ( $date > $window_end ) {
+				continue;
+			}
+			$counts[ $date ] = ( $counts[ $date ] ?? 0 ) + $count;
 		}
 	}
 

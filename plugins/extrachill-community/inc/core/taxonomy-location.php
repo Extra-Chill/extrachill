@@ -184,10 +184,6 @@ function extrachill_community_append_location_links_to_description( $description
 
 	$term = $location_terms[0];
 
-	if ( ! function_exists( 'extrachill_get_cross_site_term_links' ) ) {
-		return $description . $button_html;
-	}
-
 	$links = extrachill_get_cross_site_term_links( $term, 'location' );
 
 	if ( empty( $links ) ) {

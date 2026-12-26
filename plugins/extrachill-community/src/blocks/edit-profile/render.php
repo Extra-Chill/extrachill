@@ -31,13 +31,9 @@ $profile_url = function_exists( 'bbp_get_user_profile_url' )
 	? bbp_get_user_profile_url( $current_user_id )
 	: '#';
 
-$has_artists = function_exists( 'ec_get_artists_for_user' )
-	? ! empty( ec_get_artists_for_user( $current_user_id ) )
-	: false;
+$has_artists = ! empty( ec_get_artists_for_user( $current_user_id ) );
 
-$can_create_artists = function_exists( 'ec_can_create_artist_profiles' )
-	? ec_can_create_artist_profiles( $current_user_id )
-	: false;
+$can_create_artists = ec_can_create_artist_profiles( $current_user_id );
 
 printf(
 	'<div class="%1$s" data-artist-site-url="%2$s" data-user-id="%3$d" data-profile-url="%4$s" data-has-artists="%5$s" data-can-create-artists="%6$s" data-docs-help-url="%7$s"></div>',

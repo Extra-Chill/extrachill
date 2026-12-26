@@ -111,9 +111,7 @@ function extrachill_community_ability_get_user_points( $input ) {
 		return new WP_Error( 'user_not_found', 'User not found.' );
 	}
 
-	$total_points = function_exists( 'extrachill_get_user_total_points' )
-		? extrachill_get_user_total_points( $user_id )
-		: (float) get_user_meta( $user_id, 'extrachill_total_points', true );
+	$total_points = extrachill_get_user_total_points( $user_id );
 
 	$rank = function_exists( 'extrachill_determine_rank_by_points' )
 		? extrachill_determine_rank_by_points( $total_points )
@@ -135,10 +133,6 @@ function extrachill_community_ability_get_user_points( $input ) {
  * @return array|WP_Error
  */
 function extrachill_community_ability_recalculate_points( $input ) {
-	if ( ! function_exists( 'extrachill_get_user_total_points' ) ) {
-		return new WP_Error( 'points_unavailable', 'Point calculation system is not loaded.' );
-	}
-
 	$user_id = isset( $input['user_id'] ) ? (int) $input['user_id'] : 0;
 
 	if ( $user_id ) {

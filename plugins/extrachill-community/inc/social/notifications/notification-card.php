@@ -45,10 +45,8 @@ function extrachill_render_notification_card($notification) {
 	// one marks just that notification read (and decrements the bell badge),
 	// instead of the old behavior where merely viewing the list marked every
 	// notification read at once. Read notifications keep their direct link.
-	// The builder lives in extrachill-users (the substrate owner); guard so a
-	// missing helper degrades to the plain target link.
-	if ( $is_unread && $notification_id > 0 && '#' !== $link
-		&& function_exists( 'ec_notifications_read_redirect_url' ) ) {
+	// The builder lives in extrachill-users (the substrate owner).
+	if ( $is_unread && $notification_id > 0 && '#' !== $link ) {
 		$link = ec_notifications_read_redirect_url( $notification_id, $link );
 	}
 

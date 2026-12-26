@@ -278,7 +278,7 @@ function extrachill_community_prepare_recent_comment_activity_item( $comment ) {
 	}
 
 	$user_id     = (int) ( $comment['user_id'] ?? 0 );
-	$profile_url = $user_id > 0 && function_exists( 'extrachill_get_user_profile_url' ) ? (string) extrachill_get_user_profile_url( $user_id ) : '';
+	$profile_url = $user_id > 0 ? (string) extrachill_get_user_profile_url( $user_id ) : '';
 
 	return array(
 		'canonical_url' => (string) $comment['comment_url'],
@@ -381,7 +381,7 @@ function extrachill_community_recent_activity_actor( $activity ) {
 	}
 
 	if ( $user ) {
-		$profile_url = function_exists( 'extrachill_get_user_profile_url' ) ? extrachill_get_user_profile_url( $user->ID ) : '';
+		$profile_url = extrachill_get_user_profile_url( $user->ID );
 		return array(
 			'user_id'      => $user_id,
 			'display_name' => (string) $user->display_name,
