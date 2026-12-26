@@ -644,7 +644,7 @@ function extrachill_newsletter_get_delegated_campaign_source( array $reference )
 	$site_id      = (int) ( $reference['site_id'] ?? 0 );
 	$post_id      = (int) ( $reference['post_id'] ?? 0 );
 	$is_community = $site_id > 0 && (int) ec_get_blog_id( 'community' ) === $site_id;
-	$source       = $is_community && function_exists( 'extrachill_community_published_forum_source' )
+	$source       = $is_community
 		? extrachill_community_published_forum_source( $post_id )
 		: ec_site_published_post_source( $site_id, $post_id );
 

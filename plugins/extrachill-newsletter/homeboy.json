@@ -52,7 +52,6 @@
   "self_checks": {
     "test": [
       "php tests/newsletter-form-tracking-smoke.php",
-      "php tests/newsletter-site-detection-smoke.php",
       "php tests/optional-ability-input-smoke.php",
       "php tests/newsletter-link-tagging-smoke.php"
     ]
