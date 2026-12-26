@@ -18,7 +18,7 @@ function extrachill_member_ad_policy_exclusion( $reason ) {
 		return $reason;
 	}
 
-	if ( function_exists( 'is_user_lifetime_member' ) && is_user_lifetime_member() ) {
+	if ( is_user_lifetime_member() ) {
 		return 'member_benefit';
 	}
 

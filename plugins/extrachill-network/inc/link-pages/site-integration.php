@@ -84,9 +84,6 @@ add_action( 'ec_link_page_public_body_open', 'ec_network_link_page_gtm_body' );
  * @return int Artist profile ID, or 0 when the owner is not an artist.
  */
 function ec_network_link_page_artist_owner_id( $owner_reference ) {
-	if ( ! function_exists( 'ec_parse_link_page_owner_reference' ) ) {
-		return 0;
-	}
 	$owner = ec_parse_link_page_owner_reference( (string) $owner_reference );
 	if ( is_wp_error( $owner ) || 'post' !== $owner['kind'] || 'artist_profile' !== $owner['subtype'] || (int) ec_get_blog_id( 'artist' ) !== (int) $owner['blog_id'] ) {
 		return 0;
@@ -204,7 +201,7 @@ function ec_network_link_page_edit_endpoints( $endpoints, $link_page_id = 0 ) {
 	if ( ! empty( $endpoints['configuration_url'] ) ) {
 		return $endpoints;
 	}
-	$owner = $link_page_id && function_exists( 'ec_get_link_page_owner' ) ? ec_get_link_page_owner( $link_page_id ) : null;
+	$owner = $link_page_id ? ec_get_link_page_owner( $link_page_id ) : null;
 	$base  = $link_page_id ? '' : ec_network_link_page_artist_api_base();
 	$url   = is_array( $owner )
 		? get_rest_url( (int) $owner['blog_id'], 'extrachill/v1/link-pages/editor-configuration' )
@@ -221,9 +218,6 @@ add_filter( 'ec_link_page_edit_endpoints', 'ec_network_link_page_edit_endpoints'
 
 /** Run the read ability where the Link Page's owner provider is loaded. */
 function ec_network_link_page_analytics_config( $config, $link_page_id ) {
-	if ( ! function_exists( 'ec_get_link_page_owner' ) ) {
-		return $config;
-	}
 	$owner = ec_get_link_page_owner( $link_page_id );
 	if ( is_wp_error( $owner ) || empty( $owner['blog_id'] ) || get_current_blog_id() === (int) $owner['blog_id'] ) {
 		return $config;
@@ -254,7 +248,7 @@ add_filter( 'ec_link_page_edit_login_url', 'ec_network_link_page_edit_login_url'
 /** Automatically sign in for owner tools, without looping if cookies are rejected. */
 function ec_network_link_page_require_edit_session() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only navigation; the SSO validates its own state.
-	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! function_exists( 'ec_is_link_page_edit_request' ) || ( ! ec_is_link_page_edit_request() && ( ! function_exists( 'ec_link_page_tool_id' ) || ! ec_link_page_tool_id() ) ) ) {
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ( ! ec_is_link_page_edit_request() && ! ec_link_page_tool_id() ) ) {
 		return;
 	}
 	if ( is_user_logged_in() ) {
@@ -264,7 +258,7 @@ function ec_network_link_page_require_edit_session() {
 	if ( isset( $_GET['ec_link_sso'] ) ) {
 		return;
 	}
-	$url = function_exists( 'ec_link_page_tool_login_url' ) ? ec_link_page_tool_login_url() : ec_network_link_page_edit_login_url( '', 0 );
+	$url = ec_link_page_tool_login_url();
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
 	if ( $url ) {
 		nocache_headers();
@@ -412,7 +406,7 @@ function ec_network_onboarding_join_destination( $redirect_url, $user_id, $roles
 		// Venue and promoter Link Pages live in the Events workspace, gated by
 		// the venue_booking feature tier. Eligible venue members go straight to
 		// the workspace; everyone else, including promoters, requests a Link Page.
-		if ( 'venue' === $intent && function_exists( 'ec_feature_available' ) && ec_feature_available( 'venue_booking', (int) $user_id ) ) {
+		if ( 'venue' === $intent && ec_feature_available( 'venue_booking', (int) $user_id ) ) {
 			$events = ec_get_site_url( 'events' );
 			if ( $events ) {
 				return $events . '/venue-settings#tab-link-page';
@@ -425,9 +419,8 @@ function ec_network_onboarding_join_destination( $redirect_url, $user_id, $roles
 		return $redirect_url;
 	}
 	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-	$can_edit_here  = function_exists( 'ec_get_link_page_id_for_owner' ) && function_exists( 'ec_get_link_page_tool_url' ) && function_exists( 'ec_get_link_page_edit_endpoints' )
-		&& '' !== ( ec_get_link_page_edit_endpoints()['configuration_url'] ?? '' );
-	if ( $can_edit_here && $artist_blog_id && function_exists( 'ec_get_artists_for_user' ) ) {
+	$can_edit_here  = '' !== ec_get_link_page_edit_endpoints()['configuration_url'];
+	if ( $can_edit_here && $artist_blog_id ) {
 		foreach ( (array) ec_get_artists_for_user( (int) $user_id ) as $artist_id ) {
 			$link_page_id = ec_get_link_page_id_for_owner( 'post:' . $artist_blog_id . ':artist_profile:' . (int) $artist_id );
 			if ( ! is_wp_error( $link_page_id ) && (int) $link_page_id > 0 ) {

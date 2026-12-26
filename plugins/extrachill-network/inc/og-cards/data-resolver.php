@@ -42,11 +42,9 @@ function card_is_eligible( \WP_Post $post ): bool {
 
 /** Refresh cached page HTML when its share-card URL changes. */
 function purge_card_page( int $post_id ): void {
-	if ( function_exists( 'extrachill_cache_delete_url' ) ) {
-		$url = get_permalink( $post_id );
-		if ( $url ) {
-			extrachill_cache_delete_url( $url );
-		}
+	$url = get_permalink( $post_id );
+	if ( $url ) {
+		extrachill_cache_delete_url( $url );
 	}
 }
 

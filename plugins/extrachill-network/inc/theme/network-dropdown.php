@@ -236,7 +236,7 @@ function extrachill_get_dropdown_network_sites() {
 	$sites = apply_filters( 'extrachill_network_dropdown_sites', $sites );
 
 	// Add team-member-only sites.
-	if ( function_exists( 'ec_is_team_member' ) && ec_is_team_member() ) {
+	if ( ec_is_team_member() ) {
 		$sites[] = array(
 			'label' => 'Studio',
 			'url'   => ec_get_site_url( 'studio' ),

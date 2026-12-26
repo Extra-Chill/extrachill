@@ -453,7 +453,7 @@ function extrachill_network_bridge_get_community_composer_url( $taxonomy, $slug 
 		return '';
 	}
 
-	if ( ! function_exists( 'extrachill_community_has_composer_term' ) || ! extrachill_community_has_composer_term( $taxonomy, $slug ) ) {
+	if ( ! extrachill_community_has_composer_term( $taxonomy, $slug ) ) {
 		return '';
 	}
 
