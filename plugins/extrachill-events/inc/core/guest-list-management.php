@@ -218,7 +218,7 @@ function extrachill_events_ticket_setup_feedback( int $event_id ): array {
 				$manager_url = ec_get_shop_manager_url( $seller );
 			}
 		} else {
-			$resolver    = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
+			$resolver    = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( false );
 			$manager_url = $resolver->shop_manager_url( $seller['type'], $seller['id'] );
 		}
 		if ( '' !== $manager_url ) {
@@ -271,7 +271,7 @@ function extrachill_events_ticket_setup_stop_sales_feedback( int $event_id, arra
 	$id     = (int) ( $seller['id'] ?? 0 );
 	$url    = '';
 	if ( $id > 0 && in_array( $type, array( 'venue', 'promoter' ), true ) ) {
-		$resolved = ( new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false ) )->execute(
+		$resolved = ( new \ExtraChillEvents\Abilities\CommerceSellerAbilities( false ) )->execute(
 			array(
 				'type' => $type,
 				'id'   => $id,

@@ -48,7 +48,7 @@ class TicketSalesAbilities {
 	 * @param callable|null                $updater  Event update path; defaults to Data Machine Events.
 	 */
 	public function __construct( ?CommerceSellerAbilities $sellers = null, bool $register = true, ?callable $updater = null ) {
-		$this->sellers = $sellers ? $sellers : new CommerceSellerAbilities( null, false );
+		$this->sellers = $sellers ? $sellers : new CommerceSellerAbilities( false );
 		$this->updater = $updater ?? array( self::class, 'data_machine_update' );
 		if ( $register ) {
 			add_action( 'wp_abilities_api_init', array( $this, 'register' ) );

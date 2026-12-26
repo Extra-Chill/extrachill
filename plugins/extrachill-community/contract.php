@@ -244,3 +244,28 @@ if ( ! function_exists( 'extrachill_community_member_title' ) ) {
 		return is_scalar( $title ) ? (string) $title : '';
 	}
 }
+
+if ( ! function_exists( 'extrachill_community_stats' ) ) {
+	/**
+	 * Overall Community counts, as `extrachill/community-get-stats` returns them.
+	 *
+	 * Forums, topics and replies are published counts. Uses plain queries because
+	 * bbPress and its post types are loaded only on Community.
+	 *
+	 * @return array{forums:int,topics:int,replies:int,active_users:int,total_upvotes:int}|WP_Error
+	 */
+	function extrachill_community_stats() {
+		$blog_id = (int) ec_get_blog_id( 'community' );
+		if ( $blog_id < 1 ) {
+			return new WP_Error( 'community_site_unresolved', 'Could not resolve the Community site.', array( 'status' => 500 ) );
+		}
+
+		return ec_with_blog(
+			$blog_id,
+			static function () {
+				require_once __DIR__ . '/inc/core/contract-stats.php';
+				return extrachill_community_read_stats();
+			}
+		);
+	}
+}
