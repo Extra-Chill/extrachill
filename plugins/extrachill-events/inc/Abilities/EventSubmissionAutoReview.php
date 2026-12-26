@@ -4,11 +4,13 @@
 namespace ExtraChillEvents\Abilities;
 
 use DataMachine\Engine\AI\Actions\PendingActionHelper;
+use DataMachineEvents\Core\VenueTimezoneResolver;
 
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/SubmissionTrustPolicy.php';
 require_once __DIR__ . '/EventSubmissionCorrection.php';
+require_once __DIR__ . '/EventSubmissionAbilities.php';
 
 /**
  * Wiring for the Events Bot review.
@@ -321,6 +323,7 @@ POLICY;
 			'venue'     => 'venue',
 			'city'      => 'venueCity',
 			'state'     => 'venueState',
+			'country'   => 'venueCountry',
 			'date'      => 'startDate',
 			'time'      => 'startTime',
 			'info_url'  => 'ticketUrl',
@@ -356,23 +359,25 @@ POLICY;
 		$content = substr( (string) ( $post->post_content ?? '' ), 0, 16000 );
 		$links   = '' === $content ? array() : wp_extract_urls( $content );
 		return array(
-			'post_id'         => $post_id,
-			'title'           => (string) ( $post->post_title ?? ( $submitted['title'] ?? '' ) ),
-			'performer'       => (string) ( $submitted['performer'] ?? '' ),
-			'organizer'       => (string) ( $submitted['organizer'] ?? '' ),
-			'venue_website'   => (string) ( $venue['website'] ?? '' ),
-			'body_links'      => array_slice( array_values( array_diff( $links, array( $submitted['info_url'] ?? '' ) ) ), 0, 5 ),
-			'start'           => (string) ( $date->start_datetime ?? ( $submitted['date'] ?? '' ) ),
-			'venue_term_id'   => $term_id,
-			'venue_name'      => (string) ( $venue['name'] ?? '' ),
-			'venue_address'   => (string) ( $venue['address'] ?? '' ),
-			'venue_city'      => (string) ( $venue['city'] ?? '' ),
-			'venue_state'     => (string) ( $venue['state'] ?? '' ),
-			'submitted_venue' => (string) ( $submitted['venue'] ?? '' ),
-			'submitted_city'  => (string) ( $submitted['city'] ?? '' ),
-			'submitted_state' => (string) ( $submitted['state'] ?? '' ),
-			'info_url'        => (string) ( $submitted['info_url'] ?? '' ),
-			'colocated'       => self::colocatedEvents( $post_id, $term_id, $venue, (string) ( $date->start_datetime ?? ( $submitted['date'] ?? '' ) ) ),
+			'post_id'           => $post_id,
+			'title'             => (string) ( $post->post_title ?? ( $submitted['title'] ?? '' ) ),
+			'performer'         => (string) ( $submitted['performer'] ?? '' ),
+			'organizer'         => (string) ( $submitted['organizer'] ?? '' ),
+			'venue_website'     => (string) ( $venue['website'] ?? '' ),
+			'body_links'        => array_slice( array_values( array_diff( $links, array( $submitted['info_url'] ?? '' ) ) ), 0, 5 ),
+			'start'             => (string) ( $date->start_datetime ?? ( $submitted['date'] ?? '' ) ),
+			'venue_term_id'     => $term_id,
+			'venue_name'        => (string) ( $venue['name'] ?? '' ),
+			'venue_address'     => (string) ( $venue['address'] ?? '' ),
+			'venue_city'        => (string) ( $venue['city'] ?? '' ),
+			'venue_state'       => (string) ( $venue['state'] ?? '' ),
+			'venue_country'     => (string) ( $venue['country'] ?? '' ),
+			'submitted_venue'   => (string) ( $submitted['venue'] ?? '' ),
+			'submitted_city'    => (string) ( $submitted['city'] ?? '' ),
+			'submitted_state'   => (string) ( $submitted['state'] ?? '' ),
+			'submitted_country' => (string) ( $submitted['country'] ?? '' ),
+			'info_url'          => (string) ( $submitted['info_url'] ?? '' ),
+			'colocated'         => self::colocatedEvents( $post_id, $term_id, $venue, (string) ( $date->start_datetime ?? ( $submitted['date'] ?? '' ) ) ),
 		);
 	}
 
@@ -417,10 +422,10 @@ POLICY;
 					),
 				)
 			);
-			$city       = strtolower( trim( (string) ( $venue['city'] ?? '' ) ) );
+			$city       = self::cityKey( $venue );
 			foreach ( is_array( $candidates ) ? $candidates : array() as $candidate ) {
 				$other      = (array) \DataMachineEvents\Core\Venue_Taxonomy::get_venue_data( (int) $candidate );
-				$other_city = strtolower( trim( (string) ( $other['city'] ?? '' ) ) );
+				$other_city = self::cityKey( $other );
 				if ( self::normalizeAddress( (string) ( $other['address'] ?? '' ) ) === $address && ( '' === $city || '' === $other_city || $city === $other_city ) ) {
 					$ids[] = (int) $candidate;
 				}
@@ -429,6 +434,12 @@ POLICY;
 		$ids = array_values( array_unique( array_filter( $ids, static fn( $id ) => $id > 0 && $id !== $term_id ) ) );
 		sort( $ids );
 		return $ids;
+	}
+
+	/** City of a venue term for comparison, without a country or state suffix. */
+	private static function cityKey( array $venue ): string {
+		$place = EventSubmissionAbilities::parseCityLocation( (string) ( $venue['city'] ?? '' ), (string) ( $venue['state'] ?? '' ), (string) ( $venue['country'] ?? '' ) );
+		return self::normalizeGeo( $place['city'], 'city' );
 	}
 
 	/** Street address normalized by data-machine-events ("5239 Melrose Ave" === "5239 Melrose Avenue"). */
@@ -517,7 +528,10 @@ POLICY;
 	}
 
 	/**
-	 * Compare two structured fields: the venue term's city/state and the city the submitter typed.
+	 * Compare two structured places: the venue term's and the one the submitter typed.
+	 *
+	 * Both are parsed the same way, so "Athens, Greece" in the city field equals
+	 * "Athens" with the country in its own field.
 	 *
 	 * This is a fact for the agent and a hard guard on approval, not source corroboration.
 	 * A blank submitted city has nothing to contradict, so a venue term with a city is a match;
@@ -526,23 +540,19 @@ POLICY;
 	 * @return array{status:string,detail:string} status is match, mismatch or unknown.
 	 */
 	public static function venueCity( array $facts ): array {
-		$where     = trim( $facts['venue_city'] . ( '' !== $facts['venue_state'] ? ', ' . $facts['venue_state'] : '' ) );
+		$place = static fn( string $side ): array => EventSubmissionAbilities::parseCityLocation(
+			(string) ( $facts[ $side . '_city' ] ?? '' ),
+			(string) ( $facts[ $side . '_state' ] ?? '' ),
+			(string) ( $facts[ $side . '_country' ] ?? '' )
+		);
+
+		$there     = $place( 'venue' );
+		$typed     = $place( 'submitted' );
+		$where     = implode( ', ', array_filter( $there ) );
+		$submitted = implode( ', ', array_filter( $typed ) );
 		$venue     = '' !== $facts['venue_name'] ? $facts['venue_name'] : 'the venue term';
-		$submitted = trim( $facts['submitted_city'] . ( '' !== $facts['submitted_state'] ? ', ' . $facts['submitted_state'] : '' ) );
 
-		// "Los Angeles, CA" typed into the city field: split off the state.
-		$submitted_city  = trim( (string) $facts['submitted_city'] );
-		$submitted_state = trim( (string) $facts['submitted_state'] );
-		$comma           = strrpos( $submitted_city, ',' );
-		if ( false !== $comma ) {
-			$suffix         = trim( substr( $submitted_city, $comma + 1 ) );
-			$submitted_city = trim( substr( $submitted_city, 0, $comma ) );
-			if ( '' === $submitted_state ) {
-				$submitted_state = $suffix;
-			}
-		}
-
-		$venue_city = self::normalizeGeo( (string) $facts['venue_city'], 'city' );
+		$venue_city = self::normalizeGeo( $there['city'], 'city' );
 		if ( '' === $venue_city ) {
 			return array(
 				'status' => 'unknown',
@@ -550,28 +560,51 @@ POLICY;
 			);
 		}
 
-		$states       = array( self::normalizeGeo( $submitted_state, 'state' ), self::normalizeGeo( (string) $facts['venue_state'], 'state' ) );
-		$states_agree = in_array( '', $states, true ) || $states[0] === $states[1];
-		$city         = self::normalizeGeo( $submitted_city, 'city' );
+		$regions_agree = self::regionsAgree( $typed, $there );
+		$city          = self::normalizeGeo( $typed['city'], 'city' );
 		if ( '' === $city ) {
-			return $states_agree
+			return $regions_agree
 				? array(
 					'status' => 'match',
 					'detail' => 'No city submitted; venue term "' . $venue . '" is in ' . $where . ' (source_city must corroborate).',
 				)
 				: array(
 					'status' => 'mismatch',
-					'detail' => 'MISMATCH: submitted state "' . $submitted_state . '" but venue term "' . $venue . '" is in ' . $where . '.',
+					'detail' => 'MISMATCH: submitted region "' . $submitted . '" but venue term "' . $venue . '" is in ' . $where . '.',
 				);
 		}
 
-		$match = $city === $venue_city && $states_agree;
+		$match = $city === $venue_city && $regions_agree;
 		return array(
 			'status' => $match ? 'match' : 'mismatch',
 			'detail' => $match
 				? 'Submitted city "' . $submitted . '" matches venue term "' . $venue . '" in ' . $where . '.'
 				: 'MISMATCH: submitted city "' . $submitted . '" but venue term "' . $venue . '" is in ' . $where . '.',
 		);
+	}
+
+	/**
+	 * Whether two parsed places can be in the same region. A missing value contradicts nothing.
+	 *
+	 * @param array{city:string,state:string,country:string} $a First place.
+	 * @param array{city:string,state:string,country:string} $b Second place.
+	 */
+	private static function regionsAgree( array $a, array $b ): bool {
+		if ( '' !== $a['country'] && '' !== $b['country'] ) {
+			if ( $a['country'] !== $b['country'] ) {
+				return false;
+			}
+		} elseif ( ( '' === $a['state'] || '' === $b['state'] ) && ( self::usStateOutside( $a, $b['country'] ) || self::usStateOutside( $b, $a['country'] ) ) ) {
+			// One side has only a country, the other only a state: "Athens, Greece" and "Athens, GA".
+			return false;
+		}
+		return ! \DataMachineEvents\Core\Venue_Taxonomy::states_conflict( $a['state'], $b['state'], $a['country'], $b['country'] );
+	}
+
+	/** Whether a place names a US state while $country is another country. "Berlin, DE" is Germany's code, not Delaware. */
+	private static function usStateOutside( array $place, string $country ): bool {
+		return ! in_array( $country, array( '', 'US', strtoupper( $place['state'] ) ), true )
+			&& '' !== VenueTimezoneResolver::normalizeUsState( $place['state'] );
 	}
 
 	/** City/state normalized by data-machine-events ("CA" === "California", "St. Paul" === "Saint Paul"). */
