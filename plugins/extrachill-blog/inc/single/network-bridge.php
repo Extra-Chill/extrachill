@@ -182,7 +182,6 @@ function extrachill_blog_geographic_bridge_experiment_eligible( $context, $surfa
 		|| ! is_array( $context )
 		|| ! isset( $context['post_id'] )
 		|| ! is_scalar( $context['post_id'] )
-		|| ! function_exists( 'extrachill_network_bridge_get_cards' )
 		|| ! function_exists( 'get_post_type' )
 		|| ! function_exists( 'get_post_status' ) ) {
 		return false;
@@ -213,11 +212,6 @@ function extrachill_blog_network_bridge() {
 		return;
 	}
 
-	if ( ! function_exists( 'extrachill_network_bridge_get_cards' )
-		|| ! function_exists( 'extrachill_cross_site_link_button' ) ) {
-		return;
-	}
-
 	$args   = extrachill_blog_network_bridge_args();
 	$groups = extrachill_blog_network_bridge_card_groups( $args );
 	if ( empty( $groups['primary'] ) && empty( $groups['geographic'] ) ) {
@@ -225,11 +219,9 @@ function extrachill_blog_network_bridge() {
 	}
 
 	$experiment_active     = ! empty( $groups['geographic'] )
-		&& function_exists( 'extrachill_experiment_is_active' )
 		&& extrachill_experiment_is_active( 'geo-bridge-holdout' );
 	$experiment_attributes = '';
 	if ( $experiment_active
-		&& function_exists( 'extrachill_experiment_attributes' )
 		&& function_exists( 'wp_script_is' )
 		&& wp_script_is( 'extrachill-experiment-assignment', 'registered' )
 		&& wp_script_is( 'extrachill-blog-geographic-bridge', 'registered' ) ) {

@@ -24,7 +24,7 @@ add_action( 'rest_api_init', 'ec_blog_register_studio_review_route' );
 /** Require main-side editorial access even when called directly. */
 function ec_blog_can_read_studio_review(): bool {
 	return (int) get_current_blog_id() === (int) ec_get_blog_id( 'main' )
-		&& function_exists( 'ec_can_review_submissions' ) && ec_can_review_submissions();
+		&& ec_can_review_submissions();
 }
 
 /**

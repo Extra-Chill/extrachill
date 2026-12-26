@@ -32,8 +32,7 @@
  *    (Theme-side fix tracked separately so the pattern system isn't dark-blind.)
  *
  * Live proof numbers come from ec_get_network_stats() at render time
- * (see power-template.php), guarded with function_exists() so the page never
- * fatals and degrades to label-only cards if multisite is a version behind.
+ * (see power-template.php). An unavailable metric degrades to a label-only card.
  *
  * Additive + router guarantees:
  *  - New slug, new page; nothing links to it by default (the link-page footer

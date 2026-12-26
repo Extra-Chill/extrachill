@@ -20,11 +20,5 @@ add_action( 'wp_abilities_api_init', 'extrachill_blog_register_stories_abilities
  * @return void
  */
 function extrachill_blog_register_stories_abilities() {
-	// Network-activated extrachill-network provides the shared projection. Guarding
-	// keeps deploy order safe: no fatal if this plugin lands before the network one.
-	if ( ! function_exists( 'extrachill_register_stories_abilities' ) ) {
-		return;
-	}
-
 	extrachill_register_stories_abilities( 'post', 'extrachill-blog' );
 }

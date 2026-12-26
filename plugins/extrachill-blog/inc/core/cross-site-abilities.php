@@ -25,10 +25,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return array|string|WP_Error Owner response or transport error.
  */
 function extrachill_blog_request_cross_site_ability( $site_key, $ability_name, $input = array() ) {
-	if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-		return new WP_Error( 'extrachill_blog_cross_site_unavailable', __( 'Cross-site activity is unavailable.', 'extrachill-blog' ) );
-	}
-
 	$force_loopback = static function () {
 		return true;
 	};

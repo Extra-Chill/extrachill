@@ -53,7 +53,7 @@ add_action( 'wp', 'extrachill_blog_prepare_festival_pillar' );
  * @return void
  */
 function extrachill_blog_render_festival_network_routes() {
-	if ( ! extrachill_blog_is_festival_pillar() || ! function_exists( 'extrachill_get_cross_site_term_links' ) ) {
+	if ( ! extrachill_blog_is_festival_pillar() ) {
 		return;
 	}
 

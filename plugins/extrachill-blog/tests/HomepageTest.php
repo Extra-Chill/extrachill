@@ -142,6 +142,31 @@ final class HomepageTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_member_cards_follow_the_members_profile_and_artist_access(): void {
+		$this->load_homepage_queries();
+		$user_id = self::factory()->user->create( array( 'user_nicename' => 'scene-regular' ) );
+		wp_set_current_user( $user_id );
+		$cards = fn (): string => $this->render(
+			static function (): void {
+				foreach ( array( 'hero', 'section-community', 'section-artist-platform' ) as $template ) {
+					include EXTRACHILL_BLOG_PLUGIN_DIR . "inc/home/templates/{$template}.php";
+				}
+			}
+		);
+
+		$profile = esc_url( extrachill_blog_bridge_url( extrachill_get_user_profile_url( $user_id ), 'community' ) );
+		$html    = $cards();
+		$this->assertStringContainsString( 'scene-regular', $profile );
+		$this->assertStringContainsString( '<a class="hero-profile-link ec-cross-site-link" href="' . $profile . '">scene-regular</a>', $html );
+		$this->assertStringContainsString( '<a href="' . $profile . '" class="button-secondary button-medium ec-cross-site-link">Your Profile</a>', $html );
+		$this->assertStringContainsString( 'Join the Platform', $html );
+
+		update_user_meta( $user_id, 'user_is_artist', '1' );
+		$html = $cards();
+		$this->assertStringContainsString( 'Create Artist Profile', $html );
+		$this->assertStringNotContainsString( 'Join the Platform', $html );
+	}
+
 	public function test_power_page_is_a_concise_tracked_network_map(): void {
 		$power = extrachill_blog_power_manifesto_html();
 

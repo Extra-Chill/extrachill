@@ -22,9 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return string
  */
 function extrachill_blog_bridge_url( $url, $site_key, $source = 'homepage' ) {
-	return function_exists( 'extrachill_network_bridge_tag_url' )
-		? extrachill_network_bridge_tag_url( $url, $site_key, $source )
-		: $url;
+	return extrachill_network_bridge_tag_url( $url, $site_key, $source );
 }
 
 /**

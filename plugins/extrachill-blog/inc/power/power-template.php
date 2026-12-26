@@ -10,9 +10,8 @@
  * independence statement. The page routes visitors into the working network
  * instead of making them read a manifesto before they can explore it.
  *
- * All NetworkStats reads are guarded; unavailable metrics degrade to
- * label-only cards. Subsite URLs resolve via ec_get_site_url() with hardcoded
- * fallbacks.
+ * Unavailable NetworkStats metrics degrade to label-only cards. Subsite URLs
+ * resolve via ec_get_site_url() with hardcoded fallbacks.
  *
  * @package ExtraChillBlog
  * @since 0.6.0
@@ -58,16 +57,12 @@ function extrachill_blog_power_from_link_page() {
 /**
  * Resolve the live network statistics the page consumes.
  *
- * Single guarded call. Returns an empty array when the NetworkStats primitive
- * is unavailable so the renderer degrades to label-only cards.
+ * Unavailable metrics are reported as such, so the renderer degrades to
+ * label-only cards.
  *
  * @return array<string,array{key:string,label:string,value:int|array|null,available:bool}>
  */
 function extrachill_blog_power_stats() {
-	if ( ! function_exists( 'ec_get_network_stats' ) ) {
-		return array();
-	}
-
 	return ec_get_network_stats(
 		array(
 			'events_count',

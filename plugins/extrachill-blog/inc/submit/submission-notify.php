@@ -22,6 +22,7 @@ function extrachill_blog_mark_submission( $new_status, $old_status, $post ) {
 		return;
 	}
 
+	// Missing when Extra Chill Users is not installed (tests/submission-notify-without-users-standalone.php).
 	if ( ! function_exists( 'ec_users_get_publish_notify_sources' ) ) {
 		return;
 	}
@@ -55,6 +56,7 @@ add_action( 'transition_post_status', 'extrachill_blog_mark_submission', 10, 3 )
  * Register with the shared bell notification and branded email producer.
  */
 function extrachill_blog_register_submission_notification() {
+	// Missing when Extra Chill Users is not installed (tests/submission-notify-without-users-standalone.php).
 	if ( function_exists( 'ec_users_register_publish_notify_source' ) ) {
 		ec_users_register_publish_notify_source(
 			'blog_submission',
