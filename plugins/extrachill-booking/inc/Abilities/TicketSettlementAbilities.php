@@ -69,18 +69,16 @@ class TicketSettlementAbilities {
 			'gross_minor'        => array( 'type' => 'integer' ),
 			'fees_minor'         => array( 'type' => 'integer' ),
 		);
-		if ( function_exists( 'ec_ticket_service_annotations' ) ) {
-			$this->register_ability( 'extrachill/record-checkout-ticket-sales', 'Record Checkout Ticket Sales', array(
-				'type'                 => 'object',
-				'properties'           => $properties,
-				'required'             => array_keys( $properties ),
-				'additionalProperties' => false,
-			), array(
-				'type'       => 'object',
-				'properties' => array( 'recorded' => array( 'type' => 'boolean' ) ),
-				'required'   => array( 'recorded' ),
-			), 'record_checkout', 'can_record_checkout', annotations: ec_ticket_service_annotations()['record-checkout-ticket-sales'] );
-		}
+		$this->register_ability( 'extrachill/record-checkout-ticket-sales', 'Record Checkout Ticket Sales', array(
+			'type'                 => 'object',
+			'properties'           => $properties,
+			'required'             => array_keys( $properties ),
+			'additionalProperties' => false,
+		), array(
+			'type'       => 'object',
+			'properties' => array( 'recorded' => array( 'type' => 'boolean' ) ),
+			'required'   => array( 'recorded' ),
+		), 'record_checkout', 'can_record_checkout', annotations: ec_ticket_service_annotations()['record-checkout-ticket-sales'] );
 		$this->register_ability( 'extrachill/register-booking-ticket-source', __( 'Register Booking Ticket Source', 'extrachill-booking' ), $this->source_input_schema(), $this->source_schema(), 'register_source', 'can_manage_booking_finances', false, true );
 		$this->register_ability(
 			'extrachill/list-booking-ticket-sources',

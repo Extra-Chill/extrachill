@@ -96,7 +96,7 @@ function ec_events_user_has_managed_identity( int $user_id ): bool {
 	}
 
 	if ( get_current_blog_id() !== $events_blog_id ) {
-		if ( get_current_user_id() !== $user_id || ! function_exists( 'ec_cross_site_rest_request' ) ) {
+		if ( get_current_user_id() !== $user_id ) {
 			return false;
 		}
 		$result = ec_cross_site_rest_request( 'events', 'GET', '/events/booking-workspace-access', array( 'target_runtime' => true ) );

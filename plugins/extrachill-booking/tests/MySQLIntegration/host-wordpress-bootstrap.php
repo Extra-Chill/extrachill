@@ -13,6 +13,8 @@ tests_add_filter(
 		require_once __DIR__ . '/../../../extrachill-network/inc/commerce/ticket-service-contract.php';
 		// Saving a booking configuration purges the venue page from the page cache.
 		require_once __DIR__ . '/../../../extrachill-cache/inc/cache-store.php';
+		// Booking notifications fall back to the network bot as their actor.
+		require_once __DIR__ . '/../../../extrachill-users/inc/core/network-bot-user.php';
 		// Events depends on the network team store owned by extrachill-users.
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamMembershipRepository.php';
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamInvitationToken.php';
