@@ -195,6 +195,16 @@ Contract rules enforced by `run.mjs` and `tests/contract.test.mjs`:
   every journey selected alongside. A journey that asserts behaviour another
   journey's fixture stubs (e.g. the real Turnstile gate) must undo that stub
   in its own seed/grade.
+- The rig has no WP-Cron. Owner projections (such as the Shows section of an
+  artist profile, see `plugins/extrachill-network/docs/owner-projections.md`)
+  are built by a cron event on the Events site, so a journey that reads one
+  lists `../ticket-night/owner-projections.php` in `fixtureMuPlugins`.
+  `ticket-web` and `artist-sells-own-show` do. Before a request ends, the
+  fixture runs the due `ec_drain_owner_projections` event as cron would: it
+  clears the event and fires its hook on the Events site with no signed-in
+  user. A request to another site runs it through the loopback bridge and waits.
+  It is active only after one of those two journeys has been seeded; a new
+  journey adds its own fixture option to `ec_rig_owner_projections_active()`.
 - Steps run **after activation and the per-site assertion**, in the order
   the setting lists them; consumer `wordpress_runtime_post_steps` still run
   last. A run that selects journeys skips the anonymous per-site homepage

@@ -20,6 +20,7 @@
   "fixtureMuPlugins": [
     "../ticket-night/loopback.php",
     "../ticket-night/stripe.php",
+    "../ticket-night/owner-projections.php",
     "browser.php"
   ],
   "seed": {
