@@ -116,13 +116,13 @@ class Booking_InquiriesTest extends WP_UnitTestCase {
 		$this->assertTrue( extrachill_api_booking_validate_canonical_identity() );
 	}
 
-	public function test_missing_turnstile_primitive_fails_before_ability_execution() {
+	public function test_missing_turnstile_token_fails_before_ability_execution() {
 		$request = $this->valid_request();
 		$request->set_param( 'turnstile_response', '' );
 		$result = extrachill_api_booking_inquiry_permission( $request );
 
 		$this->assertWPError( $result );
-		$this->assertContains( $result->get_error_code(), array( 'booking_security_unavailable', 'turnstile_missing_token' ) );
+		$this->assertSame( 'turnstile_missing_token', $result->get_error_code() );
 		$this->assertEmpty( $this->ability_inputs );
 	}
 

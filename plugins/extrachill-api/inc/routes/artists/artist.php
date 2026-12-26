@@ -117,14 +117,6 @@ function extrachill_api_artist_create_permission_check( WP_REST_Request $request
 		);
 	}
 
-	if ( ! function_exists( 'ec_can_create_artist_profiles' ) ) {
-		return new WP_Error(
-			'dependency_missing',
-			'Artist platform not active.',
-			array( 'status' => 500 )
-		);
-	}
-
 	if ( ! ec_can_create_artist_profiles( get_current_user_id() ) ) {
 		return new WP_Error(
 			'rest_forbidden',
@@ -158,14 +150,6 @@ function extrachill_api_artist_permission_check( WP_REST_Request $request ) {
 			'invalid_artist',
 			'Artist not found.',
 			array( 'status' => 404 )
-		);
-	}
-
-	if ( ! function_exists( 'ec_can_manage_artist' ) ) {
-		return new WP_Error(
-			'dependency_missing',
-			'Artist platform not active.',
-			array( 'status' => 500 )
 		);
 	}
 

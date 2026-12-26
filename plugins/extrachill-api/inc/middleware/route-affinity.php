@@ -296,11 +296,6 @@ function extrachill_api_route_affinity_dispatch( $result, WP_REST_Server $server
 	}
 	$booking_follow_through = 1 === preg_match( '#^/extrachill/v1/venues/\d+/booking-inquiries/follow-through/(?:status|correction|withdrawal|receipt-recovery)$#', $route );
 
-	// Check if the multisite helper is available.
-	if ( ! function_exists( 'ec_get_route_site_affinity' ) || ! function_exists( 'ec_cross_site_rest_request' ) ) {
-		return $result;
-	}
-
 	// Preserve forwarding for the bare artists collection, whose contract claims the family prefix.
 	$target_site = ec_get_route_site_affinity( '/extrachill/v1/artists' === $route ? $route . '/' : $route );
 

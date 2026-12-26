@@ -70,14 +70,6 @@ function extrachill_api_artist_socials_permission_check( WP_REST_Request $reques
 		);
 	}
 
-	if ( ! function_exists( 'ec_can_manage_artist' ) ) {
-		return new WP_Error(
-			'dependency_missing',
-			'Artist platform not active.',
-			array( 'status' => 500 )
-		);
-	}
-
 	if ( ! ec_can_manage_artist( get_current_user_id(), $artist_id ) ) {
 		return new WP_Error(
 			'rest_forbidden',

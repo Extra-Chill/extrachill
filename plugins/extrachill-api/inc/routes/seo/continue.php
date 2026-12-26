@@ -31,17 +31,9 @@ function extrachill_api_register_seo_audit_continue_route() {
 /**
  * Continues a batch SEO audit.
  *
- * @return WP_REST_Response|WP_Error Response with audit progress or error.
+ * @return WP_REST_Response Response with audit progress.
  */
 function extrachill_api_continue_seo_audit() {
-	if ( ! function_exists( 'ec_seo_continue_batch_audit' ) ) {
-		return new WP_Error(
-			'dependency_missing',
-			'Extra Chill SEO plugin not available.',
-			array( 'status' => 500 )
-		);
-	}
-
 	$results = ec_seo_continue_batch_audit();
 	return rest_ensure_response( $results );
 }

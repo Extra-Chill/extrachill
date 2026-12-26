@@ -35,17 +35,13 @@ function extrachill_api_register_event_submission_route() {
 	// boundary. The underlying extrachill/submit-event ability is captcha-
 	// free so it can be called from CLI, admin forms, or scheduled reruns
 	// without fabricating a token.
-	$turnstile_callback = function_exists( 'ec_turnstile_permission_callback' )
-		? ec_turnstile_permission_callback()
-		: '__return_true';
-
 	register_rest_route(
 		'extrachill/v1',
 		'/event-submissions',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
 			'callback'            => 'extrachill_api_handle_event_submission',
-			'permission_callback' => $turnstile_callback,
+			'permission_callback' => ec_turnstile_permission_callback(),
 			'args'                => array(
 				// Not required here: a flyer alone is a valid submission. The
 				// extrachill/submit-event ability owns the "title+date or flyer"
@@ -134,8 +130,7 @@ function extrachill_api_handle_event_submission( WP_REST_Request $request ) {
 function extrachill_api_track_event_submission_rejection( $response, array $handler, WP_REST_Request $request ) {
 	if ( 'extrachill_api_handle_event_submission' !== ( $handler['callback'] ?? null )
 		|| 'POST' !== $request->get_method()
-		|| ! is_wp_error( $response )
-		|| ! function_exists( 'extrachill_track_analytics_event' ) ) {
+		|| ! is_wp_error( $response ) ) {
 		return $response;
 	}
 

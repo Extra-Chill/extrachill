@@ -6,7 +6,7 @@ Paths are relative to `/wp-json/extrachill/v1`; both use Events affinity.
 
 **Source:** `inc/routes/events/local-scene-digest-guest.php`.
 
-**Permission:** `extrachill_api_local_scene_digest_guest_permission`: verifies Turnstile first, then shared per-client public-write admission (default 5 per minute, filterable). Missing security helper returns `guest_digest_security_unavailable` (503). No login required.
+**Permission:** `extrachill_api_local_scene_digest_guest_permission`: verifies Turnstile first, then shared per-client public-write admission (default 5 per minute, filterable). No login required.
 
 **Parameters:** required `location_slug` and `email` strings; optional `scope` (`location` default, or `venue`), `referrer` string, `utm` object, `turnstile_response` string. With `scope: venue`, `location_slug` carries a venue term slug and the request asks for that venue's weekly show updates (extrachill#1724); `scope` is forwarded only when it is exactly `venue`. The handler sanitizes slug/email/referrer and forwards only scalar `utm_*` keys. The Turnstile token is transport-only.
 
@@ -24,4 +24,4 @@ Paths are relative to `/wp-json/extrachill/v1`; both use Events affinity.
 
 **Owner:** Shop ability `extrachill/refund-ticket-order`, invoked via `ec_cross_site_rest_request_http` as the current user with `input.order_reference`.
 
-**Response:** `{ "refunded": boolean }`; absent/false upstream `refunded` becomes false. Missing cross-site transport returns `ticket_refund_unavailable` (503); upstream errors propagate.
+**Response:** `{ "refunded": boolean }`; absent/false upstream `refunded` becomes false. Upstream errors propagate.

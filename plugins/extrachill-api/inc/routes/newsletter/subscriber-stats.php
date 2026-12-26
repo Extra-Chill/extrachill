@@ -63,14 +63,6 @@ function extrachill_api_register_newsletter_subscriber_stats_route() {
  * @return WP_REST_Response|WP_Error
  */
 function extrachill_api_newsletter_subscriber_stats_handler( WP_REST_Request $request ) {
-	if ( ! function_exists( 'extrachill_newsletter_ability_subscriber_stats' ) ) {
-		return new WP_Error(
-			'ability_not_available',
-			'Newsletter subscriber stats ability not available. Ensure extrachill-newsletter v0.3.0+ is active.',
-			array( 'status' => 500 )
-		);
-	}
-
 	// Privileged params — only admins can override the defaults. This keeps
 	// public callers from forcing a cache bust or expensive API path.
 	$is_admin      = current_user_can( 'manage_options' );

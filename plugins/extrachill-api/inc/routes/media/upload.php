@@ -135,14 +135,6 @@ function extrachill_api_media_permission_check( WP_REST_Request $request ) {
 	// Artist contexts: check ec_can_manage_artist
 	$artist_contexts = array( 'artist_profile', 'artist_header', 'link_page_profile', 'link_page_background' );
 	if ( in_array( $context, $artist_contexts, true ) ) {
-		if ( ! function_exists( 'ec_can_manage_artist' ) ) {
-			return new WP_Error(
-				'dependency_missing',
-				'Artist platform plugin is not active.',
-				array( 'status' => 500 )
-			);
-		}
-
 		if ( ! ec_can_manage_artist( $user_id, $target_id ) ) {
 			return new WP_Error(
 				'rest_forbidden',
@@ -164,9 +156,6 @@ function extrachill_api_media_upload_handler( WP_REST_Request $request ) {
 	$target_id = $request->get_param( 'target_id' );
 
 	if ( in_array( $context, array( 'link_page_profile', 'link_page_background' ), true ) ) {
-		if ( ! function_exists( 'ec_with_link_page_storage_blog' ) ) {
-			return new WP_Error( 'dependency_missing', 'Link Page storage is unavailable.', array( 'status' => 500 ) );
-		}
 		/* Re-enter once with the storage blog current so the attachment lands there. */
 		static $in_storage_blog = false;
 		if ( ! $in_storage_blog ) {
@@ -348,9 +337,7 @@ function extrachill_api_media_assign( $context, $target_id, $attachment_id ) {
  * @param int $user_id User ID.
  */
 function extrachill_api_media_refresh_avatar_snapshot( $user_id ) {
-	if ( function_exists( 'extrachill_users_refresh_avatar_snapshot' ) ) {
-		extrachill_users_refresh_avatar_snapshot( (int) $user_id );
-	}
+	extrachill_users_refresh_avatar_snapshot( (int) $user_id );
 }
 
 /**
@@ -361,9 +348,6 @@ function extrachill_api_media_delete_handler( WP_REST_Request $request ) {
 	$target_id = $request->get_param( 'target_id' );
 
 	if ( in_array( $context, array( 'link_page_profile', 'link_page_background' ), true ) ) {
-		if ( ! function_exists( 'ec_with_link_page_storage_blog' ) ) {
-			return new WP_Error( 'dependency_missing', 'Link Page storage is unavailable.', array( 'status' => 500 ) );
-		}
 		return ec_with_link_page_storage_blog(
 			static function () use ( $context, $target_id ) {
 				$read = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/get-link-page-data' ) : null;

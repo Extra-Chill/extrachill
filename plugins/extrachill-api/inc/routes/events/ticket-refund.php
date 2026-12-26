@@ -34,9 +34,6 @@ function extrachill_api_register_ticket_refund_route() {
  * @return WP_REST_Response|WP_Error
  */
 function extrachill_api_ticket_refund( WP_REST_Request $request ) {
-	if ( ! function_exists( 'ec_cross_site_rest_request_http' ) ) {
-		return new WP_Error( 'ticket_refund_unavailable', 'Ticket refunds are unavailable.', array( 'status' => 503 ) );
-	}
 	$result = ec_cross_site_rest_request_http(
 		'shop',
 		'POST',

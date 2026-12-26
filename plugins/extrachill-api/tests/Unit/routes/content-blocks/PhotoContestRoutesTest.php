@@ -121,10 +121,6 @@ class PhotoContestRoutesTest extends WP_UnitTestCase {
 
 	/** Missing tokens are rejected before metering; token-free votes still work. */
 	public function test_submit_requires_turnstile_but_votes_do_not() {
-		if ( ! function_exists( 'ec_turnstile_permission_callback' ) ) {
-			$this->markTestSkipped( 'The network Turnstile primitive is not loaded.' );
-		}
-
 		wp_set_current_user( 0 );
 		remove_filter( 'extrachill_bypass_turnstile_verification', '__return_true' );
 		$request = $this->submit_request();
@@ -160,8 +156,8 @@ class PhotoContestRoutesTest extends WP_UnitTestCase {
 
 	/** Contest moderators skip Turnstile and the public-write budget. */
 	public function test_moderator_submit_skips_turnstile_and_rate_limit() {
-		if ( ! function_exists( 'ec_turnstile_permission_callback' ) || ! function_exists( 'extrachill_content_blocks_photo_contest_can_moderate' ) ) {
-			$this->markTestSkipped( 'Turnstile primitive or content-blocks moderation check not loaded.' );
+		if ( ! function_exists( 'extrachill_content_blocks_photo_contest_can_moderate' ) ) {
+			$this->markTestSkipped( 'The content-blocks moderation check is not loaded.' );
 		}
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );

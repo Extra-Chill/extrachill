@@ -276,7 +276,7 @@ function extrachill_api_rest_ability_route_site( $route ) {
 		return 'artist';
 	}
 
-	$site = function_exists( 'ec_get_route_site_affinity' ) ? ec_get_route_site_affinity( $route ) : null;
+	$site = ec_get_route_site_affinity( $route );
 	return $site ? $site : 'main';
 }
 
@@ -438,35 +438,6 @@ function extrachill_api_rest_ability_contract_exceptions( array $contract ) {
 add_filter( 'extrachill_api_rest_ability_adapter_contract', 'extrachill_api_rest_ability_contract_exceptions' );
 
 /**
- * Resolve the configured site key for the active runtime without switching blogs.
- *
- * @param array $manifest Adapter manifest for the audit matrix.
- * @return string|null Site key when the runtime is represented.
- */
-function extrachill_api_rest_ability_current_site( array $manifest = array() ) {
-	if ( function_exists( 'extrachill_get_current_site_key' ) ) {
-		return extrachill_get_current_site_key();
-	}
-
-	$sites = array( 'main' );
-	foreach ( $manifest as $adapter ) {
-		$site = $adapter['contract']['site'] ?? null;
-		if ( is_string( $site ) && '' !== $site ) {
-			$sites[] = $site;
-		}
-	}
-
-	$current_blog_id = get_current_blog_id();
-	foreach ( array_unique( $sites ) as $site ) {
-		if ( (int) ec_get_blog_id( $site ) === (int) $current_blog_id ) {
-			return $site;
-		}
-	}
-
-	return null;
-}
-
-/**
  * Discover ability-backed callbacks from this repository's registered routes.
  *
  * The convention is a literal ability name in the callback that executes it.
@@ -541,7 +512,7 @@ function extrachill_api_rest_ability_adapter_manifest( $routes = null ) {
 function extrachill_api_rest_ability_adapter_audit( $routes = null, $site = null ) {
 	$report       = array();
 	$manifest     = extrachill_api_rest_ability_adapter_manifest( $routes );
-	$current_site = extrachill_api_rest_ability_current_site( $manifest );
+	$current_site = extrachill_get_current_site_key();
 	$audit_site   = null === $site ? $current_site : $site;
 
 	if ( ! is_string( $audit_site ) || '' === $audit_site || $audit_site !== $current_site ) {

@@ -38,7 +38,7 @@ final class OutboundClickIdentityTest extends TestCase {
 		$source = $this->get_route_source();
 
 		$this->assertStringContainsString(
-			"\$visitor_id = function_exists( 'extrachill_analytics_read_visitor_id' )",
+			'$visitor_id = extrachill_analytics_read_visitor_id();',
 			$source
 		);
 		$this->assertStringContainsString(

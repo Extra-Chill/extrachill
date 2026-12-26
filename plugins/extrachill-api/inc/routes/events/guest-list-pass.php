@@ -61,10 +61,6 @@ function extrachill_api_register_guest_list_pass_route() {
  * @return true|WP_Error
  */
 function extrachill_api_guest_list_pass_permission( WP_REST_Request $request ) {
-	if ( ! function_exists( 'ec_turnstile_check_request' ) ) {
-		return new WP_Error( 'guest_list_security_unavailable', __( 'Security verification is unavailable.', 'extrachill-api' ), array( 'status' => 503 ) );
-	}
-
 	$turnstile = ec_turnstile_check_request( $request );
 	if ( is_wp_error( $turnstile ) ) {
 		return $turnstile;

@@ -24,7 +24,7 @@ add_action( 'extrachill_api_register_routes', 'extrachill_api_register_auth_oaut
 
 /** The handoff only runs on the canonical login origin over TLS. */
 function extrachill_api_auth_oauth_challenge_available(): bool {
-	return function_exists( 'ec_oauth_web_origin_available' ) && ec_oauth_web_origin_available();
+	return ec_oauth_web_origin_available();
 }
 
 /**
@@ -44,15 +44,6 @@ function extrachill_api_auth_oauth_web_response( ?array $data, int $status, stri
 	return $response;
 }
 
-/** Error when extrachill-users is not loaded. */
-function extrachill_api_auth_oauth_web_dependency_missing(): WP_Error {
-	return new WP_Error(
-		'extrachill_dependency_missing',
-		'Sign-in is not available.',
-		array( 'status' => 500 )
-	);
-}
-
 /**
  * Return the pending 2FA challenge only to a same-origin browser request.
  *
@@ -67,10 +58,6 @@ function extrachill_api_auth_oauth_challenge( WP_REST_Request $request ): WP_RES
 	$origin = 'https://' . $home['host'] . ( isset( $home['port'] ) && 443 !== $home['port'] ? ':' . $home['port'] : '' );
 	if ( $request->get_header( 'origin' ) !== $origin ) {
 		return extrachill_api_auth_oauth_web_response( null, 403 );
-	}
-
-	if ( ! function_exists( 'ec_oauth_web_read_challenge' ) ) {
-		return extrachill_api_auth_oauth_web_response( null, 404 );
 	}
 
 	$data = ec_oauth_web_read_challenge();

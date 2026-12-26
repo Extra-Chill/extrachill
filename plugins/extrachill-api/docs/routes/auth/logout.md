@@ -41,7 +41,7 @@ Revoke user session tokens and end authentication for a specific device.
 **Error Responses**:
 - `400` - Invalid device_id format (not a valid UUID v4)
 - `401` - User not logged in
-- `500` - Dependency or token revocation service unavailable
+- `500` - Token revocation service unavailable
 
 **Implementation Details**:
 - Validates device_id as UUID v4 format

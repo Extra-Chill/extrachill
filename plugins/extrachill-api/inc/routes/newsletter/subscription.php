@@ -34,14 +34,6 @@ function extrachill_api_register_newsletter_subscription_route() {
 			return true;
 		}
 
-		if ( ! function_exists( 'ec_turnstile_check_request' ) ) {
-			return new WP_Error(
-				'turnstile_missing',
-				__( 'Security verification unavailable.', 'extrachill-api' ),
-				array( 'status' => 500 )
-			);
-		}
-
 		return ec_turnstile_check_request( $request );
 	};
 

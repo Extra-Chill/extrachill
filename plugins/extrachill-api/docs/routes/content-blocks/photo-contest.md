@@ -4,7 +4,7 @@ Paths are relative to `/wp-json/extrachill/v1`. Source: `inc/routes/content-bloc
 
 ## POST /content-blocks/photo-contest/submit
 
-**Permission:** contest moderators admitted by `extrachill_content_blocks_photo_contest_can_moderate` bypass public admission. Others use Turnstile when its wrapper is available, then `extrachill_api_content_blocks_photo_contest_submit_permission` (shared per-client write budget, default 20/minute).
+**Permission:** contest moderators admitted by `extrachill_content_blocks_photo_contest_can_moderate` bypass public admission. Others use Turnstile, then `extrachill_api_content_blocks_photo_contest_submit_permission` (shared per-client write budget, default 20/minute).
 
 **Parameters:** common IDs; required `display_name` string; optional `email` (email string, maximum 254 characters; required for public entrants by the ability), `instagram`, `website` (honeypot; keep empty), `turnstile_response`. Submit multipart `photo` file; it is passed unchanged from file parameters. Empty email is omitted, allowing moderator entries.
 

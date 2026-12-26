@@ -32,5 +32,5 @@ if ( ! defined( 'ABSPATH' ) ) {
 function extrachill_api_analytics_reports_permission_check() {
 	return current_user_can( 'manage_network_options' )
 		|| current_user_can( 'manage_options' )
-		|| ( function_exists( 'ec_is_team_member' ) && ec_is_team_member() );
+		|| ec_is_team_member();
 }

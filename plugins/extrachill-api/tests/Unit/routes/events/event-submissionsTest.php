@@ -191,6 +191,22 @@ class Event_SubmissionsTest extends WP_UnitTestCase {
 		$this->assertSame( 'missing_fields', $response->get_error_code() );
 	}
 
+	/** A submission refused before the ability runs is recorded by the real Analytics writer. */
+	public function test_early_rejection_is_recorded_as_an_analytics_event() {
+		$count   = array( 'event_type' => 'event_submission_result' );
+		$before  = extrachill_count_analytics_events( $count );
+		$handler = array( 'callback' => 'extrachill_api_handle_event_submission' );
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/event-submissions' );
+		$error   = new WP_Error( 'turnstile_missing_token', 'Complete the check.', array( 'status' => 400 ) );
+
+		$this->assertSame( $error, extrachill_api_track_event_submission_rejection( $error, $handler, $request ) );
+		$this->assertSame( $before + 1, extrachill_count_analytics_events( $count ) );
+
+		// The ability records its own outcomes, so its errors are not counted twice.
+		extrachill_api_track_event_submission_rejection( new WP_Error( 'missing_fields' ), $handler, $request );
+		$this->assertSame( $before + 1, extrachill_count_analytics_events( $count ) );
+	}
+
 	/** Controlled ability callback. */
 	public function execute_submission( array $input ) {
 		$this->ability_inputs[] = $input;

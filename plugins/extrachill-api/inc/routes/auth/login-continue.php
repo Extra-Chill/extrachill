@@ -57,14 +57,6 @@ function extrachill_api_register_auth_login_continue_route() {
  * @return WP_REST_Response|WP_Error
  */
 function extrachill_api_auth_login_continue_handler( WP_REST_Request $request ) {
-	if ( ! function_exists( 'extrachill_users_continue_login_with_tokens' ) || ! function_exists( 'extrachill_users_is_uuid_v4' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'extrachill-users is required for token authentication.',
-			array( 'status' => 500 )
-		);
-	}
-
 	$continuation_token = trim( (string) $request->get_param( 'continuation_token' ) );
 	$device_id          = trim( (string) $request->get_param( 'device_id' ) );
 	$challenge_response = $request->get_param( 'challenge_response' );

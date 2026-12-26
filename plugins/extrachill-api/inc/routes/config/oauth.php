@@ -37,11 +37,8 @@ function extrachill_api_register_config_oauth_route() {
  * @return WP_REST_Response
  */
 function extrachill_api_config_oauth_handler() {
-	$google_enabled = function_exists( 'ec_is_google_oauth_configured' )
-		&& ec_is_google_oauth_configured();
-
-	$apple_enabled = function_exists( 'ec_is_apple_oauth_configured' )
-		&& ec_is_apple_oauth_configured();
+	$google_enabled = ec_is_google_oauth_configured();
+	$apple_enabled  = ec_is_apple_oauth_configured();
 
 	$response = array(
 		'google' => array(

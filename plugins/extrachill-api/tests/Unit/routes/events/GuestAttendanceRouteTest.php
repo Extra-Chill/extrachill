@@ -199,9 +199,6 @@ class GuestAttendanceRouteTest extends WP_UnitTestCase {
 
 	/** A missing Turnstile token is refused before the ability runs. */
 	public function test_permission_requires_turnstile() {
-		if ( ! function_exists( 'ec_turnstile_check_request' ) ) {
-			$this->markTestSkipped( 'extrachill-network Turnstile helpers are not loaded.' );
-		}
 		if ( defined( 'WP_ENVIRONMENT_TYPE' ) && 'local' === WP_ENVIRONMENT_TYPE ) {
 			$this->markTestSkipped( 'Turnstile is bypassed in local environments.' );
 		}

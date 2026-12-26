@@ -125,7 +125,7 @@ function extrachill_api_get_team_members( $request ) {
 	$formatted_users = array();
 	foreach ( $users as $user ) {
 		$user_id = (int) $user->ID;
-		$tier    = function_exists( 'ec_users_get_team_tier' ) ? ec_users_get_team_tier( $user_id ) : 'none';
+		$tier    = ec_users_get_team_tier( $user_id );
 
 		$formatted_users[] = array(
 			'ID'             => $user_id,

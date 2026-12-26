@@ -89,16 +89,6 @@ Requires `manage_network_options` capability (Super Admin only).
 }
 ```
 
-### 500 Dependency Missing
-
-```json
-{
-    "code": "dependency_missing",
-    "message": "Extra Chill SEO plugin audit functions not available.",
-    "data": { "status": 500 }
-}
-```
-
 ## Related Endpoints
 
 - [GET /seo/audit/status](status.md) - Get current audit results

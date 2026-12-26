@@ -34,9 +34,7 @@ add_filter( 'rest_request_after_callbacks', 'extrachill_api_content_blocks_photo
 
 /** Register the photo contest submit, entries, entry QR, and vote adapters. */
 function extrachill_api_register_content_blocks_photo_contest_routes() {
-	$public_submit_permission = function_exists( 'ec_turnstile_permission_callback' )
-		? ec_turnstile_permission_callback( 'extrachill_api_content_blocks_photo_contest_submit_permission' )
-		: 'extrachill_api_content_blocks_photo_contest_submit_permission';
+	$public_submit_permission = ec_turnstile_permission_callback( 'extrachill_api_content_blocks_photo_contest_submit_permission' );
 
 	// Contest moderators (logged in, nonce-authenticated) add entries on
 	// someone's behalf: no Turnstile or public-write budget. The ability
@@ -579,7 +577,7 @@ function extrachill_api_content_blocks_photo_contest_attempt_event( $route, $res
  * @return mixed Unchanged response.
  */
 function extrachill_api_content_blocks_photo_contest_track_attempt( $response, $handler, $request ) {
-	if ( ! function_exists( 'extrachill_track_analytics_event' ) || ! $request instanceof WP_REST_Request ) {
+	if ( ! $request instanceof WP_REST_Request ) {
 		return $response;
 	}
 

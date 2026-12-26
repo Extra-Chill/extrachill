@@ -98,7 +98,6 @@ function extrachill_api_booking_attachment_has_verified_internal_user() {
 
 	return $user_id > 0
 		&& get_current_user_id() === $user_id
-		&& function_exists( 'ec_cross_site_verify_signature' )
 		&& ec_cross_site_verify_signature( $user_id, $timestamp, $signature );
 }
 
@@ -300,7 +299,7 @@ function extrachill_api_record_booking_attachment_delivery( array $delivery, $ou
 	if ( extrachill_api_record_booking_attachment_delivery_locally( $input ) ) {
 		return true;
 	}
-	if ( ! function_exists( 'ec_cross_site_rest_request_http' ) || get_current_user_id() < 1 ) {
+	if ( get_current_user_id() < 1 ) {
 		return false;
 	}
 	$result = ec_cross_site_rest_request_http(

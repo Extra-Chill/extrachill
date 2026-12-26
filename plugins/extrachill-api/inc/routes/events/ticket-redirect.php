@@ -163,16 +163,14 @@ function extrachill_api_ticket_redirect_bot_gate( WP_REST_Request $request ) {
 /**
  * Check one host against the Extra Chill network's own domains.
  *
- * Exact match or subdomain of a registered network domain. Falls back to
- * the current site's own host when extrachill-network is unavailable (e.g.
- * an isolated test/dev runtime).
+ * Exact match or subdomain of a registered network domain.
  *
  * @param string $host Candidate host, already lowercased where relevant.
  * @return bool
  */
 function extrachill_api_ticket_redirect_host_is_network( $host ) {
 	$host = strtolower( rtrim( $host, '.' ) );
-	foreach ( extrachill_api_ticket_redirect_network_hosts() as $network_host ) {
+	foreach ( array_keys( ec_get_domain_map() ) as $network_host ) {
 		$network_host = strtolower( rtrim( (string) $network_host, '.' ) );
 		if ( '' === $network_host ) {
 			continue;
@@ -183,20 +181,6 @@ function extrachill_api_ticket_redirect_host_is_network( $host ) {
 	}
 
 	return false;
-}
-
-/**
- * Return the network's registered domains, with a single-site fallback.
- *
- * @return string[]
- */
-function extrachill_api_ticket_redirect_network_hosts() {
-	if ( function_exists( 'ec_get_domain_map' ) ) {
-		return array_keys( ec_get_domain_map() );
-	}
-
-	$host = wp_parse_url( home_url(), PHP_URL_HOST );
-	return is_string( $host ) && '' !== $host ? array( $host ) : array();
 }
 
 /**

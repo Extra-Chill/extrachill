@@ -142,7 +142,7 @@ function extrachill_api_artist_roster_invite_handler( WP_REST_Request $request )
 		);
 	}
 
-	if ( ! function_exists( 'ec_can_manage_artist' ) || ! ec_can_manage_artist( get_current_user_id(), $artist_id ) ) {
+	if ( ! ec_can_manage_artist( get_current_user_id(), $artist_id ) ) {
 		return new WP_Error(
 			'permission_denied',
 			__( 'You do not have permission to manage members for this artist.', 'extrachill-api' ),
@@ -227,7 +227,7 @@ function extrachill_api_artist_roster_remove_member_handler( WP_REST_Request $re
 		);
 	}
 
-	if ( ! function_exists( 'ec_can_manage_artist' ) || ! ec_can_manage_artist( get_current_user_id(), $artist_id ) ) {
+	if ( ! ec_can_manage_artist( get_current_user_id(), $artist_id ) ) {
 		return new WP_Error(
 			'permission_denied',
 			__( 'You do not have permission to manage members for this artist.', 'extrachill-api' ),
@@ -237,7 +237,7 @@ function extrachill_api_artist_roster_remove_member_handler( WP_REST_Request $re
 
 	// A profile manager without finance access cannot remove one who has it
 	// (extrachill#2672): money decisions stay with finance-capable members.
-	if ( function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( (int) $user_id, (int) $artist_id ) && ! ec_can_manage_artist_finances( get_current_user_id(), (int) $artist_id ) ) {
+	if ( ec_can_manage_artist_finances( (int) $user_id, (int) $artist_id ) && ! ec_can_manage_artist_finances( get_current_user_id(), (int) $artist_id ) ) {
 		return new WP_Error(
 			'permission_denied',
 			__( 'Only a manager with finance access can remove a manager who has it.', 'extrachill-api' ),
@@ -290,7 +290,7 @@ function extrachill_api_artist_roster_cancel_invite_handler( WP_REST_Request $re
 		);
 	}
 
-	if ( ! function_exists( 'ec_can_manage_artist' ) || ! ec_can_manage_artist( get_current_user_id(), $artist_id ) ) {
+	if ( ! ec_can_manage_artist( get_current_user_id(), $artist_id ) ) {
 		return new WP_Error(
 			'permission_denied',
 			__( 'You do not have permission to manage members for this artist.', 'extrachill-api' ),
