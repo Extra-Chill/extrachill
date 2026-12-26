@@ -993,77 +993,52 @@ final class ArtistTermBindingTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( $pair['profile_id'], (int) ec_get_artist_profile_id( $pair['term_id'] ) );
 	}
 
-	public function test_backfill_creates_missing_terms_after_previous_migration(): void {
-		$this->ec_require_mysql_advisory_locks();
+	public function test_repeated_sync_keeps_the_term_it_created(): void {
 		$profile_id = $this->create_artist_profile( 'Previously Unbound Band' );
-		update_option( 'extrachill_artist_platform_term_binding_integrity_backfill', '2.0.0' );
 
-		ec_backfill_artist_term_bindings();
+		$term_id = ec_sync_artist_profile_term_binding( $profile_id );
 
-		$term_id = (int) $this->profile_meta_value( $profile_id, '_artist_term_id' );
+		$this->assertIsInt( $term_id );
 		$this->assertGreaterThan( 0, $term_id );
-		$this->assertSame( $profile_id, (int) $this->term_meta_value( $term_id, '_artist_profile_id' ) );
-		$this->assertSame( '3.0.0', get_option( 'extrachill_artist_platform_term_binding_integrity_backfill' ) );
-		ec_backfill_artist_term_bindings();
 		$this->assertSame( $term_id, (int) $this->profile_meta_value( $profile_id, '_artist_term_id' ) );
+		$this->assertSame( $profile_id, (int) $this->term_meta_value( $term_id, '_artist_profile_id' ) );
+		$this->assertSame( $term_id, ec_sync_artist_profile_term_binding( $profile_id ) );
 	}
 
-	public function test_backfill_reports_empty_title_without_blocking_completion(): void {
-		$this->ec_require_mysql_advisory_locks();
+	public function test_sync_rejects_a_profile_with_an_empty_title(): void {
 		$profile_id = $this->create_artist_profile( 'Invalid Band' );
+		switch_to_blog( $this->artist_blog_id() );
 		$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_title' => '' ), array( 'ID' => $profile_id ) );
 		clean_post_cache( $profile_id );
-		$valid_id = $this->create_artist_profile( 'Valid Band' );
-		update_option( 'extrachill_artist_platform_term_binding_integrity_backfill', '2.0.0' );
+		restore_current_blog();
 
-		ec_backfill_artist_term_bindings();
+		$result = ec_sync_artist_profile_term_binding( $profile_id );
 
-		$this->assertSame( '3.0.0', get_option( 'extrachill_artist_platform_term_binding_integrity_backfill' ) );
-		$this->assertSame(
-			array( $profile_id => 'invalid_artist_identity' ),
-			get_option( 'extrachill_artist_platform_term_binding_integrity_backfill_failures' )
-		);
-		$this->assertGreaterThan( 0, (int) $this->profile_meta_value( $valid_id, '_artist_term_id' ) );
-		$this->assertFalse( get_option( 'extrachill_artist_platform_term_binding_integrity_backfill_retry_after' ) );
-		ec_backfill_artist_term_bindings();
-		$this->assertSame( array( $profile_id => 'invalid_artist_identity' ), get_option( 'extrachill_artist_platform_term_binding_integrity_backfill_failures' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_artist_identity', $result->get_error_code() );
+		$this->assertSame( '', $this->profile_meta_value( $profile_id, '_artist_term_id' ) );
 	}
 
-	public function test_backfill_failure_does_not_mark_migration_complete(): void {
-		$this->ec_require_mysql_advisory_locks();
+	public function test_sync_succeeds_on_retry_after_term_creation_fails(): void {
 		$profile_id = $this->create_artist_profile( 'Retry Binding Band' );
-		update_option( 'extrachill_artist_platform_term_binding_integrity_backfill', '2.0.0' );
-		$fail = static function () {
+		$fail       = static function () {
 			return new WP_Error( 'forced_term_failure', 'Term creation failed.' );
 		};
 		add_filter( 'pre_insert_term', $fail );
 		try {
-			ec_backfill_artist_term_bindings();
-			$this->assertSame( '2.0.0', get_option( 'extrachill_artist_platform_term_binding_integrity_backfill' ) );
+			$result = ec_sync_artist_profile_term_binding( $profile_id );
 		} finally {
 			remove_filter( 'pre_insert_term', $fail );
 		}
-		$retry_key = 'extrachill_artist_platform_term_binding_integrity_backfill_retry_after';
-		$this->assertGreaterThan( time(), (int) get_option( $retry_key ) );
-		ec_backfill_artist_term_bindings();
+		$this->assertWPError( $result );
+		$this->assertSame( 'artist_term_creation_failed', $result->get_error_code() );
+		$this->assertTrue( $result->get_error_data()['retryable'] );
 		$this->assertSame( '', $this->profile_meta_value( $profile_id, '_artist_term_id' ) );
-		$this->assertSame( '2.0.0', get_option( 'extrachill_artist_platform_term_binding_integrity_backfill' ) );
-		update_option( $retry_key, time() - 1 );
-		ec_backfill_artist_term_bindings();
-		$this->assertFalse( get_option( $retry_key ) );
-		$this->assertGreaterThan( 0, (int) $this->profile_meta_value( $profile_id, '_artist_term_id' ) );
-		$this->assertSame( '3.0.0', get_option( 'extrachill_artist_platform_term_binding_integrity_backfill' ) );
-	}
 
-	public function test_integrity_backfill_uses_a_new_migration_key_on_upgraded_sites(): void {
-		$this->ec_require_mysql_advisory_locks();
-		$pair = $this->seed_pair( 'the-band' );
-		update_option( 'extrachill_artist_platform_term_binding_backfill', '1.0.0' );
+		$term_id = ec_sync_artist_profile_term_binding( $profile_id );
 
-		ec_backfill_artist_term_bindings();
-
-		$this->assertSame( $pair['term_id'], (int) $this->profile_meta_value( $pair['profile_id'], '_artist_term_id' ) );
-		$this->assertSame( $pair['profile_id'], (int) $this->term_meta_value( $pair['term_id'], '_artist_profile_id' ) );
-		$this->assertSame( '3.0.0', get_option( 'extrachill_artist_platform_term_binding_integrity_backfill' ) );
+		$this->assertIsInt( $term_id );
+		$this->assertSame( $term_id, (int) $this->profile_meta_value( $profile_id, '_artist_term_id' ) );
+		$this->assertSame( $profile_id, (int) $this->term_meta_value( $term_id, '_artist_profile_id' ) );
 	}
 }
