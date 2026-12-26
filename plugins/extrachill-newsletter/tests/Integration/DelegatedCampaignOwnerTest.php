@@ -410,6 +410,28 @@ final class DelegatedCampaignOwnerTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->newsletter_ids() );
 	}
 
+	public function test_owner_route_answers_unsigned_and_malformed_handoffs(): void {
+		$answer = function ( string $token ): array {
+			$response = $this->answer_owner_dispatch(
+				array(
+					'headers' => array( 'Host' => wp_parse_url( ec_get_site_url( 'newsletter' ), PHP_URL_HOST ) ),
+					'body'    => (string) wp_json_encode( array( 'token' => $token ) ),
+				)
+			);
+			return array( $response['response']['code'], json_decode( $response['body'], true )['code'] );
+		};
+		$claims = array(
+			'input'         => $this->input,
+			'operation_ref' => 'not-an-operation',
+		);
+
+		wp_set_current_user( 0 );
+		$this->assertSame( array( 401, 'rest_forbidden' ), $answer( 'untrusted' ) );
+		$this->assertSame( array( 401, 'rest_forbidden' ), $answer( extrachill_sign( 'another.purpose', $claims, 60 ) ) );
+		$this->assertSame( array( 403, 'newsletter_campaign_forbidden' ), $answer( extrachill_sign( EXTRACHILL_NEWSLETTER_EXECUTE_PURPOSE, $claims, 60 ) ) );
+		$this->assertSame( array(), $this->newsletter_ids() );
+	}
+
 	public function test_lost_owner_response_is_not_safe_to_retry(): void {
 		$this->owner_dispatch_response = new WP_Error( 'http_request_failed', 'Connection reset.' );
 		$this->assertSame( 'newsletter_campaign_reconciliation_required', $this->execute()['error_code'] );

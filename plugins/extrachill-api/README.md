@@ -60,7 +60,7 @@ The plugin ships route files under `inc/routes/` (loaded recursively) and regist
 ### Block Generators (3)
 - `POST /blog/band-name` - AI band name generation
 - `POST /blog/rapper-name` - AI rapper name generation
-- `POST /blog/ai-adventure` - AI adventure story generation
+- `POST /ai-adventure` - One AI adventure turn (only where extrachill-ai-adventure is active)
 
 ### Image Voting (2)
 - `GET /blog/image-voting/vote-count/{post_id}/{instance_id}` - Get vote counts
@@ -271,6 +271,8 @@ extrachill-api/
         │   ├── socials.php
         │   ├── subscribe.php
         │   └── subscribers.php
+        ├── ai-adventure/
+        │   └── gameplay.php
         ├── auth/
         │   ├── browser-handoff.php
         │   ├── google.php
@@ -280,7 +282,6 @@ extrachill-api/
         │   ├── refresh.php
         │   └── register.php
         ├── blog/
-        │   ├── ai-adventure.php
         │   ├── band-name.php
         │   ├── image-voting.php
         │   ├── image-voting-vote.php
@@ -304,6 +305,7 @@ extrachill-api/
         │   └── upload.php
         ├── newsletter/
         │   ├── campaign.php
+        │   ├── delegated-campaign.php
         │   └── subscription.php
         ├── seo/
         │   ├── audit.php

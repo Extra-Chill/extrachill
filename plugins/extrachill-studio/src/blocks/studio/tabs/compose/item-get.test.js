@@ -9,12 +9,17 @@ const source = fs.readFileSync(
 	path.resolve( __dirname, '../../../../../inc/compose/rest.php' ),
 	'utf8'
 );
-const routeStart = source.indexOf(
-	"'/' . EC_STUDIO_COMPOSE_ROUTE . '/posts/(?P<id>\\d+)'"
+const routes = fs.readFileSync(
+	path.resolve(
+		__dirname,
+		'../../../../../../extrachill-api/inc/routes/studio/compose.php'
+	),
+	'utf8'
 );
-const route = source.slice(
+const routeStart = routes.indexOf( "'/studio/compose/posts/(?P<id>\\d+)'" );
+const route = routes.slice(
 	routeStart,
-	source.indexOf( 'register_rest_route(', routeStart + 1 )
+	routes.indexOf( 'register_rest_route(', routeStart + 1 )
 );
 const handlerStart = source.indexOf( 'function ec_studio_compose_get_post' );
 const handler = source.slice(

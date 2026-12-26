@@ -57,7 +57,7 @@ The response contains an array of generated band names tailored to the input cri
 
 ## Related Endpoints
 - `POST /blog/rapper-name` - Generate rapper names instead
-- `POST /blog/ai-adventure` - Generate adventure story segments
+- `POST /ai-adventure` - Generate adventure story segments
 
 ## Usage Examples
 

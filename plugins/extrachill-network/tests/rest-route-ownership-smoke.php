@@ -26,14 +26,7 @@ final class Rest_Route_Ownership {
 
 	/** Files that may call register_rest_route(), with their exact call count and the reason. */
 	private const ALLOWED = array(
-		// Permanent.
-		'plugins/extrachill-network/inc/core/frontend-path-resolver.php'         => array( 1, 'Internal cross-site transport that extrachill-api itself depends on.' ),
-		// Moving to extrachill-api.
-		'plugins/extrachill-ai-adventure/extrachill-ai-adventure.php'            => array( 1, 'To be moved under #2764.' ),
-		'plugins/extrachill-newsletter/inc/core/delegated-campaign-dispatch.php' => array( 1, 'To be moved under #2764.' ),
-		'plugins/extrachill-studio/inc/compose/rest.php'                         => array( 5, 'To be moved under #2764.' ),
-		'plugins/extrachill-studio/inc/transcription/callback.php'               => array( 1, 'To be moved under #2764.' ),
-		'plugins/extrachill-studio/inc/transcription/persist.php'                => array( 1, 'To be moved under #2764.' ),
+		'plugins/extrachill-network/inc/core/frontend-path-resolver.php' => array( 1, 'Internal cross-site transport that extrachill-api itself depends on.' ),
 	);
 
 	/** Return the line of each call, ignoring comments, strings, declarations and methods. */

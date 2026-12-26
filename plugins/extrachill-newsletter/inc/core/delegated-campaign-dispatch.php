@@ -2,6 +2,9 @@
 /**
  * Private handoff from an authorized delegated task to Newsletter's runtime.
  *
+ * extrachill-api registers the route on the Newsletter site
+ * (inc/routes/newsletter/delegated-campaign.php).
+ *
  * @package ExtraChillNewsletter
  */
 
@@ -11,7 +14,6 @@ const EXTRACHILL_NEWSLETTER_EXECUTE_ROUTE   = '/extrachill/v1/newsletter/interna
 const EXTRACHILL_NEWSLETTER_EXECUTE_PURPOSE = 'newsletter.delegated-campaign.execute';
 
 add_filter( 'ec_cross_site_use_http_loopback', 'extrachill_newsletter_force_owner_bootstrap', 10, 4 );
-add_action( 'rest_api_init', 'extrachill_newsletter_register_delegated_campaign_route' );
 
 /** Force a fresh owner bootstrap, even when Newsletter is loaded on the worker. */
 function extrachill_newsletter_force_owner_bootstrap( bool $use_http, string $site, string $method, string $path ): bool {
@@ -38,23 +40,6 @@ function extrachill_newsletter_dispatch_delegated_campaign( array $input, string
 
 	// A lost response is not evidence of failure before effects. Do not mark it safe to retry.
 	return $validated ?? extrachill_newsletter_delegated_campaign_result( 'failed', null, null, 'newsletter_campaign_reconciliation_required' );
-}
-
-/** Register the private endpoint on the Newsletter site only. */
-function extrachill_newsletter_register_delegated_campaign_route(): void {
-	if ( ! is_newsletter_site() ) {
-		return;
-	}
-
-	register_rest_route(
-		'extrachill/v1',
-		'/newsletter/internal/delegated-campaign',
-		array(
-			'methods'             => 'POST',
-			'permission_callback' => static fn( WP_REST_Request $request ): bool => null !== extrachill_newsletter_delegated_dispatch_claims( $request ),
-			'callback'            => 'extrachill_newsletter_receive_delegated_campaign',
-		)
-	);
 }
 
 /** Verify the short-lived handoff and accept only its signed input. */

@@ -39,12 +39,16 @@ Paths in this reference use the `/wp-json/extrachill/v1` namespace. Route-level 
 ### Content and operations
 
 - [Studio review article](blog/studio-review.md)
+- [Studio Compose](studio/compose.md)
+- [Studio transcription results](studio/transcription.md)
+- [AI Adventure gameplay](ai-adventure/gameplay.md)
 - [Content-block generators and image voting](content-blocks/generators-and-image-voting.md)
 - [Photo contest](content-blocks/photo-contest.md)
 - [Analytics reports](analytics/reports.md)
 - [Bridge impressions](analytics/impression.md)
 - [Apple authentication](auth/apple.md)
 - [Newsletter management](newsletter/management.md)
+- [Newsletter delegated campaign handoff](newsletter/delegated-campaign.md)
 - [Admin artist relationships](admin/artist-relationships.md)
 - [Giveaway execution and scheduling](giveaway/giveaway.md)
 - [Instagram media resolution](instagram/resolve.md)
