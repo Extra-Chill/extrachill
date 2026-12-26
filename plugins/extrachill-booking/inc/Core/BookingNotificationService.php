@@ -500,9 +500,7 @@ class BookingNotificationService {
 		if ( $this->delivery ) {
 			return call_user_func( $this->delivery, $recipient_ids, $payload, $payload['producer'], $idempotency_key );
 		}
-		return function_exists( 'ec_users_notify_with_receipts' )
-			? ec_users_notify_with_receipts( $recipient_ids, $payload )
-			: new \WP_Error( 'booking_notification_receipts_unavailable', __( 'Idempotent notification receipts are unavailable.', 'extrachill-booking' ) );
+		return ec_users_notify_with_receipts( $recipient_ids, $payload );
 	}
 
 	/** Persist dependency failures and poison a request after a bounded attempt count. */
@@ -582,7 +580,7 @@ class BookingNotificationService {
 		if ( 0 < $actor && get_userdata( $actor ) ) {
 			return $actor;
 		}
-		$actor = function_exists( 'ec_get_network_bot_user_id' ) ? absint( ec_get_network_bot_user_id() ) : 0;
+		$actor = absint( ec_get_network_bot_user_id() );
 		return 0 < $actor && get_userdata( $actor ) ? $actor : 0;
 	}
 

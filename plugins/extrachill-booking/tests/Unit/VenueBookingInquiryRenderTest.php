@@ -98,6 +98,24 @@ final class VenueBookingInquiryRenderTest extends WP_UnitTestCase {
 		$this->assertTrue( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE );
 	}
 
+	/** Without Turnstile keys the form cannot be submitted, so the visitor is told on every site. */
+	public function test_missing_turnstile_keys_show_the_contact_notice(): void {
+		$notice = 'Security challenge unavailable. Please contact the venue directly.';
+		foreach ( array( self::EVENTS_BLOG_ID, self::MAIN_BLOG_ID ) as $blog_id ) {
+			delete_site_option( 'ec_turnstile_site_key' );
+			delete_site_option( 'ec_turnstile_secret_key' );
+			$output = $this->render_on( $blog_id, array( 'venueId' => $this->venue_id ) );
+			$this->assertMatchesRegularExpression( '/<div data-booking-turnstile>\s*' . preg_quote( $notice, '/' ) . '\s*<\/div>/', $output );
+			$this->assertStringNotContainsString( 'cf-turnstile', $output );
+
+			update_site_option( 'ec_turnstile_site_key', 'site-key' );
+			update_site_option( 'ec_turnstile_secret_key', 'secret-key' );
+			$output = $this->render_on( $blog_id, array( 'venueId' => $this->venue_id ) );
+			$this->assertStringNotContainsString( $notice, $output );
+			$this->assertMatchesRegularExpression( '/<div data-booking-turnstile>\s*<div(?=[^>]* data-sitekey="site-key")(?=[^>]* data-appearance="always")(?=[^>]* class="cf-turnstile")[^>]*><\/div>\s*<\/div>/', $output );
+		}
+	}
+
 	/** Multiple blocks expose distinct region labels and caller-selected levels. */
 	public function test_render_uses_unique_heading_ids_and_caller_heading_level(): void {
 		$first  = $this->render_on( self::MAIN_BLOG_ID, array( 'venueId' => $this->venue_id ) );

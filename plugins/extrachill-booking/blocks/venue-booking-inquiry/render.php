@@ -32,9 +32,7 @@ if ( ! defined( 'DONOTCACHEPAGE' ) ) {
 	define( 'DONOTCACHEPAGE', true );
 }
 nocache_headers();
-if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
-	ec_enqueue_turnstile_script();
-}
+ec_enqueue_turnstile_script();
 
 $public_config = array(
 	'instanceId'           => $instance,
@@ -77,9 +75,11 @@ $wrapper_attributes = get_block_wrapper_attributes( $wrapper_extra );
 	<script type="application/json"><?php echo $json; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON_HEX flags make the script payload inert. ?></script>
 	<div data-booking-turnstile>
 		<?php
-		if ( function_exists( 'ec_render_turnstile_widget' ) ) {
-			echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'always' ) ) );
+		$turnstile_widget = ec_render_turnstile_widget( array( 'data-appearance' => 'always' ) );
+		if ( '' !== $turnstile_widget ) {
+			echo wp_kses_post( $turnstile_widget );
 		} else {
+			// Turnstile has no keys, so the form cannot be submitted.
 			esc_html_e( 'Security challenge unavailable. Please contact the venue directly.', 'extrachill-booking' );
 		}
 		?>

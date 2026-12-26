@@ -190,7 +190,7 @@ class BookingCommunicationService {
 					array(
 						'request_hash'    => $hash,
 						'booking_version' => (int) $booking['version'],
-						'mail_site_id'    => function_exists( 'extrachill_mail_site_id' ) ? extrachill_mail_site_id() : get_current_blog_id(),
+						'mail_site_id'    => extrachill_mail_site_id(),
 					)
 				),
 			)
@@ -280,7 +280,7 @@ class BookingCommunicationService {
 						'request_hash'       => hash( 'sha256', $key . "\0" . $request['subject'] . "\0" . $request['body'] ),
 						'booking_version'    => (int) $booking['version'],
 						'source_activity_id' => $source_activity_id,
-						'mail_site_id'       => function_exists( 'extrachill_mail_site_id' ) ? extrachill_mail_site_id() : get_current_blog_id(),
+						'mail_site_id'       => extrachill_mail_site_id(),
 					)
 				),
 			)
@@ -517,7 +517,7 @@ class BookingCommunicationService {
 		$send    = static fn() => $ability ? $ability->execute( $input ) : new \WP_Error( 'booking_email_ability_unavailable' );
 		// Data Machine requires an issuer, but automatic mail has no user and
 		// venue members may not send site mail themselves, so send as the platform.
-		$result = function_exists( 'extrachill_mail_run_as_system' ) ? extrachill_mail_run_as_system( $send ) : $send();
+		$result = extrachill_mail_run_as_system( $send );
 		if ( ! is_wp_error( $result ) ) {
 			return $result;
 		}
