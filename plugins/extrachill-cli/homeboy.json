@@ -47,6 +47,12 @@
             "slug": "extrachill-cache",
             "pluginFile": "extrachill-cache/inc/cache-store.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-seo/inc/core",
+            "slug": "extrachill-seo-redirects",
+            "pluginFile": "extrachill-seo-redirects/redirects-db.php",
+            "activate": false
           }
         ],
         "standalone_php_test_paths": [

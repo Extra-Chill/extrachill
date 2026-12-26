@@ -38,7 +38,7 @@ class WarmCommand {
 		WP_CLI::log( 'Warming badge count caches for ' . home_url() . '...' );
 
 		$start   = microtime( true );
-		$warmed  = $this->call_dependency( 'ec_badge_warmer_run' );
+		$warmed  = ec_badge_warmer_run();
 		$elapsed = round( microtime( true ) - $start, 2 );
 
 		if ( empty( $warmed ) ) {
@@ -116,15 +116,5 @@ class WarmCommand {
 		} else {
 			WP_CLI::log( 'No badge counts configured for this site.' );
 		}
-	}
-
-	/** Invoke the badge warmer supplied by the network runtime. */
-	private function call_dependency( $callback ) {
-		if ( ! is_callable( $callback ) ) {
-			WP_CLI::error( 'Badge count warmer not available. Is extrachill-multisite active?' );
-			return array();
-		}
-
-		return $callback();
 	}
 }

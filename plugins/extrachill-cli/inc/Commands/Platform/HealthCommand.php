@@ -606,7 +606,7 @@ class HealthCommand {
 			return $ability ? $ability->execute( array() ) : null;
 		}
 
-		if ( $events_blog_id <= 0 || ! function_exists( 'ec_cross_site_rest_request' ) ) {
+		if ( $events_blog_id <= 0 ) {
 			return null;
 		}
 
@@ -616,17 +616,12 @@ class HealthCommand {
 	/**
 	 * Resolve the events site blog ID.
 	 *
-	 * Falls back to the bootstrap site when the network site map is absent;
-	 * the digest ability is only registered where extrachill-events runs.
+	 * The digest ability is only registered where extrachill-events runs.
 	 *
 	 * @return int
 	 */
 	private function get_events_blog_id() {
-		if ( function_exists( 'ec_get_blog_id' ) ) {
-			return (int) ec_get_blog_id( 'events' );
-		}
-
-		return (int) get_current_blog_id();
+		return (int) ec_get_blog_id( 'events' );
 	}
 
 	/**

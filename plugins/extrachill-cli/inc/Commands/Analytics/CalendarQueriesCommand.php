@@ -54,10 +54,6 @@ class CalendarQueriesCommand {
 	 * @when after_wp_load
 	 */
 	public function __invoke( $args, $assoc_args ) {
-		if ( ! function_exists( 'extrachill_analytics_calendar_query_report' ) ) {
-			WP_CLI::error( 'Calendar query reporting is unavailable. Is extrachill-analytics active and up to date?' );
-		}
-
 		$result = extrachill_analytics_calendar_query_report(
 			(int) $assoc_args['days'],
 			$this->get_site_filter( $assoc_args ),

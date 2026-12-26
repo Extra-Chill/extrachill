@@ -300,9 +300,6 @@ class TeamClaimsCommand {
 	 * @return mixed|\WP_Error
 	 */
 	private function run( string $type, string $action, array $input ) {
-		if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-			WP_CLI::error( 'extrachill-network is required (ec_cross_site_rest_request not found).' );
-		}
 		if ( get_current_user_id() <= 0 ) {
 			WP_CLI::error( 'Claim review runs as a user holding review_team_claims. Pass --user=<reviewer>.' );
 		}

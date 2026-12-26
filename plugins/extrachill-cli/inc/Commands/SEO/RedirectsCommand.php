@@ -13,6 +13,12 @@ namespace ExtraChill\CLI\Commands\SEO;
 use WP_CLI;
 use WP_CLI\Utils;
 
+use function ExtraChill\SEO\Core\extrachill_seo_add_redirect;
+use function ExtraChill\SEO\Core\extrachill_seo_count_redirects;
+use function ExtraChill\SEO\Core\extrachill_seo_delete_redirect;
+use function ExtraChill\SEO\Core\extrachill_seo_get_redirect_by_url;
+use function ExtraChill\SEO\Core\extrachill_seo_get_redirects;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -78,10 +84,7 @@ class RedirectsCommand {
 	 * @subcommand list
 	 */
 	public function list_rules( $args, $assoc_args ) {
-		$this->ensure_seo();
-
-		$rules = $this->call_dependency(
-			'ExtraChill\\SEO\\Core\\extrachill_seo_get_redirects',
+		$rules = extrachill_seo_get_redirects(
 			array(
 				'search'  => $assoc_args['search'] ?? '',
 				'active'  => (int) ( $assoc_args['active'] ?? -1 ),
@@ -91,8 +94,7 @@ class RedirectsCommand {
 			)
 		);
 
-		$total = $this->call_dependency(
-			'ExtraChill\\SEO\\Core\\extrachill_seo_count_redirects',
+		$total = extrachill_seo_count_redirects(
 			array(
 				'search' => $assoc_args['search'] ?? '',
 				'active' => (int) ( $assoc_args['active'] ?? -1 ),
@@ -196,9 +198,6 @@ class RedirectsCommand {
 	 * @subcommand stats
 	 */
 	public function stats( $args, $assoc_args ) {
-		$this->ensure_seo();
-		$this->ensure_analytics();
-
 		if ( ! function_exists( 'wp_get_ability' ) ) {
 			WP_CLI::error( 'Abilities API not available (requires WordPress 6.9+).' );
 		}
@@ -302,14 +301,12 @@ class RedirectsCommand {
 	 * @subcommand add
 	 */
 	public function add( $args, $assoc_args ) {
-		$this->ensure_seo();
-
 		$from = $args[0];
 		$to   = $args[1];
 		$code = (int) ( $assoc_args['code'] ?? 301 );
 		$note = $assoc_args['note'] ?? '';
 
-		$id = $this->call_dependency( 'ExtraChill\\SEO\\Core\\extrachill_seo_add_redirect', $from, $to, $code, $note, 'cli' );
+		$id = extrachill_seo_add_redirect( $from, $to, $code, $note, 'cli' );
 
 		if ( false === $id ) {
 			WP_CLI::error( sprintf( 'Failed — a redirect rule may already exist for %s', $from ) );
@@ -333,10 +330,8 @@ class RedirectsCommand {
 	 * @subcommand remove
 	 */
 	public function remove( $args ) {
-		$this->ensure_seo();
-
 		$id      = (int) $args[0];
-		$deleted = $this->call_dependency( 'ExtraChill\\SEO\\Core\\extrachill_seo_delete_redirect', $id );
+		$deleted = extrachill_seo_delete_redirect( $id );
 
 		if ( ! $deleted ) {
 			WP_CLI::error( sprintf( 'Redirect #%d not found.', $id ) );
@@ -361,10 +356,10 @@ class RedirectsCommand {
 	 */
 	public function test( $args, $assoc_args ) {
 		unset( $assoc_args );
-		$this->ensure_seo();
 
-		$url  = $args[0];
-		$rule = $this->call_dependency( 'ExtraChill\\SEO\\Core\\extrachill_seo_get_redirect_by_url', $url );
+		$url = $args[0];
+		/** @var \stdClass|null $rule A row of the redirects table. */
+		$rule = extrachill_seo_get_redirect_by_url( $url );
 
 		if ( ! $rule ) {
 			WP_CLI::log( sprintf( 'No redirect rule matches: %s', $url ) );
@@ -442,8 +437,6 @@ class RedirectsCommand {
 	 * @subcommand opportunities
 	 */
 	public function opportunities( $args, $assoc_args ) {
-		$this->ensure_seo();
-
 		if ( ! function_exists( 'wp_get_ability' ) ) {
 			WP_CLI::error( 'Abilities API unavailable (requires WordPress 6.9+).' );
 		}
@@ -521,8 +514,7 @@ class RedirectsCommand {
 				'' === $opp['scope'] ? '' : ', scope ' . $opp['scope']
 			);
 
-			$id = $this->call_dependency(
-				'ExtraChill\\SEO\\Core\\extrachill_seo_add_redirect',
+			$id = extrachill_seo_add_redirect(
 				$opp['legacy_url'],
 				$opp['destination'],
 				301,
@@ -619,9 +611,6 @@ class RedirectsCommand {
 	 * @subcommand import
 	 */
 	public function import( $args, $assoc_args ) {
-		$this->ensure_seo();
-		$this->ensure_analytics();
-
 		global $wpdb;
 
 		$days     = (int) ( $assoc_args['days'] ?? 30 );
@@ -630,7 +619,7 @@ class RedirectsCommand {
 		$dry_run  = Utils\get_flag_value( $assoc_args, 'dry-run', false );
 		$fuzzy    = Utils\get_flag_value( $assoc_args, 'fuzzy', false );
 
-		$table     = $this->call_dependency( 'extrachill_analytics_events_table' );
+		$table     = extrachill_analytics_events_table();
 		$date_from = gmdate( 'Y-m-d H:i:s', (int) strtotime( "-{$days} days" ) );
 
 		// Get top 404 URLs.
@@ -732,7 +721,7 @@ class RedirectsCommand {
 			$from_path = untrailingslashit( $from_path );
 
 			// Check if redirect already exists.
-			$existing = $this->call_dependency( 'ExtraChill\\SEO\\Core\\extrachill_seo_get_redirect_by_url', $from_path );
+			$existing = extrachill_seo_get_redirect_by_url( $from_path );
 			if ( $existing ) {
 				++$skipped_exists;
 				continue;
@@ -756,7 +745,7 @@ class RedirectsCommand {
 
 			if ( ! $dry_run ) {
 				$note = sprintf( 'Auto-imported from 404 data (%d hits, post #%d, match: %s)', $row->hits, $post_id, $match_method );
-				$id   = $this->call_dependency( 'ExtraChill\\SEO\\Core\\extrachill_seo_add_redirect', $from_path, $permalink, 301, $note, 'cli-import' );
+				$id   = extrachill_seo_add_redirect( $from_path, (string) $permalink, 301, $note, 'cli-import' );
 				if ( $id ) {
 					++$created;
 				}
@@ -1212,39 +1201,5 @@ class RedirectsCommand {
 			)
 		);
 		return ! empty( $posts ) ? $posts[0] : false;
-	}
-
-	/**
-	 * Ensure extrachill-seo redirect functions are available.
-	 */
-	private function ensure_seo() {
-		if ( ! function_exists( 'ExtraChill\SEO\Core\extrachill_seo_get_redirects' ) ) {
-			WP_CLI::error( 'extrachill-seo plugin is not active or redirect functions not loaded.' );
-		}
-	}
-
-	/**
-	 * Ensure extrachill-analytics is available.
-	 */
-	private function ensure_analytics() {
-		if ( ! function_exists( 'extrachill_get_analytics_events' ) ) {
-			WP_CLI::error( 'extrachill-analytics plugin is not active. Required for import command.' );
-		}
-	}
-
-	/**
-	 * Invoke a function supplied by an owner plugin.
-	 *
-	 * @param string $callback Function name.
-	 * @param mixed  ...$args Function arguments.
-	 * @return mixed
-	 */
-	private function call_dependency( $callback, ...$args ) {
-		if ( ! is_callable( $callback ) ) {
-			WP_CLI::error( sprintf( 'Required function %s is not available.', $callback ) );
-			return null;
-		}
-
-		return $callback( ...$args );
 	}
 }

@@ -80,10 +80,6 @@ class MigratePostCommand {
 	 * @when after_wp_load
 	 */
 	public function migrate_post( $args, $assoc_args ) {
-		if ( ! function_exists( 'ec_migrate_post' ) ) {
-			WP_CLI::error( 'ec_migrate_post() not available. Ensure extrachill-multisite is network-activated.' );
-		}
-
 		$post_id = absint( $args[0] ?? 0 );
 		if ( ! $post_id ) {
 			WP_CLI::error( 'A positive post ID is required.' );
@@ -109,8 +105,7 @@ class MigratePostCommand {
 		$dry_run       = ! empty( $assoc_args['dry-run'] );
 		$delete_source = ! empty( $assoc_args['delete-source'] );
 
-		$result = $this->call_dependency(
-			'ec_migrate_post',
+		$result = ec_migrate_post(
 			$source_blog_id,
 			$post_id,
 			$dest_blog_id,
@@ -123,6 +118,7 @@ class MigratePostCommand {
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
+			return;
 		}
 
 		// Porcelain: only the new post ID (empty string on dry-run).
@@ -223,15 +219,5 @@ class MigratePostCommand {
 				)
 			);
 		}
-	}
-
-	/** Invoke a migration function supplied by the network runtime. */
-	private function call_dependency( $callback, ...$args ) {
-		if ( ! is_callable( $callback ) ) {
-			WP_CLI::error( 'Post migration API is not available.' );
-			return null;
-		}
-
-		return $callback( ...$args );
 	}
 }

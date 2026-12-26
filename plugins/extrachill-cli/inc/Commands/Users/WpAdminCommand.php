@@ -27,9 +27,6 @@ class WpAdminCommand {
 	 * @param string[] $args Positional arguments.
 	 */
 	public function __invoke( $args ) {
-		if ( ! function_exists( 'ec_grant_wp_admin' ) ) {
-			WP_CLI::error( 'extrachill-users is required.' );
-		}
 		$action = $args[0];
 		if ( ! in_array( $action, array( 'grant', 'revoke', 'list' ), true ) ) {
 			WP_CLI::error( 'Expected grant, revoke, or list.' );

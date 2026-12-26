@@ -1,13 +1,18 @@
 # The events/venues/artists operator adapters call extrachill-events services
 # and the extrachill-network genre resolver, which load on the owner site.
 # The users wp-admin adapter calls the extrachill-users grant API.
-# The calendar queries command uses the guarded analytics report API.
+# The avatar snapshot and team sweep commands call extrachill-users services.
+# The calendar queries and redirects commands use the analytics report API and events table.
+# The migrate-post and cache warm commands call extrachill-network services.
+# The newsletter command calls extrachill-newsletter ability callbacks.
+# The redirects command calls the extrachill-seo redirect store.
 # Claim review calls owner-site abilities through the network cross-site REST helper.
 # Artist resolution applies confirmed suggestions through the Artist Platform helper.
 # Artist links uses the guarded term readers from data-machine-events.
 parameters:
 	scanFiles:
 		- ../extrachill-analytics/inc/core/calendar-query-report.php
+		- ../extrachill-analytics/inc/database/events-db.php
 		- ../extrachill-artist-platform/inc/abilities/handlers/resolve-artist-platforms.php
 		- ../extrachill-events/inc/core/genre-sync.php
 		- ../extrachill-events/inc/core/ArtistGenreClassifier.php
@@ -23,7 +28,15 @@ parameters:
 		- ../extrachill-events/inc/core/VenueRequalifier.php
 		- ../extrachill-events/inc/core/VenueTierClassifier.php
 		- ../extrachill-events/tests/phpstan-external-stubs.php
+		- ../extrachill-network/inc/cache/badge-count-warmer.php
+		- ../extrachill-network/inc/core/blog-ids.php
+		- ../extrachill-network/inc/core/cross-site-content-migration.php
 		- ../extrachill-network/inc/core/cross-site-rest.php
 		- ../extrachill-network/inc/taxonomy/genre.php
+		- ../extrachill-newsletter/inc/core/abilities/campaign-management.php
+		- ../extrachill-newsletter/inc/core/abilities/settings.php
+		- ../extrachill-newsletter/inc/core/abilities/stats.php
+		- ../extrachill-seo/inc/core/redirects-db.php
+		- ../extrachill-users/inc/avatar-snapshot.php
 		- ../extrachill-users/inc/team-members/lifecycle.php
 		- ../extrachill-users/inc/wp-admin-permissions.php
