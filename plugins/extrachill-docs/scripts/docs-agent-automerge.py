@@ -15,8 +15,9 @@ pass. Otherwise it stays open with one comment naming the gates that held it.
    MAX_DELETIONS.
 4. Checks: every REQUIRED_CHECKS check run is green on the head commit.
 5. Mergeable: the PR does not conflict with main.
-6. Claims: a second agent found every changed factual claim supported by source
-   or live-facts.md (docs-agent-claims.py). It runs only on PRs that pass gates
+6. Claims: a second agent compared every changed factual claim with source and
+   live-facts.md (docs-agent-claims.py) and found none contradicted, and none
+   unconfirmed on an added line. It runs only on PRs that pass gates
    1-5, once per head commit. The outcome is a "Docs claims" check run on that
    commit; without one the PR waits.
 
@@ -240,14 +241,18 @@ def apply_claims(result, check_runs, sha):
 
 
 def claims_check_run(sha, outcome):
-    """The check run that stores a claim outcome on a commit."""
+    """The check run that stores a claim outcome on a commit.
+
+    Reasons start with "- ", which gate_claims() reads back. Notes do not hold the PR, so they start with "* ".
+    """
     lines, size = [], 0
-    for index, reason in enumerate(outcome["reasons"]):
-        size += len(reason) + 3
+    entries = [f"- {reason}" for reason in outcome["reasons"]] + [f"* not holding: {note}" for note in outcome["notes"]]
+    for index, entry in enumerate(entries):
+        size += len(entry) + 1
         if size > MAX_CLAIMS_CHARS:
-            lines.append(f"- {len(outcome['reasons']) - index} more; see the workflow log")
+            lines.append(f"{entry[:2]}{len(entries) - index} more; see the workflow log")
             break
-        lines.append(f"- {reason}")
+        lines.append(entry)
     return {
         "name": CLAIMS_CHECK, "head_sha": sha, "external_id": claims_id(sha), "status": "completed",
         "conclusion": "success" if outcome["ok"] else "failure",

@@ -71,23 +71,44 @@ Method:
    wrong before you accept it.
 4. Call submit_verdicts once every changed line is accounted for.
 
+Judge each claim by what a reader would do or expect in ordinary use, not by whether an exception
+exists somewhere in the code.
+
 Verdicts for `added` lines:
-- supported: the cited source or live fact shows the claim is true.
-- contradicted: the cited source or live fact shows it is false.
+- supported: the cited source or live fact shows the claim is true in ordinary use.
+- contradicted: the cited source or live fact shows that a reader following the text would take a
+  wrong step, miss a needed one, or be wrong about cost, access, privacy, data loss or an API
+  contract. Examples: the steps skip a screen or a required confirmation; developer docs give one
+  fixed value for a field that can hold others.
 - unconfirmed: you found no proof either way. Never guess.
+
+A rare failure or unusual setup alone is not a contradiction: mark the claim supported and note the
+exception in `explanation`, for example "a confirmation email is sent" when only a mail provider
+failure stops it. Do the same for a small wording difference that misleads nobody, such as a quoted
+message without the reader's name that the screen adds. An exception that ordinary readers meet
+still counts.
 
 Verdicts for `removed` lines, about the removal:
 - supported: the cited source or live fact shows the removed text was wrong or is out of date, or it
-  is still true and the new text still says it.
-- contradicted: the removed text is still true, and the new text no longer says it.
+  is still true and the article still says it, or it is still true but no reader needs it to finish a
+  task or make a decision, such as where on the page a note appears. Say which in `explanation`.
+- contradicted: the removed text is still true, the article no longer says it, and a reader needs it
+  to finish a task or make a decision. Examples: an error an API still returns; the list of tabs or
+  options a reader still chooses from.
 - unconfirmed: you cannot tell whether it is still true.
 
 Evidence is a repository path and a line number in the files your tools show, on the line that proves
 the point. Supported and contradicted need at least one. Help articles and other files in a docs/
 directory are not evidence. For a live fact, cite its line in {LIVE_FACTS}.
 
+General advice and opinion are not factual claims: "check your spam folder", "wait a moment and try
+again", "most shows need only one type". Do not report them as claims. A statement of what the product
+does, costs, requires or allows is a factual claim, even when it is worded as advice.
+
 `line` is the number shown in the diff for that change. List a changed line in `no_claim_lines` only if
-it states no fact at all, such as a bare heading. `explanation` is one short sentence."""
+it states no fact at all, such as a bare heading or a line of only general advice or opinion. When a
+line also holds factual claims, report those and leave the advice out. `explanation` is one short
+sentence."""
 
 
 class ClaimError(Exception):
@@ -322,18 +343,20 @@ def describe(path, entry, root):
 
 
 def outcome(snapshot, result, root):
-    """Judge a result. Returns None when it belongs to another commit, else {ok, title, reasons, verdicts}.
+    """Judge a result. Returns None when it belongs to another commit, else {ok, title, reasons, notes, verdicts}.
 
-    Only complete, well-formed, all-supported results are ok. reasons lists contradicted
-    claims first, then unconfirmed ones, then articles whose check failed.
+    Only complete, well-formed results are ok, and only without a contradicted claim or an
+    unconfirmed one on an added line. reasons lists contradicted claims first, then those
+    unconfirmed ones, then articles whose check failed. notes lists unconfirmed claims on
+    removed lines, which are reported but do not hold the PR.
     """
     if isinstance(result, dict) and "sha" in result and result["sha"] != snapshot["sha"]:
         return None
     if not isinstance(result, dict) or set(result) != {"sha", "articles"} or not isinstance(result["articles"], dict):
         reason = "claim check: it stopped before giving a result" if result is None else \
             "claim check: the output does not have the expected shape"
-        return {"ok": False, "title": "No usable result", "reasons": [reason], "verdicts": []}
-    failures, found = [], {verdict: [] for verdict in VERDICTS}
+        return {"ok": False, "title": "No usable result", "reasons": [reason], "notes": [], "verdicts": []}
+    failures, notes, found = [], [], {verdict: [] for verdict in VERDICTS}
     if not snapshot["files"]:
         failures.append("claim check: the PR has no articles to check")
     for item in snapshot["files"]:
@@ -354,13 +377,17 @@ def outcome(snapshot, result, root):
             failures.append(f"claim check failed for {inert(path)}: {inert(error)}")
             continue
         for entry in submission["claims"]:
-            found[entry["verdict"]].append(describe(path, entry, root))
+            line = describe(path, entry, root)
+            found[entry["verdict"]].append(line)
+            if entry["verdict"] == "unconfirmed" and entry["change"] == "removed":
+                notes.append(line)
     counts = ", ".join(f"{len(found[verdict])} {verdict}" for verdict in VERDICTS)
-    title = f"Claims: {counts}" + (f"; {len(failures)} not checked" if failures else "")
-    reasons = found["contradicted"] + found["unconfirmed"] + failures
+    title = f"Claims: {counts}" + (f"; {len(notes)} unconfirmed on removed text, not holding" if notes else "") \
+        + (f"; {len(failures)} not checked" if failures else "")
+    reasons = found["contradicted"] + [line for line in found["unconfirmed"] if line not in notes] + failures
     if reasons:
         reasons.insert(0, f"claim check: {title}")
-    return {"ok": not reasons, "title": title, "reasons": reasons,
+    return {"ok": not reasons, "title": title, "reasons": reasons, "notes": notes,
             "verdicts": [line for verdict in VERDICTS for line in found[verdict]]}
 
 
