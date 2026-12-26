@@ -472,14 +472,10 @@ function extrachill_analytics_search_demand_report( array $rows, array $deps ): 
  * Default suggestion source: the canonical extrachill-search matcher.
  *
  * @param string $term Normalized term.
- * @return array Ranked suggestions, empty when extrachill-search is unavailable.
+ * @return array Ranked suggestions.
  */
 function extrachill_analytics_search_demand_suggestions( string $term ): array {
-	if ( ! function_exists( 'extrachill_search_term_suggestions' ) ) {
-		return array();
-	}
-	$suggestions = extrachill_search_term_suggestions( $term );
-	return is_array( $suggestions ) ? $suggestions : array();
+	return extrachill_search_term_suggestions( $term );
 }
 
 /**
@@ -529,12 +525,12 @@ function extrachill_analytics_search_demand_upcoming_locations(): ?array {
 		// State and region searches include events tagged only with a child city.
 		'rollup'   => true,
 	);
-	$events_id    = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
+	$events_id    = (int) ec_get_blog_id( 'events' );
 	$is_local     = ! is_multisite() || get_current_blog_id() === $events_id;
 
 	if ( $is_local && function_exists( 'wp_has_ability' ) && wp_has_ability( $ability_name ) ) {
 		$result = wp_get_ability( $ability_name )->execute( $query );
-	} elseif ( $events_id > 0 && function_exists( 'ec_cross_site_rest_request' ) ) {
+	} elseif ( $events_id > 0 ) {
 		// Switching DB context alone does not load per-site plugins. The
 		// Network dispatcher retries missing-runtime errors on the events host.
 		$result = ec_cross_site_rest_request( 'events', 'GET', '/events/upcoming-counts', array( 'query' => $query ) );

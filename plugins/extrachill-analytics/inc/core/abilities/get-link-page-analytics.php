@@ -61,7 +61,7 @@ function extrachill_analytics_register_get_link_page_analytics_ability(): void {
 /** Check the same owner authority used by other Link Page operations. */
 function extrachill_analytics_can_read_link_page_analytics( $input ): bool {
 	$link_page_id = (int) ( $input['link_page_id'] ?? 0 );
-	return is_user_logged_in() && $link_page_id > 0 && function_exists( 'ec_prepare_link_page_operation' )
+	return is_user_logged_in() && $link_page_id > 0
 		&& ! is_wp_error( ec_prepare_link_page_operation( $link_page_id, 'read-analytics' ) );
 }
 

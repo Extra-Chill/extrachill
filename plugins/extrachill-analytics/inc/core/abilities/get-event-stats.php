@@ -105,9 +105,9 @@ function extrachill_analytics_ability_get_event_stats( array $input ) {
 	if ( ! $system && ( ! $user_id || '' !== $email || ! empty( $input['event_lifetime'] ) ) ) {
 		return $denied;
 	}
-	$staff = $system || is_super_admin( $user_id ) || ( function_exists( 'ec_is_team_member' ) && ec_is_team_member( $user_id ) );
+	$staff = $system || is_super_admin( $user_id ) || ec_is_team_member( $user_id );
 
-	$events_blog = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 7;
+	$events_blog = (int) ec_get_blog_id( 'events' );
 	if ( ! is_multisite() || $events_blog < 1 || ! get_site( $events_blog ) ) {
 		return new WP_Error( 'event_stats_unavailable', __( 'The Events site is unavailable.', 'extrachill-analytics' ), array( 'status' => 503 ) );
 	}
@@ -222,9 +222,8 @@ function extrachill_analytics_event_stats_owns_venue( int $user_id, int $venue_i
  * @return bool
  */
 function extrachill_analytics_event_stats_owns_artist( int $user_id, int $term_id ): bool {
-	$identity = function_exists( 'ec_get_artist_identity' ) ? ec_get_artist_identity( array( 'term_id' => $term_id ) ) : null;
-	return ! empty( $identity['binding_valid'] ) && function_exists( 'ec_get_artists_for_user' )
-		&& in_array( (int) $identity['profile_id'], ec_get_artists_for_user( $user_id ), true );
+	$identity = ec_get_artist_identity( array( 'term_id' => $term_id ) );
+	return ! empty( $identity['binding_valid'] ) && in_array( (int) $identity['profile_id'], ec_get_artists_for_user( $user_id ), true );
 }
 
 /**
@@ -248,7 +247,7 @@ function extrachill_analytics_event_stats_owns_post( int $user_id, int $event_id
 		}
 	}
 
-	if ( ! function_exists( 'ec_get_artists_for_user' ) || ! function_exists( 'ec_get_artist_identity' ) || ! function_exists( 'extrachill_events_resolve_artist_term' ) ) {
+	if ( ! function_exists( 'extrachill_events_resolve_artist_term' ) ) {
 		return false;
 	}
 	$artists = wp_get_post_terms( $event_id, 'artist', array( 'fields' => 'ids' ) );

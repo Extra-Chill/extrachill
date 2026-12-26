@@ -76,7 +76,7 @@ function extrachill_analytics_signup_paths( string $source, string $method, stri
 	$path   = 'web' === $source ? 'web/' . ( '' === $method ? 'unknown' : $method ) : $source;
 	$funnel = $path;
 	if ( 'web' === $source ) {
-		$artist = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'artist' ) : 0;
+		$artist = (int) ec_get_blog_id( 'artist' );
 		if ( 'artist' === $method || 'artist.extrachill.com' === wp_parse_url( $url, PHP_URL_HOST ) || ( $artist > 0 && $blog_id === $artist ) || ( $user_id && '1' === get_user_meta( $user_id, 'onboarding_from_join', true ) ) ) {
 			$funnel = 'web/artist';
 		}

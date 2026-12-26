@@ -9,8 +9,9 @@ class LinkPageAnalyticsStorageBlogTest extends WP_UnitTestCase {
 
 	public function test_storage_tables_default_to_the_resolved_storage_blog(): void {
 		global $wpdb;
-		$blog_id = function_exists( 'ec_get_link_page_storage_blog_id' ) ? (int) ec_get_link_page_storage_blog_id() : 0;
-		$prefix  = $blog_id > 0 ? $wpdb->get_blog_prefix( $blog_id ) : $wpdb->prefix;
+		$blog_id = ec_get_link_page_storage_blog_id();
+		$this->assertGreaterThan( 0, $blog_id );
+		$prefix = $wpdb->get_blog_prefix( $blog_id );
 		$this->assertSame( $prefix . 'extrch_link_page_daily_views', extrachill_analytics_link_page_storage_views_table() );
 		$this->assertSame( $prefix . 'extrch_link_page_daily_link_clicks', extrachill_analytics_link_page_storage_clicks_table() );
 	}

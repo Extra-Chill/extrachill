@@ -7,17 +7,6 @@
 
 require_once __DIR__ . '/class-extrachill-analytics-test-case.php';
 
-if ( ! function_exists( 'ec_get_allowed_redirect_hosts' ) ) {
-	/**
-	 * Mirror extrachill-network's helper, which is not loaded in this suite.
-	 *
-	 * @return string[] Network hosts.
-	 */
-	function ec_get_allowed_redirect_hosts() {
-		return apply_filters( 'ec_allowed_redirect_hosts', array() );
-	}
-}
-
 final class NetworkClickWriteTest extends Extrachill_Analytics_TestCase {
 	public function set_up(): void {
 		parent::set_up();

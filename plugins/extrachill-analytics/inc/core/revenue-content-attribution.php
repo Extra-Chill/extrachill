@@ -133,13 +133,6 @@ function extrachill_analytics_revenue_resolve_network_paths( array $paths ) {
 			'error'   => '',
 		);
 	}
-	if ( ! function_exists( 'ec_resolve_frontend_paths' ) ) {
-		return array(
-			'success' => false,
-			'results' => array(),
-			'error'   => 'The Extra Chill Network batch path resolver is unavailable or outdated; snapshot replacement was aborted.',
-		);
-	}
 
 	$results = array();
 	$chunk   = array();

@@ -33,19 +33,13 @@ function extrachill_analytics_revenue_normalize_ad_policy( $policy ) {
 }
 
 /**
- * Read the authoritative network ad policy, degrading to unknown when absent.
+ * Read the authoritative network ad policy, degrading to unknown when incomplete.
  *
  * @param array $context Site/request context understood by the network policy.
  * @return array{site_enabled:?bool,serve_ads:?bool,reason:string}
  */
 function extrachill_analytics_revenue_get_ad_policy( array $context = array() ) {
-	if ( ! function_exists( 'extrachill_get_ad_policy' ) ) {
-		return extrachill_analytics_revenue_normalize_ad_policy( null );
-	}
-
-	$policy = extrachill_get_ad_policy( $context );
-
-	return extrachill_analytics_revenue_normalize_ad_policy( $policy );
+	return extrachill_analytics_revenue_normalize_ad_policy( extrachill_get_ad_policy( $context ) );
 }
 
 /**

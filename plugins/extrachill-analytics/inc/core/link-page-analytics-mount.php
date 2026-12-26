@@ -9,7 +9,7 @@ defined( 'ABSPATH' ) || exit;
 
 /** Enqueue the existing dashboard bundle in per-page mode. */
 function extrachill_analytics_mount_link_page_dashboard( $mount, $link_page_id ) {
-	if ( ! is_user_logged_in() || ! function_exists( 'ec_get_link_page_public_url' ) ) {
+	if ( ! is_user_logged_in() ) {
 		return $mount;
 	}
 	$bundle = 'extrachill-artist-platform/build/blocks/artist-analytics/';

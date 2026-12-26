@@ -529,11 +529,8 @@ function extrachill_analytics_enqueue_outbound_tracking() {
 	}
 
 	// Canonical Extra Chill network hosts — a click to any of these is an
-	// internal hop, not an outbound exit. Falls back to the current site host
-	// alone if the multisite helper is unavailable.
-	$network_hosts = function_exists( 'ec_get_allowed_redirect_hosts' )
-		? array_values( ec_get_allowed_redirect_hosts() )
-		: array();
+	// internal hop, not an outbound exit.
+	$network_hosts = array_values( ec_get_allowed_redirect_hosts() );
 
 	$home_host = wp_parse_url( home_url(), PHP_URL_HOST );
 	if ( is_string( $home_host ) && '' !== $home_host ) {

@@ -31,11 +31,6 @@ final class PublicWriteIntegrityTest extends Extrachill_Analytics_TestCase {
 		$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0';
 		$_SERVER['REMOTE_ADDR']     = '203.0.113.10';
 		$_COOKIE['ec_vid']          = '123e4567-e89b-42d3-a456-426614174000';
-		$GLOBALS['extrachill_analytics_test_blog_slugs'] = array(
-			1 => 'main',
-			4 => 'artist',
-			7 => 'events',
-		);
 
 		extrachill_analytics_link_page_create_table();
 	}
@@ -227,8 +222,7 @@ final class PublicWriteIntegrityTest extends Extrachill_Analytics_TestCase {
 	 * A mapped custom-domain render can submit its exact signed post tuple.
 	 */
 	public function test_mapped_custom_domain_post_view_is_accepted(): void {
-		$GLOBALS['extrachill_analytics_test_domain_map'] = array( 'extrachill.link' => 1 );
-		$_SERVER['HTTP_ORIGIN']                          = 'https://extrachill.link';
+		$_SERVER['HTTP_ORIGIN'] = 'https://extrachill.link';
 		$post_id = self::factory()->post->create(
 			array(
 				'post_name'   => 'band',
@@ -284,9 +278,8 @@ final class PublicWriteIntegrityTest extends Extrachill_Analytics_TestCase {
 	 * The unreliable cross-origin legacy adapter is explicitly rejected.
 	 */
 	public function test_legacy_mapped_domain_view_without_source_proof_is_rejected(): void {
-		$GLOBALS['extrachill_analytics_test_domain_map'] = array( 'extrachill.link' => 1 );
-		$_SERVER['HTTP_ORIGIN']                          = 'https://extrachill.link';
-		$_SERVER['HTTP_REFERER']                         = 'https://extrachill.link/';
+		$_SERVER['HTTP_ORIGIN'] = 'https://extrachill.link';
+		$_SERVER['HTTP_REFERER'] = 'https://extrachill.link/';
 
 		$result = extrachill_analytics_ability_track_page_view( array( 'post_id' => 42 ) );
 		$this->assertInstanceOf( WP_Error::class, $result );
@@ -353,10 +346,6 @@ final class PublicWriteIntegrityTest extends Extrachill_Analytics_TestCase {
 	 * Public event dimensions are checked and source URLs become query-free paths.
 	 */
 	public function test_public_event_normalizes_consistent_network_dimensions(): void {
-		$GLOBALS['extrachill_analytics_test_blog_slugs'] = array(
-			1 => 'main',
-			7 => 'events',
-		);
 		$result = extrachill_analytics_validate_public_event_write(
 			'bridge_impression',
 			array(

@@ -141,17 +141,6 @@ function extrachill_analytics_delivery_blog_host( $blog_id ) {
  * @return array Normalized policy evidence.
  */
 function extrachill_analytics_delivery_policy_for_context( array $context ) {
-	if ( ! function_exists( 'extrachill_get_ad_policy' ) ) {
-		return array(
-			'status'                => 'unknown',
-			'site_enabled'          => null,
-			'serve_ads'             => null,
-			'integration_available' => null,
-			'reason'                => 'policy_unavailable',
-			'drift'                 => 'unknown',
-		);
-	}
-
 	$policy = extrachill_get_ad_policy( $context );
 	if ( ! array_key_exists( 'site_enabled', $policy ) || ! array_key_exists( 'serve_ads', $policy ) ) {
 		return array(

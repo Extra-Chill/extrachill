@@ -127,7 +127,7 @@ function extrachill_analytics_get_account_journey( array $input ) {
 	$source   = sanitize_key( $registration['source'] ?? get_user_meta( $user->ID, 'registration_source', true ) );
 	$method   = sanitize_key( $registration['method'] ?? get_user_meta( $user->ID, 'registration_method', true ) );
 	$url      = (string) ( $anchor->source_url ?? get_user_meta( $user->ID, 'registration_page', true ) );
-	$surfaces = function_exists( 'ec_get_blog_ids' ) ? array_flip( ec_get_blog_ids() ) : array();
+	$surfaces = array_flip( ec_get_blog_ids() );
 	$entry    = '' === $source ? 'unknown' : $source;
 	$paths    = extrachill_analytics_signup_paths( $entry, $method, $url, (int) ( $anchor->blog_id ?? 0 ), $user->ID );
 	$signup   = extrachill_analytics_observe_signup_events(

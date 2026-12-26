@@ -24,6 +24,24 @@ final class RevenueAdPolicyTest extends TestCase {
 		$this->assertSame( 'unknown', extrachill_analytics_revenue_policy_status( $policy ) );
 	}
 
+	/** The adapter reads the saved network policy for the requested site. */
+	public function test_policy_comes_from_the_network(): void {
+		$enabled = static fn() => array( 7 );
+		add_filter( 'pre_site_option_extrachill_ad_enabled_site_ids', $enabled );
+		try {
+			$disabled = extrachill_analytics_revenue_get_ad_policy( array( 'blog_id' => 1 ) );
+			$no_ads   = extrachill_analytics_revenue_get_ad_policy( array( 'blog_id' => 7 ) );
+		} finally {
+			remove_filter( 'pre_site_option_extrachill_ad_enabled_site_ids', $enabled );
+		}
+
+		$this->assertFalse( $disabled['site_enabled'] );
+		$this->assertSame( 'site_disabled', $disabled['reason'] );
+		$this->assertTrue( $no_ads['site_enabled'] );
+		$this->assertFalse( $no_ads['serve_ads'] );
+		$this->assertSame( 'integration_unavailable', $no_ads['reason'] );
+	}
+
 	/** Homepage and Page facts are passed as context, not policy inferred here. */
 	public function test_context_maps_known_route_facts_only(): void {
 		$home = extrachill_analytics_revenue_ad_policy_context( 1, 'https://extrachill.com/', '', 'home' );

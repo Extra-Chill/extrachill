@@ -186,15 +186,19 @@ final class LinkPageTabAnalyticsTest extends Extrachill_Analytics_TestCase {
 		$this->assertNull( extrachill_analytics_link_page_maybe_remove_tab_url_clicks(), 'The one-off does not repeat.' );
 	}
 
-	public function test_one_off_cleanup_waits_for_tab_urls_to_be_resolvable(): void {
-		remove_filter( 'extrachill_analytics_link_page_tab_urls', array( $this, 'tab_urls' ), 10 );
-		if ( function_exists( 'ec_get_link_page_tab_url' ) ) {
-			$this->markTestSkipped( 'The Link Pages runtime is loaded, so tab URLs are always resolvable.' );
-		}
+	public function test_tab_urls_come_from_the_link_pages_runtime(): void {
+		$page = self::factory()->post->create(
+			array(
+				'post_type'   => ec_link_page_post_type(),
+				'post_name'   => 'runtime-tabs',
+				'post_status' => 'publish',
+			)
+		);
+		update_post_meta( $page, '_link_page_tabs', $this->tabs( array(), self::PAGE ) );
 
-		delete_option( EXTRACHILL_ANALYTICS_LINK_PAGE_TAB_CLICK_CLEANUP_OPTION );
-		$this->assertNull( extrachill_analytics_link_page_maybe_remove_tab_url_clicks() );
-		$this->assertFalse( get_option( EXTRACHILL_ANALYTICS_LINK_PAGE_TAB_CLICK_CLEANUP_OPTION ) );
+		$base = ec_get_link_page_public_url( $page );
+		$this->assertStringEndsWith( '/runtime-tabs/', $base );
+		$this->assertSame( array( $base, $base . 'writing/' ), extrachill_analytics_link_page_tab_urls( $page ) );
 	}
 
 	/**
