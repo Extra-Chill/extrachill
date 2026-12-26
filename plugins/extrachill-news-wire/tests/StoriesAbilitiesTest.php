@@ -1,6 +1,6 @@
 <?php
 /**
- * Stories contract parity and public-only News Wire reads.
+ * Stories contract parity, recent activity, and public-only News Wire reads.
  *
  * @package ExtraChillNewsWire
  */
@@ -97,5 +97,91 @@ class StoriesAbilitiesTest extends WP_UnitTestCase {
 			$this->assert_not_found( $this->run_ability( 'extrachill/get-story', array( 'id' => $id ) ), $reason );
 		}
 		$this->assert_not_found( extrachill_get_story( array( 'id' => 0 ), ec_news_wire_post_types() ), 'zero' );
+	}
+
+	public function test_recent_activity_is_a_public_bounded_read(): void {
+		$ability = wp_get_ability( 'extrachill-news-wire/get-recent-activity' );
+		$this->assertTrue( $ability->check_permissions( array() ), 'Visitors can read it.' );
+		$this->assertTrue( $ability->get_meta()['annotations']['readonly'] );
+
+		foreach ( array( array( 'limit' => 21 ), array( 'unknown' => 1 ) ) as $input ) {
+			$refused = $ability->execute( $input );
+			$this->assertWPError( $refused );
+			$this->assertSame( 'ability_invalid_input', $refused->get_error_code() );
+		}
+
+		$envelope = $ability->get_output_schema();
+		$items    = $envelope['properties']['items'];
+		$fields   = array( 'canonical_url', 'title', 'timestamp', 'image', 'summary', 'source', 'type' );
+		$this->assertSame( array( 'schema_version', 'items' ), $envelope['required'] );
+		$this->assertFalse( $envelope['additionalProperties'] );
+		$this->assertSame( 20, $items['maxItems'] );
+		$this->assertSame( $fields, $items['items']['required'] );
+		$this->assertSame( $fields, array_keys( $items['items']['properties'] ) );
+		$this->assertFalse( $items['items']['additionalProperties'] );
+	}
+
+	public function test_recent_activity_lists_only_public_stories(): void {
+		$empty = array(
+			'schema_version' => '1',
+			'items'          => array(),
+		);
+		$this->assertSame( $empty, $this->run_ability( 'extrachill-news-wire/get-recent-activity' ) );
+
+		$this->create_post( 'post' );
+		$this->create_hidden_posts();
+		$this->assertSame( $empty, $this->run_ability( 'extrachill-news-wire/get-recent-activity', array( 'limit' => 5 ) ) );
+
+		$full  = $this->create_post(
+			'news_wire',
+			array(
+				'post_title'   => 'Lineup announced',
+				'post_excerpt' => 'Projected <em>summary</em>.',
+				'post_date'    => '2026-01-02 12:00:00',
+			)
+		);
+		$photo = wp_insert_attachment( array( 'post_mime_type' => 'image/jpeg' ), '2026/01/main-stage.jpg', $full );
+		set_post_thumbnail( $full, $photo );
+		$bare = $this->create_post(
+			'news_wire',
+			array(
+				'post_title'   => 'Headline only',
+				'post_excerpt' => '',
+				'post_content' => '',
+				'post_date'    => '2026-01-01 12:00:00',
+			)
+		);
+
+		$same = array(
+			'source' => 'extra-chill-news-wire',
+			'type'   => 'festival-wire',
+		);
+		$this->assertSame(
+			array(
+				array(
+					'canonical_url' => get_permalink( $full ),
+					'title'         => 'Lineup announced',
+					'timestamp'     => '2026-01-02T12:00:00+00:00',
+					'image'         => wp_get_attachment_url( $photo ),
+					'summary'       => 'Projected summary.',
+				) + $same,
+				array(
+					'canonical_url' => get_permalink( $bare ),
+					'title'         => 'Headline only',
+					'timestamp'     => '2026-01-01T12:00:00+00:00',
+					'image'         => null,
+					'summary'       => null,
+				) + $same,
+			),
+			$this->run_ability( 'extrachill-news-wire/get-recent-activity', array( 'limit' => 5 ) )['items']
+		);
+	}
+
+	public function test_recent_activity_never_returns_more_than_twenty_stories(): void {
+		self::factory()->post->create_many( 21, array( 'post_type' => 'news_wire' ) );
+
+		$this->assertCount( 10, $this->run_ability( 'extrachill-news-wire/get-recent-activity' )['items'] );
+		$this->assertCount( 20, $this->run_ability( 'extrachill-news-wire/get-recent-activity', array( 'limit' => 20 ) )['items'] );
+		$this->assertCount( 20, ec_news_wire_get_recent_activity( array( 'limit' => 100 ) )['items'], 'Direct calls skip the input schema.' );
 	}
 }

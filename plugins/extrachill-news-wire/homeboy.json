@@ -6,9 +6,6 @@
     "wordpress": {
       "settings": {
         "wordpress_runtime_php_version": "8.5",
-        "standalone_php_test_paths": [
-          "tests/smoke-*.php"
-        ],
         "validation_dependencies": [
           "data-machine",
           "../extrachill-network",
