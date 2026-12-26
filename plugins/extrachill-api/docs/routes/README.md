@@ -37,6 +37,7 @@ Paths in this reference use the `/wp-json/extrachill/v1` namespace. Route-level 
 
 ### Content and operations
 
+- [Studio review article](blog/studio-review.md)
 - [Content-block generators and image voting](content-blocks/generators-and-image-voting.md)
 - [Photo contest](content-blocks/photo-contest.md)
 - [Analytics reports](analytics/reports.md)
