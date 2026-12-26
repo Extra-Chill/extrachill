@@ -36,14 +36,6 @@ function extrachill_api_register_auth_browser_handoff_route() {
 }
 
 function extrachill_api_auth_browser_handoff_handler( WP_REST_Request $request ) {
-	if ( ! function_exists( 'extrachill_users_create_browser_handoff_token' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'extrachill-users is required for browser handoff.',
-			array( 'status' => 500 )
-		);
-	}
-
 	$redirect_url = trim( (string) $request->get_param( 'redirect_url' ) );
 	if ( '' === $redirect_url ) {
 		return new WP_Error( 'missing_redirect_url', 'redirect_url is required.', array( 'status' => 400 ) );

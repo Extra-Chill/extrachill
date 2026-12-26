@@ -91,22 +91,6 @@ function extrachill_api_register_auth_google_route() {
  * @return WP_REST_Response|WP_Error
  */
 function extrachill_api_auth_google_handler( WP_REST_Request $request ) {
-	if ( ! function_exists( 'ec_google_login_with_tokens' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'Google OAuth service is not available.',
-			array( 'status' => 500 )
-		);
-	}
-
-	if ( ! function_exists( 'extrachill_users_is_uuid_v4' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'extrachill-users token helpers are not available.',
-			array( 'status' => 500 )
-		);
-	}
-
 	$id_token  = (string) $request->get_param( 'id_token' );
 	$device_id = trim( (string) $request->get_param( 'device_id' ) );
 

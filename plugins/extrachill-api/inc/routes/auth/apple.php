@@ -85,23 +85,7 @@ function extrachill_api_register_auth_apple_route() {
  * @return WP_REST_Response|WP_Error
  */
 function extrachill_api_auth_apple_handler( WP_REST_Request $request ) {
-	if ( ! function_exists( 'ec_apple_login_with_tokens' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'Apple OAuth service is not available.',
-			array( 'status' => 500 )
-		);
-	}
-
-	if ( ! function_exists( 'extrachill_users_is_uuid_v4' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'extrachill-users token helpers are not available.',
-			array( 'status' => 500 )
-		);
-	}
-
-	if ( function_exists( 'ec_is_apple_oauth_configured' ) && ! ec_is_apple_oauth_configured() ) {
+	if ( ! ec_is_apple_oauth_configured() ) {
 		return new WP_Error(
 			'apple_not_configured',
 			'Apple OAuth is not configured.',

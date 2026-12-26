@@ -11,6 +11,7 @@
           { "source_type": "github", "repo": "Extra-Chill/wp-native", "slug": "wp-native-auth", "package_path": "plugins/wp-native-auth" },
           "../extrachill-network",
           "../extrachill-users",
+          "../extrachill-analytics",
           "../extrachill-link-pages",
           "../extrachill-artist-platform",
           "../extrachill-events"

@@ -81,7 +81,7 @@ pointing at the Two Factor page.
 **Error Responses**:
 - `400` - Missing credentials, invalid device_id format, or validation errors
 - `401` - Invalid username/email or password
-- `500` - Authentication service unavailable or dependency missing
+- `500` - Authentication service unavailable
 
 **Implementation Details**:
 - Validates device_id as UUID v4 format

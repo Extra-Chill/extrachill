@@ -29,14 +29,6 @@ function extrachill_api_register_auth_login_route() {
 			return true;
 		}
 
-		if ( ! function_exists( 'ec_turnstile_check_request' ) ) {
-			return new WP_Error(
-				'turnstile_missing',
-				__( 'Security verification unavailable.', 'extrachill-api' ),
-				array( 'status' => 500 )
-			);
-		}
-
 		return ec_turnstile_check_request( $request );
 	};
 
@@ -97,22 +89,6 @@ function extrachill_api_register_auth_login_route() {
  * @return WP_REST_Response|WP_Error
  */
 function extrachill_api_auth_login_handler( WP_REST_Request $request ) {
-	if ( ! function_exists( 'extrachill_users_login_with_tokens' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'extrachill-users is required for token authentication.',
-			array( 'status' => 500 )
-		);
-	}
-
-	if ( ! function_exists( 'extrachill_users_is_uuid_v4' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'extrachill-users token helpers are not available.',
-			array( 'status' => 500 )
-		);
-	}
-
 	$identifier = trim( (string) $request->get_param( 'identifier' ) );
 	$password   = (string) $request->get_param( 'password' );
 	$device_id  = trim( (string) $request->get_param( 'device_id' ) );

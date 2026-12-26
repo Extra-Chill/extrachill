@@ -111,7 +111,7 @@ function extrachill_api_impression_handler( WP_REST_Request $request ) {
 		return new WP_Error( 'unsafe_telemetry_payload', 'Telemetry text payload is not accepted.', array( 'status' => 400 ) );
 	}
 
-	$current_site = function_exists( 'ec_get_blog_slug_by_id' ) ? ec_get_blog_slug_by_id( get_current_blog_id() ) : '';
+	$current_site = ec_get_blog_slug_by_id( get_current_blog_id() );
 	if ( $source_site && $current_site && $source_site !== $current_site ) {
 		return new WP_Error( 'invalid_source_site', 'source_site does not match source_url.', array( 'status' => 400 ) );
 	}

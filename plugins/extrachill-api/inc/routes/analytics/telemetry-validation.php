@@ -163,11 +163,9 @@ function extrachill_api_is_first_party_telemetry_host( $host ) {
 		}
 	}
 
-	if ( function_exists( 'ec_get_domain_map' ) ) {
-		foreach ( ec_get_domain_map() as $domain => $blog_id ) {
-			if ( $current_blog_id === (int) $blog_id ) {
-				$allowed[] = strtolower( $domain );
-			}
+	foreach ( ec_get_domain_map() as $domain => $blog_id ) {
+		if ( $current_blog_id === (int) $blog_id ) {
+			$allowed[] = strtolower( $domain );
 		}
 	}
 

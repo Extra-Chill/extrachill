@@ -63,9 +63,6 @@ function extrachill_api_register_merch_checkout_route() {
  * @return true|WP_Error
  */
 function extrachill_api_merch_checkout_permission( WP_REST_Request $request ) {
-	if ( ! function_exists( 'ec_turnstile_check_request' ) ) {
-		return new WP_Error( 'merch_security_unavailable', 'Security verification unavailable.', array( 'status' => 503 ) );
-	}
 	$result = ec_turnstile_check_request( $request );
 	if ( is_wp_error( $result ) ) {
 		return $result;

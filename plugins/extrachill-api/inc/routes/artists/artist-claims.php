@@ -98,9 +98,6 @@ function extrachill_api_artist_claims_submit( WP_REST_Request $request ) {
 		absint( $request->get_param( 'artist_term_id' ) ),
 		trim( (string) $request->get_param( 'evidence_url' ) )
 	);
-	if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-		return new WP_Error( 'artist_claim_bridge_unavailable', __( 'Cross-site requests are unavailable.', 'extrachill-api' ), array( 'status' => 503 ) );
-	}
 	$result = ec_cross_site_rest_request( $target['site'], $target['method'], $target['path'], $target['args'] );
 	return is_wp_error( $result ) ? extrachill_api_artist_claims_error( $result ) : $result;
 }

@@ -118,22 +118,6 @@ function extrachill_api_register_auth_register_route() {
  * @return WP_REST_Response|WP_Error
  */
 function extrachill_api_auth_register_handler( WP_REST_Request $request ) {
-	if ( ! function_exists( 'extrachill_users_register_with_tokens' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'extrachill-users is required for user registration.',
-			array( 'status' => 500 )
-		);
-	}
-
-	if ( ! function_exists( 'extrachill_users_is_uuid_v4' ) ) {
-		return new WP_Error(
-			'extrachill_dependency_missing',
-			'extrachill-users token helpers are not available.',
-			array( 'status' => 500 )
-		);
-	}
-
 	$device_id = trim( (string) $request->get_param( 'device_id' ) );
 	if ( empty( $device_id ) || ! extrachill_users_is_uuid_v4( $device_id ) ) {
 		return new WP_Error(

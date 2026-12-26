@@ -125,7 +125,7 @@ Manage team tiers across the multisite network. Each assigned tier maps to a Wor
 **Integration pattern**:
 ```php
 // Check if user is a team member (via shim — recommended for forward-compat)
-$is_team = function_exists( 'ec_is_team_member' ) && ec_is_team_member( $user_id );
+$is_team = ec_is_team_member( $user_id );
 
 // Studio access is broader than active team membership.
 $can_use_studio = user_can( $user_id, 'access_studio' );

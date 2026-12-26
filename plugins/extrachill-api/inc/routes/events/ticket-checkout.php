@@ -65,8 +65,6 @@ function extrachill_api_validate_ticket_checkout_name( $value, WP_REST_Request $
 }
 
 function extrachill_api_ticket_checkout_permission( WP_REST_Request $request ) {
-	if ( ! function_exists( 'ec_turnstile_check_request' ) ) {
-		return new WP_Error( 'ticket_security_unavailable', 'Security verification unavailable.', array( 'status' => 503 ) ); }
 	$result = ec_turnstile_check_request( $request );
 	if ( is_wp_error( $result ) ) {
 		return $result; }

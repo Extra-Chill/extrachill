@@ -48,9 +48,7 @@ function extrachill_api_auth_me_handler( WP_REST_Request $request ) {
 		);
 	}
 
-	$onboarding_completed = function_exists( 'ec_is_onboarding_complete' )
-		? ec_is_onboarding_complete( $user->ID )
-		: true;
+	$onboarding_completed = ec_is_onboarding_complete( $user->ID );
 
 	$response = array(
 		'id'                   => (int) $user->ID,
@@ -58,37 +56,17 @@ function extrachill_api_auth_me_handler( WP_REST_Request $request ) {
 		'email'                => $user->user_email,
 		'display_name'         => $user->display_name,
 		'avatar_url'           => get_avatar_url( $user->ID, array( 'size' => 96 ) ),
-		'profile_url'          => function_exists( 'extrachill_get_user_profile_url' )
-			? extrachill_get_user_profile_url( $user->ID, $user->user_email )
-			: '',
+		'profile_url'          => extrachill_get_user_profile_url( $user->ID, $user->user_email ),
 		'registered'           => $user->user_registered,
 		'onboarding_completed' => $onboarding_completed,
 	);
 
-	if ( function_exists( 'ec_get_artists_for_user' ) ) {
-		$artist_ids             = ec_get_artists_for_user( $user->ID );
-		$response['artist_ids'] = array_values( array_map( 'absint', $artist_ids ) );
-	}
-
-	if ( function_exists( 'ec_get_latest_artist_for_user' ) ) {
-		$response['latest_artist_id'] = (int) ec_get_latest_artist_for_user( $user->ID );
-	}
-
-	if ( function_exists( 'ec_get_link_page_count_for_user' ) ) {
-		$response['link_page_count'] = (int) ec_get_link_page_count_for_user( $user->ID );
-	}
-
-	if ( function_exists( 'ec_can_create_artist_profiles' ) ) {
-		$response['can_create_artists'] = (bool) ec_can_create_artist_profiles( $user->ID );
-	}
-
-	if ( function_exists( 'ec_can_manage_shop' ) ) {
-		$response['can_manage_shop'] = (bool) ec_can_manage_shop( $user->ID );
-	}
-
-	if ( function_exists( 'ec_get_shop_product_count_for_user' ) ) {
-		$response['shop_product_count'] = (int) ec_get_shop_product_count_for_user( $user->ID );
-	}
+	$response['artist_ids']         = array_values( array_map( 'absint', ec_get_artists_for_user( $user->ID ) ) );
+	$response['latest_artist_id']   = (int) ec_get_latest_artist_for_user( $user->ID );
+	$response['link_page_count']    = (int) ec_get_link_page_count_for_user( $user->ID );
+	$response['can_create_artists'] = (bool) ec_can_create_artist_profiles( $user->ID );
+	$response['can_manage_shop']    = (bool) ec_can_manage_shop( $user->ID );
+	$response['shop_product_count'] = (int) ec_get_shop_product_count_for_user( $user->ID );
 
 	$response['site_urls'] = array(
 		'community' => (string) ec_get_site_url( 'community' ),

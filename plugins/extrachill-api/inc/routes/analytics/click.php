@@ -262,7 +262,7 @@ function extrachill_api_click_handler( WP_REST_Request $request ) {
 			break;
 
 		case 'bridge':
-			$current_site = function_exists( 'ec_get_blog_slug_by_id' ) ? ec_get_blog_slug_by_id( get_current_blog_id() ) : '';
+			$current_site = ec_get_blog_slug_by_id( get_current_blog_id() );
 			if ( $source_site && $current_site && $source_site !== $current_site ) {
 				return new WP_Error( 'invalid_source_site', 'source_site does not match source_url.', array( 'status' => 400 ) );
 			}
@@ -322,7 +322,7 @@ function extrachill_api_click_handler( WP_REST_Request $request ) {
 			}
 			$dest_host = $destination['host'];
 
-			$network_hosts   = function_exists( 'ec_get_allowed_redirect_hosts' ) ? ec_get_allowed_redirect_hosts() : array();
+			$network_hosts   = ec_get_allowed_redirect_hosts();
 			$network_hosts[] = $source['host'];
 			if ( extrachill_api_is_network_telemetry_host( $dest_host, $network_hosts ) ) {
 				return new WP_Error( 'invalid_outbound_destination', 'Outbound destination must be off-network.', array( 'status' => 400 ) );
@@ -340,12 +340,8 @@ function extrachill_api_click_handler( WP_REST_Request $request ) {
 			// Classify the destination once at write time so each stored row
 			// carries its category; the read ability honours the stamp and only
 			// re-classifies older/unstamped rows.
-			$category   = function_exists( 'extrachill_analytics_classify_outbound_host' )
-				? extrachill_analytics_classify_outbound_host( $dest_host )
-				: 'other';
-			$visitor_id = function_exists( 'extrachill_analytics_read_visitor_id' )
-				? extrachill_analytics_read_visitor_id()
-				: '';
+			$category   = extrachill_analytics_classify_outbound_host( $dest_host );
+			$visitor_id = extrachill_analytics_read_visitor_id();
 
 			$event_id = $ability->execute(
 				array(

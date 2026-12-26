@@ -43,7 +43,6 @@ Manage the relationship between users and artist profiles they manage. Control w
 - `401` - User not logged in
 - `403` - Cannot view other users' artists (non-admin)
 - `404` - User not found
-- `500` - Users plugin not active or required functions unavailable
 
 **Implementation Details**:
 - Uses `ec_get_artists_for_user()` to retrieve artist relationships

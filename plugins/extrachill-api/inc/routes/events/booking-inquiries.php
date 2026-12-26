@@ -262,9 +262,6 @@ function extrachill_api_booking_inquiry_permission( WP_REST_Request $request ) {
 
 /** Verify Turnstile against only the trusted affinity client address. */
 function extrachill_api_booking_check_turnstile( WP_REST_Request $request ) {
-	if ( ! function_exists( 'ec_turnstile_check_request' ) ) {
-		return new WP_Error( 'booking_security_unavailable', __( 'Security verification is unavailable.', 'extrachill-api' ), array( 'status' => 503 ) );
-	}
 	$original_remote_addr = $_SERVER['REMOTE_ADDR'] ?? null;
 	$affinity_context     = function_exists( 'extrachill_api_route_affinity_context' ) ? extrachill_api_route_affinity_context( $request ) : array();
 	$affinity_remote_addr = (string) ( $affinity_context['remote_addr'] ?? '' );
@@ -777,7 +774,7 @@ function extrachill_api_booking_affinity_file_forward( $response, $target_site, 
 	if ( is_wp_error( $body ) ) {
 		return $body;
 	}
-	$auth_headers = function_exists( 'ec_cross_site_build_auth_headers' ) ? ec_cross_site_build_auth_headers( get_current_user_id() ) : array();
+	$auth_headers = ec_cross_site_build_auth_headers( get_current_user_id() );
 	$headers      = array_merge(
 		(array) ( $args['headers'] ?? array() ),
 		$auth_headers,

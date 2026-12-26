@@ -95,14 +95,7 @@ function extrachill_api_register_team_claims_route() {
  * @return true|WP_Error
  */
 function extrachill_api_team_claims_permission() {
-	if ( function_exists( 'ec_users_team_claims_permission' ) ) {
-		return ec_users_team_claims_permission();
-	}
-	return new WP_Error(
-		'team_claims_review_unavailable',
-		__( 'Team claim review requires Extra Chill Users.', 'extrachill-api' ),
-		array( 'status' => 503 )
-	);
+	return ec_users_team_claims_permission();
 }
 
 /**
@@ -142,9 +135,6 @@ function extrachill_api_team_claims_run( WP_REST_Request $request ) {
 	);
 	if ( is_wp_error( $target ) ) {
 		return $target;
-	}
-	if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-		return new WP_Error( 'team_claims_bridge_unavailable', __( 'Cross-site requests are unavailable.', 'extrachill-api' ), array( 'status' => 503 ) );
 	}
 	return ec_cross_site_rest_request( $target['site'], $target['method'], $target['path'], $target['args'] );
 }

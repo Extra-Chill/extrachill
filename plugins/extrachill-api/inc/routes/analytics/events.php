@@ -103,17 +103,9 @@ function extrachill_api_register_analytics_events_routes() {
  * Handle events query request.
  *
  * @param WP_REST_Request $request Request object.
- * @return WP_REST_Response|WP_Error
+ * @return WP_REST_Response
  */
 function extrachill_api_analytics_events_handler( WP_REST_Request $request ) {
-	if ( ! function_exists( 'extrachill_get_analytics_events' ) ) {
-		return new WP_Error(
-			'function_missing',
-			'Analytics events function not available.',
-			array( 'status' => 500 )
-		);
-	}
-
 	$args = array(
 		'event_type' => $request->get_param( 'event_type' ),
 		'blog_id'    => $request->get_param( 'blog_id' ),
@@ -128,7 +120,7 @@ function extrachill_api_analytics_events_handler( WP_REST_Request $request ) {
 
 	// Get total count for pagination (uses same filters, excludes limit/offset).
 	$count_args = array_diff_key( $args, array_flip( array( 'limit', 'offset' ) ) );
-	$total      = function_exists( 'extrachill_count_analytics_events' ) ? extrachill_count_analytics_events( $count_args ) : count( $events );
+	$total      = extrachill_count_analytics_events( $count_args );
 
 	return rest_ensure_response(
 		array(

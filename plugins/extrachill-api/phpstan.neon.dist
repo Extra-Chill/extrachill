@@ -3,5 +3,8 @@
 parameters:
 	# The network loads the Artist site contract on every blog, so its helpers
 	# (ec_get_artist_identity()) are callable here without artist-platform.
+	# Newsletter and SEO are network-active but are not validation dependencies.
 	scanFiles:
 		- ../extrachill-artist-platform/contract.php
+		- ../extrachill-newsletter/inc/core/abilities/stats.php
+		- ../extrachill-seo/inc/audit/audit-global.php

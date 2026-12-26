@@ -143,14 +143,6 @@ function extrachill_api_user_artists_admin_permission_check( WP_REST_Request $re
 function extrachill_api_user_artists_get_handler( WP_REST_Request $request ) {
 	$user_id = $request->get_param( 'id' );
 
-	if ( ! function_exists( 'ec_get_artists_for_user' ) ) {
-		return new WP_Error(
-			'dependency_missing',
-			'Users plugin not active.',
-			array( 'status' => 500 )
-		);
-	}
-
 	$artist_ids = ec_get_artists_for_user( $user_id );
 	$artists    = array();
 

@@ -54,16 +54,6 @@ Requires authenticated user (WordPress login).
 }
 ```
 
-### 500 Dependency Missing
-
-```json
-{
-    "code": "extrachill_dependency_missing",
-    "message": "extrachill-users is required for browser handoff.",
-    "data": { "status": 500 }
-}
-```
-
 ## Two-factor members
 
 The token records when the session that minted it last passed Two Factor. For a bearer session, that is only when the `two-factor` challenge policy verified it. When the handoff is consumed for a member who uses Two Factor:

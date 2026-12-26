@@ -5,23 +5,6 @@
  * @package ExtraChill\API\Tests
  */
 
-// The managed API runtime does not load extrachill-users. Mirror its
-// review_team_claims permission so the route's authority wiring is exercised.
-if ( ! function_exists( 'ec_users_team_claims_permission' ) ) {
-	/**
-	 * Test stand-in for the extrachill-users claim review permission.
-	 *
-	 * @return true|WP_Error
-	 */
-	function ec_users_team_claims_permission() { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Test stand-in for the extrachill-users global.
-		// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Granted by the team role.
-		if ( current_user_can( 'review_team_claims' ) ) {
-			return true;
-		}
-		return new WP_Error( 'team_claims_review_forbidden', 'Team claim review access is required.', array( 'status' => get_current_user_id() > 0 ? 403 : 401 ) );
-	}
-}
-
 /**
  * Exercises route registration, the review_team_claims gate, and owner-site targeting.
  */

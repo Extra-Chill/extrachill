@@ -37,7 +37,6 @@ add_action( 'extrachill_api_register_routes', 'extrachill_api_register_auth_appl
  */
 function extrachill_api_auth_apple_web_available( WP_REST_Request $request ): bool {
 	return 'HEAD' !== $request->get_method()
-		&& function_exists( 'ec_apple_web_available' )
 		&& ec_apple_web_available();
 }
 
@@ -45,13 +44,9 @@ function extrachill_api_auth_apple_web_available( WP_REST_Request $request ): bo
  * Begin an authorization request.
  *
  * @param WP_REST_Request $request Browser request.
- * @return WP_REST_Response|WP_Error
+ * @return WP_REST_Response
  */
 function extrachill_api_auth_apple_web_start( WP_REST_Request $request ) {
-	if ( ! function_exists( 'ec_apple_web_start_redirect' ) ) {
-		return extrachill_api_auth_oauth_web_dependency_missing();
-	}
-
 	$query     = $request->get_query_params();
 	$return_to = $query['redirect_to'] ?? '';
 	$url       = ec_apple_web_start_redirect( is_string( $return_to ) ? $return_to : '', 'true' === ( $query['from_join'] ?? '' ) );
@@ -62,13 +57,9 @@ function extrachill_api_auth_apple_web_start( WP_REST_Request $request ) {
  * Hand Apple's form POST to the users service, which validates state before exchanging the code.
  *
  * @param WP_REST_Request $request Apple's form_post request.
- * @return WP_REST_Response|WP_Error
+ * @return WP_REST_Response
  */
 function extrachill_api_auth_apple_web_callback( WP_REST_Request $request ) {
-	if ( ! function_exists( 'ec_apple_web_callback_redirect' ) ) {
-		return extrachill_api_auth_oauth_web_dependency_missing();
-	}
-
 	$body  = $request->get_body_params();
 	$state = $body['state'] ?? '';
 	$code  = $body['code'] ?? '';
