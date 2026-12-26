@@ -11,6 +11,17 @@ parameters:
         - ../extrachill-news-wire/contract.php
         - ../extrachill-community/contract.php
         - ../extrachill-artist-platform/inc/core/artist-contract-cache-hooks.php
+        - ../extrachill-cache/inc/cache-store.php
+        - ../extrachill-link-pages/inc/edit-entry.php
+        - ../extrachill-link-pages/inc/owner-reference.php
+        - ../extrachill-link-pages/inc/public-runtime.php
+        - ../extrachill-users/inc/artist-profiles.php
+        - ../extrachill-users/inc/auth-tokens/browser-handoff-token.php
+        - ../extrachill-users/inc/auth/browser-handoff-handler.php
+        - ../extrachill-users/inc/core/gating.php
+        - ../extrachill-users/inc/lifetime-membership.php
+        - ../extrachill-users/inc/oauth/google-canonical-origin.php
+        - ../extrachill-users/inc/team-members.php
     excludePaths:
         analyse:
             - stubs/*

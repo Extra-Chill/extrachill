@@ -102,7 +102,7 @@ function ec_resolve_legacy_wire_path( $path, $wire_url ) {
  * @return string|null Valid published slug on wire, or null if nothing resolves.
  */
 function ec_resolve_festival_wire_slug( $slug ) {
-	$target = function_exists( 'extrachill_wire_legacy_post_target' ) ? extrachill_wire_legacy_post_target( $slug ) : null;
+	$target = extrachill_wire_legacy_post_target( $slug );
 
 	return null === $target ? null : $target['slug'];
 }

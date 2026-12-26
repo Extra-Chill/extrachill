@@ -55,7 +55,7 @@ function extrachill_network_footer_main_menu() {
 	$network_items = apply_filters( 'extrachill_footer_network_items', $network_items );
 
 	// Add team-member-only sites.
-	if ( function_exists( 'ec_is_team_member' ) && ec_is_team_member() ) {
+	if ( ec_is_team_member() ) {
 		$network_items[] = array(
 			'label' => 'Studio',
 			'url'   => ec_get_site_url( 'studio' ),

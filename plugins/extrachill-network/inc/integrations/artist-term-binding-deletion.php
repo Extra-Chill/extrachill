@@ -21,7 +21,7 @@ function extrachill_network_delete_artist_term_profile_binding( $term_id, $taxon
 	}
 
 	$main_blog_id = (int) ec_get_blog_id( 'main' );
-	if ( $main_blog_id <= 0 || get_current_blog_id() !== $main_blog_id || ! function_exists( 'extrachill_artist_remove_deleted_term_binding' ) ) {
+	if ( $main_blog_id <= 0 || get_current_blog_id() !== $main_blog_id ) {
 		return;
 	}
 

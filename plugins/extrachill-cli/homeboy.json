@@ -35,6 +35,12 @@
             "slug": "extrachill-artist-platform",
             "pluginFile": "extrachill-artist-platform/contract.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-cache",
+            "slug": "extrachill-cache",
+            "pluginFile": "extrachill-cache/inc/cache-store.php",
+            "activate": false
           }
         ],
         "standalone_php_test_paths": [

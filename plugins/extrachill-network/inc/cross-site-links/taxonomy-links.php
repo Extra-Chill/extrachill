@@ -459,9 +459,7 @@ function extrachill_get_events_upcoming_count_via_api( $term_slug, $taxonomy ) {
 		return null;
 	}
 
-	if ( function_exists( 'extrachill_events_cache_upcoming_term_counts' ) ) {
-		extrachill_events_cache_upcoming_term_counts( $taxonomy, $data, (int) $events_blog_id );
-	}
+	extrachill_events_cache_upcoming_term_counts( $taxonomy, $data, (int) $events_blog_id );
 
 	// Answer from the list we just fetched (same shape the bulk cache reads).
 	foreach ( $data as $term ) {
@@ -497,7 +495,7 @@ function extrachill_get_events_upcoming_count_via_api( $term_slug, $taxonomy ) {
  * @return array|null Term data array, empty array (warm negative), or null (cold).
  */
 function extrachill_get_events_count_from_bulk_cache( $term_slug, $taxonomy, $events_blog_id ) {
-	$terms = function_exists( 'extrachill_events_read_upcoming_term_counts' ) ? extrachill_events_read_upcoming_term_counts( $taxonomy, (int) $events_blog_id ) : null;
+	$terms = extrachill_events_read_upcoming_term_counts( $taxonomy, (int) $events_blog_id );
 	if ( null === $terms ) {
 		return null; // Cold cache.
 	}
