@@ -114,8 +114,6 @@ namespace {
 		return $value; }
 	function sanitize_text_field( $value ): string {
 		return (string) $value; }
-	function absint( $value ): int {
-		return abs( (int) $value ); }
 	function home_url( $path = '' ): string {
 		return 'https://events.example' . $path; }
 	function wp_unique_id( $prefix = '' ): string {
@@ -126,10 +124,6 @@ namespace {
 		return (string) $value; }
 	function esc_html_e( $value ): void {
 		echo $value; }
-	function esc_html( $value ): string {
-		return (string) $value; }
-	function esc_url( $value ): string {
-		return (string) $value; }
 	function add_filter(): bool {
 		return true; }
 	function apply_filters( $hook, $value ) {
@@ -154,29 +148,16 @@ namespace {
 		return strtolower( preg_replace( '/[^a-z0-9]+/i', '-', trim( (string) $value ) ) );
 	}
 
-	function add_action(): bool {
+	// The exact production precondition from #899: the Link Pages editor is
+	// available, independent of whether Events' own LinkPagesProvider loaded
+	// VenueLinkPages against it. ec_get_link_page_id_for_owner() stays undefined:
+	// nothing may reach it without VenueLinkPages.
+	function ec_link_page_editor_is_available(): bool {
 		return true; }
-	function __( $value ) {
-		return $value; }
-	function plugin_dir_path( $file ): string {
-		return dirname( $file ) . '/'; }
-	function plugin_basename( $file ): string {
-		return basename( dirname( $file ) ) . '/' . basename( $file ); }
-	function register_activation_hook(): void {}
-	function register_deactivation_hook(): void {}
-	// The editor assets are registered, so the real Link Pages editor is available.
-	function wp_script_is(): bool {
+	function ec_enqueue_link_page_editor(): bool {
 		return true; }
-	function wp_enqueue_script(): void {}
-	function wp_enqueue_style(): void {}
-	function wp_style_is(): bool {
-		return true; }
-
-	// The exact production precondition from #899: the Link Pages plugin loaded
-	// fine and its editor is available, independent of whether Events' own
-	// LinkPagesProvider loaded VenueLinkPages against it.
-	require_once dirname( __DIR__, 3 ) . '/extrachill-link-pages/extrachill-link-pages.php';
-	require_once dirname( __DIR__, 3 ) . '/extrachill-users/inc/teams/claim-review.php';
+	function ec_users_can_review_team_claims(): bool {
+		return false; }
 
 	require_once dirname( __DIR__, 2 ) . '/inc/core/venue-settings.php';
 	require_once dirname( __DIR__, 2 ) . '/inc/core/docs-links.php';
