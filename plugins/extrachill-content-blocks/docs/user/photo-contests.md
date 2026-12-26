@@ -14,7 +14,7 @@ Extra Chill photo contests let you show off your best shot, like a Halloween cos
 
 Keep the screen open while your photo uploads. On cell data at a crowded venue, this can take up to 30 seconds.
 
-Your entry goes up on the contest page right away. You see a "You're in!" message with your photo, your share link, and your QR code. Some contests also email you a link to your entry.
+Your entry goes up on the contest page right away. You see a "You're in!" message with your photo, your share link, and your QR code. Some contests also email you a link to your entry. Entering also signs your email up for Extra Chill emails, as the form explains; you can unsubscribe at any time. See [Unsubscribing from the Newsletter](https://docs.extrachill.com/newsletter/unsubscribing).
 
 ## Contest rules to know
 
