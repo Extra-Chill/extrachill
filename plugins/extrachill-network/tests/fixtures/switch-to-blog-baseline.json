@@ -41,7 +41,6 @@
         "plugins/extrachill-artist-platform/inc/core/actions/profile-image.php": 3,
         "plugins/extrachill-artist-platform/inc/core/actions/save.php": 1,
         "plugins/extrachill-artist-platform/inc/core/actions/sync.php": 1,
-        "plugins/extrachill-artist-platform/inc/link-pages/backfill-content.php": 1,
         "plugins/extrachill-community/inc/content/topic-reply-write.php": 1,
         "plugins/extrachill-link-pages/inc/class-owned-link-pages.php": 1,
         "plugins/extrachill-link-pages/inc/integrations/platform-feeds.php": 1,

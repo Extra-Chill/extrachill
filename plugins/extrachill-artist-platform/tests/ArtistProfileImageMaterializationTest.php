@@ -159,52 +159,6 @@ final class ArtistProfileImageMaterializationTest extends EC_Artist_Platform_Tes
 		}
 	}
 
-	public function test_content_backfill_is_read_only_by_default_and_preserves_existing_values() {
-		if ( ! function_exists( 'ec_get_link_page_storage_blog_id' ) ) {
-			$this->markTestSkipped( 'Requires the standalone Link Pages storage runtime.' );
-		}
-		$this->ec_require_mysql_advisory_locks();
-		$bio     = "Owner first paragraph.\n\nOwner second paragraph.";
-		$artist  = $this->create_artist_profile( 'Legacy bio', array( 'post_content' => $bio ) );
-		$other   = $this->create_artist_profile( 'Own bio', array( 'post_content' => $bio ) );
-		$storage = $this->isolated_blog();
-		$this->ec_inject_filter( 'ec_link_page_storage_blog_id', static function () use ( $storage ) { return $storage; } );
-		$source = ec_with_blog( $this->artist_blog_id(), function () use ( $artist, $other ) {
-			$id = $this->image();
-			set_post_thumbnail( $artist, $id );
-			set_post_thumbnail( $other, $id );
-			return $id;
-		} );
-		ec_with_blog( $storage, function () use ( $artist, $other, $source, $bio ) {
-			$page = ec_create_owned_link_page( \ExtraChillArtistPlatform\Artist_Link_Pages::owner_reference( $artist ), 'Legacy bio', 'legacy-bio' );
-			$own  = ec_create_owned_link_page( \ExtraChillArtistPlatform\Artist_Link_Pages::owner_reference( $other ), 'Own bio', 'own-bio' );
-			$this->assertNotWPError( $page );
-			$this->assertNotWPError( $own );
-			$own_image = $this->image();
-			$this->assertNotWPError( ec_artist_save_link_page_fields( $own, array( 'display_title' => 'Page title', 'bio' => 'Page bio', 'profile_image_id' => $own_image ) ) );
-
-			$expected = array( $page => array( 'display_title', 'bio', 'profile_image_id' ) );
-			$preview  = ec_artist_backfill_link_page_content();
-			$this->assertSame( $expected, $preview['changes'] );
-			$this->assertSame( array(), $preview['errors'] );
-			$this->assertSame( '', ec_read_link_page_persistence( $page )['bio'] );
-			$this->assertSame( '', get_post_meta( $page, '_link_page_display_title', true ) );
-			$this->assertSame( 0, ec_read_link_page_persistence( $page )['profile_image_id'] );
-
-			$applied = ec_artist_backfill_link_page_content( true );
-			$this->assertSame( $expected, $applied['changes'] );
-			$this->assertSame( array(), $applied['errors'] );
-			$data = ec_read_link_page_persistence( $page );
-			$this->assertSame( $bio, $data['bio'] );
-			$this->assertSame( 'Legacy bio', get_post_meta( $page, '_link_page_display_title', true ) );
-			$this->assertSame( 'Page title', ec_read_link_page_persistence( $own )['display_title'] );
-			$this->assertSame( $this->artist_blog_id() . ':' . $source, get_post_meta( $data['profile_image_id'], '_ec_source_attachment', true ) );
-			$this->assertSame( 'Page bio', ec_read_link_page_persistence( $own )['bio'] );
-			$this->assertSame( $own_image, ec_read_link_page_persistence( $own )['profile_image_id'] );
-			$this->assertSame( array( 'changes' => array(), 'errors' => array(), 'next_offset' => null ), ec_artist_backfill_link_page_content( true ) );
-		} );
-	}
-
 	public function test_collision_is_not_reused_and_migration_copy_is_adopted() {
 		$source_blog = get_current_blog_id();
 		$source = $this->image();

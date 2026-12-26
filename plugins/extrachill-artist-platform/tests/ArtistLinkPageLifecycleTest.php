@@ -1,7 +1,7 @@
 <?php
 /**
  * An artist's Link Page from creation to deletion on the real Link Pages
- * runtime: seeding, public rendering, forced replacement and backfill.
+ * runtime: seeding, reading, public rendering and forced replacement.
  *
  * @package ExtraChillArtistPlatform
  */
@@ -81,6 +81,56 @@ final class ArtistLinkPageLifecycleTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( $this->artist_id, (int) $read['artist_id'] );
 		$this->assertIsArray( $read['settings'] );
 		$this->assertIsArray( $read['links'] );
+	}
+
+	public function test_creation_copies_the_artist_title_bio_and_image(): void {
+		$content = "First paragraph.\n\nSecond paragraph.";
+		$excerpt = "Short bio.\nSecond line.";
+		$source  = $this->create_image( $this->artist_blog_id() );
+		$cases   = array(
+			'Excerpt Artist' => array( $excerpt, $excerpt ),
+			'Content Artist' => array( '', $content ),
+		);
+		foreach ( $cases as $title => list( $stored_excerpt, $bio ) ) {
+			$artist = $this->create_artist_profile(
+				$title,
+				array(
+					'post_content' => $content,
+					'post_excerpt' => $stored_excerpt,
+				)
+			);
+			set_post_thumbnail( $artist, $source );
+			$page = ec_create_link_page( $artist );
+			$this->assertNotWPError( $page, $title );
+
+			$stored = ec_read_link_page_persistence( $page );
+			$this->assertSame( $title, $stored['display_title'] );
+			$this->assertSame( $bio, $stored['bio'], $title );
+			$this->on_storage(
+				function () use ( $page, $title, $stored, $source ) {
+					$this->assertSame( $title, get_post_meta( $page, '_link_page_display_title', true ) );
+					$this->assertTrue( wp_attachment_is_image( $stored['profile_image_id'] ), $title );
+					$this->assertSame( $this->artist_blog_id() . ':' . $source, get_post_meta( $stored['profile_image_id'], '_ec_source_attachment', true ) );
+				}
+			);
+		}
+	}
+
+	public function test_page_without_a_stored_title_shows_its_post_title(): void {
+		$this->on_storage(
+			function () {
+				delete_post_meta( $this->page_id, '_link_page_display_title' );
+				wp_update_post(
+					array(
+						'ID'          => $this->page_id,
+						'post_title'  => 'Untouched draft',
+						'post_status' => 'draft',
+					)
+				);
+			}
+		);
+		$this->assertSame( '', $this->stored( '_link_page_display_title' ) );
+		$this->assertSame( 'Untouched draft', ec_read_link_page_persistence( $this->page_id )['display_title'] );
 	}
 
 	public function test_public_page_renders_the_artist_from_the_stored_snapshot(): void {
@@ -209,35 +259,5 @@ final class ArtistLinkPageLifecycleTest extends EC_Artist_Platform_TestCase {
 			)
 		);
 		$this->assertSame( array( 'combined-artist' ), array_column( $pages, 'post_name' ) );
-	}
-
-	public function test_content_backfill_fills_only_missing_fields_and_reruns_clean(): void {
-		$bio    = "Legacy artist bio.\n\nSecond paragraph.";
-		$legacy = $this->create_artist_profile(
-			'Existing Artist',
-			array(
-				'post_content' => $bio,
-				'post_excerpt' => '',
-			)
-		);
-		$page   = $this->create_stored_link_page( $legacy, 'existing-artist' );
-		$meta   = fn( string $key ) => $this->on_storage( static fn() => get_post_meta( $page, $key, true ) );
-
-		$expected = array(
-			'changes'     => array( $page => array( 'display_title', 'bio' ) ),
-			'errors'      => array(),
-			'next_offset' => null,
-		);
-		$this->assertSame( $expected, ec_artist_backfill_link_page_content() );
-		$this->assertSame( '', $meta( '_link_page_bio_text' ), 'A preview writes nothing.' );
-		$this->assertSame( '', $meta( '_link_page_display_title' ) );
-
-		$this->assertSame( $expected, ec_artist_backfill_link_page_content( true ) );
-		$this->assertSame( $bio, $meta( '_link_page_bio_text' ) );
-		$this->assertSame( 'Existing Artist', $meta( '_link_page_display_title' ) );
-		$this->assertSame( 'Combined artist excerpt.', $this->stored( '_link_page_bio_text' ) );
-
-		$expected['changes'] = array();
-		$this->assertSame( $expected, ec_artist_backfill_link_page_content( true ) );
 	}
 }

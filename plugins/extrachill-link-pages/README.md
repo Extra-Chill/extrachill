@@ -48,19 +48,11 @@ changed source, never while a page renders; the `rss` source uses it to
 discover the feed behind a pasted site URL. An optional `status` callback
 reports read-only state shown under each connected source.
 
-## Backfilling legacy artist content
+## Page content and its owner
 
-Artist, venue, and promoter Link Pages seed their title, bio, and any available
-profile image at creation. Later owner edits do not change those fields. Public
-pages and editor previews use page content, not an owner fallback.
-
-After deploying, for existing artist pages, run `wp extrachill artists backfill-link-page-content`
-with ExtraChill CLI, Artist Platform, and Link Pages active to preview the
-migration. Review the listed page IDs and fields, then rerun with `--apply` to
-copy missing values. The command uses the canonical Link Pages storage site and
-copies images into its media library. It never replaces populated fields.
-Run it once as a migration, not on a schedule: a later run can seed fields
-that an editor intentionally cleared after the migration.
+Artist, venue, and promoter Link Pages copy their title, bio, and any available
+profile image once at creation. Later owner edits do not change those fields.
+Public pages and editor previews use page content, not an owner fallback.
 
 ## Owner adapter contract
 
