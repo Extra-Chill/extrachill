@@ -480,6 +480,67 @@ abstract class EC_Artist_Platform_TestCase extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Publish an artist's shows from the Events site, as its background build does.
+	 *
+	 * Puts an events-by-artist ability with a known result under the owner's name.
+	 *
+	 * @param int            $term_id Canonical artist term ID.
+	 * @param array|WP_Error $result  Ability result; arrays are completed with an empty found artist.
+	 */
+	protected function publish_artist_shows( int $term_id, $result = array() ): void {
+		if ( is_array( $result ) ) {
+			$result += array(
+				'taxonomy'  => 'artist',
+				'term_id'   => 8,
+				'term_slug' => 'band',
+				'found'     => true,
+				'upcoming'  => array(),
+				'past'      => array(),
+			);
+		}
+		$ability = 'extrachill-events/events-by-artist';
+		$this->ec_register_test_ability(
+			$ability,
+			array(
+				'label'               => $ability,
+				'description'         => $ability,
+				'category'            => 'extrachill-network',
+				'input_schema'        => array( 'type' => 'object' ),
+				'permission_callback' => '__return_true',
+				'execute_callback'    => static fn() => $result,
+			)
+		);
+		try {
+			$stored = ec_with_blog( (int) ec_get_blog_id( 'events' ), static fn() => ec_build_owner_projection( 'events-artist-shows', array( 'artist_term_id' => $term_id ) ) );
+		} finally {
+			wp_unregister_ability( $ability );
+		}
+		$this->assertNotNull( $stored );
+	}
+
+	/**
+	 * Artist shows builds waiting on the Events site.
+	 *
+	 * @return array[] Ability inputs.
+	 */
+	protected function queued_artist_shows(): array {
+		$pending = ec_with_blog( (int) ec_get_blog_id( 'events' ), 'ec_owner_projection_pending' );
+		return array_column( array_filter( $pending, static fn( $entry ) => 'events-artist-shows' === $entry['name'] ), 'input' );
+	}
+
+	/**
+	 * Fail on any HTTP request the test makes.
+	 */
+	protected function forbid_http_requests(): void {
+		$this->ec_inject_filter(
+			'pre_http_request',
+			function ( $preempt, $args, $url ) {
+				$this->fail( "Unexpected HTTP request to {$url}" );
+			}
+		);
+	}
+
+	/**
 	 * Create a user granted the network administration surface.
 	 *
 	 * @param string $scope 'superadmin' grants manage_network_options; 'admin' grants manage_options.

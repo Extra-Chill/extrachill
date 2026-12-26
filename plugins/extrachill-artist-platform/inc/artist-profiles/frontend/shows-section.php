@@ -7,14 +7,13 @@
  * for logged-out artist searches), this section is PHP-rendered.
  *
  * Cross-site data source: events live on the events blog, but that plugin's PHP
- * is NOT loaded on the artist blog (blog 4) — only extrachill-artist-platform
- * is active there. switch_to_blog() changes the DB context, not the loaded
- * code, so a direct wp_get_ability() lookup does not resolve here. Instead this
- * section calls the Events-owned `extrachill-events/events-by-artist` adapter
- * through ec_cross_site_rest_request(), forcing its HTTP-loopback strategy so
- * a fresh worker boots the events site. The adapter resolves the canonical
- * main-site artist term ID to a validated local Events artist term and returns
- * plain pre-resolved event scalars this surface renders directly.
+ * is NOT loaded on the artist blog (blog 4), so its abilities do not resolve
+ * here. The Events site runs its own `extrachill-events/events-by-artist`
+ * ability in the background and stores the result as the `events-artist-shows`
+ * owner projection, keyed by the canonical main-site artist term ID. This
+ * section reads that stored value in-process and never makes an HTTP request
+ * (see extrachill-network/docs/owner-projections.md). Rows are plain
+ * pre-resolved event scalars this surface renders directly.
  *
  * Presentation: a clean, date-forward LIST view (rows, not cards, not the
  * events calendar block). Two groups — "Upcoming Shows" then "Past Shows".
@@ -108,13 +107,13 @@ function ec_artist_shows_archive_url( $slug ) {
 }
 
 /**
- * Gather the artist's shows via the cross-site Events artist adapter.
+ * Gather the artist's shows from the projection the Events site publishes.
  *
- * Calls the events-blog-only `extrachill-events/events-by-artist` adapter with
- * the bound canonical main-site artist term ID. The adapter owns resolution to
- * a local Events artist term; Artist Platform never falls back to a slug join.
- * Results are memoized per artist term within the request so the visibility
- * gate and the render do not trigger two loopback calls.
+ * The Events ability owns resolution to a local Events artist term; Artist
+ * Platform never falls back to a slug join. A cold miss queues a build on the
+ * Events site and returns the empty result; the profile's cached page is purged
+ * when that build stores. Results are memoized per artist term within the
+ * request so the visibility gate and the render read once.
  *
  * @param int $artist_term_id Bound main-blog `artist` term_id.
  * @return array{term_id:int,term_slug:string,upcoming:array[],past:array[]} Resolved local identity and event rows.
@@ -135,40 +134,15 @@ function ec_artist_shows_gather( $artist_term_id ) {
 	);
 	$memo[ $artist_term_id ] = $empty;
 
-	/*
-	 * The adapter is registered only on the events blog. Force the existing
-	 * cross-site seam's HTTP-loopback strategy so that site's plugins are loaded.
-	 */
 	if ( $artist_term_id <= 0 ) {
 		return $empty;
 	}
 
-	$route = '/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run';
-	// The adapter may record an artist-term mapping on first lookup, so it is
-	// not annotated readonly and core's run route accepts only POST for it.
-	$body = array(
-		'input' => array(
-			'artist_term_id' => $artist_term_id,
-			'scope'          => 'all',
-			'limit'          => 12,
-		),
-	);
-
-	/*
-	 * Scope the loopback opt-in to this one call so the seam's global default
-	 * (in-process) is unchanged for every other cross-site caller. Add/remove
-	 * around the single dispatch.
-	 */
-	$force_loopback = static function ( $enabled ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- force-loopback contract always reports enabled regardless of input.
-		return true;
-	};
-	add_filter( 'ec_cross_site_use_http_loopback', $force_loopback, 10 );
-	$result = ec_cross_site_rest_request( 'events', 'POST', $route, array( 'body' => $body ) );
-	remove_filter( 'ec_cross_site_use_http_loopback', $force_loopback, 10 );
+	$projection = ec_get_owner_projection( 'events-artist-shows', array( 'artist_term_id' => $artist_term_id ) );
+	$result     = $projection['items'][0] ?? null;
 
 	if (
-		is_wp_error( $result )
-		|| ! is_array( $result )
+		! is_array( $result )
 		|| ! isset( $result['taxonomy'] )
 		|| 'artist' !== $result['taxonomy']
 		|| ! isset( $result['term_id'] )

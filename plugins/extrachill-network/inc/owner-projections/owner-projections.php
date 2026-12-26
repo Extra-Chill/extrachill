@@ -14,6 +14,10 @@
  *   `data-machine-events/events-by-term` result for one artist
  *   (`taxonomy=artist`, `scope=all`, `limit=4`). Its upcoming and past rows
  *   become the envelope's `items`.
+ * - `events-artist-shows` (owner: events). The
+ *   `extrachill-events/events-by-artist` result for one canonical main-site
+ *   artist term (`scope=all`, `limit=12`), stored whole as the envelope's only
+ *   item. An artist without an Events term has no items.
  * - `community-recent-activity` (owner: community). The
  *   `extrachill/community-recent-public-activity` result, artist-scoped
  *   (`artist_slug`, `limit=4`) or the unscoped feed (`limit=5`, `limit=3`, or
@@ -32,11 +36,11 @@
  *   never blocks on HTTP and never writes a cron entry per key.
  * - One argument-less drain event per owner blog builds pending keys in
  *   batches through the owner's ability, writes them, records their inputs in
- *   the owner's registry of active keys, and reschedules itself while keys
- *   remain.
+ *   the owner's registry of active keys (unless the projection's seeds already
+ *   list every key), and reschedules itself while keys remain.
  * - Owner change hooks (inc/owner-projections/change-hooks.php) add keys to
  *   the same pending set.
- * - An hourly backstop on each owner blog rebuilds every registered key.
+ * - An hourly backstop on each owner blog rebuilds every seed and registered key.
  *
  * @package ExtraChillNetwork
  */
@@ -81,14 +85,25 @@ const EC_OWNER_PROJECTION_REGISTRY_OPTION = 'ec_owner_projection_registry';
 /** Maximum active keys kept per owner blog. */
 const EC_OWNER_PROJECTION_REGISTRY_MAX = 500;
 
+/** Upcoming and past rows stored for one artist's shows. */
+const EC_OWNER_PROJECTION_ARTIST_SHOWS_LIMIT = 12;
+
 /**
  * Projection definitions.
  *
  * Each definition names its owner site, the owner ability that builds it, a
  * normalizer that turns consumer input into the canonical ability input (or
- * null when the input is not acceptable), and an envelope builder.
+ * null when the input is not acceptable), and an envelope builder. The builder
+ * receives the ability's result, including a WP_Error, and returns null for a
+ * failed build.
  *
- * @return array<string,array{site_key:string,ability:string,normalize:callable,envelope:callable,seeds:array}>
+ * `seeds` lists the inputs the backstop always rebuilds, or is a callable that
+ * returns them. A callable runs only on the owner blog, during a rebuild.
+ * `register` is false when the seeds already list every active key, so its keys
+ * never take a place in the bounded registry. `changed` runs with the input
+ * after a build stores a value that differs from the previous one.
+ *
+ * @return array<string,array{site_key:string,ability:string,normalize:callable,envelope:callable,seeds:array|callable,register?:bool,changed?:callable}>
  */
 function ec_owner_projection_definitions() {
 	$definitions = array(
@@ -98,6 +113,15 @@ function ec_owner_projection_definitions() {
 			'normalize' => 'ec_owner_projection_normalize_events_artist_input',
 			'envelope'  => 'ec_owner_projection_events_envelope',
 			'seeds'     => array(),
+		),
+		'events-artist-shows'       => array(
+			'site_key'  => 'events',
+			'ability'   => 'extrachill-events/events-by-artist',
+			'normalize' => 'ec_owner_projection_normalize_artist_shows_input',
+			'envelope'  => 'ec_owner_projection_artist_shows_envelope',
+			'seeds'     => 'ec_owner_projection_artist_shows_seeds',
+			'register'  => false,
+			'changed'   => 'ec_owner_projection_purge_artist_profile',
 		),
 		'community-recent-activity' => array(
 			'site_key'  => 'community',
@@ -151,6 +175,27 @@ function ec_owner_projection_normalize_events_artist_input( array $input ) {
 		'term_slug' => $slug,
 		'scope'     => 'all',
 		'limit'     => max( 1, min( 20, (int) ( $input['limit'] ?? 4 ) ) ),
+	);
+}
+
+/**
+ * Normalize an artist shows request.
+ *
+ * Scope and limit are fixed, so each artist has exactly one key.
+ *
+ * @param array $input Consumer input; `artist_term_id` is the canonical main-site artist term.
+ * @return array|null Canonical ability input.
+ */
+function ec_owner_projection_normalize_artist_shows_input( array $input ) {
+	$term_id = filter_var( $input['artist_term_id'] ?? null, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+	if ( ! is_int( $term_id ) ) {
+		return null;
+	}
+
+	return array(
+		'artist_term_id' => $term_id,
+		'scope'          => 'all',
+		'limit'          => EC_OWNER_PROJECTION_ARTIST_SHOWS_LIMIT,
 	);
 }
 
@@ -226,6 +271,81 @@ function ec_owner_projection_events_envelope( $result ) {
 }
 
 /**
+ * Wrap an events-by-artist result in the versioned envelope.
+ *
+ * An artist without an Events term (a 404, or `found` false) is a normal
+ * result with no items.
+ *
+ * @param mixed $result Ability result.
+ * @return array|null Envelope, or null for any other error or an incomplete result.
+ */
+function ec_owner_projection_artist_shows_envelope( $result ) {
+	$missing = false;
+	if ( is_wp_error( $result ) ) {
+		$data    = $result->get_error_data();
+		$missing = is_array( $data ) && 404 === (int) ( $data['status'] ?? 0 );
+	} elseif ( is_array( $result ) ) {
+		$missing = false === ( $result['found'] ?? null );
+	}
+
+	$items = array();
+	if ( ! $missing ) {
+		$fields = array_flip( array( 'taxonomy', 'term_id', 'term_slug', 'found', 'upcoming', 'past' ) );
+		$item   = is_array( $result ) ? array_intersect_key( $result, $fields ) : array();
+		if ( count( $fields ) !== count( $item ) ) {
+			return null;
+		}
+		$items[] = $item;
+	}
+
+	return array(
+		'schema_version' => EC_OWNER_PROJECTION_SCHEMA_VERSION,
+		'items'          => $items,
+	);
+}
+
+/**
+ * Artist shows inputs for every published artist profile bound to an artist term.
+ *
+ * @return array[] Inputs.
+ */
+function ec_owner_projection_artist_shows_seeds() {
+	$profile_ids = ec_artist_published_profile_ids();
+	if ( array() === $profile_ids ) {
+		return array();
+	}
+
+	$term_ids = ec_owner_projection_on_blog(
+		'artist',
+		static function () use ( $profile_ids ) {
+			update_meta_cache( 'post', $profile_ids );
+			return array_map( static fn( $profile_id ) => (int) get_post_meta( $profile_id, '_artist_term_id', true ), $profile_ids );
+		},
+		array()
+	);
+
+	return array_map(
+		static fn( $term_id ) => array( 'artist_term_id' => $term_id ),
+		array_values( array_unique( array_filter( $term_ids, static fn( $term_id ) => 0 < $term_id ) ) )
+	);
+}
+
+/**
+ * Purge the cached profile page of the artist whose stored shows changed.
+ *
+ * @param array $input Canonical ability input.
+ * @return void
+ */
+function ec_owner_projection_purge_artist_profile( array $input ) {
+	$identity = ec_get_artist_identity( array( 'term_id' => (int) $input['artist_term_id'] ) );
+	if ( null === $identity || ! $identity['binding_valid'] || 'publish' !== $identity['status'] || '' === $identity['permalink'] ) {
+		return;
+	}
+
+	extrachill_cache_delete_url( $identity['permalink'], (int) ec_get_blog_id( 'artist' ) );
+}
+
+/**
  * Keep the envelope of an ability that already returns one.
  *
  * @param mixed $result Ability result.
@@ -251,7 +371,7 @@ function ec_is_owner_projection( $value ) {
 /**
  * Transient key for one projection input.
  *
- * Artist-scoped inputs get one key per artist slug.
+ * Artist-scoped inputs get one key per artist.
  *
  * @param string $name  Projection name.
  * @param array  $input Canonical ability input.
@@ -329,7 +449,7 @@ function ec_schedule_owner_projection_event( $site_key, $hook, array $args, $del
  *
  * @param string   $site_key Site key.
  * @param callable $callback Callback.
- * @param mixed    $fallback Value returned when the site is unknown.
+ * @param mixed    $fallback Value returned when the site is unknown or missing.
  * @return mixed Callback result.
  */
 function ec_owner_projection_on_blog( $site_key, callable $callback, $fallback = false ) {
@@ -340,6 +460,10 @@ function ec_owner_projection_on_blog( $site_key, callable $callback, $fallback =
 
 	$switched = false;
 	if ( (int) get_current_blog_id() !== $blog_id ) {
+		// The ID map lists every canonical site; a site this network lacks has no tables to write to.
+		if ( ! get_site( $blog_id ) ) {
+			return $fallback;
+		}
 		switch_to_blog( $blog_id );
 		$switched = true;
 	}
@@ -496,7 +620,9 @@ function ec_owner_projection_is_owner_blog( array $definition ) {
  *
  * Runs only on the owner blog, where the owner plugin and its ability are
  * loaded. A failed build stores an empty projection briefly so consumers do
- * not requeue on every render.
+ * not requeue on every render. The projection's `changed` callback runs when
+ * the stored value differs from the previous one; a missing or expired value
+ * counts as different, because a page may have been cached without it.
  *
  * @param string $name  Projection name.
  * @param array  $input Consumer input.
@@ -519,7 +645,7 @@ function ec_build_owner_projection( $name, $input ) {
 	}
 
 	$result   = $ability->execute( $normalized );
-	$envelope = is_wp_error( $result ) ? null : call_user_func( $definition['envelope'], $result );
+	$envelope = call_user_func( $definition['envelope'], $result );
 	$ttl      = EC_OWNER_PROJECTION_TTL;
 	if ( ! ec_is_owner_projection( $envelope ) ) {
 		$envelope = array(
@@ -529,8 +655,15 @@ function ec_build_owner_projection( $name, $input ) {
 		$ttl      = EC_OWNER_PROJECTION_FAILURE_TTL;
 	}
 
-	set_transient( ec_owner_projection_key( (string) $name, $normalized ), $envelope, $ttl );
-	ec_owner_projection_register( (string) $name, $normalized );
+	$key      = ec_owner_projection_key( (string) $name, $normalized );
+	$previous = isset( $definition['changed'] ) ? get_transient( $key ) : null;
+	set_transient( $key, $envelope, $ttl );
+	if ( $definition['register'] ?? true ) {
+		ec_owner_projection_register( (string) $name, $normalized );
+	}
+	if ( isset( $definition['changed'] ) && $previous !== $envelope ) {
+		call_user_func( $definition['changed'], $normalized );
+	}
 
 	return $envelope;
 }
@@ -576,7 +709,8 @@ function ec_owner_projection_registered_inputs( $name ) {
 	}
 
 	$inputs = array();
-	foreach ( (array) $definition['seeds'] as $seed ) {
+	$seeds  = is_callable( $definition['seeds'] ) ? call_user_func( $definition['seeds'] ) : $definition['seeds'];
+	foreach ( (array) $seeds as $seed ) {
 		$normalized = is_array( $seed ) ? call_user_func( $definition['normalize'], $seed ) : null;
 		if ( is_array( $normalized ) ) {
 			$inputs[ ec_owner_projection_key( $name, $normalized ) ] = $normalized;

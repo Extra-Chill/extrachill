@@ -2,7 +2,7 @@
 /**
  * The profile Shows section: who sees it, and who is asked to add a show.
  *
- * Events' answer is replaced at the HTTP edge; everything before it is real.
+ * Shows come from the projection the Events site publishes. Rendering makes no HTTP request.
  *
  * @package ExtraChillArtistPlatform
  */
@@ -10,7 +10,7 @@
 require_once __DIR__ . '/support/base-test-case.php';
 
 final class ArtistShowsSectionTest extends EC_Artist_Platform_TestCase {
-	/** Term IDs the Events adapter answers for. Results are memoized per ID for the whole process. */
+	/** Artist terms with published shows. Results are memoized per ID for the whole process. */
 	private const NO_SHOWS = 9290010;
 	private const PAST     = 9290011;
 	private const UPCOMING = 9290012;
@@ -24,40 +24,16 @@ final class ArtistShowsSectionTest extends EC_Artist_Platform_TestCase {
 		return (string) ob_get_clean();
 	}
 
-	/** Answer as the Events site's events-by-artist adapter. */
-	private function answer_for_events(): void {
-		$this->ec_inject_filter(
-			'pre_http_request',
-			function ( $preempt, $args, $url ) {
-				$this->assertStringContainsString( '/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run', $url );
-				$term_id = json_decode( $args['body'], true )['input']['artist_term_id'];
-				$show    = static fn( $title ) => array(
-					array(
-						'title'     => $title,
-						'permalink' => 'https://events.example.test/show',
-					),
-				);
-				return array(
-					'headers'  => array(),
-					'body'     => wp_json_encode(
-						array(
-							'taxonomy'  => 'artist',
-							'found'     => true,
-							'term_id'   => 8,
-							'term_slug' => 'band',
-							'upcoming'  => self::UPCOMING === $term_id ? $show( 'Next show' ) : array(),
-							'past'      => self::PAST === $term_id ? $show( 'Old show' ) : array(),
-						)
-					),
-					'response' => array(
-						'code'    => 200,
-						'message' => 'OK',
-					),
-					'cookies'  => array(),
-					'filename' => null,
-				);
-			}
+	private function publish_shows(): void {
+		$show = static fn( string $title ) => array(
+			array(
+				'title'     => $title,
+				'permalink' => 'https://events.example.test/show',
+			),
 		);
+		$this->publish_artist_shows( self::NO_SHOWS );
+		$this->publish_artist_shows( self::PAST, array( 'past' => $show( 'Old show' ) ) );
+		$this->publish_artist_shows( self::UPCOMING, array( 'upcoming' => $show( 'Next show' ) ) );
 	}
 
 	public function test_submit_url_is_the_events_form_without_guessed_context(): void {
@@ -68,7 +44,8 @@ final class ArtistShowsSectionTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_only_managers_see_an_empty_section_and_the_add_a_show_link(): void {
-		$this->answer_for_events();
+		$this->publish_shows();
+		$this->forbid_http_requests();
 		$artist_id  = $this->create_artist_profile( 'Shows Band' );
 		$other_id   = $this->create_artist_profile( 'Another Band' );
 		$manager_id = (int) self::factory()->user->create( array( 'role' => 'subscriber' ) );

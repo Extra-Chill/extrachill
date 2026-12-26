@@ -19,6 +19,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 	}
 
 	private const EVENTS_ABILITY    = 'data-machine-events/events-by-term';
+	private const SHOWS_ABILITY     = 'extrachill-events/events-by-artist';
 	private const COMMUNITY_ABILITY = 'extrachill/community-recent-public-activity';
 	private const WIRE_ABILITY      = 'extrachill-news-wire/get-recent-activity';
 	private const EVENTS_INPUT      = array(
@@ -37,16 +38,27 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 	/** What the events ability returns. */
 	private $events_result;
 
+	/** What the events-by-artist ability returns. */
+	private $shows_result = array(
+		'taxonomy'  => 'artist',
+		'term_id'   => 901,
+		'term_slug' => 'test-artist',
+		'found'     => true,
+		'upcoming'  => array( array( 'title' => 'Next show' ) ),
+		'past'      => array( array( 'title' => 'Last show' ) ),
+	);
+
 	/** What the Wire ability returns. */
 	private $wire_result;
 
 	protected static function network_site_keys(): array {
-		return array( 'community', 'events', 'wire' );
+		return array( 'community', 'events', 'wire', 'artist' );
 	}
 
 	public function set_up() {
 		$this->set_up_network_sites();
 		$this->register_owner_post_type( 'data_machine_events', array( 'artist' ) );
+		$this->register_owner_post_type( 'artist_profile', array(), array( 'rewrite' => array( 'slug' => 'artists' ) ) );
 		$this->register_owner_post_type( 'topic' );
 		$this->register_owner_post_type( 'reply' );
 		$this->register_owner_post_type( 'news_wire' );
@@ -57,6 +69,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 			'past'     => array( array( 'title' => 'Last show' ) ),
 		);
 		$this->register_owner_ability( self::EVENTS_ABILITY, fn () => $this->events_result );
+		$this->register_owner_ability( self::SHOWS_ABILITY, fn () => $this->shows_result );
 		$this->register_owner_ability(
 			self::COMMUNITY_ABILITY,
 			static fn ( $input ) => array(
@@ -82,6 +95,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		wp_unregister_ability( self::EVENTS_ABILITY );
+		wp_unregister_ability( self::SHOWS_ABILITY );
 		wp_unregister_ability( self::COMMUNITY_ABILITY );
 		wp_unregister_ability( self::WIRE_ABILITY );
 		$this->tear_down_network_sites();
@@ -175,6 +189,11 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 			'wp_after_insert_post'         => 'ec_owner_projection_event_saved',
 			'before_delete_post'           => 'ec_owner_projection_event_deleted',
 			'set_object_terms'             => 'ec_owner_projection_event_terms_set',
+			'extrachill_cache_purge_post'  => 'ec_owner_projection_event_offer_changed',
+			'added_post_meta'              => 'ec_owner_projection_artist_profile_bound',
+			'updated_post_meta'            => 'ec_owner_projection_artist_profile_bound',
+			'added_term_meta'              => 'ec_owner_projection_artist_term_bound',
+			'updated_term_meta'            => 'ec_owner_projection_artist_term_bound',
 			'transition_post_status'       => 'ec_owner_projection_forum_post_transition',
 			'wp_insert_comment'            => 'ec_owner_projection_comment_inserted',
 			'transition_comment_status'    => 'ec_owner_projection_comment_transition',
@@ -185,6 +204,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 			$this->assertNotFalse( has_action( $hook, $callback ), $hook );
 		}
 		$this->assertNotFalse( has_action( 'transition_post_status', 'ec_owner_projection_wire_post_transition' ) );
+		$this->assertNotFalse( has_action( 'transition_post_status', 'ec_owner_projection_artist_profile_transition' ) );
 	}
 
 	public function test_keys_are_stable_per_artist_and_invalid_input_is_refused(): void {
@@ -516,5 +536,183 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 		$this->assertCount( 500, $registry );
 		$this->assertSame( 'artist-5', reset( $registry )['input']['term_slug'] );
 		$this->assertSame( 'artist-504', end( $registry )['input']['term_slug'] );
+	}
+
+	/** Create a main-site artist term bound to a profile. */
+	private function create_bound_artist( string $slug, string $status = 'publish' ): int {
+		$term_id    = $this->on_site( 'main', fn () => $this->create_artist_term( $slug, $slug ) );
+		$profile_id = $this->create_artist_profile(
+			array(
+				'post_name'   => $slug,
+				'post_status' => $status,
+			),
+			$term_id
+		);
+		$this->on_site( 'main', static fn () => update_term_meta( $term_id, '_artist_profile_id', $profile_id ) );
+		return $term_id;
+	}
+
+	private function shows_key( int $term_id ): string {
+		return ec_owner_projection_key( 'events-artist-shows', ec_owner_projection_normalize_artist_shows_input( array( 'artist_term_id' => $term_id ) ) );
+	}
+
+	private function build_shows( int $term_id ): ?array {
+		return $this->on_site( 'events', static fn () => ec_build_owner_projection( 'events-artist-shows', array( 'artist_term_id' => $term_id ) ) );
+	}
+
+	/** Canonical artist terms waiting for a shows build. */
+	private function pending_shows(): array {
+		$ids = array_column( array_column( $this->pending(), 'input' ), 'artist_term_id' );
+		sort( $ids );
+		return $ids;
+	}
+
+	public function test_artist_shows_accept_only_a_positive_term_id(): void {
+		$input = array(
+			'artist_term_id' => 12,
+			'scope'          => 'all',
+			'limit'          => 12,
+		);
+		$this->assertSame( $input, ec_owner_projection_normalize_artist_shows_input( array( 'artist_term_id' => '12', 'limit' => 50 ) ) );
+		foreach ( array( null, '', 0, -3, 'band', array( 4 ) ) as $invalid ) {
+			$this->assertNull( ec_owner_projection_normalize_artist_shows_input( array( 'artist_term_id' => $invalid ) ) );
+		}
+		$this->assertNull( ec_owner_projection_normalize_artist_shows_input( array() ) );
+	}
+
+	public function test_artist_shows_store_the_ability_result_as_one_item(): void {
+		$read = static fn () => ec_get_owner_projection( 'events-artist-shows', array( 'artist_term_id' => 12 ) );
+		$this->assertNull( $read(), 'A cold miss reads null.' );
+		$this->assertSame( array( 12 ), $this->pending_shows() );
+
+		$this->on_site( 'events', static fn () => do_action( EC_OWNER_PROJECTION_DRAIN_HOOK ) );
+		$this->assertSame( array( $this->shows_result ), $read()['items'] );
+		$this->assertSame( 10800, $this->transient_lifetimes[ $this->shows_key( 12 ) ] );
+		$this->assertSame( array( array( (int) ec_get_blog_id( 'events' ), self::SHOWS_ABILITY, ec_owner_projection_normalize_artist_shows_input( array( 'artist_term_id' => 12 ) ) ) ), $this->executions );
+	}
+
+	public function test_an_artist_without_an_events_term_is_a_full_length_empty_result(): void {
+		$results = array(
+			21 => new WP_Error( 'artist_mapping_missing', 'None', array( 'status' => 404 ) ),
+			22 => array( 'found' => false ) + $this->shows_result,
+		);
+		foreach ( $results as $term_id => $result ) {
+			$this->shows_result = $result;
+			$this->clear_events_queue();
+			$this->build_shows( $term_id );
+			$this->assertSame( 10800, $this->transient_lifetimes[ $this->shows_key( $term_id ) ] );
+			for ( $render = 0; $render < 2; $render++ ) {
+				$this->assertSame( array(), ec_get_owner_projection( 'events-artist-shows', array( 'artist_term_id' => $term_id ) )['items'] );
+			}
+			$this->assertSame( array(), $this->pending_shows(), 'A stored empty result is not rebuilt on render.' );
+		}
+	}
+
+	public function test_other_artist_shows_failures_keep_the_short_window(): void {
+		$incomplete = $this->shows_result;
+		unset( $incomplete['past'] );
+		$failures = array(
+			31 => new WP_Error( 'stale_artist_mapping', 'Stale', array( 'status' => 409 ) ),
+			32 => new WP_Error( 'broken', 'Broken' ),
+			33 => $incomplete,
+		);
+		foreach ( $failures as $term_id => $failure ) {
+			$this->shows_result = $failure;
+			$this->assertSame( array(), $this->build_shows( $term_id )['items'] );
+			$this->assertSame( 600, $this->transient_lifetimes[ $this->shows_key( $term_id ) ] );
+		}
+	}
+
+	public function test_the_backstop_seeds_every_published_bound_profile_outside_the_registry(): void {
+		$bound = array( $this->create_bound_artist( 'band-one' ), $this->create_bound_artist( 'band-two' ) );
+		$this->create_bound_artist( 'draft-band', 'draft' );
+		$this->create_artist_profile( array( 'post_name' => 'unbound' ) );
+
+		$this->on_site( 'events', static fn () => ec_build_owner_projection( 'events-artist-activity', self::EVENTS_INPUT ) );
+		$registry         = $this->on_site( 'events', static fn () => get_option( EC_OWNER_PROJECTION_REGISTRY_OPTION ) );
+		$this->executions = array();
+		$this->on_site( 'events', static fn () => do_action( EC_OWNER_PROJECTION_BACKSTOP_HOOK ) );
+
+		$shows = array_values( array_filter( $this->executions, static fn ( $call ) => self::SHOWS_ABILITY === $call[1] ) );
+		$this->assertEqualsCanonicalizing( $bound, array_column( array_column( $shows, 2 ), 'artist_term_id' ) );
+		$this->assertSame( array( $this->events_key() ), array_keys( $registry ) );
+		$this->assertSame( $registry, $this->on_site( 'events', static fn () => get_option( EC_OWNER_PROJECTION_REGISTRY_OPTION ) ), 'Artist shows take no registry places.' );
+	}
+
+	public function test_event_changes_queue_the_shows_of_published_artists(): void {
+		$one   = $this->create_bound_artist( 'band-one' );
+		$two   = $this->create_bound_artist( 'band-two' );
+		$draft = $this->create_bound_artist( 'draft-band', 'draft' );
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		// Mapped under another slug; the others match by exact slug.
+		$renamed = $this->create_artist_term( 'renamed-band', 'Renamed Band' );
+		$this->on_site( 'main', static fn () => update_term_meta( $two, '_extrachill_events_artist_term_id', $renamed ) );
+		$event = $this->create_event( array( 'band-one', 'draft-band', 'no-profile' ) );
+
+		$this->clear_events_queue();
+		wp_update_post( array( 'ID' => $event ) );
+		$this->assertSame( array( $one ), $this->pending_shows() );
+		$this->assertNotContains( $draft, $this->pending_shows() );
+
+		$this->clear_events_queue();
+		wp_set_object_terms( $event, array( 'renamed-band' ), 'artist' );
+		$this->assertSame( array( $one, $two ), $this->pending_shows(), 'Both sides of an artist change.' );
+
+		$this->clear_events_queue();
+		do_action( 'extrachill_cache_purge_post', $event );
+		$this->assertSame( array( $two ), $this->pending_shows(), 'A ticket offer change.' );
+		$this->assertSame( array(), $this->pending_slugs(), 'Offers are not part of the activity projection.' );
+
+		$this->clear_events_queue();
+		wp_trash_post( $event );
+		$this->assertSame( array( $two ), $this->pending_shows(), 'Trashing.' );
+
+		$this->clear_events_queue();
+		wp_delete_post( $event, true );
+		$this->assertSame( array( $two ), $this->pending_shows(), 'Deleting.' );
+		$this->assertSame( array(), $this->executions, 'Change requests never build inline.' );
+	}
+
+	public function test_publishing_or_binding_a_profile_queues_its_shows(): void {
+		$term_id = $this->create_bound_artist( 'new-band', 'draft' );
+		$this->assertSame( array(), $this->pending_shows(), 'Drafts are ignored.' );
+
+		$profile_id = (int) $this->on_site( 'main', static fn () => get_term_meta( $term_id, '_artist_profile_id', true ) );
+		$this->on_site( 'artist', static fn () => wp_publish_post( $profile_id ) );
+		$this->assertSame( array( $term_id ), $this->pending_shows(), 'Publishing.' );
+
+		$this->clear_events_queue();
+		$unbound = $this->create_artist_profile( array( 'post_name' => 'late-band' ) );
+		$this->assertSame( array(), $this->pending_shows(), 'An unbound profile has no artist to queue.' );
+		$late = $this->on_site( 'main', fn () => $this->create_artist_term( 'late-band', 'Late Band' ) );
+		$this->on_site( 'artist', static fn () => update_post_meta( $unbound, '_artist_term_id', $late ) );
+		$this->assertSame( array( $late ), $this->pending_shows(), 'The profile side of a binding.' );
+
+		$this->clear_events_queue();
+		$this->on_site( 'main', static fn () => update_term_meta( $late, '_artist_profile_id', $unbound ) );
+		$this->assertSame( array( $late ), $this->pending_shows(), 'The term side of a binding.' );
+		$this->assert_blog_context( 1, 0 );
+	}
+
+	public function test_the_profile_page_is_purged_only_when_its_shows_change(): void {
+		$term_id = $this->create_bound_artist( 'cached-band' );
+		$url     = ec_get_artist_identity( array( 'term_id' => $term_id ) )['permalink'];
+		$blog_id = (int) ec_get_blog_id( 'artist' );
+		$key     = extrachill_cache_key( extrachill_cache_normalize_url_identity( $url ) );
+		$path    = extrachill_cache_file_path( $key, $blog_id );
+		$cache   = static fn () => extrachill_cache_write( $key, 'page', array(), $blog_id );
+
+		$cache();
+		$this->assertFileExists( $path );
+		$this->build_shows( $term_id );
+		$this->assertFileDoesNotExist( $path, 'The first stored value.' );
+
+		$cache();
+		$this->build_shows( $term_id );
+		$this->assertFileExists( $path, 'The same value.' );
+
+		$this->shows_result['upcoming'][0]['ticket_offer'] = array( 'state' => 'sold_out' );
+		$this->build_shows( $term_id );
+		$this->assertFileDoesNotExist( $path, 'A changed value.' );
 	}
 }
