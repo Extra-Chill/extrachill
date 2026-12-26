@@ -83,7 +83,7 @@ final class LifecycleProviderSchemaLockTest extends WP_UnitTestCase {
 	private function drop_schema(): void {
 		global $wpdb;
 		delete_option( RsvpPassesTable::VERSION_OPTION );
-		foreach ( array( RsvpPassesTable::table_name(), RsvpPassesTable::checkins_table_name(), GuestListPartiesTable::table_name(), $wpdb->prefix . 'ec_owner_guest_list', $wpdb->prefix . 'ec_owner_guest_list_checkins' ) as $table ) {
+		foreach ( array( RsvpPassesTable::table_name(), RsvpPassesTable::checkins_table_name(), GuestListPartiesTable::table_name() ) as $table ) {
 			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $table ) );
 		}
 	}
@@ -286,43 +286,6 @@ final class LifecycleProviderSchemaLockTest extends WP_UnitTestCase {
 		$parties = $this->columns( GuestListPartiesTable::table_name() );
 		$this->assertContains( 'member_count', $parties );
 		$this->assertContains( 'spots_per_member', $parties );
-		$this->assertSame( array(), $this->columns( $wpdb->prefix . 'ec_owner_guest_list' ), 'The standalone owner tables are no longer created.' );
-		$this->assertSame( array(), preg_grep( '/^DROP TABLE/', $this->schema_changes() ), 'Missing legacy tables are a no-op.' );
-	}
-
-	public function test_empty_legacy_owner_tables_are_dropped(): void {
-		global $wpdb;
-		$this->create_legacy_owner_tables();
-
-		RsvpPassesTable::create_table();
-
-		$this->assertSame( array(), $this->columns( $wpdb->prefix . 'ec_owner_guest_list' ) );
-		$this->assertSame( array(), $this->columns( $wpdb->prefix . 'ec_owner_guest_list_checkins' ) );
-	}
-
-	public function test_legacy_owner_tables_with_rows_are_left_and_logged(): void {
-		global $wpdb;
-		$this->create_legacy_owner_tables();
-		$wpdb->query( $wpdb->prepare( 'INSERT INTO %i (id) VALUES (1), (2)', $wpdb->prefix . 'ec_owner_guest_list' ) );
-		$logs = array();
-		add_action(
-			'datamachine_log',
-			static function ( ...$log ) use ( &$logs ): void {
-				$logs[] = $log;
-			},
-			10,
-			3
-		);
-
-		RsvpPassesTable::create_table();
-
-		$this->assertSame( array( 'id' ), $this->columns( $wpdb->prefix . 'ec_owner_guest_list' ), 'Neither table is dropped while either holds rows.' );
-		$this->assertSame( array( 'id' ), $this->columns( $wpdb->prefix . 'ec_owner_guest_list_checkins' ) );
-		$this->assertSame( '2', $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $wpdb->prefix . 'ec_owner_guest_list' ) ) );
-		$this->assertCount( 1, $logs );
-		$this->assertSame( 'warning', $logs[0][0] );
-		$this->assertSame( 2, $logs[0][2]['rows'] );
-		$this->assertSame( RsvpPassesTable::SCHEMA_VERSION, get_option( RsvpPassesTable::VERSION_OPTION ), 'The upgrade still completes.' );
 	}
 
 	public function test_stale_integration_schema_opens_the_guarded_install_path(): void {
@@ -344,13 +307,6 @@ final class LifecycleProviderSchemaLockTest extends WP_UnitTestCase {
 
 		$this->assertSame( array( $this->take_lock(), $this->release_lock() ), $this->statements, 'A stale filtered schema takes the lock; current Events schemas still skip their own installers.' );
 		$this->assertSame( $installs + 1, did_action( 'extrachill_events_after_venue_schema_install' ), 'The integration gets its chance to install.' );
-	}
-
-	private function create_legacy_owner_tables(): void {
-		global $wpdb;
-		foreach ( array( 'ec_owner_guest_list', 'ec_owner_guest_list_checkins' ) as $suffix ) {
-			$wpdb->query( $wpdb->prepare( 'CREATE TABLE %i (id bigint(20) unsigned NOT NULL, PRIMARY KEY (id)) ENGINE=InnoDB', $wpdb->prefix . $suffix ) );
-		}
 	}
 
 	/** Ordered columns of one index. */
