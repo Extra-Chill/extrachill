@@ -35,7 +35,7 @@ final class EventsBulkCacheTest extends WP_UnitTestCase {
 	private array $bulk_queries = array();
 
 	protected static function network_site_keys(): array {
-		return array( 'events' );
+		return array( 'events', 'community' );
 	}
 
 	/** Answer the Events-owned bulk route, which this site forwards to the Events site. */
@@ -95,43 +95,83 @@ final class EventsBulkCacheTest extends WP_UnitTestCase {
 		$this->assert_transient_ttl( 2 * MINUTE_IN_SECONDS, 'ec_events_loopback_backoff' );
 	}
 
-	public function test_community_stats_survive_the_request_memo(): void {
-		$requests = array();
+	/** A provider for one Community total, without a payload left by another test. */
+	private function community_provider( string $field ): CommunityStatsProvider {
+		CommunityStatsProvider::reset_payload();
+		return new class( $field ) extends CommunityStatsProvider {
+			private string $field;
+
+			public function __construct( string $field ) {
+				$this->field = $field;
+				parent::__construct( $field, $field, 600 );
+			}
+
+			protected function field(): string {
+				return $this->field;
+			}
+		};
+	}
+
+	/** Refuse HTTP and return the list of attempted URLs. */
+	private function refuse_http(): ArrayObject {
+		$requests = new ArrayObject();
 		add_filter(
 			'pre_http_request',
-			static function ( $response, $args, $url ) use ( &$requests ) {
-				$requests[] = array( $args['headers']['Host'], $url );
-				return array(
-					'headers'  => array(),
-					'body'     => '{"users":42}',
-					'response' => array(
-						'code'    => 200,
-						'message' => 'OK',
-					),
-					'cookies'  => array(),
-					'filename' => null,
-				);
+			static function ( $response, $args, $url ) use ( $requests ) {
+				$requests->append( $url );
+				return new WP_Error( 'unexpected_http', 'No HTTP.' );
 			},
 			10,
 			3
 		);
-		$provider = new class( 'members', 'Members', 600 ) extends CommunityStatsProvider {
-			protected function field(): string {
-				return 'users';
+		return $requests;
+	}
+
+	public function test_community_stats_are_read_in_process_and_cached(): void {
+		$requests = $this->refuse_http();
+		$before   = extrachill_community_stats();
+		$this->on_site(
+			'community',
+			static function (): void {
+				foreach ( array( 'publish', 'draft' ) as $status ) {
+					self::factory()->post->create(
+						array(
+							'post_type'   => 'topic',
+							'post_status' => $status,
+						)
+					);
+				}
 			}
-		};
-		CommunityStatsProvider::reset_payload();
-
-		$this->assertSame( 42, $provider->value(), 'Community stats resolve.' );
-		CommunityStatsProvider::reset_payload();
-		$this->assertSame( 42, $provider->value(), 'Community stats survive a per-request memo reset.' );
-		CommunityStatsProvider::reset_payload();
-
-		$this->assertSame(
-			array( array( 'community.extrachill.com', 'https://127.0.0.1/wp-json/extrachill/v1/community/stats' ) ),
-			$requests,
-			'The transient skips a second cross-site request.'
 		);
+		$topics = $before['topics'] + 1;
+
+		$this->assertSame( $topics, $this->community_provider( 'topics' )->value() );
 		$this->assert_transient_ttl( 10 * MINUTE_IN_SECONDS, 'ec_community_stats_2' );
+		$this->assert_blog_context( 1, 0, 'Origin blog restored.' );
+
+		$this->on_site( 'community', static fn() => self::factory()->post->create( array( 'post_type' => 'topic' ) ) );
+		$this->assertSame( $topics, $this->community_provider( 'topics' )->value(), 'The transient outlives the request memo.' );
+		$this->assertSame( array(), $requests->getArrayCopy() );
+		CommunityStatsProvider::reset_payload();
+	}
+
+	public function test_failed_community_stats_are_unavailable_and_not_cached(): void {
+		global $wpdb;
+		$requests   = $this->refuse_http();
+		$failing    = true;
+		$suppressed = $wpdb->suppress_errors( true );
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$failing, $wpdb ) {
+				return $failing && str_contains( $query, 'upvote_count' ) ? 'SELECT unavailable FROM ' . $wpdb->users : $query;
+			}
+		);
+		$this->assertNull( $this->community_provider( 'topics' )->value() );
+		$this->assertFalse( get_transient( 'ec_community_stats_2' ) );
+		$failing = false;
+		$this->assertIsInt( $this->community_provider( 'topics' )->value() );
+		$wpdb->suppress_errors( $suppressed );
+		$this->assertSame( array(), $requests->getArrayCopy() );
+		CommunityStatsProvider::reset_payload();
 	}
 }

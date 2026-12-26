@@ -130,15 +130,5 @@ function ec_badge_warmer_warm_blog_site() {
 		$warmed[] = 'blog/location-events: ' . ( is_array( $data ) ? count( $data ) : 0 ) . ' terms';
 	}
 
-	// Festival wire counts (from wire site).
-	$request2 = new WP_REST_Request( 'GET', '/extrachill/v1/wire/taxonomy-counts' );
-	$request2->set_query_params( array( 'taxonomy' => 'festival' ) );
-	$response2 = rest_do_request( $request2 );
-
-	if ( ! $response2->is_error() ) {
-		$data2    = $response2->get_data();
-		$warmed[] = 'blog/wire-festivals: ' . ( is_array( $data2 ) ? count( $data2 ) : 0 ) . ' terms';
-	}
-
 	return $warmed;
 }

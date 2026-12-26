@@ -6,10 +6,9 @@
  * Route affinity middleware ensures this runs on the community site, where
  * extrachill-community (a per-site plugin) registers the ability.
  *
- * This is the canonical platform door for the cross-site NetworkStats
- * loopback (blog 1 → community blog): the loopback hits
- * /extrachill/v1/community/stats rather than the generic core Abilities
- * /run endpoint. Mirrors the sibling /community/taxonomy-counts route.
+ * For HTTP clients. PHP on other sites reads the same totals in-process with
+ * extrachill_community_stats() from the Community site contract. Mirrors the
+ * sibling /community/taxonomy-counts route.
  *
  * @endpoint GET /extrachill/v1/community/stats
  *

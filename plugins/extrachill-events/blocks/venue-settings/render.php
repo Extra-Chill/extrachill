@@ -240,7 +240,7 @@ if ( $promoter_mode && 'active' === ( $workspace['selection']['state'] ?? '' ) &
 } elseif ( ! $promoter_mode && $selected ) {
 	$shop_seller = array( 'venue', (int) $selected['id'] );
 }
-$shop_manager_url = $shop_seller ? ( new CommerceSellerAbilities( null, false ) )->shop_manager_url( $shop_seller[0], $shop_seller[1] ) : '';
+$shop_manager_url = $shop_seller ? ( new CommerceSellerAbilities( false ) )->shop_manager_url( $shop_seller[0], $shop_seller[1] ) : '';
 
 $context = array(
 	'shop_manager_url' => $shop_manager_url,

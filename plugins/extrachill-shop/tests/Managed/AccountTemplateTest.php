@@ -62,8 +62,6 @@ final class AccountTemplateTest extends WP_UnitTestCase {
 	/** The account renders once in WooCommerce's wrapper, between the theme's header, breadcrumbs and footer. */
 	public function test_account_page_renders_between_the_theme_header_breadcrumbs_and_footer(): void {
 		$this->use_theme();
-		// The header asks Events whether the customer sells anything.
-		$this->owner_abilities['extrachill/list-commerce-sellers'] = static fn(): array => array( 'sellers' => array() );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'customer' ) ) );
 		$this->open_account_page();
 

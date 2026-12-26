@@ -40,7 +40,7 @@ final class ManagedVenueVoicesRestTest extends WP_UnitTestCase {
 					'description' => '<strong>Public venue description.</strong>',
 				)
 			);
-			$this->venue_url = get_term_link( $this->venue_term_id, 'venue' );
+			$this->venue_url = home_url( '/venue/route-contract-hall/' );
 
 			global $wpdb;
 			$created = gmdate( 'Y-m-d H:i:s' );
@@ -107,36 +107,24 @@ final class ManagedVenueVoicesRestTest extends WP_UnitTestCase {
 		$this->assertSame( $this->original_blog_id, get_current_blog_id() );
 	}
 
-	public function test_off_site_get_dispatches_to_events_runtime(): void {
-		if ( 7 === get_current_blog_id() ) {
-			$this->markTestSkipped( 'The suite runs on the Events blog.' );
-		}
-		$captured = null;
-		$capture  = static function ( $preempt, $args, $url ) use ( &$captured ) {
-			$captured = $url;
-			return array(
-				'headers'  => array( 'content-type' => 'application/json' ),
-				'body'     => wp_json_encode( array( 'voices' => array() ) ),
-				'response' => array(
-					'code'    => 200,
-					'message' => 'OK',
-				),
-				'cookies'  => array(),
-				'filename' => null,
-			);
-		};
-		add_filter( 'pre_http_request', $capture, 10, 3 );
+	/** The route answers on another site without a request to Events. */
+	public function test_off_site_get_reads_in_process(): void {
+		$requests = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $preempt, $args, $url ) use ( &$requests ) {
+				$requests[] = $url;
+				return new WP_Error( 'unexpected_http', 'No HTTP.' );
+			},
+			10,
+			3
+		);
 		wp_set_current_user( $this->member_user_id );
-		try {
-			$response = rest_do_request( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run' ) );
-		} finally {
-			remove_filter( 'pre_http_request', $capture, 10 );
-		}
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run' ) );
 
-		$this->assertIsString( $captured );
-		$this->assertStringContainsString( '/wp-json/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run', $captured );
+		$this->assertSame( array(), $requests );
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( array( 'voices' => array() ), $response->get_data() );
+		$this->assertSame( array( 'venue:' . $this->venue_term_id ), array_column( $response->get_data()['voices'], 'reference' ) );
 		$this->assertSame( $this->original_blog_id, get_current_blog_id() );
 	}
 }

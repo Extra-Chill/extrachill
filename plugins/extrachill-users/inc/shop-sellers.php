@@ -4,9 +4,9 @@
  *
  * Lists the sellers (artists, venues, promoters) a user can manage in the
  * seller shop manager. Each owner stays authoritative: artist finance access
- * comes from Users/Artist, venue and promoter finance authority from Events'
- * `extrachill/list-commerce-sellers` ability. Shop stores no "who manages
- * what" state, and every Shop operation re-checks authority per seller.
+ * comes from Users/Artist, venue and promoter finance authority from the Events
+ * site contract. Shop stores no "who manages what" state, and every Shop
+ * operation re-checks authority per seller.
  *
  * @package ExtraChill\Users
  */
@@ -70,7 +70,8 @@ function ec_get_artist_manage_url() {
 /**
  * Venue and promoter sellers whose finances the user may manage.
  *
- * Authority is read from Events; it is never inferred here.
+ * Authority is read in-process from the Events contract; it is never inferred
+ * here. Discovery only: a failed read lists nobody.
  *
  * @param int $user_id User ID.
  * @return array<int, array{type: string, id: int, name: string, manage_url: string}>
@@ -81,31 +82,21 @@ function ec_get_manageable_shop_event_sellers( $user_id ) {
 		return array();
 	}
 
-	$result = ec_cross_site_rest_request(
-		'events',
-		'GET',
-		'/wp-abilities/v1/abilities/extrachill/list-commerce-sellers/run',
-		array( 'user_id' => $user_id )
-	);
-	if ( is_wp_error( $result ) || ! is_array( $result ) || ! is_array( $result['sellers'] ?? null ) ) {
+	$managed = extrachill_events_managed_sellers( $user_id );
+	if ( is_wp_error( $managed ) ) {
 		return array();
 	}
 
 	$sellers = array();
-	foreach ( $result['sellers'] as $seller ) {
-		if ( ! is_array( $seller ) || true !== ( $seller['can_manage_finances'] ?? false ) ) {
-			continue;
-		}
-		$type = (string) ( $seller['type'] ?? '' );
-		$id   = (int) ( $seller['id'] ?? 0 );
-		if ( ! in_array( $type, array( 'venue', 'promoter' ), true ) || $id < 1 ) {
+	foreach ( $managed as $seller ) {
+		if ( true !== $seller['can_manage_finances'] ) {
 			continue;
 		}
 		$sellers[] = array(
-			'type'       => $type,
-			'id'         => $id,
-			'name'       => (string) ( $seller['name'] ?? '' ),
-			'manage_url' => (string) ( $seller['manage_url'] ?? '' ),
+			'type'       => $seller['type'],
+			'id'         => $seller['id'],
+			'name'       => $seller['name'],
+			'manage_url' => $seller['manage_url'],
 		);
 	}
 
