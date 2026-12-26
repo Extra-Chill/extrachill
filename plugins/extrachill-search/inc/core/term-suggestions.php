@@ -62,14 +62,9 @@ function extrachill_search_suggestion_default_taxonomies() {
  * @return int
  */
 function extrachill_search_suggestion_default_blog_id() {
-	if ( function_exists( 'ec_get_blog_id' ) ) {
-		$events = (int) ec_get_blog_id( 'events' );
-		if ( $events > 0 ) {
-			return $events;
-		}
-	}
+	$events = (int) ec_get_blog_id( 'events' );
 
-	return get_current_blog_id();
+	return $events > 0 ? $events : get_current_blog_id();
 }
 
 /**

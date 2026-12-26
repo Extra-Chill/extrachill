@@ -246,7 +246,7 @@ function extrachill_search_post_type_map_site_health_test() {
 		'test'        => 'extrachill_search_post_type_map',
 	);
 
-	if ( ! function_exists( 'ec_get_domain_map' ) || ! function_exists( 'extrachill_get_site_post_types' ) ) {
+	if ( ! function_exists( 'extrachill_get_site_post_types' ) ) {
 		return $result;
 	}
 

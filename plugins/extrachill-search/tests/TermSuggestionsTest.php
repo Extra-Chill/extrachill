@@ -84,6 +84,11 @@ class TermSuggestionsTest extends WP_UnitTestCase {
 		return extrachill_search_term_suggestions( $query, array( 'blog_id' => get_current_blog_id(), 'limit' => $limit ) );
 	}
 
+	public function test_suggestions_default_to_the_events_site() {
+		$this->assertNotSame( ec_get_blog_id( 'events' ), get_current_blog_id() );
+		$this->assertSame( ec_get_blog_id( 'events' ), extrachill_search_suggestion_default_blog_id() );
+	}
+
 	public function test_emancipater_suggests_emancipator() {
 		$ids         = $this->seed();
 		$suggestions = $this->suggest( 'Emancipater' );
