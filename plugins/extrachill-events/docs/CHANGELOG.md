@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.198.4] - 2026-12-26
+
+### Changed
+- own event timing and table names used by concert history
+
+### Fixed
+- reject booking links that are not web addresses
+
 ## [0.198.3] - 2026-12-26
 
 ### Changed

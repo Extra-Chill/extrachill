@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.37.3] - 2026-12-26
+
+### Changed
+- own the Users, Blog and Booking REST routes
+
 ## [0.37.2] - 2026-12-26
 
 ### Changed

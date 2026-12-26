@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.7] - 2026-12-26
+
+### Changed
+- own the Users, Blog and Booking REST routes
+
 ## [0.78.6] - 2026-12-26
 
 ### Changed

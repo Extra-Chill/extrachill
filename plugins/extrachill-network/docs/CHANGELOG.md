@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.62.10] - 2026-12-26
+
+### Changed
+- own event timing and table names used by concert history
+- own the Users, Blog and Booking REST routes
+
 ## [2.62.9] - 2026-12-26
 
 ### Changed
