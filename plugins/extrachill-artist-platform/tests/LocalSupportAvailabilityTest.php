@@ -28,27 +28,6 @@ final class LocalSupportAvailabilityTest extends EC_Artist_Platform_TestCase {
 		}
 	}
 
-	public function test_backfill_is_dry_run_by_default_and_preserves_existing_scenes(): void {
-		$artist_id = array_key_first( $this->profiles );
-		switch_to_blog( $this->artist_blog_id() );
-		try {
-			delete_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SCENE_META );
-			update_post_meta( $artist_id, '_local_city', 'Charleston, SC' );
-		} finally {
-			restore_current_blog();
-		}
-		$rows = extrachill_artist_platform_backfill_local_scenes();
-		$this->assertIsArray( $rows );
-		$this->assertNull( extrachill_artist_platform_get_local_support_availability( $artist_id )['scene'] );
-		$this->assertIsArray( extrachill_artist_platform_backfill_local_scenes( true ) );
-		$this->assertSame( 'charleston', extrachill_artist_platform_get_local_support_availability( $artist_id )['scene']['slug'] );
-		switch_to_blog( $this->artist_blog_id() );
-		update_post_meta( $artist_id, '_local_city', 'Austin, TX' );
-		restore_current_blog();
-		extrachill_artist_platform_backfill_local_scenes( true );
-		$this->assertSame( 'charleston', extrachill_artist_platform_get_local_support_availability( $artist_id )['scene']['slug'] );
-	}
-
 	public function test_legacy_form_save_uses_shared_scene_writer_and_display_fallback(): void {
 		$artist_id = array_key_first( $this->profiles );
 		switch_to_blog( $this->artist_blog_id() );
@@ -86,32 +65,6 @@ final class LocalSupportAvailabilityTest extends EC_Artist_Platform_TestCase {
 		delete_post_meta( $opted_out, '_local_support_scene' );
 		$result = extrachill_artist_platform_update_local_support_availability( $opted_out, true, null, $this->manager_id );
 		$this->assertSame( 'charleston', $result['scene']['slug'] );
-		$this->assertSame( $this->artist_blog_id(), get_current_blog_id() );
-	}
-
-	public function test_backfill_reports_unmatched_labels_and_writes_only_on_apply(): void {
-		list( $matched, $unmatched, $existing ) = array_keys( $this->profiles );
-		foreach ( array(
-			$matched   => 'Charleston, SC',
-			$unmatched => 'Atlantis',
-		) as $artist_id => $label ) {
-			delete_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SCENE_META );
-			update_post_meta( $artist_id, '_local_city', $label );
-		}
-		$read_meta = fn() => array_map( 'get_post_meta', array_keys( $this->profiles ) );
-		$before    = $read_meta();
-
-		$rows = extrachill_artist_platform_backfill_local_scenes();
-		$this->assertSame( $before, $read_meta(), 'A dry run writes nothing.' );
-		$statuses = array_column( $rows, 'status', 'artist_id' );
-		$this->assertCount( 2, $rows, 'Artists that have a scene are skipped.' );
-		$this->assertSame( 'matched', $statuses[ $matched ] );
-		$this->assertSame( 'unmatched', $statuses[ $unmatched ] );
-
-		extrachill_artist_platform_backfill_local_scenes( true );
-		$this->assertSame( 'charleston', get_post_meta( $matched, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true ) );
-		$this->assertSame( 'austin', get_post_meta( $existing, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true ) );
-		$this->assertSame( '', get_post_meta( $unmatched, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true ) );
 		$this->assertSame( $this->artist_blog_id(), get_current_blog_id() );
 	}
 

@@ -152,7 +152,6 @@ function extrachill_users_init() {
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/network-bot-user.php';
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/registration-emails.php';
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/registration-newsletter-consent.php';
-	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/legacy-local-city.php';
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/orphan-meta-cleanup.php';
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/privacy.php';
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/rest-user-enumeration.php';

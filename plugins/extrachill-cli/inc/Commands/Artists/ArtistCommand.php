@@ -20,30 +20,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 class ArtistCommand {
 
 	/**
-	 * Backfill artist hometown scenes from legacy city labels (dry run by default).
-	 *
-	 * ## OPTIONS
-	 *
-	 * [--apply]
-	 * : Persist resolved scenes. Existing scenes are never overwritten.
-	 *
-	 * @subcommand backfill-local-scenes
-	 */
-	public function backfill_local_scenes( $args, $assoc_args ) {
-		$this->ensure_artist_site_context();
-		$ability = $this->get_artist_ability( 'extrachill/artist-backfill-local-scenes' );
-		if ( ! $ability ) {
-			WP_CLI::error( 'extrachill/artist-backfill-local-scenes ability not available.' );
-		}
-		$rows = $ability->execute( array( 'apply' => isset( $assoc_args['apply'] ) ) );
-		if ( is_wp_error( $rows ) ) {
-			WP_CLI::error( $rows->get_error_message() );
-		}
-		Utils\format_items( 'table', $rows, array( 'artist_id', 'local_city', 'local_scene', 'status' ) );
-		WP_CLI::success( isset( $assoc_args['apply'] ) ? 'Backfill applied.' : 'Dry run: no scenes changed. Use --apply to write.' );
-	}
-
-	/**
 	 * Require the native Artist Platform WP-CLI bootstrap.
 	 *
 	 * @return void

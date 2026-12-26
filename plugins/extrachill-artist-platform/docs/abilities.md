@@ -279,15 +279,6 @@ Shared [actor helpers](../inc/abilities/helpers.php) resolve an Agents API princ
 
 ## Local scenes and support
 
-### `extrachill/artist-backfill-local-scenes`
-
-- **Purpose:** Maps legacy free-text artist locations to canonical Local Scenes. Dry run unless apply is true; existing scenes are never overwritten.
-- **Input:** `apply` (boolean, optional) [default=false]. Additional properties are rejected.
-- **Output:** Array of objects with `artist_id`, `local_city`, `local_scene`, `status` for considered profiles without an existing scene.
-- **Permission:** Resolved actor must have `manage_network_options`, or be trusted system execution; delegated capability ceilings apply.
-- **Exposure:** `show_in_rest: false`. API route: none found. CLI command: `wp extrachill artists backfill-local-scenes`.
-- **Side effects:** Dry run by default; `apply=true` stores matched canonical scene slugs. Never overwrites an existing scene.
-
 ### `extrachill/artist-get-local-support-availability`
 
 - **Purpose:** Returns local support availability for an exactly managed artist.

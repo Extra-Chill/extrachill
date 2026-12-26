@@ -8,11 +8,10 @@ Implements #1104.
 - Unknown or empty scene slugs are rejected. Omitting `local_scene` leaves the scene unchanged. There is no clear-scene operation in phase 1.
 - Local support uses the artist scene before the manager's default, and disabling availability preserves the hometown.
 - REST create/update and CLI create/update pass the slug through (`--local-scene=<slug>`).
-- `wp extrachill artists backfill-local-scenes` lists matched and unresolved legacy labels without writing. Add `--apply` to persist matched scenes. Run on the artist site using `--url`. Existing scenes are never overwritten. Mapping is owned by `extrachill_users_resolve_legacy_local_city()`.
 
 ## Validation
 
-`tests/LocalSupportAvailabilityTest.php` covers saving, rejection, filtering, local support and the backfill in the managed WordPress suite.
+`tests/LocalSupportAvailabilityTest.php` covers saving, rejection, filtering, and local support in the managed WordPress suite.
 
 ## Artist manager and display
 
