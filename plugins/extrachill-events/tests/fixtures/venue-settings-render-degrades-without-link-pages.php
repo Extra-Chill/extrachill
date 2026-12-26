@@ -154,19 +154,29 @@ namespace {
 		return strtolower( preg_replace( '/[^a-z0-9]+/i', '-', trim( (string) $value ) ) );
 	}
 
-	// The exact production precondition from #899: the Link Pages plugin's own
-	// editor assets are available (its runtime loaded fine), independent of
-	// whether Events' own LinkPagesProvider successfully validated and
-	// loaded VenueLinkPages against it.
-	function ec_link_page_editor_is_available(): bool {
+	function add_action(): bool {
 		return true; }
-	function ec_get_link_page_id_for_owner( $reference ) {
-		unset( $reference );
-		// Must never actually run: class_exists() guards this call. If render.php
-		// regresses to calling VenueLinkPages unconditionally again, PHP fatals
-		// on the class-not-found error before this stub is ever reached.
-		return 999;
-	}
+	function __( $value ) {
+		return $value; }
+	function plugin_dir_path( $file ): string {
+		return dirname( $file ) . '/'; }
+	function plugin_basename( $file ): string {
+		return basename( dirname( $file ) ) . '/' . basename( $file ); }
+	function register_activation_hook(): void {}
+	function register_deactivation_hook(): void {}
+	// The editor assets are registered, so the real Link Pages editor is available.
+	function wp_script_is(): bool {
+		return true; }
+	function wp_enqueue_script(): void {}
+	function wp_enqueue_style(): void {}
+	function wp_style_is(): bool {
+		return true; }
+
+	// The exact production precondition from #899: the Link Pages plugin loaded
+	// fine and its editor is available, independent of whether Events' own
+	// LinkPagesProvider loaded VenueLinkPages against it.
+	require_once dirname( __DIR__, 3 ) . '/extrachill-link-pages/extrachill-link-pages.php';
+	require_once dirname( __DIR__, 3 ) . '/extrachill-users/inc/teams/claim-review.php';
 
 	require_once dirname( __DIR__, 2 ) . '/inc/core/venue-settings.php';
 	require_once dirname( __DIR__, 2 ) . '/inc/core/docs-links.php';

@@ -82,15 +82,10 @@ if ( $on_my_shows && isset( $_GET['user_id'] ) ) {
 if ( ! $user_id ) {
 	if ( ! is_user_logged_in() ) {
 		// Extra Chill Users owns the canonical network registration surface and
-		// validates cross-site auth continuations. Keep the WordPress fallback for
-		// isolated environments where that required network plugin is unavailable.
+		// validates cross-site auth continuations.
 		$my_shows_url     = untrailingslashit( ec_get_site_url( 'events' ) ) . '/my-shows';
-		$registration_url = function_exists( 'extrachill_users_get_registration_url' )
-			? extrachill_users_get_registration_url()
-			: wp_registration_url();
-		$signup_url       = function_exists( 'ec_users_login_url_with_redirect' )
-			? ec_users_login_url_with_redirect( $registration_url, $my_shows_url )
-			: add_query_arg( 'redirect_to', rawurlencode( $my_shows_url ), $registration_url );
+		$registration_url = extrachill_users_get_registration_url();
+		$signup_url       = ec_users_login_url_with_redirect( $registration_url, $my_shows_url );
 		$login_url        = untrailingslashit( ec_get_site_url( 'events' ) ) . '/login?redirect_to=' . rawurlencode( $my_shows_url );
 
 		$wrapper_attributes = get_block_wrapper_attributes(

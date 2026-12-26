@@ -31,9 +31,7 @@ $rest_nonce       = wp_create_nonce( 'wp_rest' );
 $venue_search     = esc_url( rest_url( 'wp/v2/venue' ) );
 $form_id          = function_exists( 'wp_unique_id' ) ? wp_unique_id( 'ec-event-form-' ) : 'ec-event-form-' . uniqid();
 
-if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
-	ec_enqueue_turnstile_script();
-}
+ec_enqueue_turnstile_script();
 
 $prefill = function_exists( 'extrachill_events_submit_prefill' )
 	? extrachill_events_submit_prefill()
@@ -122,12 +120,8 @@ if ( $show_landing ) {
 			<?php
 			$submit_url       = get_permalink();
 			$submit_url       = false !== $submit_url ? $submit_url : home_url( '/' );
-			$registration_url = function_exists( 'extrachill_users_get_registration_url' )
-				? extrachill_users_get_registration_url()
-				: wp_registration_url();
-			$join_url         = function_exists( 'ec_users_login_url_with_redirect' )
-				? ec_users_login_url_with_redirect( $registration_url, $submit_url )
-				: add_query_arg( 'redirect_to', rawurlencode( $submit_url ), $registration_url );
+			$registration_url = extrachill_users_get_registration_url();
+			$join_url         = ec_users_login_url_with_redirect( $registration_url, $submit_url );
 			$login_url        = untrailingslashit( ec_get_site_url( 'events' ) ) . '/login?redirect_to=' . rawurlencode( $submit_url );
 			?>
 			<div class="ec-event-submission__url-import" id="<?php echo esc_attr( $import_anchor ); ?>">
@@ -275,18 +269,18 @@ if ( $show_landing ) {
 
 			<div class="ec-event-submission__turnstile">
 				<?php
-				if ( function_exists( 'ec_render_turnstile_widget' ) ) {
-					// The block renders this widget itself to bind callbacks to this form.
-					echo wp_kses_post(
-						ec_render_turnstile_widget(
-							array(
-								'class'                   => '',
-								'data-ec-event-turnstile' => '1',
-								'data-appearance'         => 'always',
-							)
-						)
-					);
+				// The block renders this widget itself to bind callbacks to this form.
+				$turnstile_widget = ec_render_turnstile_widget(
+					array(
+						'class'                   => '',
+						'data-ec-event-turnstile' => '1',
+						'data-appearance'         => 'always',
+					)
+				);
+				if ( '' !== $turnstile_widget ) {
+					echo wp_kses_post( $turnstile_widget );
 				} else {
+					// Turnstile has no keys, so the form cannot be submitted.
 					esc_html_e( 'Security challenge unavailable. Please contact support.', 'extrachill-events' );
 				}
 				?>
