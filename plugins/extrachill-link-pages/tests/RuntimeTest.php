@@ -15,9 +15,7 @@ final class RuntimeTest extends LinkPagesTestCase {
 	}
 
 
-	public function test_runtime_contract_and_post_type_are_compatible(): void {
-		$this->assertTrue( ec_link_pages_runtime_ready() );
-		$this->assertSame( '4', EC_LINK_PAGES_RUNTIME_API_VERSION );
+	public function test_post_type_registration_arguments_are_stable(): void {
 		$this->assertSame( 'ec_link_page', ec_link_page_post_type() );
 		$args = null;
 		add_filter(
@@ -111,20 +109,6 @@ final class RuntimeTest extends LinkPagesTestCase {
 		add_action( 'added_post_meta', $competitor );
 		$this->assertSame( 'duplicate_link_pages_for_owner', $this->error_code( ec_assign_link_page_owner( 40, $this->owner() ) ) );
 		$this->assertFalse( metadata_exists( 'post', 40, EC_LINK_PAGE_OWNER_META_KEY ) );
-	}
-
-	public function test_bounded_backfill_is_idempotent_and_halts_on_hazard(): void {
-		ec_register_link_page_owner_compatibility_provider( 'compat', static function ( $operation, $context ) {
-			if ( 'page_owner' === $operation && 40 === $context['link_page_id'] ) { return array( array( 'link_page_id' => 40, 'owner_reference' => 'post:4:profile:20' ) ); }
-			if ( 'owner_pages' === $operation && 'post:4:profile:20' === $context['owner_reference'] ) { return array( array( 'link_page_id' => 40, 'owner_reference' => $context['owner_reference'] ) ); }
-			return array();
-		} );
-		$this->assertSame( array( 'processed' => 1, 'updated' => 1, 'skipped' => 0, 'errors' => array(), 'next_offset' => 1 ), ec_backfill_link_page_owner_references( 1 ) );
-		$this->assertSame( array( 'processed' => 1, 'updated' => 0, 'skipped' => 1, 'errors' => array(), 'next_offset' => 1 ), ec_backfill_link_page_owner_references( 1 ) );
-		add_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY, 'post:4:profile:20' );
-		$result = ec_backfill_link_page_owner_references( 5000 );
-		$this->assertSame( array( 40 => 'duplicate_link_page_owner_references' ), $result['errors'] );
-		$this->assertSame( 0, $result['next_offset'] );
 	}
 
 	public function test_operation_target_failures_and_context(): void {

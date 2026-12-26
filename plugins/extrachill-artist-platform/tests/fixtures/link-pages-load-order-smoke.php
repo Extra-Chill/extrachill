@@ -59,7 +59,6 @@ foreach ( array( 'network' => true, 'single site' => false ) as $scope => $netwo
 	$is( array( 'ec_link_page' => 1 ) === EC_Standalone_WordPress::$post_types, "A $scope activation registers the post type once." );
 	$is( 4 === ec_get_link_page_storage_blog_id(), "A $scope activation uses the Artist site for storage." );
 }
-$is( true === ec_link_pages_runtime_ready(), 'Link Pages is ready after activation.' );
 $is( true === extrachill_artist_platform_validate_link_pages_runtime(), 'Artist Platform accepts the activated runtime.' );
 $is( array() === ec_link_page_owner_compatibility_registry()->snapshot(), 'Artist Platform registers no owner compatibility provider.' );
 $is( array() === ec_link_page_operation_provider_registry()->snapshot(), 'The activation request registers no adapter.' );

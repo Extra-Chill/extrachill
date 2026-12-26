@@ -4,15 +4,13 @@
  * Self-contained runtime contract fixture for
  * LinkPagesProvider::validate_runtime().
  *
- * The provider trusts the Link Pages runtime's own validation instead of
- * keeping a copy of its function signatures. These stubs report the outcome
- * each mode asks for so the provider's error mapping can be proven.
+ * These stubs report the outcome each mode asks for so the provider's error
+ * mapping can be proven.
  *
  * Usage: php venue-link-pages-runtime-version-contract.php <mode>
- *   valid      - active, valid, ready runtime with a storage blog.
+ *   valid      - active, loaded runtime with a storage blog.
  *   inactive   - Link Pages is not configured as an active plugin.
- *   invalid    - ec_validate_link_pages_runtime() returns a WP_Error.
- *   not-ready  - ec_link_pages_runtime_ready() returns false.
+ *   not-loaded - the owned Link Page engine is not loaded.
  *   no-storage - the canonical storage blog does not resolve.
  *
  * @package ExtraChillEvents\Tests
@@ -47,34 +45,32 @@ function get_option( $name, $default = false ) {
 function get_site_option( $name, $default = false ) {
 	unset( $name );
 	return $default; }
+function __( $text ) {
+	return $text; }
 function add_action() {}
 function do_action() {}
 function update_option() {}
 function delete_option() {}
 
-function ec_validate_link_pages_runtime( $check_readiness = true ) {
-	global $mode;
-	unset( $check_readiness );
-	return 'invalid' === $mode ? new WP_Error( 'ec_link_pages_runtime_incompatible', 'The Link Pages runtime uses an incompatible function contract.' ) : true; }
-function ec_link_pages_runtime_ready() {
-	global $mode;
-	return 'not-ready' !== $mode; }
 function ec_get_link_page_storage_blog_id() {
 	global $mode;
 	return 'no-storage' === $mode ? 0 : 13; }
 
-$link_pages_engine = getenv( 'LINK_PAGES_WORKTREE' ) ? getenv( 'LINK_PAGES_WORKTREE' ) : dirname( __DIR__, 3 ) . '/extrachill-link-pages';
-require_once $link_pages_engine . '/inc/class-owned-link-pages.php';
+if ( 'not-loaded' !== $mode ) {
+	$link_pages_engine = getenv( 'LINK_PAGES_WORKTREE' ) ? getenv( 'LINK_PAGES_WORKTREE' ) : dirname( __DIR__, 3 ) . '/extrachill-link-pages';
+	require_once $link_pages_engine . '/inc/class-owned-link-pages.php';
+}
 
 require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Providers/LinkPagesProvider.php';
 
-$result = ExtraChillEvents\Providers\LinkPagesProvider::validate_runtime();
+$result     = ExtraChillEvents\Providers\LinkPagesProvider::validate_runtime();
+$revocation = ExtraChillEvents\Providers\LinkPagesProvider::promoter_authority_precommit( true, 1, 'organization_revoked' );
 
 echo json_encode(
 	array(
 		'mode'  => $mode,
 		'valid' => true === $result,
 		'error' => is_wp_error( $result ) ? $result->get_error_code() : '',
-		'cause' => is_wp_error( $result ) ? ( $result->get_error_data()['cause'] ?? '' ) : '',
+		'revocation' => is_wp_error( $revocation ) ? $revocation->get_error_code() : '',
 	)
 );

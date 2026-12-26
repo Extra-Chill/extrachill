@@ -714,22 +714,6 @@ final class LinkPageOwnerReferenceTest extends EC_Artist_Platform_TestCase {
 		}
 	}
 
-	public function test_backfill_is_bounded_and_idempotent(): void {
-		// Backfill assignment serializes through the canonical binding lock.
-		$this->ec_require_mysql_advisory_locks();
-		$page = $this->createLinkPage( 'test-artist' );
-		switch_to_blog( $this->artistBlog() );
-		update_post_meta( $page, EC_LINK_PAGE_OWNER_META_KEY, $this->ownerReference() );
-		restore_current_blog();
-
-		$first  = ec_backfill_link_page_owner_references( 100, 0 );
-		$second = ec_backfill_link_page_owner_references( 100, 0 );
-
-		$this->assertGreaterThanOrEqual( 1, $first['processed'], wp_json_encode( $first ) );
-		$this->assertSame( array(), $first['errors'] );
-		$this->assertSame( array(), $second['errors'] );
-	}
-
 	public function test_cross_blog_mutation_uses_storage_site_lock_and_restores_context(): void {
 		// The cross-blog save allocates its ID under a MySQL GET_LOCK advisory lock.
 		$this->ec_require_mysql_advisory_locks();

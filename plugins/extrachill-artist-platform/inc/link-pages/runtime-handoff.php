@@ -4,10 +4,9 @@
  *
  * extrachill-link-pages is the only provider of the generic ec_*link_page*
  * API. Artist Platform declares it as a hard dependency (Requires Plugins) and
- * carries no copy of its own. This file asks the runtime whether it is valid
- * and ready, then registers the artist adapters into it. When the runtime is
- * missing, invalid or not ready, the adapters are skipped and an admin notice
- * explains why.
+ * carries no copy of its own. This file checks that the plugin is loaded and its
+ * storage site is available, then registers the artist adapters into it.
+ * Otherwise the adapters are skipped and an admin notice explains why.
  *
  * @package ExtraChillArtistPlatform
  */
@@ -35,29 +34,17 @@ function extrachill_artist_platform_link_page_post_type() {
 }
 
 /**
- * Ask the Link Pages runtime whether it is usable.
- *
- * The runtime validates its own function contract, storage contract and API
- * version in ec_validate_link_pages_runtime(). Artist Platform ships from the
- * same monorepo commit, so it trusts that answer instead of keeping its own
- * copy of the runtime's signatures.
+ * Check that Link Pages is loaded and its storage site is available.
  *
  * @return true|WP_Error
  */
 function extrachill_artist_platform_validate_link_pages_runtime() {
 	// Missing when Link Pages is inactive or activated later in the request; see tests/fixtures/link-pages-*-smoke.php.
-	if ( ! function_exists( 'ec_validate_link_pages_runtime' ) ) {
+	if ( ! function_exists( 'ec_get_link_page_storage_blog_id' ) ) {
 		return new WP_Error( 'extrachill_link_pages_runtime_missing', 'Extra Chill Artist Platform requires the Extra Chill Link Pages plugin. Activate extrachill-link-pages to enable artist Link Pages.' );
-	}
-	$valid = ec_validate_link_pages_runtime();
-	if ( is_wp_error( $valid ) ) {
-		return new WP_Error( 'extrachill_link_pages_runtime_incompatible', $valid->get_error_message(), array( 'cause' => $valid->get_error_code() ) );
 	}
 	if ( ! class_exists( \ExtraChill\LinkPages\Owned_Link_Pages::class ) ) {
 		return new WP_Error( 'extrachill_link_pages_runtime_incompatible', 'The Extra Chill Link Pages runtime does not provide the owned Link Page engine.' );
-	}
-	if ( true !== ec_link_pages_runtime_ready() ) {
-		return new WP_Error( 'extrachill_link_pages_runtime_incomplete', 'The Extra Chill Link Pages runtime reported that it is not ready.' );
 	}
 	if ( ! ec_get_link_page_storage_blog_id() ) {
 		return new WP_Error( 'extrachill_link_pages_storage_unavailable', 'The canonical Link Page storage blog is unavailable.' );
@@ -109,10 +96,10 @@ function extrachill_artist_platform_register_link_page_adapters() {
 /**
  * Attach the artist adapters to the Link Pages runtime.
  *
- * The runtime contract requires generic APIs to be available by
+ * Link Pages loads its generic API with its plugin file, so it is available by
  * plugins_loaded priority 20. Its CPT registration remains its own init hook.
- * A missing or incompatible runtime skips the adapters and raises an admin
- * notice instead of loading a fallback copy.
+ * When it is missing or has no storage site, the adapters are skipped and an
+ * admin notice is raised.
  *
  * @return true|WP_Error
  */

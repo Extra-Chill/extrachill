@@ -7,13 +7,17 @@ Owner-neutral Link Pages storage and operation runtime for the Extra Chill netwo
 - [Abilities](docs/abilities.md): editor configuration, tabs and feed sections, and managed QR codes.
 - [Managed QR codes](docs/managed-qr-codes.md)
 
-## Runtime contract
+## Loading
 
-The plugin loads its generic API synchronously from the exact plugin basename
-`extrachill-link-pages/extrachill-link-pages.php`. Consumers may validate
-`EC_LINK_PAGES_RUNTIME_API_VERSION === '3'` and
-`ec_link_pages_runtime_ready() === true` before registering adapters. The API is
-therefore available before `plugins_loaded` priority 20.
+`extrachill-link-pages.php` loads every file with plain `require_once` lines, so
+the generic API is available before `plugins_loaded` priority 20. To add a
+function, declare it in a loaded file; there is no list to update. Consumers
+check that the plugin is active and that `ec_get_link_page_storage_blog_id()`
+returns a site before registering adapters.
+
+`ec_validate_link_pages_runtime()` and `ec_link_pages_runtime_ready()` always
+return `true`. They remain only for deployed consumer versions that still call
+them (#2765); do not add new calls.
 
 Link Pages are stored as the `ec_link_page` post type on the dedicated Link
 Pages site; `ec_link_page_post_type()` returns that slug. Owner references live
@@ -133,12 +137,8 @@ when no provider is loaded, `ec_save_link_page_public_projection_snapshot()` and
 owner-checksummed, serializable fallback. The public renderer makes no HTTP
 request to discover owner data.
 
-Consumers keep no copy of the runtime's function signatures. They trust
-`ec_validate_link_pages_runtime()` and `ec_link_pages_runtime_ready()`, which
-check the runtime's own `ec_link_pages_runtime_function_contract()` and API
-version. The Artist companion registers a public provider and delegates its
-existing management callbacks to generic persistence. It must stop loading its old public runtime
-before both plugins run together. Historical Artist-named query variables, body
+The Artist companion registers a public provider and delegates its existing
+management callbacks to generic persistence. Historical Artist-named query variables, body
 attributes, and the `extrachill_artist_link_page_minimal_head` hook remain only
 as documented compatibility identifiers; the companion supplies its historical
 body attributes and optional domain components.
@@ -161,15 +161,15 @@ non-http(s) URL are dropped. The editor itself names no owner pages.
 This plugin is the only provider of the generic `ec_*link_page*` runtime.
 Artist Platform declares `Requires Plugins: extrachill-link-pages`, carries no
 copy of the runtime, and registers its artist adapters at `plugins_loaded`
-priority 20 after validating this runtime's contract.
+priority 20 after checking that this plugin is loaded and has a storage site.
 
 ## Multisite lifecycle
 
 Storage is never persisted: activation and runtime resolve it from the
 `EC_LINK_PAGE_STORAGE_BLOG_ID` constant or the `ec_link_page_storage_blog_id`
 filter. Network activation with neither source fails closed. Activation and deactivation touch only that storage
-site and restore the caller's exact multisite context. Query, switch, callback,
-context-restoration, and runtime-contract failures are exposed as `WP_Error`,
+site and restore the caller's exact multisite context. Query, switch, callback, and
+context-restoration failures are exposed as `WP_Error`,
 logged, published through `ec_link_pages_runtime_error`, and shown in site and
 network admin notices. Activation terminates on such an error so WordPress does
 not report a broken runtime as successfully activated.

@@ -44,12 +44,81 @@ final class BootstrapAndPurity extends TestCase {
 		$this->assertArrayNotHasKey( 'ticket_url', $direct['items'][0] );
 	}
 
-	public function test_activation_coexists_with_loaded_fallback_symbols(): void {
-		$result = $this->fixture( 'activation-coexistence.php' );
-		$this->assertTrue( $result['ready'] );
+	public function test_loading_the_plugin_defines_its_public_functions_and_hooks(): void {
+		$result = $this->fixture( 'plugin-load.php' );
+
+		// Every shipped file is loaded: a missing require leaves its functions undefined.
+		$root     = dirname( __DIR__, 2 );
+		$declared = array();
+		foreach ( array_merge( array( $root . '/extrachill-link-pages.php' ), glob( $root . '/inc/*.php' ), glob( $root . '/inc/*/*.php' ) ) as $file ) {
+			preg_match_all( '/^function\s+(ec_[a-z0-9_]+)\s*\(/m', file_get_contents( $file ), $matches );
+			$declared = array_merge( $declared, $matches[1] );
+		}
+		$this->assertSame( array(), array_values( array_diff( $declared, $result['functions'] ) ) );
+
+		// Entry points other plugins call.
+		foreach (
+			array(
+				'ec_link_page_post_type',
+				'ec_get_link_page_storage_blog_id',
+				'ec_with_link_page_storage_blog',
+				'ec_get_link_page_owner',
+				'ec_get_link_page_id_for_owner',
+				'ec_register_link_page_owner_compatibility_provider',
+				'ec_register_link_page_operation_provider',
+				'ec_register_link_page_public_projection_provider',
+				'ec_prepare_link_page_operation',
+				'ec_read_link_page',
+				'ec_save_link_page',
+				'ec_read_link_page_persistence',
+				'ec_save_link_page_persistence',
+				'ec_provision_owned_link_page_composed',
+				'ec_get_link_page_public_url',
+				'ec_link_page_editor_is_available',
+				'ec_enqueue_link_page_editor',
+				'ec_social_link_types',
+			) as $function
+		) {
+			$this->assertContains( $function, $result['functions'] );
+		}
+		$this->assertTrue( $result['engine'] );
+
+		foreach (
+			array(
+				array( 'init', 'ec_register_link_page_post_type_if_ready', 5 ),
+				array( 'init', 'ec_register_managed_qr_codes', 6 ),
+				array( 'init', 'ec_register_link_page_editor', 20 ),
+				array( 'init', 'ec_register_link_page_public_rewrites', 25 ),
+				array( 'plugins_loaded', 'ec_register_link_page_feed_sources', 30 ),
+				array( 'plugins_loaded', 'ec_register_link_page_platform_feed_sources', 30 ),
+				array( 'wp_abilities_api_init', 'ec_register_link_page_tab_abilities', 10 ),
+				array( 'wp_initialize_site', 'ec_initialize_link_pages_site', 200 ),
+				array( 'wp_loaded', 'ec_flush_queued_link_pages_sites', 200 ),
+				array( 'admin_notices', 'ec_link_pages_runtime_error_notice', 10 ),
+				array( 'network_admin_notices', 'ec_link_pages_runtime_error_notice', 10 ),
+				array( 'template_redirect', 'ec_resolve_link_page_public_query', 5 ),
+				array( 'template_include', 'ec_link_page_public_template', PHP_INT_MAX ),
+				array( 'ec_link_pages_cleanup_expired_links', 'ec_cleanup_expired_link_page_links', 10 ),
+			) as $hook
+		) {
+			$this->assertContains( $hook, $result['hooks'] );
+		}
+		$this->assertSame( 'ec_activate_link_pages', $result['activate'] );
+		$this->assertSame( 'ec_deactivate_link_pages', $result['deactivate'] );
+	}
+
+	public function test_activation_registers_storage_and_flushes_once(): void {
+		$result = $this->fixture( 'plugin-load.php' );
 		$this->assertSame( 1, $result['registrations'] );
 		$this->assertSame( 1, $result['flushes'] );
-		$this->assertSame( array( 'fallback' ), $result['fallback'] );
+		$this->assertFalse( $result['error'] );
+	}
+
+	/** Deployed consumers call these until their next release. */
+	public function test_retained_validation_functions_return_true(): void {
+		$result = $this->fixture( 'plugin-load.php' );
+		$this->assertTrue( $result['validation'] );
+		$this->assertTrue( $result['ready'] );
 	}
 
 	public function test_multisite_storage_constant_is_validated(): void {
@@ -77,7 +146,6 @@ final class BootstrapAndPurity extends TestCase {
 	public function test_real_external_adapter_registers_against_runtime(): void {
 		$path = $this->artistWorktree();
 		$result = $this->fixture( 'external-adapter.php', array( 'ARTIST_PLATFORM_WORKTREE' => $path ) );
-		$this->assertTrue( $result['ready'] );
 		// Artist Platform binds pages only through the stored owner reference.
 		$this->assertSame( array(), $result['owner_providers'] );
 		$this->assertSame( array( 'artist-platform' ), $result['operation_providers'] );
@@ -90,12 +158,11 @@ final class BootstrapAndPurity extends TestCase {
 			$source .= file_get_contents( $file );
 		}
 		$source = strtolower( $source );
+		// The retained validation functions name the consumers that decide when they can go.
+		$source = str_replace( 'remove once the artist platform and events versions that stopped calling them are live', '', $source );
 		$historical_contract_identifiers = array(
 			'artist_link_page',
 			'extrachill_artist_link_page_minimal_head',
-			'extrachill_redirect_artist_link_page_cpt_to_custom_domain',
-			'extrachill_artist_link_page_sitemap_urls',
-			'extrachill_artist_enqueue_link_page_minimal_assets',
 		);
 		$source = str_replace( $historical_contract_identifiers, '', $source );
 		foreach ( array( 'artist', 'manage-artist', 'manage-link-page', 'dev_view_link_page', "'artist_id'", "'join' ===", 'venue', 'promoter', 'booking', 'subscription', 'domain authorization' ) as $forbidden ) {
@@ -112,31 +179,4 @@ final class BootstrapAndPurity extends TestCase {
 		$this->assertFileDoesNotExist( $external . '/inc/link-pages/operations.php' );
 	}
 
-	/** @dataProvider incompatibleRuntimeProvider */
-	public function test_incompatible_preloaded_runtimes_fail_explicitly( $mode, $error ): void {
-		$result = $this->fixture( 'runtime-compatibility.php', array( 'RUNTIME_MODE' => $mode ) );
-		$this->assertSame( $error, $result['validation'] );
-		$this->assertSame( $error, $result['activation'] );
-	}
-
-	public function incompatibleRuntimeProvider(): array {
-		return array(
-			'partial component' => array( 'partial', 'ec_link_pages_runtime_partial' ),
-			'partial storage component' => array( 'partial_storage', 'ec_link_pages_runtime_partial' ),
-			'partial lifecycle component' => array( 'partial_lifecycle', 'ec_link_pages_runtime_partial' ),
-			'partial tabs component' => array( 'partial_tabs', 'ec_link_pages_runtime_partial' ),
-			'wrong constants' => array( 'wrong_constants', 'ec_link_pages_runtime_incompatible' ),
-			'wrong API' => array( 'wrong_api', 'ec_link_pages_runtime_incompatible' ),
-			'incompatible signature' => array( 'incompatible_signature', 'ec_link_pages_runtime_incompatible' ),
-			'readiness exception' => array( 'readiness_exception', 'ec_link_pages_runtime_readiness_failed' ),
-		);
-	}
-
-	public function test_complete_preloaded_operations_allow_owner_component_to_load_independently(): void {
-		$result = $this->fixture( 'runtime-compatibility.php', array( 'RUNTIME_MODE' => 'operations_only' ) );
-		$this->assertTrue( $result['validation'] );
-		$this->assertTrue( $result['activation'] );
-		$this->assertTrue( $result['owner_loaded'] );
-		$this->assertTrue( $result['operation_loaded'] );
-	}
 }

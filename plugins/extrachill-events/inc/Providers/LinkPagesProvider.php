@@ -10,7 +10,7 @@ namespace ExtraChillEvents\Providers;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Defers Events adapters until the Link Pages runtime reports itself valid and ready.
+ * Defers Events adapters until Link Pages is active, loaded and has a storage site.
  *
  * TODO: Add the native plugin dependency after Link Pages PR #4 is merged,
  * released, and installed across the deployment stack.
@@ -147,11 +147,7 @@ final class LinkPagesProvider {
 	}
 
 	/**
-	 * Validate configured activation, then trust the runtime's own validation.
-	 *
-	 * The runtime checks its function contract, storage contract and API
-	 * version in `ec_validate_link_pages_runtime()`. Events ships from the same
-	 * monorepo commit, so it does not keep its own copy of those signatures.
+	 * Check that Link Pages is active, loaded and has a storage site.
 	 *
 	 * Runs on `plugins_loaded` (before `init`), so every branch here must return
 	 * an UNTRANSLATED error message. Translating on `plugins_loaded` trips core's
@@ -165,11 +161,7 @@ final class LinkPagesProvider {
 		if ( ! in_array( self::PLUGIN, $active, true ) && ! isset( $network_active[ self::PLUGIN ] ) ) {
 			return new \WP_Error( 'venue_link_pages_runtime_not_configured', 'Extra Chill Link Pages must be active before venue Link Pages can load.' );
 		}
-		$valid = ec_validate_link_pages_runtime();
-		if ( is_wp_error( $valid ) ) {
-			return new \WP_Error( 'venue_link_pages_runtime_incompatible', $valid->get_error_message(), array( 'cause' => $valid->get_error_code() ) );
-		}
-		if ( true !== ec_link_pages_runtime_ready() ) {
+		if ( ! class_exists( \ExtraChill\LinkPages\Owned_Link_Pages::class ) ) {
 			return new \WP_Error( 'venue_link_pages_runtime_incomplete', 'The configured Extra Chill Link Pages runtime is not ready.' );
 		}
 		if ( ! ec_get_link_page_storage_blog_id() ) {
@@ -244,7 +236,6 @@ final class LinkPagesProvider {
 		$translations = array(
 			'venue_link_pages_runtime_not_configured' => __( 'Extra Chill Link Pages must be active before venue Link Pages can load.', 'extrachill-events' ),
 			'venue_link_pages_runtime_incomplete'     => __( 'The configured Extra Chill Link Pages runtime is incomplete.', 'extrachill-events' ),
-			'venue_link_pages_runtime_incompatible'   => __( 'The configured Extra Chill Link Pages runtime has an incompatible signature.', 'extrachill-events' ),
 			'venue_link_pages_storage_unavailable'    => __( 'The canonical Link Page storage blog is unavailable.', 'extrachill-events' ),
 		);
 		return $translations[ $error->get_error_code() ] ?? $error->get_error_message();

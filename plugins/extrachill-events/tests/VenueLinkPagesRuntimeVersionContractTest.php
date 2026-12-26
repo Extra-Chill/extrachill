@@ -1,11 +1,11 @@
 <?php
 /**
- * LinkPagesProvider::validate_runtime() trusts the Link Pages runtime's own
- * validation (#1355) instead of keeping a per-consumer signature table.
+ * LinkPagesProvider::validate_runtime() requires Link Pages to be active, loaded
+ * and to have a storage site.
  *
  * Each mode proves one way the runtime can be unusable fails closed with the
  * public events error code, and that a valid runtime is accepted. The suite is
- * self-contained: the fixture stubs the runtime's validation surface, so it
+ * self-contained: the fixture stubs the runtime's storage lookup, so it
  * runs regardless of which extrachill-link-pages ref LINK_PAGES_WORKTREE
  * resolves to.
  *
@@ -26,7 +26,7 @@ final class VenueLinkPagesRuntimeVersionContractTest extends TestCase {
 		return $result;
 	}
 
-	/** A runtime that validates itself, is ready and resolves storage is accepted. */
+	/** An active, loaded runtime that resolves storage is accepted. */
 	public function test_valid_runtime_validates(): void {
 		$result = $this->validate( 'valid' );
 		$this->assertTrue( $result['valid'] );
@@ -40,20 +40,15 @@ final class VenueLinkPagesRuntimeVersionContractTest extends TestCase {
 		$result = $this->validate( $mode );
 		$this->assertFalse( $result['valid'] );
 		$this->assertSame( $error, $result['error'] );
+		// Without the promoter adapter, authority cannot be revoked.
+		$this->assertSame( 'promoter_link_page_runtime_unavailable', $result['revocation'] );
 	}
 
 	public function unusableRuntimeProvider(): array {
 		return array(
 			'plugin not active'       => array( 'inactive', 'venue_link_pages_runtime_not_configured' ),
-			'runtime reports invalid' => array( 'invalid', 'venue_link_pages_runtime_incompatible' ),
-			'runtime not ready'       => array( 'not-ready', 'venue_link_pages_runtime_incomplete' ),
+			'engine not loaded'       => array( 'not-loaded', 'venue_link_pages_runtime_incomplete' ),
 			'storage blog unresolved' => array( 'no-storage', 'venue_link_pages_storage_unavailable' ),
 		);
-	}
-
-	/** The runtime's own error code is preserved as the cause. */
-	public function test_invalid_runtime_keeps_the_runtime_error_as_cause(): void {
-		$result = $this->validate( 'invalid' );
-		$this->assertSame( 'ec_link_pages_runtime_incompatible', $result['cause'] );
 	}
 }
