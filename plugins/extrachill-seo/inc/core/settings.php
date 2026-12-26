@@ -14,9 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 const EC_SEO_OPTION_DEFAULT_OG_IMAGE_ID = 'extrachill_seo_default_og_image_id';
-const EC_SEO_OPTION_INDEXNOW_KEY        = 'extrachill_seo_indexnow_key';
-
-ec_seo_migrate_indexnow_key();
 
 function ec_seo_get_default_og_image_id() {
 	return (int) get_site_option( EC_SEO_OPTION_DEFAULT_OG_IMAGE_ID, 0 );
@@ -45,30 +42,4 @@ function ec_seo_is_indexnow_enabled() {
 	$settings = get_option( 'datamachine_settings', array() );
 
 	return ! empty( $settings['indexnow_enabled'] );
-}
-
-/**
- * Moves the retired network key into Data Machine's canonical site settings.
- */
-function ec_seo_migrate_indexnow_key() {
-	$legacy_key = (string) get_site_option( EC_SEO_OPTION_INDEXNOW_KEY, '' );
-	if ( '' === $legacy_key ) {
-		return;
-	}
-
-	$site_ids = get_sites( array(
-		'fields' => 'ids',
-		'number' => 0,
-	) );
-
-	foreach ( $site_ids as $site_id ) {
-		$settings = get_blog_option( (int) $site_id, 'datamachine_settings', array() );
-		if ( empty( $settings['indexnow_api_key'] ) ) {
-			$settings['indexnow_api_key'] = $legacy_key;
-			// Core runs update_option in the target context, including its cache invalidation hook.
-			update_blog_option( (int) $site_id, 'datamachine_settings', $settings );
-		}
-	}
-
-	delete_site_option( EC_SEO_OPTION_INDEXNOW_KEY );
 }
