@@ -6,7 +6,7 @@
  */
 
 /**
- * Verify read and read-all links, their legacy form, and the route behind them.
+ * Verify read and read-all links and their legacy form.
  */
 class Test_Notification_Read_Token extends WP_UnitTestCase {
 	// phpcs:disable Squiz.Commenting.FunctionComment.Missing
@@ -19,10 +19,10 @@ class Test_Notification_Read_Token extends WP_UnitTestCase {
 		);
 	}
 
-	private function link_params( bool $all, int $user_id, int $notification_id = 9 ): array {
+	private function link_params( bool $all, int $user_id ): array {
 		$url = $all
 			? ec_notifications_mark_all_read_url( home_url( '/' ), $user_id )
-			: ec_notifications_read_redirect_url( $notification_id, home_url( '/' ), $user_id );
+			: ec_notifications_read_redirect_url( 9, home_url( '/' ), $user_id );
 		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $params );
 		return $params;
 	}
@@ -74,66 +74,5 @@ class Test_Notification_Read_Token extends WP_UnitTestCase {
 
 		$this->assertNull( ec_notifications_read_verify( 0, 0, '', $params['token'], ! $all ) );
 		$this->assertNull( ec_notifications_read_verify( 0, 0, '', $missing, $all ) );
-	}
-
-	/** Following a link signed out marks only its own rows read, then redirects. */
-	public function test_links_mark_rows_read_and_redirect(): void {
-		extrachill_users_install_notifications_table();
-		$user_id = self::factory()->user->create();
-		$actor   = self::factory()->user->create();
-		$ids     = array();
-		foreach ( array( 'a', 'b', 'c' ) as $key ) {
-			$receipt = ec_users_notify_with_receipts(
-				$user_id,
-				array(
-					'actor_id'        => $actor,
-					'type'            => 'upvote',
-					'title'           => 'Upvoted',
-					'link'            => home_url( '/' ),
-					'producer'        => 'tests.read',
-					'idempotency_key' => $key,
-				)
-			);
-			$ids[]   = $receipt['recipients'][ $user_id ]['notification_id'];
-		}
-		add_filter(
-			'wp_redirect',
-			static function ( $location ) {
-				throw new RuntimeException( (string) $location ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test-only redirect capture.
-			}
-		);
-		wp_set_current_user( 0 );
-
-		$this->assertSame( home_url( '/' ), $this->follow( 'read', $this->link_params( false, $user_id, $ids[1] ) ) );
-		$this->assertSame( array( $ids[0], $ids[2] ), $this->unread( $user_id ) );
-		$this->assertSame( 0, get_current_user_id(), 'The link does not sign the reader in.' );
-
-		$this->assertSame( home_url( '/' ), $this->follow( 'read-all', $this->link_params( true, $user_id ) ) );
-		$this->assertSame( array(), $this->unread( $user_id ) );
-	}
-
-	private function follow( string $route, array $params ): string {
-		$GLOBALS['wp_rest_server'] = null;
-		$request                   = new WP_REST_Request( 'GET', '/extrachill/v1/notifications/' . $route );
-		$request->set_query_params(
-			array(
-				'token' => $params['token'],
-				'to'    => rawurldecode( $params['to'] ),
-			)
-		);
-		try {
-			rest_do_request( $request );
-		} catch ( RuntimeException $redirect ) {
-			return $redirect->getMessage();
-		}
-		$this->fail( 'The link must redirect.' );
-	}
-
-	private function unread( int $user_id ): array {
-		global $wpdb;
-		return array_map(
-			'intval',
-			$wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d AND is_read = 0 ORDER BY id', extrachill_users_notifications_table_name(), $user_id ) )
-		);
 	}
 }

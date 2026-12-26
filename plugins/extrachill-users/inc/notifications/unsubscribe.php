@@ -18,7 +18,8 @@
  *     same setter the settings-UI toggle uses.
  *   - No AJAX (system-wide rule): the landing is a GET REST route that runs
  *     before the template layer, renders confirmation HTML, and exits — the
- *     same pattern as the browser-handoff handler.
+ *     same pattern as the browser-handoff handler. extrachill-api registers
+ *     it (inc/routes/notifications/unsubscribe.php).
  *
  * Issues: Extra-Chill/extrachill-users#97 (this), Extra-Chill/extrachill-users#96
  *         (the settings toggle sharing the canonical setter).
@@ -140,46 +141,6 @@ function ec_notifications_unsubscribe_legacy_verify( $user_id, $issued_at, $sig 
 	}
 
 	return $user_id;
-}
-
-add_action( 'rest_api_init', 'ec_notifications_register_unsubscribe_route' );
-
-/**
- * Register the one-click unsubscribe REST route.
- *
- * GET + public (no login): the token itself authorizes the single, scoped
- * action of disabling that user's digest emails.
- */
-function ec_notifications_register_unsubscribe_route() {
-	register_rest_route(
-		'extrachill/v1',
-		'/notifications/unsubscribe',
-		array(
-			'methods'             => 'GET',
-			'callback'            => 'ec_notifications_handle_unsubscribe',
-			'permission_callback' => '__return_true',
-			'args'                => array(
-				'token' => array(
-					'type' => 'string',
-				),
-				'uid'   => array(
-					'required'          => false,
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'ts'    => array(
-					'required'          => false,
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'sig'   => array(
-					'required'          => false,
-					'type'              => 'string',
-					'sanitize_callback' => 'sanitize_text_field',
-				),
-			),
-		)
-	);
 }
 
 /**

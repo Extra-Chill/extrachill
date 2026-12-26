@@ -1,25 +1,14 @@
 <?php
 /**
- * Main-site rendering endpoint for Studio's editorial review tab.
+ * Main-site article rendering for Studio's editorial review tab.
+ *
+ * extrachill-api registers the route that calls this
+ * (inc/routes/blog/studio-review.php).
  *
  * @package ExtraChillBlog
  */
 
 defined( 'ABSPATH' ) || exit;
-
-/** Register the article projection on the owner runtime. */
-function ec_blog_register_studio_review_route(): void {
-	register_rest_route(
-		'extrachill/v1',
-		'/blog/studio-review/(?P<id>[1-9][0-9]*)',
-		array(
-			'methods'             => WP_REST_Server::READABLE,
-			'permission_callback' => 'ec_blog_can_read_studio_review',
-			'callback'            => 'ec_blog_read_studio_review',
-		)
-	);
-}
-add_action( 'rest_api_init', 'ec_blog_register_studio_review_route' );
 
 /** Require main-side editorial access even when called directly. */
 function ec_blog_can_read_studio_review(): bool {

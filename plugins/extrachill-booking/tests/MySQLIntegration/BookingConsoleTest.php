@@ -134,16 +134,31 @@ final class BookingConsoleTest extends BookingStateTestCase {
 		}
 	}
 
-	/** The route other sites call answers for the signed-in user. */
+	/** The route extrachill-api registers for other sites answers for the signed-in user. */
 	public function test_workspace_access_route_answers_for_the_signed_in_user(): void {
 		$GLOBALS['wp_rest_server'] = null;
-		$request                   = new WP_REST_Request( 'GET', '/extrachill/v1/events/booking-workspace-access' );
+		$route                     = '/extrachill/v1/events/booking-workspace-access';
+		$request                   = new WP_REST_Request( 'GET', $route );
+		$handlers                  = rest_get_server()->get_routes( 'extrachill/v1' )[ $route ];
+		$this->assertCount( 1, $handlers );
+		$this->assertSame( array( 'GET' => true ), $handlers[0]['methods'] );
+		$this->assertSame( array(), $handlers[0]['args'] );
 		$this->assertSame( array( 'allowed' => true ), rest_do_request( $request )->get_data() );
 		$this->set_membership( TeamAuthorization::STATUS_REVOKED );
 		$this->assertSame( array( 'allowed' => false ), rest_do_request( $request )->get_data() );
 		wp_set_current_user( 0 );
-		$this->assertSame( 401, rest_do_request( $request )->get_status() );
+		$response = rest_do_request( $request );
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'rest_forbidden', $response->get_data()['code'] );
+
 		$GLOBALS['wp_rest_server'] = null;
+		switch_to_blog( 1 );
+		try {
+			$this->assertArrayNotHasKey( $route, rest_get_server()->get_routes( 'extrachill/v1' ), 'Only Events can answer.' );
+		} finally {
+			restore_current_blog();
+			$GLOBALS['wp_rest_server'] = null;
+		}
 	}
 
 	/**

@@ -127,6 +127,14 @@ A PHPUnit file that no suite lists never runs, and nothing reports it. The check
 php plugins/extrachill-network/tests/phpunit-suite-coverage-smoke.php
 ```
 
+## REST route ownership check
+
+`extrachill-api` registers every custom REST route, in `inc/routes/`; the owning plugin keeps the handler and its rules. If the owner is active only on some sites, register the route only where its handler exists. The check fails on any `register_rest_route()` call outside `extrachill-api` under `plugins/*/` and `themes/*/`, skipping `tests/`, `vendor/`, `node_modules/`, `build/`, `stubs/` and each component's root `tools/`. `ALLOWED` in the script lists the exceptions with their exact call count and reason. When you move a route, lower or remove its entry in the same change; a count that is too high fails too. It can't see calls through a variable or a callback string.
+
+```sh
+php plugins/extrachill-network/tests/rest-route-ownership-smoke.php
+```
+
 ## Canonical artist terms and Link Page storage
 
 The `network` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.

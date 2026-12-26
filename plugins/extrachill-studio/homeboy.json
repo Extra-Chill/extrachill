@@ -13,6 +13,7 @@
         ],
         "validation_dependencies": [
           "../extrachill-network",
+          "../extrachill-api",
           "../extrachill-blog",
           "../extrachill-users",
           "../extrachill-analytics",
