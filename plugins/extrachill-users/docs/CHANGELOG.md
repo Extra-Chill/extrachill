@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.102.6] - 2026-12-26
+
+### Changed
+- delete compatibility stubs no live plugin calls
+
 ## [0.102.5] - 2026-12-26
 
 ### Changed

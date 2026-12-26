@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.62.13] - 2026-12-26
+
+### Changed
+- delete compatibility stubs no live plugin calls
+- delete the finished Link Page content backfill
+
 ## [2.62.12] - 2026-12-26
 
 ### Changed
