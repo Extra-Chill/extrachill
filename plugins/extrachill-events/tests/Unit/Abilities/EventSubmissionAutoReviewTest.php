@@ -493,6 +493,61 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 		$this->assertSame( 'mismatch', Bot::venueCity( $facts )['status'] );
 	}
 
+	/** @dataProvider venue_places */
+	public function test_city_country_and_state_suffixes_are_compared_alike( array $submitted, array $venue, string $status ): void {
+		$facts = array( 'venue_name' => 'Fuzz Club' );
+		foreach ( compact( 'submitted', 'venue' ) as $side => $place ) {
+			$place                         += array( '', '', '' );
+			$facts[ $side . '_city' ]    = $place[0];
+			$facts[ $side . '_state' ]   = $place[1];
+			$facts[ $side . '_country' ] = $place[2];
+		}
+		$this->assertSame( $status, Bot::venueCity( $facts )['status'] );
+	}
+
+	/** Places are city, state, country. Issue #3163. */
+	public static function venue_places(): array {
+		return array(
+			'Athens on both sides'          => array( array( 'Athens, Greece' ), array( 'Athens, Greece' ), 'match' ),
+			'Wrocław with a state'          => array( array( 'Wrocław, Poland', 'dolnośląskie' ), array( 'Wrocław, Poland', 'dolnośląskie' ), 'match' ),
+			'Warsaw without a state'        => array( array( 'Warsaw, Poland' ), array( 'Warsaw, Poland' ), 'match' ),
+			'bare city, unrepaired venue'   => array( array( 'Athens', '', 'Greece' ), array( 'Athens, Greece' ), 'match' ),
+			'suffix, repaired venue'        => array( array( 'Athens, Greece' ), array( 'Athens', '', 'GR' ), 'match' ),
+			'state suffix on both sides'    => array( array( 'Los Angeles, CA' ), array( 'Los Angeles, California' ), 'match' ),
+			'US state suffix, US venue'     => array( array( 'Los Angeles, CA' ), array( 'Los Angeles', '', 'US' ), 'match' ),
+			'country code read as a state'  => array( array( 'Berlin, DE' ), array( 'Berlin', '', 'DE' ), 'match' ),
+			'region named two ways'         => array( array( 'Kraków, Poland', 'małopolskie' ), array( 'Kraków', 'Lesser Poland', 'PL' ), 'match' ),
+			'unlisted country'              => array( array( 'Pristina, Kosovo' ), array( 'Pristina, Kosovo' ), 'match' ),
+			'Athens, Georgia by suffix'     => array( array( 'Athens, Greece' ), array( 'Athens, Georgia' ), 'mismatch' ),
+			'Athens, Georgia by state'      => array( array( 'Athens, Greece' ), array( 'Athens', 'GA' ), 'mismatch' ),
+			'Athens, Georgia by country'    => array( array( 'Athens', '', 'GR' ), array( 'Athens', 'GA', 'US' ), 'mismatch' ),
+			'Athens, Georgia was submitted' => array( array( 'Athens, GA' ), array( 'Athens, Greece' ), 'mismatch' ),
+			'different city'                => array( array( 'Gliwice, Poland' ), array( 'Warsaw, Poland' ), 'mismatch' ),
+			'different city and suffix'     => array( array( 'Gliwice, Poland' ), array( 'Warsaw', '', 'PL' ), 'mismatch' ),
+		);
+	}
+
+	public function test_international_submission_is_approved_only_in_the_same_country(): void {
+		$event = array(
+			'title'        => 'Night in Athens',
+			'venueCity'    => 'Athens',
+			'venueCountry' => 'GR',
+		);
+		foreach ( array( 'Athens, Greece' => true, 'Athens, Georgia' => false ) as $venue_city => $approved ) {
+			$event_id = $this->submission( $this->create_venue( 'Fuzz Club', array( 'city' => $venue_city ) ) );
+			delete_post_meta( $event_id, Bot::FACTS_META );
+			Bot::captureFacts( $event_id, array( 'event' => $event ) );
+
+			$result = $this->decide( $event_id, 'approve', $this->checks() );
+			if ( $approved ) {
+				$this->assertTrue( $result['success'] );
+			} else {
+				$this->assertSame( 'events_bot_venue_city_mismatch', $result->get_error_code() );
+				$this->assertStringContainsString( 'submitted city "Athens, GR"', $result->get_error_message() );
+			}
+		}
+	}
+
 	/**
 	 * Issue #2493: Pauhaus split across two venue terms with one physical address.
 	 *
@@ -559,6 +614,12 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 	public function test_colocated_venue_matches_by_address_without_coordinates(): void {
 		list( , $venue_id, , $twin_id ) = $this->pauhaus( 'Twin', array() );
 		$this->assertSame( array( $twin_id ), Bot::colocatedVenueIds( $venue_id, Venue_Taxonomy::get_venue_data( $venue_id ) ) );
+	}
+
+	public function test_colocated_venue_matches_a_city_stored_with_its_country(): void {
+		$old = $this->create_venue( 'Fuzz Club', array( 'address' => '209 Pireos St', 'city' => 'Athens, Greece' ) );
+		$new = $this->create_venue( 'Fuzz', array( 'address' => '209 Pireos Street', 'city' => 'Athens', 'country' => 'GR' ) );
+		$this->assertSame( array( $old ), Bot::colocatedVenueIds( $new, Venue_Taxonomy::get_venue_data( $new ) ) );
 	}
 
 	public function test_colocated_event_with_different_headliner_is_listed_but_does_not_block(): void {
