@@ -404,6 +404,23 @@ final class PromoterLinkPagesCoordinatedRuntimeTest extends WP_UnitTestCase {
 		$this->assertSame( 'promoter_link_page_revocation_draft_failed', $result->get_error_data()['cause'] );
 	}
 
+	/** Authority stays while the Link Pages site is unavailable, because its page cannot be withdrawn. */
+	public function test_unavailable_storage_stops_the_revocation(): void {
+		$page_id = $this->provision();
+		$storage = ec_get_link_page_storage_blog_id();
+		update_blog_status( $storage, 'archived', 1 );
+		$this->assertSame( 0, ec_get_link_page_storage_blog_id() );
+
+		$precommit  = LinkPagesProvider::promoter_authority_precommit( true, $this->promoter, 'organization_revoked' );
+		$revocation = $this->authority()->revoke_organization( $this->promoter, 1, $this->admin );
+
+		update_blog_status( $storage, 'archived', 0 );
+		$this->assert_error( 'link_page_storage_unavailable', $precommit );
+		$this->assert_error( 'link_page_storage_unavailable', $revocation );
+		$this->assertSame( PromoterAuthorityRepository::STATUS_ACTIVE, $this->authority()->get_organization( $this->promoter )['status'] );
+		$this->assertSame( 'publish', $this->page_status( $page_id ) );
+	}
+
 	/** Deleting the promoter drafts its page; the same term ID on another site does not. */
 	public function test_only_events_site_deletion_withdraws_the_page(): void {
 		$page_id   = $this->provision();

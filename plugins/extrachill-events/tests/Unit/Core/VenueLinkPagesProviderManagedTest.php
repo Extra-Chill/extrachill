@@ -42,22 +42,29 @@ final class VenueLinkPagesProviderManagedTest extends WP_UnitTestCase {
 		}
 	}
 
-	/** Configured activation without the owned Link Page engine fails before registration. */
-	public function test_configured_incomplete_runtime_registers_nothing(): void {
+	/** The loaded runtime with a storage site is accepted, whether activated on this site or across the network. */
+	public function test_active_runtime_with_storage_validates(): void {
 		$this->set_runtime_active( true );
-		if ( class_exists( \ExtraChill\LinkPages\Owned_Link_Pages::class ) ) {
-			$this->assertTrue( LinkPagesProvider::validate_runtime() );
-			return;
-		}
-		$result = LinkPagesProvider::initialize();
+		$this->assertTrue( LinkPagesProvider::validate_runtime() );
 
+		$this->set_runtime_active( false );
+		update_site_option( 'active_sitewide_plugins', array( 'extrachill-link-pages/extrachill-link-pages.php' => time() ) + $this->network_plugins );
+		$this->assertTrue( LinkPagesProvider::validate_runtime() );
+	}
+
+	/** An active, loaded runtime is refused while no site can store its pages. */
+	public function test_runtime_without_a_storage_site_is_refused(): void {
+		$this->set_runtime_active( true );
+		$this->assertTrue( LinkPagesProvider::validate_runtime() );
+		$storage = ec_get_link_page_storage_blog_id();
+		update_blog_status( $storage, 'archived', 1 );
+		$this->assertSame( 0, ec_get_link_page_storage_blog_id() );
+
+		$result = LinkPagesProvider::validate_runtime();
+
+		update_blog_status( $storage, 'archived', 0 );
 		$this->assertWPError( $result );
-		$this->assertSame( 'venue_link_pages_runtime_incomplete', $result->get_error_code() );
-		$this->assertSame( $result, $GLOBALS['extrachill_events_venue_link_pages_error'] );
-		$this->assertFalse( class_exists( '\\ExtraChillEvents\\Core\\VenueLinkPages', false ) );
-		foreach ( array( 'provision-venue-link-page', 'get-venue-link-page', 'save-venue-link-page-links', 'save-venue-link-page-styles', 'save-venue-link-page-settings', 'patch-venue-link-page', 'refresh-venue-link-page-snapshot', 'get-venue-link-page-analytics' ) as $ability ) {
-			$this->assertFalse( wp_has_ability( 'extrachill/' . $ability ) );
-		}
+		$this->assertSame( 'venue_link_pages_storage_unavailable', $result->get_error_code() );
 	}
 
 	/** `validate_runtime()` never translates on `plugins_loaded`; messages stay in English until render time. */
