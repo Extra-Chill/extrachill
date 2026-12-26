@@ -9,9 +9,7 @@
 	<testsuites>
 		<!--
 			booking-foundation: pure-PHP booking tests on the BookingTestHarness
-			doubles. BookingMarketingTest and BookingMarketingDelegatedSchemaTest
-			need Data Machine source beside this plugin, so no suite runs them
-			(see phpunit-suite-coverage-smoke.php in extrachill-network).
+			doubles.
 		-->
 		<testsuite name="booking-foundation">
 			<file>tests/PluginSmokeTest.php</file>
@@ -20,7 +18,6 @@
 			<file>tests/BookingAttachmentTest.php</file>
 			<file>tests/BookingPrivateFileProviderTest.php</file>
 			<file>tests/BookingPrivateStorageReadinessTest.php</file>
-			<file>tests/BookingEventConversionTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

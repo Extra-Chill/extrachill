@@ -28,6 +28,8 @@ class BookingMarketingService {
 	private $authorization;
 	/** @var bool */
 	private static bool $registered = false;
+	/** @var \WP_Error|null Recoverable owner-authorization failure of the submission in progress. */
+	private static ?\WP_Error $owner_failure = null;
 
 	public function __construct( ?BookingRepository $bookings = null, ?BookingActivityRepository $activity = null, ?VenueBookingConfig $config = null, ?callable $authorization = null ) {
 		$this->bookings      = $bookings ? $bookings : new BookingRepository();
@@ -320,7 +322,8 @@ class BookingMarketingService {
 		if ( ! hash_equals( $prior, $operation['binding_hash'] ) ) {
 			return new \WP_Error( 'booking_marketing_operation_conflict', __( 'This marketing operation is frozen with different content or policy.', 'extrachill-booking' ), array( 'status' => 409 ) );
 		}
-		$result = $this->execute_ability(
+		self::$owner_failure = null;
+		$result              = $this->execute_ability(
 			'datamachine/submit-delegated-operation',
 			array(
 				'action'       => $operation['action'],
@@ -329,6 +332,14 @@ class BookingMarketingService {
 				'timestamp'    => $operation['scheduled_at'],
 			)
 		);
+		$owner_failure       = self::take_owner_failure();
+		if ( null !== $owner_failure && ( ! is_array( $result ) || true !== ( $result['success'] ?? false ) ) ) {
+			$result = array(
+				'success'    => false,
+				'error_code' => $owner_failure->get_error_code(),
+				'retryable'  => true,
+			);
+		}
 		return $this->record_response( $context['booking'], $operation['channel_key'], $operation['action'], $result, $actor_id, $approval_id, $operation['operation_id'] );
 	}
 
@@ -354,6 +365,7 @@ class BookingMarketingService {
 			$result = array(
 				'success'    => false,
 				'error_code' => $result->get_error_code(),
+				'retryable'  => true === ( ( (array) $result->get_error_data() )['retryable'] ?? false ),
 			);
 		}
 		if ( ! is_array( $result ) || true !== ( $result['success'] ?? false ) || ! preg_match( '/^dop_[a-f0-9]{64}$/', (string) ( $result['operation_ref'] ?? '' ) ) ) {
@@ -516,13 +528,49 @@ class BookingMarketingService {
 	/** Authorize Socials from exact current Events authority and frozen binding. */
 	public static function authorize_social_operation( bool $allowed, array $context ) {
 		unset( $allowed );
-		return ( new self() )->authorize_owner( self::SOCIAL_ACTION, $context );
+		return self::remember_owner_failure( self::for_owner( $context )->authorize_owner( self::SOCIAL_ACTION, $context ) );
 	}
 
 	/** Authorize Newsletter from exact current Events authority and frozen binding. */
 	public static function authorize_newsletter_operation( $allowed, array $source, array $context ) {
 		unset( $allowed, $source );
-		return ( new self() )->authorize_owner( self::NEWSLETTER_ACTION, $context );
+		return self::remember_owner_failure( self::for_owner( $context )->authorize_owner( self::NEWSLETTER_ACTION, $context ) );
+	}
+
+	/**
+	 * Build the service that answers one owner check.
+	 *
+	 * Queued work runs as the owner plugin's system agent, so that agent's limits
+	 * would refuse every other person. Check the current venue access of the frozen
+	 * person who started the operation instead.
+	 */
+	private static function for_owner( array $context ): self {
+		if ( ! in_array( $context['phase'] ?? '', array( 'execute', 'effect' ), true ) ) {
+			return new self();
+		}
+		return new self(
+			null,
+			null,
+			null,
+			static fn( string $cap, int $venue_term_id, int $user_id ) => 'ec_access_venue' === $cap
+				? ( new TeamAuthorization( null, null, false ) )->authorize( $user_id, 'venue', $venue_term_id, TeamAuthorization::ACTION_ACCESS_VENUE )
+				: TeamCapabilities::authorize( $cap, $venue_term_id, $user_id )
+		);
+	}
+
+	/** Keep a retryable authorization failure, because both owners report every refusal as forbidden. */
+	private static function remember_owner_failure( $authorized ) {
+		if ( is_wp_error( $authorized ) && true === ( ( (array) $authorized->get_error_data() )['retryable'] ?? false ) ) {
+			self::$owner_failure = $authorized;
+		}
+		return $authorized;
+	}
+
+	/** Read and clear the failure an owner check left while the submit ability ran. */
+	private static function take_owner_failure(): ?\WP_Error {
+		$failure             = self::$owner_failure;
+		self::$owner_failure = null;
+		return $failure;
 	}
 
 	/** Rebuild the owner request and reject stale actor, booking, event, or policy. */
@@ -599,7 +647,7 @@ class BookingMarketingService {
 		$data        = $frozen['payload']['data'];
 		$owner_input = $owner_context['input'];
 		if ( self::SOCIAL_ACTION === $action ) {
-			$owner_input = array_intersect_key( $owner_input, $current['input'] );
+			$owner_input = $this->booking_social_input( array_intersect_key( $owner_input, $current['input'] ) );
 		}
 		if ( $action !== $current['action'] || $current['input'] !== $owner_input || ! hash_equals( (string) ( $data['binding_hash'] ?? '' ), $current['binding_hash'] ) ) {
 			return $this->stale_error();
@@ -858,6 +906,20 @@ class BookingMarketingService {
 			);
 		}
 		return $refs;
+	}
+
+	/** Read this site's Socials `source_id` assets back as the attachment IDs a booking freezes. */
+	private function booking_social_input( array $input ): array {
+		$prefix = get_current_blog_id() . ':';
+		foreach ( is_array( $input['asset_refs'] ?? null ) ? $input['asset_refs'] : array() as $index => $ref ) {
+			if ( is_array( $ref ) && is_string( $ref['source_id'] ?? null ) && str_starts_with( $ref['source_id'], $prefix ) ) {
+				$input['asset_refs'][ $index ] = array(
+					'attachment_id' => (int) substr( $ref['source_id'], strlen( $prefix ) ),
+					'role'          => $ref['role'] ?? '',
+				);
+			}
+		}
+		return $input;
 	}
 
 	/** Persist one bounded trigger failure for automatic recovery visibility. */

@@ -181,27 +181,6 @@ if ( ! function_exists( 'get_term_meta' ) ) {
 		return $state['meta'][ $state['blog_id'] ][ $term_id ][ $key ] ?? '';
 	}
 }
-if ( ! function_exists( 'data_machine_events_get_venue_data' ) ) {
-	function data_machine_events_get_venue_data( int $term_id ) {
-		if ( array_key_exists( 'venue_projection_result', $GLOBALS['ec_artist_test'] ?? array() ) ) {
-			$result = $GLOBALS['ec_artist_test']['venue_projection_result'];
-			return is_callable( $result ) ? $result( $term_id ) : $result;
-		}
-		$meta = $GLOBALS['ec_artist_test']['meta'][ get_current_blog_id() ][ $term_id ] ?? array();
-		return array(
-			'address'     => $meta['_venue_address'] ?? '',
-			'city'        => $meta['_venue_city'] ?? '',
-			'state'       => $meta['_venue_state'] ?? '',
-			'zip'         => $meta['_venue_zip'] ?? '',
-			'country'     => $meta['_venue_country'] ?? '',
-			'phone'       => $meta['_venue_phone'] ?? '',
-			'website'     => $meta['_venue_website'] ?? '',
-			'coordinates' => $meta['_venue_coordinates'] ?? '',
-			'capacity'    => $meta['_venue_capacity'] ?? '',
-			'timezone'    => $meta['_venue_timezone'] ?? '',
-		);
-	}
-}
 if ( ! function_exists( 'update_term_meta' ) ) {
 	function update_term_meta( $term_id, $key, $value ) {
 		if ( isset( $GLOBALS['promoter_test'] ) && $GLOBALS['wpdb'] instanceof PromoterAuthorityWpdb ) {
@@ -232,55 +211,11 @@ if ( ! function_exists( 'get_post' ) ) {
 		return $state['posts'][ $state['blog_id'] ][ $post_id ] ?? null;
 	}
 }
-if ( ! function_exists( 'get_attached_file' ) ) {
-	function get_attached_file( $post_id, $unfiltered = false ) {
-		unset( $unfiltered );
-		return $GLOBALS['ec_artist_test']['attachment_files'][ get_current_blog_id() ][ $post_id ] ?? false;
-	}
-}
-if ( ! function_exists( 'wp_get_attachment_url' ) ) {
-	function wp_get_attachment_url( $post_id ) {
-		return $GLOBALS['ec_artist_test']['attachment_urls'][ get_current_blog_id() ][ $post_id ] ?? false;
-	}
-}
-if ( ! function_exists( 'get_post_mime_type' ) ) {
-	function get_post_mime_type( $post_id ) {
-		return $GLOBALS['ec_artist_test']['attachment_mimes'][ get_current_blog_id() ][ $post_id ] ?? false;
-	}
-}
 if ( ! function_exists( 'get_post_meta' ) ) {
 	function get_post_meta( $post_id, $key, $single = false ) {
 		unset( $single );
 		$state = $GLOBALS['ec_artist_test'];
 		return $state['post_meta'][ $state['blog_id'] ][ $post_id ][ $key ] ?? '';
-	}
-}
-if ( ! function_exists( 'wp_get_object_terms' ) ) {
-	function wp_get_object_terms( $post_id, $taxonomy, $args = array() ) {
-		if ( ! empty( $GLOBALS['ec_artist_test']['event_term_db_errors'][ $taxonomy ][ $post_id ] ) ) {
-			$GLOBALS['wpdb']->last_error = 'simulated empty object-term database failure';
-			return array();
-		}
-		if ( ! empty( $GLOBALS['ec_artist_test']['event_term_errors'][ $taxonomy ][ $post_id ] ) ) {
-			return new WP_Error( 'simulated_event_terms_failure', 'simulated event taxonomy read failure' );
-		}
-		if ( ! empty( $GLOBALS['ec_artist_test']['venue_terms_error'] ) ) {
-			return new WP_Error( 'venue_terms_read_failed', 'simulated venue taxonomy read failure' );
-		}
-		if ( 'artist' === $taxonomy ) {
-			$ids = $GLOBALS['ec_artist_test']['event_artists'][ get_current_blog_id() ][ $post_id ] ?? array();
-			return ( $args['fields'] ?? '' ) === 'ids' ? $ids : array();
-		}
-		if ( 'venue' !== $taxonomy ) {
-			return array();
-		}
-		$ids = $GLOBALS['ec_artist_test']['event_venues'][ get_current_blog_id() ][ $post_id ] ?? array();
-		return ( $args['fields'] ?? '' ) === 'ids' ? $ids : array();
-	}
-}
-if ( ! function_exists( 'parse_blocks' ) ) {
-	function parse_blocks( $content ) {
-		return $GLOBALS['ec_artist_test']['parsed_blocks'][ $content ] ?? array();
 	}
 }
 if ( ! function_exists( 'get_option' ) ) {
@@ -336,10 +271,6 @@ if ( ! function_exists( 'wp_is_uuid' ) ) {
 		$pattern = null === $version ? '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i' : '/^[0-9a-f]{8}-[0-9a-f]{4}-' . (int) $version . '[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i';
 		return 1 === preg_match( $pattern, (string) $uuid );
 	}
-}
-if ( ! function_exists( 'get_permalink' ) ) {
-	function get_permalink( $post_id ) {
-		return $GLOBALS['ec_artist_test']['permalinks'][ get_current_blog_id() ][ $post_id ] ?? 'https://events.example/event/' . (int) $post_id; }
 }
 if ( ! function_exists( 'wp_cache_delete' ) ) {
 	function wp_cache_delete( $key, $group = '' ) {

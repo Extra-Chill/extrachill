@@ -20,8 +20,6 @@ final class Phpunit_Suite_Coverage_Check {
 	 */
 	public const EXCEPTIONS = array(
 		'plugins/extrachill-artist-platform/tests/MySQLIntegration/ArtistBindingProductionMySQLProof.php' => 'Needs MySQL and a second PHP process. The extrachill-artist-platform-artist-binding-mysql.yml workflow runs it.',
-		'plugins/extrachill-booking/tests/BookingMarketingDelegatedSchemaTest.php' => 'Loads Data Machine source from a sibling directory, which host suites do not have.',
-		'plugins/extrachill-booking/tests/BookingMarketingTest.php' => 'Loads Data Machine Socials source from a sibling directory, which host suites do not have.',
 	);
 
 	/** Test case classes that stay test cases even when a bootstrap declares a stand-in. */
