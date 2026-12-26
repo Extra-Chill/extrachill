@@ -75,10 +75,6 @@ function extrachill_ai_adventure_validate_request_shape( $params ) {
 
 /** Apply the platform's atomic admission primitive to a client and verified game scope. */
 function extrachill_ai_adventure_admit_request( WP_REST_Request $request, array $params ) {
-	if ( ! function_exists( 'extrachill_api_check_public_write_rate_limit' ) ) {
-		return new WP_Error( 'game_admission_unavailable', __( 'Game admission is temporarily unavailable.', 'extrachill-ai-adventure' ), array( 'status' => 503 ) );
-	}
-
 	$token = 'start' === $params['action'] ? (string) $params['adventure'] : (string) $params['state'];
 	$data  = extrachill_ai_adventure_decode_token( $token, 'start' === $params['action'] ? 'adventure' : 'state' );
 	if ( is_wp_error( $data ) ) {
