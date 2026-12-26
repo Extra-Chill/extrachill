@@ -1,3 +1,11 @@
 parameters:
 	scanFiles:
+		- ../extrachill-analytics/inc/core/link-page-analytics.php
+		- ../extrachill-analytics/inc/database/link-page-analytics-db.php
+		- ../extrachill-artist-platform/contract.php
 		- ../extrachill-network/inc/core/blog-ids.php
+		- ../extrachill-network/inc/core/cross-site-rest.php
+		- ../extrachill-users/inc/core/gating.php
+		- ../extrachill-users/inc/lifetime-membership.php
+		- ../extrachill-users/inc/shop-sellers.php
+		- ../extrachill-users/inc/teams/TeamMembershipRepository.php

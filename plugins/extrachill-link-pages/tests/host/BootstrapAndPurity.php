@@ -30,11 +30,8 @@ final class BootstrapAndPurity extends TestCase {
 		return json_decode( implode( "\n", $output ), true );
 	}
 
-	public function test_shows_feed_uses_loaded_adapter_and_handles_absent_runtime(): void {
-		$unavailable = $this->fixture( 'shows-feed-adapter.php', array( 'SHOWS_ADAPTER' => 'unavailable' ) );
-		$this->assertSame( array(), $unavailable['items'] );
-
-		$direct = $this->fixture( 'shows-feed-adapter.php', array( 'SHOWS_ADAPTER' => 'direct' ) );
+	public function test_shows_feed_uses_loaded_adapter(): void {
+		$direct = $this->fixture( 'shows-feed-adapter.php' );
 		$this->assertSame(
 			array(
 				'owner_reference' => 'term:7:venue:1524',

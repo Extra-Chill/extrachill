@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 
 /** Register private storage only on its owning site. */
 function ec_register_managed_qr_codes(): void {
-	if ( ! function_exists( 'ec_get_blog_id' ) || (int) ec_get_blog_id( 'link_pages' ) !== get_current_blog_id() ) {
+	if ( (int) ec_get_blog_id( 'link_pages' ) !== get_current_blog_id() ) {
 		return;
 	}
 	register_post_type(
@@ -36,9 +36,6 @@ const EC_MANAGED_QR_FREE_QUOTA = 10;
  * @param int    $team_id Team ID.
  */
 function ec_managed_qr_team_has_supporter( string $type, int $team_id ): bool {
-	if ( ! function_exists( 'ec_is_supporter' ) || ! class_exists( TeamMembershipRepository::class ) ) {
-		return false;
-	}
 	$rows = ( new TeamMembershipRepository() )->select(
 		$type,
 		array(
@@ -173,7 +170,7 @@ function ec_managed_qr_team_usage( string $type, int $team_id ): array {
  * @param int    $team_id Team identity.
  */
 function ec_can_manage_qr_team( string $type, int $team_id ): bool {
-	if ( ! get_current_user_id() || $team_id < 1 || ! class_exists( TeamMembershipRepository::class ) || ! in_array( $type, TeamMembershipRepository::TYPES, true ) ) {
+	if ( ! get_current_user_id() || $team_id < 1 || ! in_array( $type, TeamMembershipRepository::TYPES, true ) ) {
 		return false;
 	}
 	if ( is_super_admin() ) {
@@ -338,7 +335,7 @@ function ec_managed_qr_short_url( string $code ): string {
  * Public extrachill.link base URL.
  */
 function ec_managed_qr_base_url(): string {
-	return function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'link_pages' ) : home_url( '/' );
+	return (string) ec_get_site_url( 'link_pages' );
 }
 
 /**
@@ -379,9 +376,6 @@ function ec_managed_qr_stats( int $post_id ): array {
 		'qr_scans'    => 0,
 		'link_clicks' => 0,
 	);
-	if ( ! function_exists( 'extrachill_analytics_link_page_storage_clicks_table' ) ) {
-		return $stats;
-	}
 	$table = extrachill_analytics_link_page_storage_clicks_table();
 	$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT link_text, COALESCE(SUM(click_count), 0) AS total FROM %i WHERE link_page_id = %d GROUP BY link_text', $table, $post_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Analytics aggregate, deliberately fresh.
 	foreach ( (array) $rows as $row ) {
@@ -444,7 +438,7 @@ function ec_managed_qr_execute( string $operation, array $input ) {
 	if ( ! get_current_user_id() ) {
 		return new WP_Error( 'qr_forbidden', 'Sign in to manage team short links.', array( 'status' => 403 ) );
 	}
-	$blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'link_pages' ) : 0;
+	$blog_id = (int) ec_get_blog_id( 'link_pages' );
 	if ( ! $blog_id ) {
 		return new WP_Error( 'qr_storage_unavailable', 'Short link storage is unavailable.' );
 	}
@@ -466,11 +460,8 @@ function ec_managed_qr_execute( string $operation, array $input ) {
  */
 function ec_managed_qr_execute_local( string $operation, array $input ) {
 	if ( 'list' === $operation ) {
-		$items = array();
-		$teams = array();
-		if ( ! class_exists( TeamMembershipRepository::class ) ) {
-			return new WP_Error( 'qr_teams_unavailable', 'Team membership is unavailable.' );
-		}
+		$items      = array();
+		$teams      = array();
 		$repository = new TeamMembershipRepository();
 		foreach ( TeamMembershipRepository::TYPES as $type ) {
 			$ids = $repository->term_ids(
@@ -685,10 +676,8 @@ function ec_managed_qr_public_route( $route, string $path ) {
 			if ( ! ec_managed_qr_valid_url( $url ) ) {
 				return '';
 			}
-			if ( function_exists( 'extrachill_analytics_handle_link_click_db_write' ) ) {
-				// Use the QR post ID and immutable short URL: renames/edits retain counts.
-				extrachill_analytics_handle_link_click_db_write( $post->ID, ec_managed_qr_short_url( $post->post_name ), ec_managed_qr_hit_label( $post, $src ) );
-			}
+			// Use the QR post ID and immutable short URL: renames/edits retain counts.
+			extrachill_analytics_handle_link_click_db_write( $post->ID, ec_managed_qr_short_url( $post->post_name ), ec_managed_qr_hit_label( $post, $src ) );
 			return $url;
 		}
 	);

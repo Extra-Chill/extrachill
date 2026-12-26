@@ -33,7 +33,7 @@ Extra Chill Link Pages registers 19 abilities, all in the core `site` category:
 All ten abilities share these rules:
 
 - **Input:** `link_page_id` (required integer ≥ 1), the canonical Link Page post ID. Additional inputs are listed below. Use the stable IDs returned by the list ability, not tab slugs or labels.
-- **Gate:** The Users feature gate must allow `link_page_tabs` for the caller (the feature declares a `team` ceiling: admins and the Extra Chill team can author tabs). If the gate is unavailable or denies access, the ability returns `link_page_tabs_unavailable` (403). The gate controls layout authoring, including these abilities, not public viewing: anyone can view saved tabs, tab URLs, and feed sections on a published Link Page. Turning a one-switch section on or off is not layout authoring and skips this gate (see [One-switch sections](#one-switch-sections)).
+- **Gate:** The Users feature gate must allow `link_page_tabs` for the caller (the feature declares a `team` ceiling: admins and the Extra Chill team can author tabs). If the gate denies access, the ability returns `link_page_tabs_unavailable` (403). The gate controls layout authoring, including these abilities, not public viewing: anyone can view saved tabs, tab URLs, and feed sections on a published Link Page. Turning a one-switch section on or off is not layout authoring and skips this gate (see [One-switch sections](#one-switch-sections)).
 - **Permission:** The page's owner operation provider must authorize `read` for listing or `save` for mutations. The feature gate does not grant page access on its own.
 - **Exposure:** `show_in_rest` is true for all ten. Only the list ability is marked read-only.
 - **Output:** The current layout, `{ tabs, sections }`, after the operation succeeds. Tabs include `id`, `label`, `slug`, and `section_ids`; editable sections include `id` and, where present, `section_title`, `type`, and `source_config`. Feed sections also include a read-only `source_status` list aligned with `source_config.sources`: `null` for sources without status, otherwise `{ state, fetched_at, item_count, title, error }` where `state` is `pending`, `ok`, or `error`. Status reads stored ingestion state only; it never fetches.
@@ -182,7 +182,6 @@ The full design is in [managed-qr-codes.md](managed-qr-codes.md).
 - **Purpose:** Lists QR codes across every team where the current user has an active membership.
 - **Input:** none used.
 - **Output:** `{ items: [record...], teams: [{ team_type, team_id, quota, used, unlimited }] }`.
-  - `qr_teams_unavailable` when the membership repository is missing.
   - Super admins also see only the teams they actively belong to.
 - **Permission/Exposure:** see the shared rules above.
 
