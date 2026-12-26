@@ -372,7 +372,8 @@ final class BookingAttachmentTest extends BookingStateTestCase {
 
 	public function test_authorization_uses_the_membership_rows_locked_by_the_transaction(): void {
 		$booking       = $this->booking();
-		$membership    = $GLOBALS['wpdb']->get_var( $GLOBALS['wpdb']->prepare( 'SELECT id FROM ' . TeamMembershipRepository::table() . ' WHERE team_id = %d AND user_id = %d', $this->venue_id, $this->actor_id ) );
+		// Other tests commit memberships, so this venue ID can already have rows of its own.
+		$memberships   = array_map( 'intval', $GLOBALS['wpdb']->get_col( $GLOBALS['wpdb']->prepare( 'SELECT id FROM ' . TeamMembershipRepository::table() . " WHERE team_type = 'venue' AND team_id = %d ORDER BY id ASC", $this->venue_id ) ) );
 		$calls         = array();
 		$this->queries = array();
 		$result        = $this->service(
@@ -383,7 +384,8 @@ final class BookingAttachmentTest extends BookingStateTestCase {
 		)->attach( $this->operator_input( $booking ) );
 		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_code() : '' );
 		$this->assertCount( 1, $calls );
-		$this->assertSame( array( (int) $membership ), array_map( 'intval', array_column( $calls[0], 'id' ) ) );
+		$this->assertNotEmpty( $memberships );
+		$this->assertSame( $memberships, array_map( 'intval', array_column( $calls[0], 'id' ) ) );
 		$this->assertSame( 1, $this->sent( '/FROM ' . TeamMembershipRepository::table() . '/' ), 'Authorization must not perform an unlocked membership reread.' );
 	}
 
