@@ -18,8 +18,8 @@ which delegates to `extrachill_commerce_ticket_fee()` with the rates
 | `ticket_buyer_fee_per_ticket_minor` | `100` | Buyer service fee per ticket, cents |
 | `ticket_buyer_fee_flat_minor` | `0` | Buyer service fee per order, cents |
 | `ticket_buyer_fee_percent` | `0` | Buyer service fee, % of the ticket subtotal |
-| `processing_percent` | `2.9` | Card processing estimate, % (capped at 50). Shared with merch (#1563); read from the old `ticket_processing_percent` key when missing |
-| `processing_fixed_minor` | `30` | Card processing estimate per payment, cents. Shared with merch; old key `ticket_processing_fixed_minor` |
+| `processing_percent` | `2.9` | Card processing estimate, % (capped at 50). Shared with merch (#1563) |
+| `processing_fixed_minor` | `30` | Card processing estimate per payment, cents. Shared with merch |
 | `ticket_percent` | `0` | Fee taken from the seller, % of the subtotal (keep 0) |
 
 Checkout is a direct charge on the venue's account. The Service fee is grossed

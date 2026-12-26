@@ -59,7 +59,7 @@ Merch sellers pay card processing (Seller Agreement §3). `extrachill_commerce_m
 
 **Order meta:** `_extrachill_application_fee` (the whole fee), `_extrachill_shipping_hold_minor` (the hold), `_extrachill_processing_fee_minor` (the processing part, `EXTRACHILL_SHOP_PROCESSING_FEE_META`) and `_extrachill_processing_payer` (`account` or `platform`).
 
-**Settings:** the estimate is the shared `processing_percent` (2.9) and `processing_fixed_minor` (30) in the network `extrachill_commerce_fees` option, used by tickets and merch. They were `ticket_processing_percent` / `ticket_processing_fixed_minor` (#1553); `ec_commerce_fee_sanitize()` still reads the old keys when the new ones are missing, and the next save of the Payments page writes the new ones.
+**Settings:** the estimate is the shared `processing_percent` (2.9) and `processing_fixed_minor` (30) in the network `extrachill_commerce_fees` option, used by tickets and merch. Those defaults ship in `ec_commerce_fee_defaults()` (extrachill-network) and apply until the Payments page saves other values.
 
 | Order (US card, 2.9% + 30¢) | Buyer pays | Commission | Processing | Fee, platform pays | Fee, `account` pays | Seller nets* | Extra Chill nets |
 | --- | --- | --- | --- | --- | --- | --- | --- |

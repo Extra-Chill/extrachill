@@ -30,8 +30,8 @@ final class TicketCheckoutTest extends WP_UnitTestCase {
 			'ticket_buyer_fee_flat_minor'       => 100,
 			'ticket_buyer_fee_percent'          => 3,
 			'ticket_percent'                    => 5,
-			'ticket_processing_percent'         => 0,
-			'ticket_processing_fixed_minor'     => 0,
+			'processing_percent'                => 0,
+			'processing_fixed_minor'            => 0,
 		) );
 		$this->assertSame( array(
 			'buyer_fee'       => 160,
@@ -40,8 +40,8 @@ final class TicketCheckoutTest extends WP_UnitTestCase {
 		// Everything off: no fee at all.
 		$this->set_fees( array(
 			'ticket_buyer_fee_per_ticket_minor' => 0,
-			'ticket_processing_percent'         => 0,
-			'ticket_processing_fixed_minor'     => 0,
+			'processing_percent'                => 0,
+			'processing_fixed_minor'            => 0,
 		) );
 		$this->assertSame( array(
 			'buyer_fee'       => 0,
