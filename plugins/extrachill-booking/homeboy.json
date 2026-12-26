@@ -97,6 +97,13 @@
           "../extrachill-network",
           "../extrachill-artist-platform",
           "../extrachill-events",
+          {
+            "source_type": "github",
+            "repo": "Extra-Chill/data-machine",
+            "slug": "data-machine-socials",
+            "package_path": "plugins/data-machine-socials"
+          },
+          "../extrachill-newsletter",
           "agents-api"
         ],
         "local_workspace_dependencies": [
