@@ -583,7 +583,7 @@ function extrachill_shop_merch_charge_disputed( $dispute, $account ) {
 		);
 	}
 	$admin = (string) get_option( 'admin_email' );
-	if ( '' !== $admin && function_exists( 'ec_send_email' ) ) {
+	if ( '' !== $admin ) {
 		ec_send_email(
 			array(
 				'to'       => $admin,

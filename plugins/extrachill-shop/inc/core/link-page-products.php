@@ -110,9 +110,6 @@ function extrachill_shop_link_page_products_ability( $input ) {
  * @return array{type: string, id: int}|null
  */
 function extrachill_shop_link_page_owner_seller( $reference ): ?array {
-	if ( ! function_exists( 'ec_parse_link_page_owner_reference' ) || ! function_exists( 'ec_get_blog_id' ) ) {
-		return null;
-	}
 	$owner = ec_parse_link_page_owner_reference( $reference );
 	if ( ! is_array( $owner ) || 'post' !== ( $owner['kind'] ?? '' ) || 'artist_profile' !== ( $owner['subtype'] ?? '' )
 		|| (int) ec_get_blog_id( 'artist' ) !== (int) $owner['blog_id'] || (int) $owner['object_id'] < 1 ) {
@@ -135,16 +132,13 @@ function extrachill_shop_link_page_owner_seller( $reference ): ?array {
 function extrachill_shop_link_page_products_feed_items( $context, $config, $limit ) {
 	unset( $config );
 	$seller  = extrachill_shop_link_page_owner_seller( $context['owner_reference'] ?? '' );
-	$blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'shop' ) : 0;
+	$blog_id = (int) ec_get_blog_id( 'shop' );
 	if ( ! $seller || ! $blog_id ) {
 		return array();
 	}
 	$limit = max( 1, min( 25, (int) $limit ) );
 	if ( get_current_blog_id() === $blog_id ) {
 		return extrachill_shop_link_page_products_query( $seller, $limit );
-	}
-	if ( ! function_exists( 'ec_with_blog' ) ) {
-		return array();
 	}
 	return ec_with_blog( $blog_id, static fn() => extrachill_shop_link_page_products_query( $seller, $limit ) );
 }

@@ -17,7 +17,7 @@ function extrachill_shop_presale_ceiling( array $ceilings ): array {
 
 /** Whether the current seller/operator can configure presales. */
 function extrachill_shop_can_configure_presale(): bool {
-	return function_exists( 'ec_feature_available' ) && ec_feature_available( 'shop_presale' );
+	return ec_feature_available( 'shop_presale' );
 }
 
 /** Product ability input/output properties. */

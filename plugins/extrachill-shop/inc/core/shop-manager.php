@@ -32,9 +32,6 @@ const EXTRACHILL_SHOP_RECENT_SELLER_META = '_ec_shop_recent_seller';
  * @return bool
  */
 function extrachill_shop_is_shop_site(): bool {
-	if ( ! function_exists( 'ec_get_blog_id' ) ) {
-		return true;
-	}
 	return get_current_blog_id() === (int) ec_get_blog_id( 'shop' );
 }
 
@@ -91,7 +88,7 @@ function extrachill_shop_maybe_provision_manager_page(): void {
  * @return string Manager URL, or '' when unavailable.
  */
 function extrachill_shop_get_shop_manager_url( $seller = null ): string {
-	return function_exists( 'ec_get_shop_manager_url' ) ? (string) ec_get_shop_manager_url( $seller ) : '';
+	return (string) ec_get_shop_manager_url( $seller );
 }
 
 /**
@@ -155,7 +152,7 @@ function extrachill_shop_resolve_manager_seller( array $sellers, ?string $reques
  */
 function extrachill_shop_get_manager_state( ?string $requested ): array {
 	$user_id = get_current_user_id();
-	$sellers = function_exists( 'ec_get_manageable_shop_sellers' ) ? ec_get_manageable_shop_sellers( $user_id ) : array();
+	$sellers = ec_get_manageable_shop_sellers( $user_id );
 
 	$ref = null === $requested ? null : extrachill_shop_parse_seller_key( $requested );
 	if ( $ref && null === extrachill_shop_resolve_manager_seller( $sellers, $requested, null )
@@ -196,7 +193,7 @@ function extrachill_shop_get_manager_state( ?string $requested ): array {
  */
 function extrachill_shop_seller_owner_manage_url( array $seller, array $canonical ): string {
 	if ( 'artist' === $seller['type'] ) {
-		return function_exists( 'ec_get_artist_manage_url' ) ? (string) ec_get_artist_manage_url() : '';
+		return (string) ec_get_artist_manage_url();
 	}
 	return (string) ( $canonical['manage_url'] ?? '' );
 }
@@ -212,7 +209,7 @@ function extrachill_shop_seller_owner_manage_url( array $seller, array $canonica
  * @return string Empty when the Events site is unknown.
  */
 function extrachill_shop_seller_ticket_sales_url( array $seller ): string {
-	$events = function_exists( 'ec_get_site_url' ) ? rtrim( (string) ec_get_site_url( 'events' ), '/' ) : '';
+	$events = rtrim( (string) ec_get_site_url( 'events' ), '/' );
 	$id     = (int) ( $seller['id'] ?? 0 );
 	if ( '' === $events || $id < 1 ) {
 		return '';

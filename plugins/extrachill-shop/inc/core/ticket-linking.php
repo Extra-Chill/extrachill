@@ -114,7 +114,7 @@ function extrachill_shop_confirm_ticket_link( int $user_id, string $email, strin
  */
 function extrachill_shop_email_ticket_link( int $user_id, string $email ): void {
 	if ( ! extrachill_shop_ticket_recovery_admit( 'link', $email, extrachill_shop_ticket_recovery_ip() )
-		|| ! extrachill_shop_recovery_orders( $email, true ) || ! function_exists( 'ec_send_email_queued' ) ) {
+		|| ! extrachill_shop_recovery_orders( $email, true ) ) {
 		return;
 	}
 	$token = extrachill_shop_create_ticket_link( $user_id, $email );
@@ -188,7 +188,7 @@ function extrachill_shop_handle_ticket_link(): void {
  * @param string $email   Normalized account address.
  */
 function extrachill_shop_can_link_verified_tickets( int $user_id, string $email ): bool {
-	return function_exists( 'ec_users_has_verified_oauth_email' ) && ec_users_has_verified_oauth_email( $user_id, $email );
+	return ec_users_has_verified_oauth_email( $user_id, $email );
 }
 
 /** Show the recovery prompt or confirmation form on My Account > Tickets. */

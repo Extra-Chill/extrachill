@@ -282,13 +282,12 @@ function extrachill_shop_ability_create_shipping_label( array $input ): array|WP
 
 	// Send email notification via the centralized ec_send_email() pipeline
 	// so the dispatch routes through `extrachill/branded` + the
-	// SMTP-configured site. Soft-fails when the helper is unavailable
-	// (foundation PRs in extrachill-multisite / data-machine not yet
-	// merged) — the label purchase itself must still succeed.
+	// SMTP-configured site. A failed send returns an error array, so the
+	// label purchase itself still succeeds.
 	$user       = get_userdata( $user_id );
 	$user_email = $user ? $user->user_email : '';
 
-	if ( $user_email && function_exists( 'ec_send_email' ) ) {
+	if ( $user_email ) {
 		extrachill_shop_send_shipping_label_email(
 			$user_email,
 			$order,
@@ -319,10 +318,6 @@ function extrachill_shop_ability_create_shipping_label( array $input ): array|WP
  * `extrachill/branded` template + `mail_site_id` SMTP routing. Builds
  * the order-specific HTML body (tracking, ship-to address, line items,
  * shop manager CTA) and hands it to the template as `body_html`.
- *
- * Caller MUST guard `function_exists( 'ec_send_email' )` before invoking
- * this — when the foundation helper is missing we want the label purchase
- * to still succeed without delivering an email.
  *
  * @param string   $to_email    Recipient email.
  * @param WC_Order $order       WooCommerce order.

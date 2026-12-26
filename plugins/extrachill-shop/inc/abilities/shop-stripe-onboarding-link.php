@@ -68,7 +68,7 @@ function extrachill_shop_register_stripe_onboarding_link_ability(): void {
 
 /** Keep direct calls and the browser Payments shim, not generic REST executors. */
 function extrachill_shop_can_submit_web_seller_acceptance(): bool {
-	$request = function_exists( 'ec_cross_site_current_rest_request' ) ? ec_cross_site_current_rest_request() : null;
+	$request = ec_cross_site_current_rest_request();
 	if ( ! $request ) {
 		return ! ( defined( 'REST_REQUEST' ) && REST_REQUEST );
 	}
@@ -99,14 +99,8 @@ function extrachill_shop_ability_stripe_onboarding_link( array $input ): array|W
 	}
 
 	$user_id = get_current_user_id();
-	$context = function_exists( 'ec_human_confirmation_context' ) ? ec_human_confirmation_context() : array();
+	$context = ec_human_confirmation_context();
 	if ( $context ) {
-		if ( ! function_exists( 'ec_human_confirmation_consume' )
-			|| ! function_exists( 'ec_human_confirmation_digest' )
-			|| ! function_exists( 'ec_human_confirmation_available' )
-			|| ! function_exists( 'ec_human_confirmation_required' ) ) {
-			return extrachill_shop_seller_agreement_required_error();
-		}
 		$version = extrachill_shop_legal_document( 'seller_agreement', 'version' );
 		$grant   = ec_human_confirmation_consume(
 			'seller_agreement',
@@ -195,7 +189,7 @@ function extrachill_shop_is_onboarding_return_url( string $url ): bool {
 	if ( isset( $parts['port'] ) && ( 'https' === $scheme ? 443 : 80 ) !== $parts['port'] ) {
 		return false;
 	}
-	$hosts   = function_exists( 'ec_get_allowed_redirect_hosts' ) ? ec_get_allowed_redirect_hosts() : array();
+	$hosts   = ec_get_allowed_redirect_hosts();
 	$hosts[] = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 	return in_array( strtolower( $parts['host'] ?? '' ), array_map( 'strtolower', array_filter( $hosts ) ), true );
 }

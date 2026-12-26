@@ -125,7 +125,7 @@ function extrachill_commerce_merch_fee( $subtotal_minor, $total_minor, $seller, 
 		);
 	}
 	$hold       = min( $total, max( 0, (int) $hold_minor ) );
-	$settings   = function_exists( 'ec_commerce_fee_settings' ) ? ec_commerce_fee_settings( extrachill_commerce_fee_context( 'extrachill_merch', $seller ) ) : array();
+	$settings   = ec_commerce_fee_settings( extrachill_commerce_fee_context( 'extrachill_merch', $seller ) );
 	$processing = 'platform' === $payer ? min( $total - $hold, extrachill_commerce_processing_estimate( $total, $settings ) ) : 0;
 	$commission = min( $total - $hold - $processing, extrachill_commerce_fee( 'extrachill_merch', $subtotal_minor, $seller )['application_fee'] );
 	return array(
@@ -274,7 +274,7 @@ function extrachill_shop_format_fee_percent( $percent ) {
  * @return array{merch_percent: float, ticket_percent: float, ticket_buyer_fee_percent: float, ticket_buyer_fee_flat: float, ticket_buyer_fee_per_ticket: float, processing_percent: float, processing_fixed: float, merch_summary: string, ticket_summary: string}
  */
 function extrachill_shop_seller_fee_rates( $seller = null ) {
-	$settings   = function_exists( 'ec_commerce_fee_settings' ) ? ec_commerce_fee_settings( $seller ? array( 'seller' => $seller ) : array() ) : array();
+	$settings   = ec_commerce_fee_settings( $seller ? array( 'seller' => $seller ) : array() );
 	$merch      = (float) ( $settings['merch_percent'] ?? 0 );
 	$ticket     = (float) ( $settings['ticket_percent'] ?? 0 );
 	$buyer_pc   = (float) ( $settings['ticket_buyer_fee_percent'] ?? 0 );

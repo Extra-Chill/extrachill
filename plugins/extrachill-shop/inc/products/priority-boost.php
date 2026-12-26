@@ -75,11 +75,7 @@ function extrachill_shop_parse_event_url( $url ) {
 		return new WP_Error( 'invalid_path', 'URL must be an event page' );
 	}
 
-	$slug = sanitize_title( $matches[1] );
-	if ( ! function_exists( 'ec_cross_site_rest_request_http' ) ) {
-		return new WP_Error( 'events_runtime_unavailable', 'Events validation is unavailable.' );
-	}
-
+	$slug   = sanitize_title( $matches[1] );
 	$events = ec_cross_site_rest_request_http(
 		'events',
 		'GET',

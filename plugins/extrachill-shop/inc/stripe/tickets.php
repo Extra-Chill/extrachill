@@ -135,13 +135,13 @@ function extrachill_shop_start_ticket_checkout( array $input ) {
 	// The Session ID is not known yet. Sign the order and show so guests can
 	// cancel only this attempt, without exposing a buyer identity in the URL.
 	// It outlives the hold so a fan returning late still learns it expired.
-	$cancel_args = array( 'tickets' => 'cancelled' );
-	if ( function_exists( 'extrachill_sign' ) ) {
-		$cancel_args['cancel_token'] = extrachill_sign( 'ticket-checkout-cancel', array(
+	$cancel_args = array(
+		'tickets'      => 'cancelled',
+		'cancel_token' => extrachill_sign( 'ticket-checkout-cancel', array(
 			'order' => $order->get_id(),
 			'event' => (int) $offer['event_id'],
-		), EXTRACHILL_SHOP_TICKET_HOLD_SECONDS + DAY_IN_SECONDS );
-	}
+		), EXTRACHILL_SHOP_TICKET_HOLD_SECONDS + DAY_IN_SECONDS ),
+	);
 	try {
 		$session = \Stripe\Checkout\Session::create( array(
 			'mode'                => 'payment',
@@ -271,7 +271,7 @@ function extrachill_shop_get_ticket_checkout_prices( array $input ) {
  */
 function extrachill_shop_ticket_cancel_order_id( array $input ): int {
 	$token  = $input['token'] ?? null;
-	$claims = is_string( $token ) && function_exists( 'extrachill_verify' ) ? extrachill_verify( 'ticket-checkout-cancel', $token ) : null;
+	$claims = is_string( $token ) ? extrachill_verify( 'ticket-checkout-cancel', $token ) : null;
 	$event  = (int) ( $claims['event'] ?? 0 );
 	return $event > 0 && (int) ( $input['event'] ?? 0 ) === $event ? (int) ( $claims['order'] ?? 0 ) : 0;
 }

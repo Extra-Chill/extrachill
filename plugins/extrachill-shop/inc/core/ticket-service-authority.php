@@ -3,19 +3,12 @@
 defined( 'ABSPATH' ) || exit;
 
 function extrachill_shop_ticket_service_operations() {
-	return function_exists( 'ec_ticket_service_endpoints' ) ? array_keys( ec_ticket_service_endpoints() ) : array();
+	return array_keys( ec_ticket_service_endpoints() );
 }
 
 function extrachill_shop_register_ticket_source_grants( array $grants ) {
-	if ( ! function_exists( 'ec_ticket_service_endpoints' ) ) {
-		return $grants;
-	}
-
 	// Network-provisioned keys by default; deployment constants remain an optional override.
-	$auto   = function_exists( 'ec_cross_site_service_assertion_service_keys' ) ? ec_cross_site_service_assertion_service_keys( 'extrachill.events.tickets' ) : array(
-		'active_key_id' => '',
-		'keys'          => array(),
-	);
+	$auto   = ec_cross_site_service_assertion_service_keys( 'extrachill.events.tickets' );
 	$keys   = defined( 'EXTRACHILL_SHOP_TICKET_SERVICE_ASSERTION_KEYS' ) ? EXTRACHILL_SHOP_TICKET_SERVICE_ASSERTION_KEYS : $auto['keys'];
 	$active = defined( 'EXTRACHILL_SHOP_TICKET_SERVICE_ASSERTION_ACTIVE_KEY_ID' ) ? EXTRACHILL_SHOP_TICKET_SERVICE_ASSERTION_ACTIVE_KEY_ID : $auto['active_key_id'];
 	$keys   = apply_filters( 'extrachill_shop_ticket_service_assertion_keys', $keys );
@@ -39,8 +32,8 @@ function extrachill_shop_register_ticket_source_grants( array $grants ) {
 add_filter( 'ec_cross_site_service_assertion_source_grants', 'extrachill_shop_register_ticket_source_grants' );
 
 function extrachill_shop_execute_ticket_owner_ability( $operation, array $input ) {
-	$endpoints = function_exists( 'ec_ticket_service_endpoints' ) ? ec_ticket_service_endpoints() : array();
-	if ( ! isset( $endpoints[ $operation ] ) || ! function_exists( 'ec_cross_site_rest_request_http' ) ) {
+	$endpoints = ec_ticket_service_endpoints();
+	if ( ! isset( $endpoints[ $operation ] ) ) {
 		return new WP_Error( 'owner_runtime_unavailable', 'Ticket service unavailable.', array( 'status' => 503 ) );
 	}
 

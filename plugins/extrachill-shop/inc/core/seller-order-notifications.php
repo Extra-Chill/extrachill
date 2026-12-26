@@ -188,7 +188,7 @@ function extrachill_shop_get_artist_notification_data( $artist_id ) {
  */
 function extrachill_shop_get_artist_finance_recipients( $artist_id ) {
 	$artist_id = (int) $artist_id;
-	if ( $artist_id < 1 || ! function_exists( 'ec_can_manage_artist_finances' ) ) {
+	if ( $artist_id < 1 ) {
 		return array();
 	}
 

@@ -116,12 +116,12 @@ function extrachill_shop_seller_access_before_owner( int $user_id, array $seller
 		return true;
 	}
 
-	if ( ! function_exists( 'ec_feature_available' ) || ! ec_feature_available( 'shop', $user_id ) ) {
+	if ( ! ec_feature_available( 'shop', $user_id ) ) {
 		return new WP_Error( 'shop_unavailable', __( 'Shop management is not available for your account yet.', 'extrachill-shop' ), array( 'status' => 403 ) );
 	}
 
 	if ( 'artist' === $seller['type'] ) {
-		return function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( $user_id, $seller['id'] ) ? true : extrachill_shop_seller_access_denied();
+		return ec_can_manage_artist_finances( $user_id, $seller['id'] ) ? true : extrachill_shop_seller_access_denied();
 	}
 	return null;
 }
