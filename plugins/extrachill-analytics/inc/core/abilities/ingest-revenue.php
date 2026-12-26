@@ -39,10 +39,9 @@
  *   wipe an existing snapshot). It upserts incoming rows into the deterministic
  *   snapshot and removes stale rows that disappeared from that exact snapshot.
  *   It never discovers, adopts, or deletes another batch. Existing legacy
- *   batches require an explicit one-time operator migration or purge outside
- *   this runtime ability. The whole mutation runs in a transaction (where
- *   supported) under a per-period advisory lock so concurrent refreshes cannot
- *   union one snapshot.
+ *   batches require an explicit operator purge outside this runtime ability.
+ *   The whole mutation runs in a transaction (where supported) under a
+ *   per-period advisory lock so concurrent refreshes cannot union one snapshot.
  * - `additive`: NEVER deletes, and REQUIRES an explicit operator-
  *   supplied `snapshot` identity (a distinct parallel batch) that must NOT
  *   collide with the deterministic replace identity. This is the only way to
@@ -374,7 +373,7 @@ function extrachill_analytics_revenue_aggregate_metrics( array $rows ) {
  *   NEVER wipes an existing snapshot.
  * - Replace establishes ONE canonical snapshot per (blog, period): it upserts
  *   incoming rows and removes stale rows only within that exact batch. Legacy
- *   batch cleanup is an explicit one-time operator action outside this ability.
+ *   batch cleanup is an explicit operator action outside this ability.
  * - The whole mutation runs in a transaction under a per-period advisory lock,
  *   begun BEFORE the snapshot read, so concurrent refreshes cannot union
  *   snapshots. Transaction begin/commit failures FAIL CLOSED.
@@ -811,7 +810,7 @@ function extrachill_analytics_register_ingest_revenue_ability() {
 		'extrachill/ingest-revenue',
 		array(
 			'label'               => __( 'Ingest Revenue Snapshot', 'extrachill-analytics' ),
-			'description'         => __( 'Idempotently ingest a set of per-URL ad-revenue rows (e.g. a Mediavine period export) into the Data Machine Business revenue ledger (via datamachine/revenue-ingest; analytics no longer writes its own table) with a deterministic snapshot identity. Default mode is deterministic REPLACE: the same source/site/blog/period always lands on the SAME snapshot, updating rows in place and removing only rows that disappeared from that exact snapshot. It never discovers, adopts, or deletes another batch; existing legacy batches require an explicit one-time operator migration or purge outside this runtime ability. REQUIRES non-empty rows — an empty/omitted set never wipes a snapshot. ADDITIVE mode never deletes and requires an explicit, non-colliding snapshot identity plus network-level authorization. Replace authorizes against the TARGET blog (or network). The whole mutation runs in a transaction under a per-period advisory lock; begin/commit failures fail closed. Accepts normalized revenue rows plus source provenance; agnostic about the upstream source ability. Supports dry-run. Owned by analytics: validation, period/snapshot identity, replacement and resolution; persistence is the revenue ledger (dated periods only).', 'extrachill-analytics' ),
+			'description'         => __( 'Idempotently ingest a set of per-URL ad-revenue rows (e.g. a Mediavine period export) into the Data Machine Business revenue ledger (via datamachine/revenue-ingest; analytics no longer writes its own table) with a deterministic snapshot identity. Default mode is deterministic REPLACE: the same source/site/blog/period always lands on the SAME snapshot, updating rows in place and removing only rows that disappeared from that exact snapshot. It never discovers, adopts, or deletes another batch; existing legacy batches require an explicit operator purge outside this runtime ability. REQUIRES non-empty rows — an empty/omitted set never wipes a snapshot. ADDITIVE mode never deletes and requires an explicit, non-colliding snapshot identity plus network-level authorization. Replace authorizes against the TARGET blog (or network). The whole mutation runs in a transaction under a per-period advisory lock; begin/commit failures fail closed. Accepts normalized revenue rows plus source provenance; agnostic about the upstream source ability. Supports dry-run. Owned by analytics: validation, period/snapshot identity, replacement and resolution; persistence is the revenue ledger (dated periods only).', 'extrachill-analytics' ),
 			'category'            => 'extrachill-analytics',
 			'input_schema'        => array(
 				'type'       => 'object',
@@ -887,7 +886,7 @@ function extrachill_analytics_register_ingest_revenue_ability() {
 					),
 					'mode'         => array(
 						'type'        => 'string',
-						'description' => __( '"replace" (default) updates only the deterministic snapshot in place and removes stale rows only from that snapshot; "additive" never deletes and requires an explicit snapshot identity plus network-level authorization. Existing legacy batches require an explicit operator migration or purge outside this ability.', 'extrachill-analytics' ),
+						'description' => __( '"replace" (default) updates only the deterministic snapshot in place and removes stale rows only from that snapshot; "additive" never deletes and requires an explicit snapshot identity plus network-level authorization. Existing legacy batches require an explicit operator purge outside this ability.', 'extrachill-analytics' ),
 						'default'     => 'replace',
 						'enum'        => array( 'replace', 'additive' ),
 					),
@@ -1031,108 +1030,6 @@ function extrachill_analytics_ability_ingest_revenue( $input ) {
 			'mode'         => $mode,
 			'snapshot'     => isset( $input['snapshot'] ) ? (string) $input['snapshot'] : '',
 			'dry_run'      => ! empty( $input['dry_run'] ),
-		)
-	);
-}
-
-/**
- * Register the migration + drop abilities.
- */
-function extrachill_analytics_register_revenue_ledger_migration_abilities() {
-	if ( ! function_exists( 'wp_register_ability' ) ) {
-		return;
-	}
-
-	wp_register_ability(
-		'extrachill/migrate-revenue-ledger',
-		array(
-			'label'               => __( 'Migrate Revenue to Ledger', 'extrachill-analytics' ),
-			'description'         => __( 'One-time copy of the legacy extrachill_analytics_mediavine_revenue table into the Data Machine Business revenue ledger via datamachine/revenue-ingest (source=mediavine, kind=ad_revenue, rates and views in metrics, URL/post attribution in the ledger attribution fields). Dry-run by default; execute=true writes. Reports per-period totals before and after plus parity. Never overwrites an existing ledger snapshot and never drops the legacy table.', 'extrachill-analytics' ),
-			'category'            => 'extrachill-analytics',
-			'input_schema'        => array(
-				'type'       => 'object',
-				'properties' => array(
-					'execute' => array(
-						'type'        => 'boolean',
-						'default'     => false,
-						'description' => __( 'Write to the ledger. Default false (dry run: validate through datamachine/revenue-ingest dry_run and report).', 'extrachill-analytics' ),
-					),
-					'blog_id' => array(
-						'type'        => 'integer',
-						'default'     => 0,
-						'minimum'     => 0,
-						'description' => __( 'Restrict to one legacy blog_id. 0 = every blog.', 'extrachill-analytics' ),
-					),
-				),
-			),
-			'output_schema'       => array(
-				'type'        => 'object',
-				'description' => __( 'success, dry_run, legacy_rows, before/after per-period totals (blog_id, period_label, period_start, period_end, rows, views, revenue), parity (holds, matched, mismatched, missing, periods), snapshots (per-snapshot status), undated, truncated, errors.', 'extrachill-analytics' ),
-			),
-			'execute_callback'    => static function ( $input ) {
-				$input = is_array( $input ) ? $input : array();
-				return extrachill_analytics_revenue_migrate_legacy(
-					array(
-						'execute' => ! empty( $input['execute'] ),
-						'blog_id' => isset( $input['blog_id'] ) ? (int) $input['blog_id'] : 0,
-					)
-				);
-			},
-			'permission_callback' => 'extrachill_analytics_revenue_migration_permission',
-			'meta'                => array(
-				'show_in_rest' => false,
-				'annotations'  => array(
-					'readonly'    => false,
-					'idempotent'  => true,
-					'destructive' => false,
-				),
-			),
-		)
-	);
-
-	wp_register_ability(
-		'extrachill/drop-legacy-revenue-table',
-		array(
-			'label'               => __( 'Drop Legacy Revenue Table', 'extrachill-analytics' ),
-			'description'         => __( 'Explicitly drop the retired extrachill_analytics_mediavine_revenue table. Dry-run by default; execute=true drops. Refuses unless every dated legacy period has parity in the revenue ledger and, unless allow_undated is set, no undated (all-time) rows remain.', 'extrachill-analytics' ),
-			'category'            => 'extrachill-analytics',
-			'input_schema'        => array(
-				'type'       => 'object',
-				'properties' => array(
-					'execute'       => array(
-						'type'        => 'boolean',
-						'default'     => false,
-						'description' => __( 'Drop the table. Default false (report whether the drop would be allowed).', 'extrachill-analytics' ),
-					),
-					'allow_undated' => array(
-						'type'        => 'boolean',
-						'default'     => false,
-						'description' => __( 'Accept losing undated (all-time) legacy rows, which the dated ledger cannot hold.', 'extrachill-analytics' ),
-					),
-				),
-			),
-			'output_schema'       => array(
-				'type'        => 'object',
-				'description' => __( 'success, dry_run, dropped, would_drop, refused, reasons, legacy_rows, parity, undated.', 'extrachill-analytics' ),
-			),
-			'execute_callback'    => static function ( $input ) {
-				$input = is_array( $input ) ? $input : array();
-				return extrachill_analytics_revenue_drop_legacy(
-					array(
-						'execute'       => ! empty( $input['execute'] ),
-						'allow_undated' => ! empty( $input['allow_undated'] ),
-					)
-				);
-			},
-			'permission_callback' => 'extrachill_analytics_revenue_migration_permission',
-			'meta'                => array(
-				'show_in_rest' => false,
-				'annotations'  => array(
-					'readonly'    => false,
-					'idempotent'  => true,
-					'destructive' => true,
-				),
-			),
 		)
 	);
 }
