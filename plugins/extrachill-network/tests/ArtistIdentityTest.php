@@ -128,6 +128,21 @@ final class ArtistIdentityTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_binding_writes_nothing_to_a_missing_events_site(): void {
+		$this->assertNull( get_site( (int) ec_get_blog_id( 'events' ) ), 'This class creates no Events site.' );
+
+		$queued = true;
+		$this->assertSame(
+			0,
+			$this->count_blog_switches(
+				function () use ( &$queued ): void {
+					$queued = ec_schedule_owner_projection_refresh( 'events-artist-shows', array( 'artist_term_id' => $this->term_id ) );
+				}
+			)
+		);
+		$this->assertFalse( $queued );
+	}
+
 	public function test_every_lookup_returns_the_full_bound_identity(): void {
 		$identity = $this->by_profile();
 

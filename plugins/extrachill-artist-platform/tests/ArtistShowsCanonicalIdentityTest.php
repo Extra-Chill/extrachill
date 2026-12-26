@@ -1,114 +1,72 @@
 <?php
+/**
+ * The profile Shows section reads the Events projection by canonical artist term.
+ *
+ * Results are memoized per term ID for the whole process, so each case uses its own ID.
+ *
+ * @package ExtraChillArtistPlatform
+ */
 
 require_once __DIR__ . '/support/base-test-case.php';
 
 final class ArtistShowsCanonicalIdentityTest extends EC_Artist_Platform_TestCase {
-	private $http_requests;
+	private const NO_SHOWS = array(
+		'term_id'   => 0,
+		'term_slug' => '',
+		'upcoming'  => array(),
+		'past'      => array(),
+	);
+
+	/** The plugin runs on the artist blog; exercise it there. */
+	protected $ec_run_on_artist_blog = true;
 
 	protected function setUp(): void {
 		parent::setUp();
-
-		$this->http_requests           = new stdClass();
-		$this->http_requests->requests = array();
-		$this->http_requests->response = null;
-		$state                         = $this->http_requests;
-		$this->ec_inject_filter(
-			'pre_http_request',
-			static function ( $preempt, $args, $url ) use ( $state ) {
-				$state->requests[] = array( $url, $args );
-				return $state->response ?? array(
-					'headers'  => array(),
-					'body'     => wp_json_encode(
-						array(
-							'taxonomy'  => 'artist',
-							'term_id'   => 0,
-							'term_slug' => '',
-							'found'     => false,
-							'upcoming'  => array(),
-							'past'      => array(),
-						)
-					),
-					'response' => array(
-						'code'    => 200,
-						'message' => 'OK',
-					),
-					'cookies'  => array(),
-				);
-			},
-			100
-		);
-	}
-
-	private function set_response( $response ): void {
-		$this->http_requests->response = array(
-			'headers'  => array(),
-			'body'     => wp_json_encode( $response ),
-			'response' => array(
-				'code'    => 200,
-				'message' => 'OK',
-			),
-			'cookies'  => array(),
-		);
-	}
-
-	private function events_url(): string {
-		return untrailingslashit( get_home_url( ec_get_blog_id( 'events' ) ) );
+		$this->forbid_http_requests();
 	}
 
 	public function test_renamed_main_and_events_slugs_use_canonical_identity(): void {
-		$this->set_response(
+		$this->publish_artist_shows(
+			301,
 			array(
-				'taxonomy'  => 'artist',
 				'term_id'   => 901,
 				'term_slug' => 'renamed-events-band',
-				'found'     => true,
 				'upcoming'  => array( array( 'event_id' => 9 ) ),
 				'past'      => array( array( 'event_id' => 8 ) ),
 			)
 		);
 
-		$result  = ec_artist_shows_gather( 301 );
-		$request = $this->http_requests->requests[0] ?? null;
+		$result = ec_artist_shows_gather( 301 );
 
-		$this->assertNotNull( $request, 'The canonical lookup must call the events adapter.' );
-		$this->assertStringContainsString( '/wp-abilities/v1/abilities/', (string) $request[0] );
-		$this->assertSame( 901, $result['term_id'] );
-		$this->assertSame( 'renamed-events-band', $result['term_slug'] );
-		$this->assertSame( 9, $result['upcoming'][0]['event_id'] );
-		$this->assertSame( 8, $result['past'][0]['event_id'] );
 		$this->assertSame(
-			$this->events_url() . '/artist/renamed-events-band',
+			array(
+				'term_id'   => 901,
+				'term_slug' => 'renamed-events-band',
+				'upcoming'  => array( array( 'event_id' => 9 ) ),
+				'past'      => array( array( 'event_id' => 8 ) ),
+			),
+			$result
+		);
+		$this->assertSame(
+			untrailingslashit( get_home_url( ec_get_blog_id( 'events' ) ) ) . '/artist/renamed-events-band',
 			ec_artist_shows_archive_url( $result['term_slug'] )
 		);
+		$this->assertSame( array(), $this->queued_artist_shows(), 'A stored result queues nothing.' );
 	}
 
-	public function test_successful_canonical_lookup_calls_events_adapter(): void {
-		$this->set_response(
-			array(
-				'taxonomy'  => 'artist',
-				'term_id'   => 902,
-				'term_slug' => 'canonical-band',
-				'found'     => true,
-				'upcoming'  => array( array( 'event_id' => 10 ) ),
-				'past'      => array(),
-			)
-		);
-
-		$result  = ec_artist_shows_gather( 303 );
-		$request = $this->http_requests->requests[0];
-
-		$this->assertStringContainsString( '/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run', $request[0] );
-		// The adapter is not readonly, so core's run route refuses GET with a 405.
-		$this->assertSame( 'POST', $request[1]['method'] );
+	public function test_a_cold_miss_renders_empty_and_queues_the_canonical_lookup(): void {
+		$this->assertSame( self::NO_SHOWS, ec_artist_shows_gather( 303 ) );
+		$this->assertPublicShowsAreEmpty( 303 );
 		$this->assertSame(
 			array(
-				'artist_term_id' => 303,
-				'scope'          => 'all',
-				'limit'          => 12,
+				array(
+					'artist_term_id' => 303,
+					'scope'          => 'all',
+					'limit'          => 12,
+				),
 			),
-			json_decode( $request[1]['body'], true )['input']
+			$this->queued_artist_shows()
 		);
-		$this->assertSame( 10, $result['upcoming'][0]['event_id'] );
 	}
 
 	public function test_upcoming_rows_show_the_events_ticket_offer(): void {
@@ -150,78 +108,43 @@ final class ArtistShowsCanonicalIdentityTest extends EC_Artist_Platform_TestCase
 	}
 
 	public function test_missing_mapping_error_preserves_empty_public_rendering(): void {
-		$this->set_response(
-			array(
-				'taxonomy'  => 'artist',
-				'term_id'   => 0,
-				'term_slug' => '',
-				'found'     => false,
-				'upcoming'  => array(),
-				'past'      => array(),
-			)
-		);
+		$this->publish_artist_shows( 304, new WP_Error( 'artist_mapping_missing', 'None', array( 'status' => 404 ) ) );
 
 		$this->assertPublicShowsAreEmpty( 304 );
-		$this->assertCount( 1, $this->http_requests->requests );
+		$this->assertSame( array(), $this->queued_artist_shows(), 'An artist without an Events term is not rebuilt on render.' );
 	}
 
 	public function test_stale_mapping_error_preserves_empty_public_rendering(): void {
-		$this->set_response(
-			array(
-				'taxonomy'  => 'artist',
-				'term_id'   => 0,
-				'term_slug' => 'stale',
-				'found'     => false,
-				'upcoming'  => array(),
-				'past'      => array(),
-			)
-		);
+		$this->publish_artist_shows( 305, new WP_Error( 'stale_artist_mapping', 'Stale', array( 'status' => 409 ) ) );
 
 		$this->assertPublicShowsAreEmpty( 305 );
-		$this->assertCount( 1, $this->http_requests->requests );
+		$this->assertSame( array(), $this->queued_artist_shows() );
 	}
 
 	public function test_adapter_unavailability_preserves_empty_public_rendering(): void {
-		// A 404 REST response surfaces as an HTTP error result.
-		$this->http_requests->response = array(
-			'headers'  => array(),
-			'body'     => '{"code":"ability_not_found","message":"Adapter unavailable."}',
-			'response' => array(
-				'code'    => 404,
-				'message' => 'Not Found',
-			),
-			'cookies'  => array(),
-		);
+		// Without its ability the Events site stores nothing, so the artist stays queued.
+		$this->setExpectedIncorrectUsage( 'WP_Abilities_Registry::get_registered' );
+		$this->assertNull( ec_with_blog( (int) ec_get_blog_id( 'events' ), static fn() => ec_build_owner_projection( 'events-artist-shows', array( 'artist_term_id' => 306 ) ) ) );
 
 		$this->assertPublicShowsAreEmpty( 306 );
-		$this->assertCount( 1, $this->http_requests->requests );
+		$this->assertSame( array( 306 ), array_column( $this->queued_artist_shows(), 'artist_term_id' ) );
 	}
 
 	public function test_malformed_adapter_response_preserves_empty_public_rendering(): void {
-		$this->set_response(
+		$this->publish_artist_shows(
+			307,
 			array(
-				'taxonomy'  => 'artist',
 				'term_id'   => 0,
 				'term_slug' => 'invalid-identity',
-				'found'     => true,
 				'upcoming'  => array( array( 'event_id' => 11 ) ),
-				'past'      => array(),
 			)
 		);
 
 		$this->assertPublicShowsAreEmpty( 307 );
 	}
 
-	public function test_invalid_canonical_id_returns_no_shows_without_an_events_request(): void {
-		$this->assertSame(
-			array(
-				'term_id'   => 0,
-				'term_slug' => '',
-				'upcoming'  => array(),
-				'past'      => array(),
-			),
-			ec_artist_shows_gather( 0 )
-		);
-		$this->assertSame( array(), $this->http_requests->requests );
+	public function test_invalid_canonical_id_returns_no_shows_and_queues_nothing(): void {
+		$this->assertSame( self::NO_SHOWS, ec_artist_shows_gather( 0 ) );
+		$this->assertSame( array(), $this->queued_artist_shows() );
 	}
 }
