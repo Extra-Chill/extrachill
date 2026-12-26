@@ -88,10 +88,9 @@ final class PendingEventSubmissionsAbilityTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array(
-				'sent'          => true,
-				'count'         => 1,
-				'bot_decisions' => 0,
-				'recipient'     => 'reviewer@example.test',
+				'sent'      => true,
+				'count'     => 1,
+				'recipient' => 'reviewer@example.test',
 			),
 			$result
 		);

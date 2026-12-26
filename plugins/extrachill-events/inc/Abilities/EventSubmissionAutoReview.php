@@ -3,8 +3,6 @@
 
 namespace ExtraChillEvents\Abilities;
 
-use DataMachine\Engine\AI\Actions\PendingActionHelper;
-
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/SubmissionTrustPolicy.php';
@@ -819,7 +817,7 @@ POLICY;
 		return $normalized;
 	}
 
-	/** Store the bot's notes on the post: the escalation email and the digest read them. */
+	/** Store the bot's notes on the post: the escalation notice reads them. */
 	private function record( int $post_id, array $verdict, string $note = '', string $refusal_code = '', int $job_id = 0 ): void {
 		$job_id   = $job_id > 0 ? $job_id : (int) get_post_meta( $post_id, self::JOB_META, true );
 		$previous = get_post_meta( $post_id, self::REVIEW_META, true );
@@ -912,46 +910,5 @@ POLICY;
 		}
 		call_user_func( $this->notify, $post_id, $review );
 		return true;
-	}
-
-	/**
-	 * Bot approvals/rejections resolved since a timestamp, from the pending actions stored on this site.
-	 *
-	 * @return array<int,array{post_id:int,title:string,decision:string,rationale:string,at:int}>
-	 */
-	public static function recentBotDecisions( int $since ): array {
-		$store = class_exists( PendingActionHelper::class ) ? PendingActionHelper::store() : null;
-		$agent = $store ? self::agent() : null;
-		if ( ! $agent ) {
-			return array();
-		}
-		$decisions = array();
-		foreach ( array( 'system_task:', 'agent:' ) as $prefix ) {
-			$actions = $store->list(
-				array(
-					'kind'     => EventSubmissionApproval::KIND,
-					'resolver' => $prefix . $agent['agent_id'],
-					'limit'    => 200,
-				)
-			);
-			foreach ( $actions as $action ) {
-				$status = $action->get_status();
-				$at     = (int) strtotime( (string) $action->get_resolved_at() );
-				if ( ! in_array( $status, array( 'accepted', 'rejected' ), true ) || $at < $since ) {
-					continue;
-				}
-				$input       = (array) $action->get_apply_input();
-				$id          = (int) ( $input['post_id'] ?? 0 );
-				$review      = get_post_meta( $id, self::REVIEW_META, true );
-				$decisions[] = array(
-					'post_id'   => $id,
-					'title'     => (string) get_the_title( $id ),
-					'decision'  => 'accepted' === $status ? 'approve' : 'reject',
-					'rationale' => is_array( $review ) ? (string) ( $review['rationale'] ?? '' ) : '',
-					'at'        => $at,
-				);
-			}
-		}
-		return $decisions;
 	}
 }

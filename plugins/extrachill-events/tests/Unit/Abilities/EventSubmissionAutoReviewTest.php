@@ -684,32 +684,45 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 		$this->assertSame( $job_id, $verdicts[0]['review_job_id'] );
 	}
 
-	public function test_digest_decisions_come_from_pending_action_records(): void {
-		$by_hand = $this->submission( $this->athens, array( 'title' => 'By hand' ) );
-		wp_set_current_user( $this->create_user( 'administrator' ) );
-		$this->assertNotWPError( $this->resolve_as_person( $by_hand, 'rejected' ) );
-		$this->decide( $this->event_id, 'approve', $this->checks(), 'Corroborated.' );
+	public function test_digest_leaves_out_bot_decisions(): void {
+		update_site_option( 'extrachill_team_event_submissions_conversation', 'standing' );
+		$waiting = $this->submission( $this->athens, array( 'title' => 'Still waiting' ) );
+		$this->assertNotWPError( $this->decide( $this->event_id, 'approve', $this->checks(), 'Corroborated.' ) );
+		$digest = new \ExtraChillEvents\Abilities\PendingEventSubmissionsAbility();
 
-		$decisions = Bot::recentBotDecisions( time() - DAY_IN_SECONDS );
-		$this->assertCount( 1, $decisions, 'Only bot resolutions belong in the digest.' );
-		$this->assertSame( $this->event_id, $decisions[0]['post_id'] );
-		$this->assertSame( 'approve', $decisions[0]['decision'] );
-		$this->assertSame( 'Corroborated.', $decisions[0]['rationale'] );
-		$this->assertSame( array(), Bot::recentBotDecisions( time() + HOUR_IN_SECONDS ), 'Decisions before the window are left out.' );
+		$this->assertSame( 1, $digest->sendDigest()['count'] );
+		$notices = array_values( $this->team_notices() );
+		$this->assertCount( 1, $notices );
+		$this->assertStringContainsString( "#{$waiting}:", $notices[0]['agent_message'] );
+		foreach ( array( $notices[0]['agent_message'], $notices[0]['notice_message'], $notices[0]['email']['message'] ) as $text ) {
+			$this->assertStringNotContainsString( 'Corroborated.', $text );
+			$this->assertStringNotContainsString( 'post=' . $this->event_id . '&', html_entity_decode( $text ) );
+		}
+
+		// With only a bot decision left, there is nothing for anyone to do.
+		wp_trash_post( $waiting );
+		$emails = count( $this->emails );
+		$this->assertSame(
+			array(
+				'sent'  => false,
+				'count' => 0,
+			),
+			$digest->sendDigest()
+		);
+		$this->assertCount( 1, $this->team_notices() );
+		$this->assertCount( $emails, $this->emails );
 	}
 
-	public function test_digest_with_only_bot_decisions_starts_no_agent(): void {
+	public function test_unprocessed_review_wakes_the_agent_in_the_standing_conversation(): void {
 		update_site_option( 'extrachill_team_event_submissions_conversation', 'standing' );
-		$this->decide( $this->event_id, 'approve', $this->checks(), 'Corroborated.' );
+		$this->assertTrue( Bot::queue( $this->event_id ) );
+		$this->assertTrue( ( new Jobs() )->complete_job( (int) get_post_meta( $this->event_id, Bot::JOB_META, true ), 'failed' ) );
 
-		$result = ( new \ExtraChillEvents\Abilities\PendingEventSubmissionsAbility() )->sendDigest();
-
-		$this->assertSame( array( 0, 1 ), array( $result['count'], $result['bot_decisions'] ) );
-		$notices = array_values( array_filter( $this->team_notices(), static fn( $notice ) => 'event-submissions-digest' === $notice['kind'] ) );
+		$notices = array_values( $this->team_notices() );
 		$this->assertCount( 1, $notices );
-		$this->assert_notify_only_and_private( $notices[0] );
-		$this->assertSame( '', $notices[0]['conversation_id'] );
-		$this->assertStringContainsString( 'Corroborated.', $notices[0]['notice_message'] );
+		$this->assertSame( 'event-submission', $notices[0]['kind'] );
+		$this->assertSame( 'standing', $notices[0]['conversation_id'] );
+		$this->assertStringContainsString( 'without a decision', $notices[0]['agent_message'] );
 	}
 
 	public function test_no_grant_without_configured_bot(): void {
