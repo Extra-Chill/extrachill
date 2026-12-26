@@ -90,30 +90,6 @@ function extrachill_newsletter_get_sendy_connection() {
 	);
 }
 
-add_action( 'init', 'extrachill_newsletter_remove_legacy_sendy_credentials' );
-
-/**
- * Remove the legacy duplicate of the Sendy credentials.
- *
- * Older versions stored sendy_api_key and sendy_url in this plugin's
- * settings. Once Data Machine Business has a working connection, the copy is
- * dead weight and a second place for the key to drift, so delete it. It is
- * left alone while DMB is unconfigured so nothing is lost.
- */
-function extrachill_newsletter_remove_legacy_sendy_credentials() {
-	$settings = get_site_option( 'extrachill_newsletter_settings', array() );
-	if ( ! is_array( $settings ) || ( ! array_key_exists( 'sendy_api_key', $settings ) && ! array_key_exists( 'sendy_url', $settings ) ) ) {
-		return;
-	}
-
-	if ( ! extrachill_newsletter_get_sendy_connection()['configured'] ) {
-		return;
-	}
-
-	unset( $settings['sendy_api_key'], $settings['sendy_url'] );
-	update_site_option( 'extrachill_newsletter_settings', $settings );
-}
-
 /**
  * Resolve the generic DMB Sendy ability, if available.
  *
