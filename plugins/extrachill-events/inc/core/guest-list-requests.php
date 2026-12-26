@@ -149,7 +149,7 @@ function extrachill_events_party_submit_guest_list( string $token, $names ) {
 	}
 
 	$event_id = (int) $party['event_id'];
-	if ( 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
+	if ( 'past' === extrachill_events_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
 		return new WP_Error( 'guest_rsvp_closed', __( 'This event has already happened.', 'extrachill-events' ), array( 'status' => 410 ) );
 	}
 
@@ -214,7 +214,7 @@ function extrachill_events_request_guest_list_party( int $event_id, string $name
 		return new WP_Error( 'guest_list_unavailable', __( 'This event has no guest list.', 'extrachill-events' ), array( 'status' => 403 ) );
 	}
 
-	if ( 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
+	if ( 'past' === extrachill_events_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
 		return new WP_Error( 'guest_rsvp_closed', __( 'This event has already happened.', 'extrachill-events' ), array( 'status' => 410 ) );
 	}
 

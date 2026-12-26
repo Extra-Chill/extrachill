@@ -50,18 +50,20 @@ A contract is loaded into every request on every site, so it must stay inert and
 
 The owning plugin keeps its original function names working on its home blog. It moves the bodies into the contract and `require_once`s the contract from the files that used to declare them.
 
-## Raw blog switch ratchet
+## Raw blog switch and table name ratchets
 
 New cross-site reads go through the owner's contract; the ratchet test enforces it. It compares the combined count of unqualified `switch_to_blog()` and `ec_with_blog()` calls per PHP file under `plugins/*/` and `themes/*/`, excluding `vendor/`, `node_modules/`, `tests/`, and `build/`. It counts calls, not mentions in comments, docblocks, or strings, and not declarations or method calls. Replacing a raw switch with `ec_with_blog()` does not lower the count. A higher count or a call in a new file fails. The [baseline fixture](../tests/fixtures/switch-to-blog-baseline.json) lists the exact file exceptions and why they are allowed: the switch primitive and guard, contract plumbing and helpers, per-site maintenance CLI, and configuration reads. Don't add an exception to bypass a contract migration.
 
-A lower count also fails until the baseline records the removal. From the monorepo root, run:
+The same test counts `get_blog_prefix()` method calls, which build another site's table names for raw SQL. They have their own [baseline fixture](../tests/fixtures/get-blog-prefix-baseline.json) with the same rules. SQL that must join another site's tables gets the names from the owner's contract, as concert history does with `extrachill_events_table_names()`.
+
+A lower count in either ratchet also fails until its baseline records the removal. From the monorepo root, run:
 
 ```sh
 php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php --update
 php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
 ```
 
-Commit the updated baseline with the removal. `--update` will not accept higher counts.
+Commit the updated baselines with the removal. `--update` refreshes both and will not accept higher counts.
 
 ## Test fakes ratchet
 
@@ -155,7 +157,11 @@ Owner: `extrachill-events`, registered as `events`.
 | Helper | Returns |
 |---|---|
 | `extrachill_events_event_scene_city( int $event_id, int $blog_id = 0 )` | The event's city-depth `location` term as `array{term_id, slug, name}`, or `null` |
-| `extrachill_events_get_event_timing( int $event_id, int $blog_id = 0, string $unknown = 'past' )` | `'upcoming'`, `'ongoing'` or `'past'` |
+| `extrachill_events_get_event_timing( int $event_id, int $blog_id = 0, ?string $unknown = null )` | `'upcoming'`, `'ongoing'` or `'past'` |
+| `extrachill_events_now( int $blog_id = 0 )` | The current MySQL datetime in the Events timezone, for timing comparisons |
+| `extrachill_events_timing_condition( string $timing, string $now, string $alias = 'ed' )` | SQL condition for `upcoming`, `ongoing`, `past` or `active` (not past), as `array{where, prepare}` |
+| `extrachill_events_timing_case( string $now, string $alias = 'ed' )` | SQL `CASE` that returns the timing state, as `array{sql, prepare}` |
+| `extrachill_events_table_names( int $blog_id = 0 )` | Names of the Events `dates`, `posts`, `term_relationships`, `term_taxonomy` and `terms` tables |
 | `extrachill_events_artist_home_city_for_term( int $artist_term_id, int $blog_id = 0 )` | An Events artist term's home city, such as `"Charleston, SC"`, or `''` |
 | `extrachill_events_artist_instagram_url( int $term_id, int $exclude_user_id = 0 )` | The Instagram profile URL on an Events artist term, or `''`. Leaves out an account the given user submitted as an event source |
 | `extrachill_events_submit_url( string $venue = '', string $city = '', string $lineup = '' )` | The Events site's `/submit` URL with namespaced prefill args |
@@ -188,7 +194,9 @@ Owner: `extrachill-events`, registered as `events`.
 - `ongoing`: start < now and end ≥ now;
 - `past`: anything else.
 
-It compares against `current_time( 'mysql' )` on the Events blog. A missing row returns `$unknown`, which defaults to `'past'` like the original. The users reminder sweep passes `'upcoming'` so an unknown event never suppresses a live reminder.
+It compares against `extrachill_events_now()`, the Events site's local time. A missing row is `'past'`, like the original. The users reminder sweep passes `'upcoming'` as `$unknown`, so an event with no row or a zero start date never suppresses a live reminder.
+
+`extrachill_events_timing_condition()` and `extrachill_events_timing_case()` hold the rules, and the single-event reader uses them too. A query that joins a network table to Events data, such as Users' attendance table in concert history, uses these fragments with `extrachill_events_table_names()` and stays one SQL statement. Capture `extrachill_events_now()` once per operation so filters, totals and labels agree. Don't build Events table names or timing rules in another plugin.
 
 **Callers migrated in #2694.** Each call site lost its `function_exists()` guard and its dead fallback.
 

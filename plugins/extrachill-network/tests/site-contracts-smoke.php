@@ -290,6 +290,9 @@ class EC_SC_Wpdb {
 			902 => array( '2026-06-01 20:00:00', null ),
 		),
 	);
+	public function get_blog_prefix( $blog_id = null ) {
+		return 'wp_' . (int) ( $blog_id ?? get_current_blog_id() ) . '_';
+	}
 	public function esc_like( $value ) {
 		return addcslashes( $value, '_%\\' );
 	}
@@ -314,11 +317,14 @@ class EC_SC_Wpdb {
 	}
 	public function get_row( $query ) {
 		$this->queries[] = $query;
-		if ( ! preg_match( '/FROM (\S+) WHERE post_id = (\d+)/', $query, $m ) ) {
+		if ( ! preg_match( "/CASE WHEN ed\.start_datetime >= '([^']+)' THEN 'upcoming' WHEN \(ed\.start_datetime < '\\1' AND ed\.end_datetime >= '\\1'\) THEN 'ongoing' ELSE 'past' END AS timing FROM (\S+) ed WHERE ed\.post_id = (\d+)/", $query, $m ) ) {
 			return null;
 		}
-		$row = $this->dates[ $m[1] ][ (int) $m[2] ] ?? null;
-		return $row ? (object) array( 'start_datetime' => $row[0], 'end_datetime' => $row[1] ) : null;
+		$row = $this->dates[ $m[2] ][ (int) $m[3] ] ?? null;
+		return $row ? (object) array(
+			'start_datetime' => $row[0],
+			'timing'         => $row[0] >= $m[1] ? 'upcoming' : ( null !== $row[1] && $row[1] >= $m[1] ? 'ongoing' : 'past' ),
+		) : null;
 	}
 	public function get_results( $query ) {
 		$this->queries[] = $query;
@@ -346,6 +352,7 @@ function ec_sc_check( $condition, string $message ): void {
 }
 
 require_once dirname( __DIR__ ) . '/inc/core/blog-ids.php';
+require_once dirname( __DIR__ ) . '/inc/core/site-primitives.php';
 
 $contract_real = realpath( $ec_events_dir . '/contract.php' );
 
@@ -513,6 +520,17 @@ ec_sc_check( 'past' === extrachill_events_get_event_timing( 999 ), 'Timing: a mi
 ec_sc_check( 'upcoming' === extrachill_events_get_event_timing( 999, 0, 'upcoming' ), 'Timing: callers can choose the unknown state.' );
 ec_sc_check( str_contains( end( $GLOBALS['wpdb']->queries ), 'wp_7_datamachine_event_dates' ), 'Timing reads the Events blog dates table.' );
 ec_sc_check( 5 === $GLOBALS['ec_sc_switches'] && 4 === get_current_blog_id(), 'Each timing read switches to Events once and restores the artist blog.' );
+ec_sc_check(
+	array(
+		'dates'              => 'wp_7_datamachine_event_dates',
+		'posts'              => 'wp_7_posts',
+		'term_relationships' => 'wp_7_term_relationships',
+		'term_taxonomy'      => 'wp_7_term_taxonomy',
+		'terms'              => 'wp_7_terms',
+	) === extrachill_events_table_names(),
+	'Table names default to the Events blog.'
+);
+ec_sc_check( 'wp_1_datamachine_event_dates' === extrachill_events_table_names( 1 )['dates'], 'Table names accept an explicit blog.' );
 
 ec_sc_check(
 	array(

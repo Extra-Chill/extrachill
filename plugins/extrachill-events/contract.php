@@ -17,7 +17,8 @@
  * Event timing: datamachine_get_event_timing() is owned by data-machine-events,
  * which is only active on the Events blog. extrachill_events_get_event_timing()
  * reads the same `datamachine_event_dates` table with the same rules instead
- * of editing data-machine-events.
+ * of editing data-machine-events. Its SQL fragments, clock and table names are
+ * public so queries that join Events tables share the one definition.
  *
  * Every function is declared inside a function_exists() guard: conditional
  * declarations are not compile-time bound, so a second copy of this file (or
@@ -48,10 +49,10 @@ if ( ! function_exists( 'extrachill_events_upcoming_published_count' ) ) {
 		}
 
 		return extrachill_events_contract_run(
-			static function (): ?int {
+			static function () use ( $blog_id ): ?int {
 				global $wpdb;
 
-				$table = $wpdb->prefix . 'datamachine_event_dates';
+				$table = extrachill_events_table_names( $blog_id )['dates'];
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Check whether the owner schema is installed.
 				if ( $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
 					return null;
@@ -289,51 +290,164 @@ if ( ! function_exists( 'extrachill_events_event_scene_city' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_events_table_names' ) ) {
+	/**
+	 * Names of the Events tables other plugins join against.
+	 *
+	 * For SQL that joins a network table (such as Users' attendance table) to
+	 * Events data in one query. Use a reader below when a value is enough.
+	 *
+	 * @param int $blog_id Explicit Events blog ID, or 0 for the canonical one.
+	 * @return array{dates:string,posts:string,term_relationships:string,term_taxonomy:string,terms:string}
+	 */
+	function extrachill_events_table_names( int $blog_id = 0 ): array {
+		global $wpdb;
+
+		$blog_id = extrachill_events_contract_blog_id( $blog_id );
+		$prefix  = $wpdb->get_blog_prefix( $blog_id > 0 ? $blog_id : get_current_blog_id() );
+
+		return array(
+			'dates'              => $prefix . 'datamachine_event_dates',
+			'posts'              => $prefix . 'posts',
+			'term_relationships' => $prefix . 'term_relationships',
+			'term_taxonomy'      => $prefix . 'term_taxonomy',
+			'terms'              => $prefix . 'terms',
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_now' ) ) {
+	/**
+	 * The current time in the Events site's timezone, for timing comparisons.
+	 *
+	 * Capture it once per operation so filters, totals and labels agree.
+	 *
+	 * @param int $blog_id Explicit Events blog ID, or 0 for the canonical one.
+	 * @return string MySQL datetime.
+	 */
+	function extrachill_events_now( int $blog_id = 0 ): string {
+		$blog_id = extrachill_events_contract_blog_id( $blog_id );
+		$now     = ec_site_mysql_now( $blog_id );
+
+		/**
+		 * Filters the captured Events-site time used for timing comparisons.
+		 *
+		 * The name predates the move from extrachill-users and is kept for
+		 * existing callbacks.
+		 *
+		 * @param string $now     MySQL datetime in the Events site's timezone.
+		 * @param int    $blog_id Events site blog ID.
+		 */
+		return (string) apply_filters( 'extrachill_users_event_timing_now', $now, $blog_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_timing_condition' ) ) {
+	/**
+	 * SQL condition for one event timing state.
+	 *
+	 * `active` is everything that is not past: `upcoming` plus `ongoing`.
+	 * `past` leads with the indexed start range and uses COALESCE only for the
+	 * residual end check, avoiding an OR that prevents index condition pushdown.
+	 *
+	 * @param string $timing `upcoming`, `ongoing`, `past`, or `active`.
+	 * @param string $now    Value from extrachill_events_now().
+	 * @param string $alias  Trusted alias of the event dates table.
+	 * @return array{where:string,prepare:list<string>} Fragment and its placeholder values.
+	 */
+	function extrachill_events_timing_condition( string $timing, string $now, string $alias = 'ed' ): array {
+		$start = $alias . '.start_datetime';
+		$end   = $alias . '.end_datetime';
+
+		switch ( $timing ) {
+			case 'upcoming':
+				return array(
+					'where'   => "{$start} >= %s",
+					'prepare' => array( $now ),
+				);
+			case 'ongoing':
+				return array(
+					'where'   => "({$start} < %s AND {$end} >= %s)",
+					'prepare' => array( $now, $now ),
+				);
+			case 'past':
+				return array(
+					'where'   => "({$start} < %s AND COALESCE({$end}, {$start}) < %s)",
+					'prepare' => array( $now, $now ),
+				);
+			case 'active':
+			default:
+				return array(
+					'where'   => "({$start} >= %s OR {$end} >= %s)",
+					'prepare' => array( $now, $now ),
+				);
+		}
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_timing_case' ) ) {
+	/**
+	 * SQL CASE expression that returns an event's timing state.
+	 *
+	 * @param string $now   Value from extrachill_events_now().
+	 * @param string $alias Trusted alias of the event dates table.
+	 * @return array{sql:string,prepare:list<string>} Expression and its placeholder values.
+	 */
+	function extrachill_events_timing_case( string $now, string $alias = 'ed' ): array {
+		$upcoming = extrachill_events_timing_condition( 'upcoming', $now, $alias );
+		$ongoing  = extrachill_events_timing_condition( 'ongoing', $now, $alias );
+
+		return array(
+			'sql'     => "CASE WHEN {$upcoming['where']} THEN 'upcoming' WHEN {$ongoing['where']} THEN 'ongoing' ELSE 'past' END",
+			'prepare' => array_merge( $upcoming['prepare'], $ongoing['prepare'] ),
+		);
+	}
+}
+
 if ( ! function_exists( 'extrachill_events_get_event_timing' ) ) {
 	/**
 	 * An event's timing state, from any blog.
 	 *
 	 * Same data and rules as data-machine-events' datamachine_get_event_timing()
 	 * (the `datamachine_event_dates` row, compared in the Events site's local
-	 * time, which is why the read runs on the Events blog):
+	 * time):
 	 *   upcoming = start >= now
 	 *   ongoing  = start < now AND end >= now
 	 *   past     = start < now AND (end < now OR end IS NULL)
 	 *
-	 * @param int    $event_id Event post ID on the Events blog.
-	 * @param int    $blog_id  Explicit Events blog ID, or 0 for the canonical one.
-	 * @param string $unknown  State for a missing or empty dates row. Defaults to
-	 *                         'past', matching datamachine_get_event_timing().
+	 * @param int         $event_id Event post ID on the Events blog.
+	 * @param int         $blog_id  Explicit Events blog ID, or 0 for the canonical one.
+	 * @param string|null $unknown  State for an event with no dates row or a zero
+	 *                              start date. By default a missing row is 'past'
+	 *                              and a zero start follows the rules above, both
+	 *                              matching datamachine_get_event_timing().
 	 * @return string 'upcoming' | 'ongoing' | 'past' (or $unknown)
 	 */
-	function extrachill_events_get_event_timing( int $event_id, int $blog_id = 0, string $unknown = 'past' ): string {
-		return extrachill_events_contract_run(
-			static function () use ( $event_id, $unknown ): string {
-				global $wpdb;
+	function extrachill_events_get_event_timing( int $event_id, int $blog_id = 0, ?string $unknown = null ): string {
+		global $wpdb;
 
-				$table = $wpdb->prefix . 'datamachine_event_dates';
-				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Table name from $wpdb->prefix; one indexed row, same read as data-machine-events.
-				$row = $wpdb->get_row(
-					$wpdb->prepare( "SELECT start_datetime, end_datetime FROM {$table} WHERE post_id = %d LIMIT 1", $event_id )
-				);
-				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$table = extrachill_events_table_names( $blog_id )['dates'];
+		$case  = extrachill_events_timing_case( extrachill_events_now( $blog_id ) );
 
-				if ( ! is_object( $row ) || empty( $row->start_datetime ) || '0000-00-00 00:00:00' === $row->start_datetime ) {
-					return $unknown;
-				}
-
-				$now   = current_time( 'mysql' );
-				$start = (string) $row->start_datetime;
-				$end   = ! empty( $row->end_datetime ) ? (string) $row->end_datetime : '';
-
-				if ( $start >= $now ) {
-					return 'upcoming';
-				}
-
-				return ( '' !== $end && $end >= $now ) ? 'ongoing' : 'past';
-			},
-			$blog_id
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Trusted table name and prepared CASE fragment; one primary-key row.
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT ed.start_datetime, {$case['sql']} AS timing FROM {$table} ed WHERE ed.post_id = %d",
+				...array_merge( $case['prepare'], array( $event_id ) )
+			)
 		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+		$row   = (array) $row;
+		$start = (string) ( $row['start_datetime'] ?? '' );
+		if ( '' === $start ) {
+			return $unknown ?? 'past';
+		}
+		if ( null !== $unknown && '0000-00-00 00:00:00' === $start ) {
+			return $unknown;
+		}
+
+		return (string) $row['timing'];
 	}
 }
 

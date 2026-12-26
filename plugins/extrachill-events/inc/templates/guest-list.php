@@ -76,7 +76,7 @@ $perk_image_alt = '' !== $perk_image_url ? extrachill_events_get_pass_image_alt(
 $pass_card_html = '' === $perk_image_url ? extrachill_events_render_pass_card( $event_id ) : '';
 $guest_list     = extrachill_events_get_guest_list_counts( $event_id );
 $list_full      = ! empty( $guest_list['full'] );
-$timing         = ec_users_get_event_timing( $event_id, (int) get_current_blog_id() );
+$timing         = extrachill_events_get_event_timing( $event_id, (int) get_current_blog_id() );
 $is_past        = 'past' === $timing;
 
 // "Sat, Oct 31 · 11:00 pm · Lo-Fi Brewing" so guests know they're in the right place.

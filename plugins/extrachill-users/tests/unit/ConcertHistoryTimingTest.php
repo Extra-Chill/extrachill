@@ -312,18 +312,18 @@ class Test_Concert_History_Timing extends WP_UnitTestCase {
 	}
 
 	public function test_exact_boundaries_and_missing_end_match_canonical_states(): void {
-		$past_condition = ec_users_build_event_timing_condition( 'past', $this->now );
+		$past_condition = extrachill_events_timing_condition( 'past', $this->now );
 		$this->assertStringContainsString( 'start_datetime < %s', $past_condition['where'] );
 		$this->assertStringContainsString( 'COALESCE(ed.end_datetime, ed.start_datetime) < %s', $past_condition['where'] );
 		$this->assertStringNotContainsString( ' OR ', $past_condition['where'] );
 
-		$this->assertSame( 'upcoming', ec_users_get_event_timing( $this->events['later_today'] ) );
-		$this->assertSame( 'past', ec_users_get_event_timing( $this->events['ended_today'] ) );
-		$this->assertSame( 'ongoing', ec_users_get_event_timing( $this->events['overnight'] ) );
-		$this->assertSame( 'ongoing', ec_users_get_event_timing( $this->events['multi_day'] ) );
-		$this->assertSame( 'past', ec_users_get_event_timing( $this->events['missing_end'] ) );
-		$this->assertSame( 'upcoming', ec_users_get_event_timing( $this->events['exact_start'] ) );
-		$this->assertSame( 'ongoing', ec_users_get_event_timing( $this->events['exact_end'] ) );
+		$this->assertSame( 'upcoming', extrachill_events_get_event_timing( $this->events['later_today'], $this->events_blog_id ) );
+		$this->assertSame( 'past', extrachill_events_get_event_timing( $this->events['ended_today'], $this->events_blog_id ) );
+		$this->assertSame( 'ongoing', extrachill_events_get_event_timing( $this->events['overnight'], $this->events_blog_id ) );
+		$this->assertSame( 'ongoing', extrachill_events_get_event_timing( $this->events['multi_day'], $this->events_blog_id ) );
+		$this->assertSame( 'past', extrachill_events_get_event_timing( $this->events['missing_end'], $this->events_blog_id ) );
+		$this->assertSame( 'upcoming', extrachill_events_get_event_timing( $this->events['exact_start'], $this->events_blog_id ) );
+		$this->assertSame( 'ongoing', extrachill_events_get_event_timing( $this->events['exact_end'], $this->events_blog_id ) );
 
 		$this->assertSame( 0, ec_users_search_events_for_marking( $this->user_id, array( 'query' => 'Overnight' ) )['total'] );
 		$past_search = ec_users_search_events_for_marking( $this->user_id, array( 'query' => 'Ended Today' ) );
@@ -396,7 +396,7 @@ class Test_Concert_History_Timing extends WP_UnitTestCase {
 		$this->now = '2026-03-08 03:00:00';
 		$event_id  = $this->track_event( 'DST Boundary', '2026-03-08 01:30:00', '2026-03-08 03:30:00' );
 
-		$this->assertSame( 'ongoing', ec_users_get_event_timing( $event_id ) );
+		$this->assertSame( 'ongoing', extrachill_events_get_event_timing( $event_id, $this->events_blog_id ) );
 		$this->assertContains(
 			$event_id,
 			wp_list_pluck( ec_users_get_user_events( $this->user_id, array( 'period' => 'upcoming' ) )['shows'], 'event_id' )
@@ -411,7 +411,7 @@ class Test_Concert_History_Timing extends WP_UnitTestCase {
 		remove_filter( 'extrachill_users_event_timing_now', array( $this, 'filter_timing_now' ), 10 );
 		$original_blog_id = get_current_blog_id();
 		$before           = time();
-		$events_now       = ec_users_get_events_now( $this->events_blog_id );
+		$events_now       = extrachill_events_now( $this->events_blog_id );
 		$after            = time();
 		$timezone         = new DateTimeZone( 'America/New_York' );
 		$parsed           = DateTimeImmutable::createFromFormat( 'Y-m-d H:i:s', $events_now, $timezone );

@@ -385,7 +385,7 @@ function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 
 	$data = array(
 		'event_id' => $event_id,
 		'blog_id'  => $blog_id,
-		'timing'   => ec_users_get_event_timing( $event_id, $blog_id ),
+		'timing'   => extrachill_events_get_event_timing( $event_id, $blog_id ),
 	);
 	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
 		$data['context'] = $context;
@@ -476,7 +476,7 @@ function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id =
 		'user_id'       => $user_id,
 		'event_id'      => $event_id,
 		'blog_id'       => $blog_id,
-		'timing'        => ec_users_get_event_timing( $event_id, $blog_id ),
+		'timing'        => extrachill_events_get_event_timing( $event_id, $blog_id ),
 		'digest_opt_in' => $digest_opt_in,
 	);
 	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
@@ -640,7 +640,7 @@ function ec_users_confirm_guest_attendance( string $token ) {
 				'user_id'    => $user_id,
 				'event_id'   => $event_id,
 				'blog_id'    => $blog_id,
-				'timing'     => ec_users_get_event_timing( $event_id, $blog_id ),
+				'timing'     => extrachill_events_get_event_timing( $event_id, $blog_id ),
 				'first_mark' => true === $marked && 1 === ec_users_get_user_event_count( $user_id ),
 			)
 		);
