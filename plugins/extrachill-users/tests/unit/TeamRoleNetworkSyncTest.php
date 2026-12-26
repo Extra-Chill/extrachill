@@ -236,4 +236,27 @@ class Test_Team_Role_Network_Sync extends WP_UnitTestCase {
 
 		delete_site_option( $option_key );
 	}
+
+	public function test_version_bump_registers_roles_network_wide_without_members(): void {
+		$option_key = 'extrachill_users_team_role_backfill_version';
+		$blog_id    = self::factory()->blog->create();
+
+		switch_to_blog( $blog_id );
+		foreach ( EC_USERS_TEAM_TIER_ROLES as $role ) {
+			remove_role( $role );
+		}
+		restore_current_blog();
+
+		$this->assertSame( array(), ec_users_get_team_member_ids(), 'No member may trigger registration through a grant.' );
+		update_site_option( $option_key, '0' );
+
+		ec_users_maybe_run_team_role_backfill();
+
+		switch_to_blog( $blog_id );
+		$registered = array_filter( EC_USERS_TEAM_TIER_ROLES, 'get_role' );
+		restore_current_blog();
+		delete_site_option( $option_key );
+
+		$this->assertSame( EC_USERS_TEAM_TIER_ROLES, $registered, 'A version bump must register every tier role on every site.' );
+	}
 }

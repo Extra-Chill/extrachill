@@ -155,7 +155,6 @@ if ( $user['is_lifetime_member'] ) {
 - `user_is_artist` - Flag indicating artist status
 - `user_is_professional` - Flag indicating professional status
 - `extrachill_lifetime_membership` - Lifetime membership data (ad-free)
-- `extrachill_team` - Team member status (0 or 1)
 - `last_active` - Last activity timestamp
 
 **Integration Pattern**:

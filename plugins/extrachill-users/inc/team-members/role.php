@@ -13,16 +13,6 @@
  *   cap-aware surface automatically respects team membership without
  *   plugin-specific glue.
  *
- * Migration from the legacy meta system:
- *   Earlier versions of extrachill-users stored team membership in
- *   the `extrachill_team` + `extrachill_team_manual_override` user
- *   meta keys, with a derivation step computing effective status from
- *   those two values. That entire parallel state layer is retired.
- *   ec_users_migrate_team_meta_to_role() runs once at activation /
- *   first request after a version bump, converts the meta into role
- *   assignments, then deletes the meta keys. Idempotent on re-run
- *   because the second pass finds no meta to migrate.
- *
  * @package ExtraChill\Users
  * @since 0.11.0
  */
@@ -190,7 +180,7 @@ function ec_users_get_network_site_ids() {
 /**
  * Grant the team role to a user on every site in the network.
  *
- * Compatibility wrapper used by the legacy migration and active-role backfill.
+ * Compatibility wrapper used by the active-role backfill.
  *
  * Super-admins are skipped — they already have all caps via the
  * multisite cap layer, and giving them an extra role on every
@@ -200,8 +190,8 @@ function ec_users_get_network_site_ids() {
  * one-time "Welcome to the Extra Chill team" email with a set-password
  * link is sent so the member gets a working login instead of registering
  * a duplicate account (extrachill-users#159). Pass $notify = false to
- * suppress the email — used by the one-shot legacy-meta migration, which
- * re-grants existing members who are not being newly onboarded.
+ * suppress the email — used by the backfill, which re-grants existing
+ * members who are not being newly onboarded.
  *
  * @param int  $user_id User ID.
  * @param bool $notify  Whether to send the team welcome email when the role
@@ -300,8 +290,8 @@ function ec_users_set_team_tier( int $user_id, string $tier, bool $notify = fals
 	// when the role was newly added on at least one site (so re-grants are
 	// no-ops) and the recipient has never logged in (gated inside
 	// ec_maybe_send_team_welcome_email via session_tokens). At most one
-	// email per grant, never per blog. Suppressed during the legacy-meta
-	// migration ($notify = false). See extrachill-users#159.
+	// email per grant, never per blog. Suppressed during the backfill
+	// ($notify = false). See extrachill-users#159.
 	if ( $notify && $added && 'pending' !== $previous && in_array( $tier, array( 'pending', 'active' ), true ) && function_exists( 'ec_maybe_send_team_welcome_email' ) ) {
 		ec_maybe_send_team_welcome_email( $user_id );
 	}
@@ -320,75 +310,6 @@ function ec_users_set_team_tier( int $user_id, string $tier, bool $notify = fals
  */
 function ec_users_revoke_team_role( $user_id ) {
 	return ec_users_set_team_tier( (int) $user_id, 'none' )['sites_removed'];
-}
-
-/**
- * One-time migration: legacy meta → role assignments, then delete meta.
- *
- * Before this PR, team membership was stored in user_meta keys
- * `extrachill_team` (auto flag) and `extrachill_team_manual_override`
- * ('add' / 'remove'). The effective status was computed at read time.
- *
- * This migration:
- *   1. Computes effective status from the legacy meta exactly the way
- *      the old ec_is_team_member() did.
- *   2. Grants the team role on every site for users whose effective
- *      status is "team".
- *   3. Deletes both meta keys for every user that had them set.
- *
- * Idempotent on re-run: a second pass finds no users with the meta
- * (already deleted), so it's a no-op.
- *
- * @return array{granted: int, meta_deleted: int} Summary counts.
- */
-function ec_users_migrate_team_meta_to_role() {
-	global $wpdb;
-
-	$summary = array(
-		'granted'      => 0,
-		'meta_deleted' => 0,
-	);
-
-	// Find every user that has either of the legacy meta keys set.
-	// We include 'remove' overrides explicitly so we delete their meta
-	// even though they don't get the role — clean slate either way.
-	$user_ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- One-shot migration query.
-		"SELECT DISTINCT user_id FROM {$wpdb->usermeta}
-		 WHERE meta_key IN ( 'extrachill_team', 'extrachill_team_manual_override' )"
-	);
-
-	foreach ( (array) $user_ids as $user_id ) {
-		$user_id = (int) $user_id;
-		if ( $user_id <= 0 ) {
-			continue;
-		}
-
-		// Replicate the legacy effective-status semantics so we don't
-		// change anyone's membership during the migration.
-		$override    = get_user_meta( $user_id, 'extrachill_team_manual_override', true );
-		$flag        = get_user_meta( $user_id, 'extrachill_team', true );
-		$should_have = ( 'add' === $override )
-			? true
-			: ( ( 'remove' === $override )
-				? false
-				: ( '1' === (string) $flag ) );
-
-		if ( $should_have ) {
-			// Suppress the welcome email: migration re-grants existing
-			// members carried over from the legacy meta system, not new
-			// onboardings. Emailing them would be spam (#159).
-			$added = ec_users_grant_team_role( $user_id, false );
-			if ( ! empty( $added ) ) {
-				++$summary['granted'];
-			}
-		}
-
-		delete_user_meta( $user_id, 'extrachill_team' );
-		delete_user_meta( $user_id, 'extrachill_team_manual_override' );
-		++$summary['meta_deleted'];
-	}
-
-	return $summary;
 }
 
 /**
@@ -526,44 +447,17 @@ function ec_users_maybe_register_team_role() {
 add_action( 'init', 'ec_users_maybe_register_team_role', 5 );
 
 /**
- * Run the one-time meta-to-role migration after a version bump.
+ * Register the team roles network-wide and run the backfill after a version bump.
  *
- * Activation hooks fire only on plugin enable, not on plugin update,
- * so we also fire from admin_init when the stored migration version
- * lags behind the plugin version. Gated on a site_option flag so the
- * migration runs at most once per version (a single get_site_option
- * call on steady-state requests).
+ * Activation hooks fire only on plugin enable, not on plugin update, so
+ * this also runs from admin_init. It is gated on a site_option so
+ * steady-state requests pay a single get_site_option call, and re-armed
+ * by version bumps so any drift (changed role capabilities, a site created
+ * while the plugin was inactive, a restored backup) is repaired on the
+ * next deploy. Both steps are idempotent, so re-running is always safe.
  *
- * @return void
- */
-function ec_users_maybe_run_team_migration() {
-	$option_key       = 'extrachill_users_team_migration_version';
-	$current_version  = defined( 'EXTRACHILL_USERS_VERSION' ) ? EXTRACHILL_USERS_VERSION : '0';
-	$migrated_version = get_site_option( $option_key, '0' );
-
-	if ( version_compare( $migrated_version, $current_version, '>=' ) ) {
-		return;
-	}
-
-	ec_users_register_team_role_network_wide();
-	ec_users_migrate_team_meta_to_role();
-
-	update_site_option( $option_key, $current_version );
-}
-add_action( 'admin_init', 'ec_users_maybe_run_team_migration' );
-
-/**
- * Run the one-time team-role backfill after a version bump.
- *
- * Same option-guarded pattern as ec_users_maybe_run_team_migration():
- * gated on a site_option so steady-state requests pay a single
- * get_site_option call, re-armed by version bumps so any drift
- * (a site created while the plugin was inactive, a restored backup)
- * is repaired on the next deploy. The backfill itself is idempotent,
- * so re-running it is always safe.
- *
- * Priority 11 so it runs after the legacy-meta migration on the same
- * request — migrated members are then included in the backfill source.
+ * Roles are registered on every site first, because the backfill only
+ * visits sites when there are members to grant.
  *
  * @return void
  */
@@ -576,6 +470,7 @@ function ec_users_maybe_run_team_role_backfill() {
 		return;
 	}
 
+	ec_users_register_team_role_network_wide();
 	ec_users_backfill_team_role();
 
 	update_site_option( $option_key, $current_version );
