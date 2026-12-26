@@ -12,7 +12,7 @@
  * fuzzy matching, so the resubmission updates the first pending event.
  *
  * This suite drives executeDirect() exactly as production does (same
- * plain-PHP harness as EventSubmissionWorkflowStepShapeTest) and asserts
+ * plain-PHP harness as EventSubmissionFlyerOnlyTest) and asserts
  * what reaches `datamachine/execute-workflow`.
  *
  * @package ExtraChillEvents\Tests\Unit\Abilities
@@ -51,8 +51,14 @@ namespace {
 		}
 	}
 
-	if ( ! function_exists( 'wp_handle_upload' ) ) {
-		require_once ABSPATH . 'wp-admin/includes/file.php';
+	// Data Machine's system agent resolver (issue #914).
+	if ( ! function_exists( 'datamachine_resolve_system_agent_context' ) ) {
+		function datamachine_resolve_system_agent_context() {
+			return $GLOBALS['ec_test_system_agent'] ?? array(
+				'agent_id' => 0,
+				'user_id'  => 0,
+			);
+		}
 	}
 }
 

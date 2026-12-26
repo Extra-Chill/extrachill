@@ -5,29 +5,20 @@
  * @package ExtraChillEvents\Tests
  */
 
-use PHPUnit\Framework\TestCase;
-
-if ( ! function_exists( 'ec_get_blog_id' ) ) {
-	function ec_get_blog_id( string $site ): int {
-		return 'events' === $site ? 7 : 0;
-	}
-}
-
-if ( ! function_exists( 'ec_get_network_bot_user_id' ) ) {
-	function ec_get_network_bot_user_id(): int {
-		return 42;
-	}
-}
-
-require_once dirname( __DIR__, 3 ) . '/inc/core/data-machine-events/configuration.php';
-
-final class DataMachineEventsConfigurationTest extends TestCase {
+/** Reads the settings Data Machine and Data Machine Events ask the running plugin for. */
+final class DataMachineEventsConfigurationTest extends WP_UnitTestCase {
 	public function test_configures_canonical_events_site(): void {
-		$this->assertSame( 7, apply_filters( 'data_machine_events_events_blog_id', 1 ) );
+		$events_blog_id = (int) ec_get_blog_id( 'events' );
+		$this->assertGreaterThan( 1, $events_blog_id );
+		$this->assertSame( $events_blog_id, apply_filters( 'data_machine_events_events_blog_id', 1 ) );
 	}
 
 	public function test_configures_network_bot_for_automated_imports(): void {
-		$this->assertSame( ec_get_network_bot_user_id(), apply_filters( 'data_machine_events_fallback_author_id', 0, array(), null ) );
+		$bot_id = self::factory()->user->create();
+		add_filter( 'extrachill_network_bot_user_id', static fn(): int => $bot_id );
+
+		$this->assertSame( $bot_id, ec_get_network_bot_user_id() );
+		$this->assertSame( $bot_id, apply_filters( 'data_machine_events_fallback_author_id', 0, array(), null ) );
 	}
 
 	public function test_configures_events_retention_policy(): void {

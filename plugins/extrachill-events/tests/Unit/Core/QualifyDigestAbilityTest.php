@@ -1,10 +1,6 @@
 <?php
 /**
- * Tests for QualifyDigestAbilities renderers.
- *
- * Renderers are pure: in goes the gather_data() shape, out comes a string.
- * Tests feed seeded data structures and assert the rendered output
- * contains the expected sections and counts.
+ * The weekly qualification digest, built by the registered ability from stored verdicts and flows.
  *
  * @package ExtraChillEvents\Tests\Unit\Core
  */
@@ -13,129 +9,128 @@ namespace ExtraChillEvents\Tests\Unit\Core;
 
 use ExtraChillEvents\Abilities\QualifyDigestAbilities;
 use ExtraChillEvents\Core\QualifyVerdict;
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
+use ExtraChillEvents\Tests\Support\QualifyFixtures;
 
-require_once __DIR__ . '/Stubs/digest-stubs.php';
-require_once __DIR__ . '/Stubs/class-qualifydigestwpdbstub.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyVerdictsTable.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/QualifyDigestAbilities.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
+require_once dirname( __DIR__, 2 ) . '/Support/QualifyFixtures.php';
 
-class QualifyDigestAbilityTest extends TestCase {
-	private $original_wpdb;
-	private string $original_timezone;
+class QualifyDigestAbilityTest extends \WP_UnitTestCase {
 
-	protected function setUp(): void {
-		parent::setUp();
-		$this->original_wpdb     = $GLOBALS['wpdb'] ?? null;
-		$this->original_timezone = function_exists( 'get_option' ) ? (string) get_option( 'timezone_string', '' ) : '';
-		if ( function_exists( 'update_option' ) ) {
-			update_option( 'timezone_string', 'America/New_York' );
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+	}
+	use QualifyFixtures;
+
+	public function set_up(): void {
+		$this->enter_events_site();
+		update_option( 'timezone_string', 'America/New_York' );
+	}
+
+	/** Store a week of activity: 4 pauses, 12 resumes, 18 qualified venues, 9 unsupported sources and 1 stale flow. */
+	private function seed_week(): void {
+		$recent = current_datetime()->modify( '-2 days' )->format( 'Y-m-d H:i:s' );
+		$old    = current_datetime()->modify( '-30 days' )->format( 'Y-m-d H:i:s' );
+		$url    = 'https://flow.example/events';
+		$paused = static fn( string $reason, string $at ): array => array(
+			'interval'      => 'manual',
+			'paused_reason' => $reason,
+			'paused_at'     => $at,
+		);
+
+		foreach ( range( 1, 3 ) as $number ) {
+			$this->add_flow( "Gap $number", $paused( QualifyVerdict::EXTRACTION_GAP, $recent ), $url );
 		}
-		add_filter( 'pre_option_timezone_string', array( $this, 'filter_timezone_string' ) );
-	}
-
-	public function filter_timezone_string(): string {
-		return 'America/New_York';
-	}
-
-	protected function tearDown(): void {
-		$GLOBALS['wpdb'] = $this->original_wpdb;
-		remove_filter( 'pre_option_timezone_string', array( $this, 'filter_timezone_string' ) );
-		if ( function_exists( 'update_option' ) ) {
-			update_option( 'timezone_string', $this->original_timezone );
+		foreach ( range( 4, 7 ) as $number ) {
+			$this->add_flow( "Gap $number", $paused( QualifyVerdict::EXTRACTION_GAP, $old ), $url );
 		}
-		unset( $GLOBALS['ec_digest_timezone'] );
-		parent::tearDown();
-	}
+		foreach ( range( 1, 2 ) as $number ) {
+			$this->add_flow( "Covered $number", $paused( QualifyVerdict::COVERED_ELSEWHERE, $old ), $url );
+		}
+		$stale = array(
+			'stale_flag' => array( 'consecutive_failures' => 6 ),
+		);
+		$this->add_flow( 'Broken Venue', $paused( QualifyVerdict::BOT_BLOCKED, $recent ) + $stale, $url );
+		$resumed = array(
+			'interval'           => 'daily',
+			'resumed_at'         => $recent,
+			'resumed_by_qualify' => true,
+		);
+		foreach ( range( 1, 12 ) as $number ) {
+			$this->add_flow( "Resumed $number", $resumed, $url );
+		}
+		$this->add_flow( 'Always on', array( 'interval' => 'daily' ), $url );
 
-	private function seed_data(): array {
-		return array(
-			'counts'             => array(
-				'paused_total'        => 4,
-				'resumed_total'       => 12,
-				'new_qualified_total' => 18,
-				'unsupported_total'   => 9,
-				'stale_total'         => 1,
+		foreach ( range( 1, 18 ) as $number ) {
+			$this->add_verdict( "https://qualified-$number.example/events", QualifyVerdict::QUALIFIED_STRUCTURED, $recent );
+		}
+		$failed = static fn( string $platform, string $extractor, int $jsonld_events ): array => array(
+			'http_status'        => 200,
+			'platforms_detected' => array( $platform ),
+			'structured_data'    => array(
+				'jsonld_events'    => $jsonld_events,
+				'event_page_shape' => QualifyVerdict::EVENT_PAGE_SHAPE_LISTING,
 			),
-			'paused_by_verdict'  => array(
-				QualifyVerdict::EXTRACTION_GAP => 3,
-				QualifyVerdict::BOT_BLOCKED    => 1,
-			),
-			'standing_inventory' => array(
-				'active:daily'                             => 147,
-				'paused:' . QualifyVerdict::EXTRACTION_GAP => 22,
-				'paused:' . QualifyVerdict::BOT_BLOCKED    => 4,
-				'paused:' . QualifyVerdict::COVERED_ELSEWHERE => 2,
-			),
-			'top_extraction_gap' => array(
+			'extractor_attempts' => array(
 				array(
-					'category'            => 'extractor',
-					'platform'            => 'squarespace',
-					'structured_signal'   => 'none',
-					'page_shape'          => 'listing',
-					'extractor'           => 'SquarespaceExtractor',
-					'reason'              => 'attempt_failed',
-					'count'               => 8,
-					'representative_urls' => array( 'https://venue-one.example/events' ),
-				),
-				array(
-					'category'            => 'extractor',
-					'platform'            => 'wordpress_generic',
-					'structured_signal'   => 'jsonld',
-					'page_shape'          => 'listing',
-					'extractor'           => 'JsonLdExtractor',
-					'reason'              => 'attempt_failed',
-					'count'               => 5,
-					'representative_urls' => array( 'https://venue-two.example/calendar' ),
-				),
-				array(
-					'category'            => 'non_actionable',
-					'platform'            => 'facebook.com',
-					'structured_signal'   => 'none',
-					'page_shape'          => 'unknown',
-					'extractor'           => 'none',
-					'reason'              => 'login_wall',
-					'count'               => 3,
-					'representative_urls' => array( 'https://facebook.com/venue' ),
-				),
-			),
-			'stale_flows'        => array(
-				array(
-					'flow_id'              => 99,
-					'flow_name'            => 'Broken Venue',
-					'paused_reason'        => QualifyVerdict::BOT_BLOCKED,
-					'consecutive_failures' => 6,
+					'name'   => $extractor,
+					'exists' => true,
+					'ran'    => true,
+					'events' => 0,
 				),
 			),
 		);
+		foreach ( array( 'one', 'three' ) as $venue ) {
+			$this->add_verdict( "https://venue-$venue.example/events", QualifyVerdict::EXTRACTION_GAP, $recent, $failed( 'squarespace', 'SquarespaceExtractor', 0 ) );
+		}
+		$this->add_verdict( 'https://venue-two.example/calendar', QualifyVerdict::EXTRACTION_GAP, $recent, $failed( 'wordpress_generic', 'JsonLdExtractor', 4 ) );
+		foreach ( range( 1, 9 ) as $number ) {
+			$login = array(
+				'http_status' => 200,
+				'final_url'   => 'https://facebook.com/login/?next=venue',
+			);
+			$this->add_verdict( "https://social-$number.example/", QualifyVerdict::UNSUPPORTED_SOURCE, $recent, $login );
+		}
+	}
+
+	/** Preview this week's digest through the registered ability. */
+	private function digest( string $format ): string {
+		$result = wp_get_ability( 'extrachill/qualify-digest' )->execute(
+			array(
+				'format'  => $format,
+				'dry_run' => true,
+			)
+		);
+		$this->assertIsArray( $result );
+		$this->assertFalse( $result['sent'] );
+		return $result['body'];
 	}
 
 	public function test_text_renderer_contains_summary_counts(): void {
-		$ability = new QualifyDigestAbilities();
-		$data    = $this->seed_data();
-		$body    = $ability->render_text( $data, strtotime( '2025-05-18 00:00:00' ), strtotime( '2025-05-24 00:00:00' ) );
+		$this->seed_week();
+		$body = $this->digest( 'text' );
 
 		$this->assertStringContainsString( 'EVENT CALENDAR QUALIFY DIGEST', $body );
-		$this->assertStringContainsString( 'Paused this week:        4 flows', $body );
-		$this->assertStringContainsString( 'Auto-resumed this week:  12 flows', $body );
-		$this->assertStringContainsString( 'New venues qualified:    18', $body );
-		$this->assertStringContainsString( 'Unsupported sources:     9', $body );
-		$this->assertStringContainsString( 'Stale paused flows:      1', $body );
+		$this->assertStringContainsString( "Paused this week:        4 flows\n", $body );
+		$this->assertStringContainsString( "Auto-resumed this week:  12 flows\n", $body );
+		$this->assertStringContainsString( "New venues qualified:    18\n", $body );
+		$this->assertStringContainsString( "Unsupported sources:     9\n", $body );
+		$this->assertStringContainsString( "Stale paused flows:      1\n", $body );
 	}
 
 	public function test_text_renderer_contains_ranked_cohorts_and_urls(): void {
-		$ability = new QualifyDigestAbilities();
-		$body    = $ability->render_text( $this->seed_data(), time() - WEEK_IN_SECONDS, time() );
+		$this->seed_week();
+		$body = $this->digest( 'text' );
 
-		$this->assertStringContainsString( 'extractor: platform=squarespace, signal=none, shape=listing, extractor=SquarespaceExtractor, reason=attempt_failed', $body );
-		$this->assertStringContainsString( 'extractor: platform=wordpress_generic, signal=jsonld, shape=listing, extractor=JsonLdExtractor, reason=attempt_failed', $body );
-		$this->assertStringContainsString( 'non_actionable: platform=facebook.com, signal=none, shape=unknown, extractor=none, reason=login_wall', $body );
+		$this->assertStringContainsString( '1. non_actionable: platform=facebook.com, signal=none, shape=unknown, extractor=none, reason=login_wall — 9', $body );
+		$this->assertStringContainsString( '2. extractor: platform=squarespace, signal=none, shape=listing, extractor=SquarespaceExtractor, reason=attempt_failed — 2', $body );
+		$this->assertStringContainsString( '3. extractor: platform=wordpress_generic, signal=jsonld, shape=listing, extractor=JsonLdExtractor, reason=attempt_failed — 1', $body );
 		$this->assertStringContainsString( 'https://venue-one.example/events', $body );
 	}
 
 	public function test_text_renderer_surfaces_stale_flows(): void {
-		$ability = new QualifyDigestAbilities();
-		$body    = $ability->render_text( $this->seed_data(), time() - WEEK_IN_SECONDS, time() );
+		$this->seed_week();
+		$body = $this->digest( 'text' );
 
 		$this->assertStringContainsString( 'Stale paused flows — manual review recommended', $body );
 		$this->assertStringContainsString( 'Broken Venue', $body );
@@ -143,8 +138,8 @@ class QualifyDigestAbilityTest extends TestCase {
 	}
 
 	public function test_html_renderer_contains_all_sections(): void {
-		$ability = new QualifyDigestAbilities();
-		$body    = $ability->render_html( $this->seed_data(), time() - WEEK_IN_SECONDS, time() );
+		$this->seed_week();
+		$body = $this->digest( 'html' );
 
 		$this->assertStringContainsString( '<!DOCTYPE html>', $body );
 		$this->assertStringContainsString( 'Event Calendar Qualify Digest', $body );
@@ -156,21 +151,7 @@ class QualifyDigestAbilityTest extends TestCase {
 	}
 
 	public function test_html_renderer_renders_zero_state_when_nothing_changed(): void {
-		$ability = new QualifyDigestAbilities();
-		$empty   = array(
-			'counts'             => array(
-				'paused_total'        => 0,
-				'resumed_total'       => 0,
-				'new_qualified_total' => 0,
-				'unsupported_total'   => 0,
-				'stale_total'         => 0,
-			),
-			'paused_by_verdict'  => array(),
-			'standing_inventory' => array(),
-			'top_extraction_gap' => array(),
-			'stale_flows'        => array(),
-		);
-		$body    = $ability->render_html( $empty, time() - WEEK_IN_SECONDS, time() );
+		$body = $this->digest( 'html' );
 
 		$this->assertStringContainsString( 'Nothing paused this week.', $body );
 		$this->assertStringContainsString( 'No universal_web_scraper flows registered.', $body );
@@ -180,195 +161,105 @@ class QualifyDigestAbilityTest extends TestCase {
 	}
 
 	public function test_html_renderer_renders_counts(): void {
-		$ability = new QualifyDigestAbilities();
-		$body    = $ability->render_html( $this->seed_data(), time() - WEEK_IN_SECONDS, time() );
+		$this->seed_week();
+		$body = $this->digest( 'html' );
 
-		$this->assertStringContainsString( '147', $body, 'standing inventory active:daily count' );
-		$this->assertStringContainsString( '22', $body, 'paused extraction_gap count' );
-		$this->assertStringContainsString( '18', $body, 'new qualified total' );
-		$this->assertStringContainsString( '9', $body, 'unsupported source total' );
+		$rows = array(
+			'active:daily' => 13,
+			'paused:' . QualifyVerdict::EXTRACTION_GAP => 7,
+			'paused:' . QualifyVerdict::BOT_BLOCKED => 1,
+			'paused:' . QualifyVerdict::COVERED_ELSEWHERE => 2,
+			QualifyVerdict::EXTRACTION_GAP => 3,
+			QualifyVerdict::BOT_BLOCKED    => 1,
+			'New venues qualified'         => 18,
+			'Unsupported sources identified' => 9,
+		);
+		foreach ( $rows as $label => $count ) {
+			$this->assertStringContainsString( '<tr><td>' . $label . '</td><td class="count">' . $count . '</td></tr>', $body );
+		}
 	}
 
-	/**
-	 * Digest boundaries use site-local time and canonical latest-row ordering.
-	 */
-	public function test_digest_uses_canonical_latest_unsupported_rows_in_local_half_open_window(): void {
-		$start                         = strtotime( '2026-07-01 04:00:00 UTC' );
-		$end                           = strtotime( '2026-07-08 04:00:00 UTC' );
-		$GLOBALS['ec_digest_timezone'] = 'America/New_York';
-
-		$wpdb            = new QualifyDigestWpdbStub(
-			array(
-				array(
-					'id'           => 1,
-					'url_hash'     => 'repeat',
-					'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-					'qualified_at' => '2026-07-02 00:00:00',
-				),
-				array(
-					'id'           => 2,
-					'url_hash'     => 'repeat',
-					'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-					'qualified_at' => '2026-07-03 00:00:00',
-				),
-				array(
-					'id'           => 3,
-					'url_hash'     => 'recovered',
-					'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-					'qualified_at' => '2026-07-04 00:00:00',
-				),
-				array(
-					'id'           => 4,
-					'url_hash'     => 'recovered',
-					'verdict'      => QualifyVerdict::QUALIFIED_STRUCTURED,
-					'qualified_at' => '2026-07-05 00:00:00',
-				),
-				array(
-					'id'           => 100,
-					'url_hash'     => 'backfill',
-					'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-					'qualified_at' => '2026-07-02 00:00:00',
-				),
-				array(
-					'id'           => 5,
-					'url_hash'     => 'backfill',
-					'verdict'      => QualifyVerdict::QUALIFIED_STRUCTURED,
-					'qualified_at' => '2026-07-06 00:00:00',
-				),
-				array(
-					'id'           => 10,
-					'url_hash'     => 'timestamp-tie',
-					'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-					'qualified_at' => '2026-07-06 12:00:00',
-				),
-				array(
-					'id'           => 11,
-					'url_hash'     => 'timestamp-tie',
-					'verdict'      => QualifyVerdict::QUALIFIED_STRUCTURED,
-					'qualified_at' => '2026-07-06 12:00:00',
-				),
-				array(
-					'id'           => 12,
-					'url_hash'     => 'end-boundary',
-					'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-					'qualified_at' => '2026-07-08 00:00:00',
-				),
-				array(
-					'id'           => 6,
-					'url_hash'     => 'current',
-					'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-					'qualified_at' => '2026-07-07 00:00:00',
-				),
-			)
-		);
-		$GLOBALS['wpdb'] = $wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test installs an isolated database stub.
-
-		$data = ( new QualifyDigestAbilities() )->gather_data( $start, $end );
-
-		$this->assertSame( 2, $data['counts']['unsupported_total'] );
-		$this->assertSame( array( QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-01 00:00:00', '2026-07-08 00:00:00', 100, 100 ), $wpdb->unsupported_args );
-		$this->assertStringContainsString( 'COUNT(DISTINCT current_verdict.url_hash)', $wpdb->unsupported_query );
-		$this->assertStringContainsString( 'current_verdict.qualified_at <', $wpdb->unsupported_query );
-		$this->assertStringContainsString( 'newer_verdict.qualified_at > current_verdict.qualified_at', $wpdb->unsupported_query );
-		$this->assertStringContainsString( 'newer_verdict.id > current_verdict.id', $wpdb->unsupported_query );
-		$this->assertSame( 2, substr_count( $wpdb->unsupported_query, 'id <= 100' ) );
-		$this->assertStringNotContainsString( 'MAX(id)', $wpdb->unsupported_query );
-	}
-
-	/**
-	 * Every digest event section uses the same site-local half-open window.
-	 */
-	public function test_all_digest_sections_exclude_exact_end_boundary_in_site_timezone(): void {
-		$GLOBALS['ec_digest_timezone'] = 'America/New_York';
-		$verdict_rows                  = array(
-			array(
-				'id'           => 1,
-				'url_hash'     => 'qualified-start',
-				'verdict'      => QualifyVerdict::QUALIFIED_STRUCTURED,
-				'qualified_at' => '2026-07-01 00:00:00',
-			),
-			array(
-				'id'           => 2,
-				'url_hash'     => 'qualified-end',
-				'verdict'      => QualifyVerdict::QUALIFIED_STRUCTURED,
-				'qualified_at' => '2026-07-08 00:00:00',
-			),
-			array(
-				'id'               => 3,
-				'url_hash'         => 'gap-start',
-				'verdict'          => QualifyVerdict::EXTRACTION_GAP,
-				'qualified_at'     => '2026-07-01 00:00:00',
-				'improvement_hint' => 'inside gap',
-			),
-			array(
-				'id'               => 4,
-				'url_hash'         => 'gap-end',
-				'verdict'          => QualifyVerdict::EXTRACTION_GAP,
-				'qualified_at'     => '2026-07-08 00:00:00',
-				'improvement_hint' => 'excluded gap',
-			),
-			array(
-				'id'           => 5,
-				'url_hash'     => 'unsupported-start',
-				'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-				'qualified_at' => '2026-07-01 00:00:00',
-			),
-			array(
-				'id'           => 6,
-				'url_hash'     => 'unsupported-end',
-				'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-				'qualified_at' => '2026-07-08 00:00:00',
-			),
-		);
-		$flow_rows                     = array(
-			array(
-				'flow_id'           => 1,
-				'flow_name'         => 'Paused Start',
-				'scheduling_config' => wp_json_encode(
-					array(
-						'paused_at'     => '2026-07-01 00:00:00',
-						'paused_reason' => QualifyVerdict::EXTRACTION_GAP,
-					)
-				),
-			),
-			array(
-				'flow_id'           => 2,
-				'flow_name'         => 'Paused End',
-				'scheduling_config' => wp_json_encode(
-					array(
-						'paused_at'     => '2026-07-08 00:00:00',
-						'paused_reason' => QualifyVerdict::UNSUPPORTED_SOURCE,
-					)
-				),
-			),
-			array(
-				'flow_id'           => 3,
-				'flow_name'         => 'Resumed Start',
-				'scheduling_config' => wp_json_encode(
-					array(
-						'resumed_at'         => '2026-07-01 00:00:00',
-						'resumed_by_qualify' => true,
-					)
-				),
-			),
-			array(
-				'flow_id'           => 4,
-				'flow_name'         => 'Resumed End',
-				'scheduling_config' => wp_json_encode(
-					array(
-						'resumed_at'         => '2026-07-08 00:00:00',
-						'resumed_by_qualify' => true,
-					)
-				),
-			),
-		);
-		$wpdb                          = new QualifyDigestWpdbStub( $verdict_rows, $flow_rows );
-		$GLOBALS['wpdb']               = $wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test installs an isolated database stub.
-
-		$data = ( new QualifyDigestAbilities() )->gather_data(
+	/** Gather the digest for the week that starts and ends at midnight in New York. */
+	private function gather_july_week(): array {
+		return ( new QualifyDigestAbilities() )->gather_data(
 			strtotime( '2026-07-01 04:00:00 UTC' ),
 			strtotime( '2026-07-08 04:00:00 UTC' )
 		);
+	}
+
+	/** Store verdicts in order, so IDs ascend, as url label, verdict and site-local date. */
+	private function add_history( array $rows ): void {
+		foreach ( $rows as list( $label, $verdict, $qualified_at ) ) {
+			$this->add_verdict( "https://$label.example/events", $verdict, $qualified_at );
+		}
+	}
+
+	/** Digest boundaries use site-local time and canonical latest-row ordering. */
+	public function test_digest_uses_canonical_latest_unsupported_rows_in_local_half_open_window(): void {
+		$this->add_history(
+			array(
+				array( 'repeat', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-02 00:00:00' ),
+				array( 'repeat', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-03 00:00:00' ),
+				array( 'recovered', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-04 00:00:00' ),
+				array( 'recovered', QualifyVerdict::QUALIFIED_STRUCTURED, '2026-07-05 00:00:00' ),
+				array( 'backfill', QualifyVerdict::QUALIFIED_STRUCTURED, '2026-07-06 00:00:00' ),
+				array( 'backfill', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-02 00:00:00' ),
+				array( 'timestamp-tie', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-06 12:00:00' ),
+				array( 'timestamp-tie', QualifyVerdict::QUALIFIED_STRUCTURED, '2026-07-06 12:00:00' ),
+				array( 'end-boundary', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-08 00:00:00' ),
+				array( 'before-start', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-06-30 23:59:59' ),
+				array( 'current', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-07 00:00:00' ),
+			)
+		);
+		// Verdicts stored after the digest took its snapshot neither count nor supersede older ones.
+		$this->before_query(
+			'/COUNT\(DISTINCT/',
+			fn() => $this->add_history(
+				array(
+					array( 'late', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-07 00:00:00' ),
+					array( 'current', QualifyVerdict::QUALIFIED_STRUCTURED, '2026-07-07 12:00:00' ),
+				)
+			)
+		);
+
+		$this->assertSame( 2, $this->gather_july_week()['counts']['unsupported_total'], 'Only the repeated and current URLs count.' );
+		$this->assertSame( 2, $this->gather_july_week()['counts']['unsupported_total'], 'The next digest counts the late URL and drops the recovered one.' );
+		$this->add_history( array( array( 'late', QualifyVerdict::QUALIFIED_STRUCTURED, '2026-07-07 12:00:00' ) ) );
+		$this->assertSame( 1, $this->gather_july_week()['counts']['unsupported_total'] );
+	}
+
+	/** Every digest event section uses the same site-local half-open window. */
+	public function test_all_digest_sections_exclude_exact_end_boundary_in_site_timezone(): void {
+		$start = '2026-07-01 00:00:00';
+		$end   = '2026-07-08 00:00:00';
+		$this->add_history(
+			array(
+				array( 'qualified-start', QualifyVerdict::QUALIFIED_STRUCTURED, $start ),
+				array( 'qualified-end', QualifyVerdict::QUALIFIED_STRUCTURED, $end ),
+				array( 'gap-start', QualifyVerdict::EXTRACTION_GAP, $start ),
+				array( 'gap-end', QualifyVerdict::EXTRACTION_GAP, $end ),
+				array( 'unsupported-start', QualifyVerdict::UNSUPPORTED_SOURCE, $start ),
+				array( 'unsupported-end', QualifyVerdict::UNSUPPORTED_SOURCE, $end ),
+			)
+		);
+		foreach ( array( QualifyVerdict::EXTRACTION_GAP => $start, QualifyVerdict::UNSUPPORTED_SOURCE => $end ) as $reason => $at ) {
+			$this->add_flow(
+				"Paused $at",
+				array(
+					'paused_at'     => $at,
+					'paused_reason' => $reason,
+				)
+			);
+			$this->add_flow(
+				"Resumed $at",
+				array(
+					'resumed_at'         => $at,
+					'resumed_by_qualify' => true,
+				)
+			);
+		}
+
+		$data = $this->gather_july_week();
 
 		$this->assertSame( array( QualifyVerdict::EXTRACTION_GAP => 1 ), $data['paused_by_verdict'] );
 		$this->assertSame( 1, $data['counts']['resumed_total'] );
@@ -380,292 +271,103 @@ class QualifyDigestAbilityTest extends TestCase {
 		$this->assertContains( 'https://unsupported-start.example/events', $representative_urls );
 		$this->assertNotContains( 'https://gap-end.example/events', $representative_urls );
 		$this->assertNotContains( 'https://unsupported-end.example/events', $representative_urls );
-		$this->assertStringContainsString( 'qualified_at <', $wpdb->qualified_query );
-		$this->assertStringNotContainsString( 'qualified_at <=', $wpdb->qualified_query );
-		$this->assertStringContainsString( 'qualified_at <', $wpdb->gap_query );
-		$this->assertStringNotContainsString( 'qualified_at <=', $wpdb->gap_query );
 	}
 
 	/**
 	 * Verify each edge case in the canonical latest unsupported contract.
 	 *
-	 * @param array<int,array<string,mixed>> $rows     Verdict history.
-	 * @param int                            $expected Expected URL count.
+	 * @param array<int,array<int,string>> $rows     Verdict history, in ID order.
+	 * @param int                          $expected Expected URL count.
 	 *
 	 * @dataProvider latestUnsupportedContractProvider
 	 */
 	public function test_latest_unsupported_count_contract( array $rows, int $expected ): void {
-		$GLOBALS['wpdb'] = new QualifyDigestWpdbStub( $rows ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test installs an isolated database stub.
+		$this->add_history( $rows );
 
-		$data = ( new QualifyDigestAbilities() )->gather_data(
-			strtotime( '2026-07-01 00:00:00 UTC' ),
-			strtotime( '2026-07-08 00:00:00 UTC' )
-		);
-
-		$this->assertSame( $expected, $data['counts']['unsupported_total'] );
+		$this->assertSame( $expected, $this->gather_july_week()['counts']['unsupported_total'] );
 	}
 
-	/**
-	 * Edge cases required by the latest unsupported contract.
-	 *
-	 * @return array<string,array{0:array<int,array<string,mixed>>,1:int}>
-	 */
+	/** Edge cases required by the latest unsupported contract. */
 	public static function latestUnsupportedContractProvider(): array {
 		return array(
 			'backfilled higher id does not override newer timestamp' => array(
 				array(
-					array(
-						'id'           => 100,
-						'url_hash'     => 'backfill',
-						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-						'qualified_at' => '2026-07-02 00:00:00',
-					),
-					array(
-						'id'           => 5,
-						'url_hash'     => 'backfill',
-						'verdict'      => QualifyVerdict::QUALIFIED_STRUCTURED,
-						'qualified_at' => '2026-07-03 00:00:00',
-					),
+					array( 'backfill', QualifyVerdict::QUALIFIED_STRUCTURED, '2026-07-03 00:00:00' ),
+					array( 'backfill', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-02 00:00:00' ),
 				),
 				0,
 			),
 			'timestamp tie uses higher id'    => array(
 				array(
-					array(
-						'id'           => 10,
-						'url_hash'     => 'tie',
-						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-						'qualified_at' => '2026-07-03 00:00:00',
-					),
-					array(
-						'id'           => 11,
-						'url_hash'     => 'tie',
-						'verdict'      => QualifyVerdict::QUALIFIED_STRUCTURED,
-						'qualified_at' => '2026-07-03 00:00:00',
-					),
+					array( 'tie', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-03 00:00:00' ),
+					array( 'tie', QualifyVerdict::QUALIFIED_STRUCTURED, '2026-07-03 00:00:00' ),
 				),
 				0,
 			),
 			'end boundary is excluded'        => array(
 				array(
-					array(
-						'id'           => 1,
-						'url_hash'     => 'boundary',
-						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-						'qualified_at' => '2026-07-08 00:00:00',
-					),
+					array( 'boundary', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-08 00:00:00' ),
 				),
 				0,
 			),
 			'recovered URL is excluded'       => array(
 				array(
-					array(
-						'id'           => 1,
-						'url_hash'     => 'recovered',
-						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-						'qualified_at' => '2026-07-02 00:00:00',
-					),
-					array(
-						'id'           => 2,
-						'url_hash'     => 'recovered',
-						'verdict'      => QualifyVerdict::QUALIFIED_STRUCTURED,
-						'qualified_at' => '2026-07-04 00:00:00',
-					),
+					array( 'recovered', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-02 00:00:00' ),
+					array( 'recovered', QualifyVerdict::QUALIFIED_STRUCTURED, '2026-07-04 00:00:00' ),
 				),
 				0,
 			),
 			'repeated rechecks count one URL' => array(
 				array(
-					array(
-						'id'           => 1,
-						'url_hash'     => 'repeat',
-						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-						'qualified_at' => '2026-07-02 00:00:00',
-					),
-					array(
-						'id'           => 2,
-						'url_hash'     => 'repeat',
-						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-						'qualified_at' => '2026-07-03 00:00:00',
-					),
-					array(
-						'id'           => 3,
-						'url_hash'     => 'repeat',
-						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
-						'qualified_at' => '2026-07-04 00:00:00',
-					),
+					array( 'repeat', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-02 00:00:00' ),
+					array( 'repeat', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-03 00:00:00' ),
+					array( 'repeat', QualifyVerdict::UNSUPPORTED_SOURCE, '2026-07-04 00:00:00' ),
 				),
 				1,
 			),
 		);
 	}
 
-	/** Test digest keyset paging and site-local half-open verdict bounds. */
+	/** Cohorts are read in pages of 250 from one snapshot, inside site-local half-open bounds. */
 	public function test_gather_data_pages_latest_rows_with_local_half_open_bounds(): void {
-		global $wpdb;
-		$GLOBALS['ec_digest_timezone'] = 'America/New_York';
-		$original_wpdb                 = $wpdb ?? null;
-		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Isolated database test double.
-		$wpdb = new class() {
-			/**
-			 * Database table prefix.
-			 *
-			 * @var string
-			 */
-			public string $prefix = 'wp_';
-			/**
-			 * Captured prepared queries.
-			 *
-			 * @var array<int,array<string,mixed>>
-			 */
-			public array $prepared = array();
-			/**
-			 * Number of cohort page queries.
-			 *
-			 * @var int
-			 */
-			public int $cohort_queries = 0;
-			/**
-			 * Number of snapshot-bound queries.
-			 *
-			 * @var int
-			 */
-			public int $snapshot_queries = 0;
-			/**
-			 * Simulated live maximum id, advanced after page one.
-			 *
-			 * @var int
-			 */
-			public int $live_max_id = 251;
-
-			/**
-			 * Capture a prepared query and its arguments.
-			 *
-			 * @param string $query Query template.
-			 * @param mixed  ...$args Bound arguments.
-			 */
-			public function prepare( string $query, ...$args ): string {
-				$this->prepared[] = array(
-					'query' => $query,
-					'args'  => $args,
-				);
-				return $query;
-			}
-
-			/**
-			 * Simulate table existence and count queries.
-			 *
-			 * @param string $query Prepared query.
-			 */
-			public function get_var( string $query ) {
-				if ( 0 === strpos( $query, 'SHOW TABLES' ) ) {
-					return 'wp_dme_qualify_verdicts';
-				}
-				if ( false !== strpos( $query, 'COALESCE(MAX(id), 0)' ) ) {
-					++$this->snapshot_queries;
-					return $this->live_max_id;
-				}
-				return 0;
-			}
-
-			/**
-			 * Return two bounded cohort pages.
-			 *
-			 * @param string $query  Prepared query.
-			 * @param mixed  $output Requested output format.
-			 */
-			public function get_results( string $query, $output ): array {
-				unset( $output );
-				if ( false !== strpos( $query, 'SELECT flow_id' ) ) {
-					return array(
-						array(
-							'flow_id'           => 1,
-							'flow_name'         => 'Before boundary',
-							'scheduling_config' => wp_json_encode(
-								array(
-									'paused_at'     => '2025-01-08 06:59:59',
-									'paused_reason' => QualifyVerdict::EXTRACTION_GAP,
-								)
-							),
-						),
-						array(
-							'flow_id'           => 2,
-							'flow_name'         => 'Exact boundary',
-							'scheduling_config' => wp_json_encode(
-								array(
-									'paused_at'     => '2025-01-08 07:00:00',
-									'paused_reason' => QualifyVerdict::EXTRACTION_GAP,
-								)
-							),
-						),
-					);
-				}
-				if ( false === strpos( $query, 'SELECT v.id, v.url' ) ) {
-					return array();
-				}
-
-				++$this->cohort_queries;
-				if ( 1 === $this->cohort_queries ) {
-					$this->live_max_id = 1000;
-				}
-				$start = 1 === $this->cohort_queries ? 1 : 251;
-				$count = 1 === $this->cohort_queries ? 250 : 1;
-				$rows  = array();
-				for ( $id = $start; $id < $start + $count; ++$id ) {
-					$rows[] = array(
-						'id'          => $id,
-						'url'         => 'https://venue-' . $id . '.example/events',
-						'verdict'     => QualifyVerdict::EXTRACTION_GAP,
-						'fingerprint' => wp_json_encode( array( 'http_status' => 200 ) ),
-					);
-				}
-				return $rows;
-			}
-		};
-
-		try {
-			$ability = new QualifyDigestAbilities();
-			$data    = $ability->gather_data( strtotime( '2025-01-01 12:00:00 UTC' ), strtotime( '2025-01-08 12:00:00 UTC' ) );
-
-			$this->assertSame( 2, $wpdb->cohort_queries );
-			$this->assertSame( 1, $wpdb->snapshot_queries );
-			$this->assertSame( 1000, $wpdb->live_max_id, 'Fixture must append rows after the snapshot.' );
-			$this->assertSame( 251, $data['top_extraction_gap'][0]['count'] );
-			$this->assertCount( 3, $data['top_extraction_gap'][0]['representative_urls'] );
-			$this->assertSame( 1, $data['counts']['paused_total'], 'Exact end boundary must be excluded.' );
-
-			$verdict_queries = array_values(
-				array_filter(
-					$wpdb->prepared,
-					static fn( array $prepared ): bool => false !== strpos( $prepared['query'], 'qualified_at >=' )
-				)
-			);
-			$this->assertNotEmpty( $verdict_queries );
-			foreach ( $verdict_queries as $prepared ) {
-				$this->assertStringContainsString( 'qualified_at < %s', $prepared['query'] );
-				$this->assertStringNotContainsString( 'qualified_at <=', $prepared['query'] );
-				$this->assertNotContains( '2025-01-08 12:00:00', $prepared['args'] );
-			}
-			$this->assertContains( '2025-01-01 07:00:00', $verdict_queries[0]['args'] );
-			$this->assertContains( '2025-01-08 07:00:00', $verdict_queries[0]['args'] );
-
-			$cohort_queries = array_values(
-				array_filter(
-					$wpdb->prepared,
-					static fn( array $prepared ): bool => false !== strpos( $prepared['query'], 'SELECT v.id, v.url' )
-				)
-			);
-			$this->assertCount( 2, $cohort_queries );
-			foreach ( $cohort_queries as $prepared ) {
-				$this->assertStringContainsString( 'v.id <= %d', $prepared['query'] );
-				$this->assertStringContainsString( 'newer.qualified_at > v.qualified_at', $prepared['query'] );
-				$this->assertStringContainsString( 'newer.qualified_at = v.qualified_at AND newer.id > v.id', $prepared['query'] );
-				$this->assertSame( 251, $prepared['args'][0] );
-				$this->assertSame( 251, $prepared['args'][6] );
-			}
-		} finally {
-			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restore original database object.
-			$wpdb = $original_wpdb;
+		$reached = array( 'http_status' => 200 );
+		// The window is 2025-01-01 07:00 to 2025-01-08 07:00 in New York, 12:00 to 12:00 in UTC.
+		foreach ( range( 1, 250 ) as $number ) {
+			$this->add_verdict( "https://venue-$number.example/events", QualifyVerdict::EXTRACTION_GAP, '2025-01-02 00:00:00', $reached );
 		}
+		$this->add_verdict( 'https://venue-251.example/events', QualifyVerdict::EXTRACTION_GAP, '2025-01-01 07:00:00', $reached );
+		foreach ( array( '2025-01-01 06:59:59', '2025-01-08 07:00:00', '2025-01-08 11:00:00' ) as $index => $outside ) {
+			$this->add_verdict( "https://outside-$index.example/events", QualifyVerdict::EXTRACTION_GAP, $outside, $reached );
+		}
+		foreach ( array( '2025-01-08 06:59:59', '2025-01-08 07:00:00' ) as $paused_at ) {
+			$this->add_flow(
+				"Paused $paused_at",
+				array(
+					'paused_at'     => $paused_at,
+					'paused_reason' => QualifyVerdict::EXTRACTION_GAP,
+				)
+			);
+		}
+		$appended = 0;
+		$this->before_query(
+			'/SELECT v\.id, v\.url.* v\.id > [1-9]/s',
+			function () use ( &$appended, $reached ): void {
+				// Another request qualifies a new venue and an already counted one between two pages.
+				$appended = $this->add_verdict( 'https://appended.example/events', QualifyVerdict::EXTRACTION_GAP, '2025-01-03 00:00:00', $reached );
+				$this->add_verdict( 'https://venue-251.example/events', QualifyVerdict::QUALIFIED_STRUCTURED, '2025-01-03 00:00:00' );
+			}
+		);
+		$pages     = $this->record_queries( 'SELECT v.id, v.url' );
+		$snapshots = $this->record_queries( 'COALESCE(MAX(id), 0)' );
+
+		$data = ( new QualifyDigestAbilities() )->gather_data( strtotime( '2025-01-01 12:00:00 UTC' ), strtotime( '2025-01-08 12:00:00 UTC' ) );
+
+		$this->assertCount( 2, $pages );
+		$this->assertCount( 1, $snapshots );
+		$this->assertGreaterThan( 0, $appended, 'Rows must be appended after the snapshot.' );
+		$this->assertCount( 1, $data['top_extraction_gap'] );
+		$this->assertSame( 251, $data['top_extraction_gap'][0]['count'] );
+		$this->assertCount( 3, $data['top_extraction_gap'][0]['representative_urls'] );
+		$this->assertSame( 1, $data['counts']['paused_total'], 'Exact end boundary must be excluded.' );
 	}
 }
