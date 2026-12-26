@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.18.1] - 2026-12-26
+
+### Changed
+- Internal improvements
+
 ## [1.18.0] - 2026-12-20
 
 ### Added
