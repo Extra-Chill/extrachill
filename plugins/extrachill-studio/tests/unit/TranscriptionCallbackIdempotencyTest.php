@@ -227,6 +227,28 @@ class Test_Transcription_Callback_Idempotency extends WP_UnitTestCase {
 		return $query;
 	}
 
+	/** The service has no WordPress login, so its token alone must get it through the route. */
+	public function test_the_service_reaches_the_handler_through_the_route(): void {
+		wp_set_current_user( 0 );
+
+		$response = rest_do_request( $this->callback_request( 'job-route' ) );
+		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$this->assertCount( 1, $this->job_draft_ids( 'job-route' ) );
+
+		$unsigned = $this->callback_request( 'job-unsigned' );
+		$unsigned->remove_header( 'Authorization' );
+		$response = rest_do_request( $unsigned );
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'missing_auth', $response->get_data()['code'] );
+
+		$forged = $this->callback_request( 'job-forged' );
+		$forged->set_header( 'Authorization', 'Bearer forged' );
+		$response = rest_do_request( $forged );
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'invalid_token', $response->get_data()['code'] );
+		$this->assertSame( array(), $this->job_draft_ids( 'job-forged' ) );
+	}
+
 	public function test_sequential_replay_returns_the_prior_result(): void {
 		$first  = ec_studio_transcription_handle_callback( $this->callback_request() );
 		$second = ec_studio_transcription_handle_callback( $this->callback_request() );

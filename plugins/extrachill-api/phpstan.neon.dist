@@ -3,6 +3,11 @@
 includes:
 	- ../extrachill-network/phpstan-siblings.neon
 parameters:
-	# Booking runs only on some sites; its route registers where it is loaded.
+	# These plugins run only on some sites; their routes register where they are loaded.
 	scanFiles:
+		- ../extrachill-ai-adventure/extrachill-ai-adventure.php
+		- ../extrachill-ai-adventure/inc/runtime/game-request.php
 		- ../extrachill-booking/inc/Core/booking-console.php
+		- ../extrachill-studio/inc/compose/rest.php
+		- ../extrachill-studio/inc/transcription/callback.php
+		- ../extrachill-studio/inc/transcription/persist.php

@@ -2,7 +2,10 @@
 /**
  * Transcription Completion Callback Receiver
  *
- * Endpoint sweatpants POSTs to when an audio-transcription job finishes.
+ * Handles the POST sweatpants makes when an audio-transcription job finishes.
+ * extrachill-api registers the route (inc/routes/studio/transcription.php) with
+ * no permission check, because this handler verifies the bearer token itself.
+ *
  * The request body is JSON matching the module's yielded result envelope:
  *
  *   {
@@ -37,27 +40,6 @@
  */
 
 defined( 'ABSPATH' ) || exit;
-
-/**
- * Register the callback REST route.
- *
- * @since 0.13.0
- */
-function ec_studio_transcription_register_callback_route(): void {
-	register_rest_route(
-		'extrachill/v1',
-		'/transcribe/callback',
-		array(
-			'methods'             => 'POST',
-			'callback'            => 'ec_studio_transcription_handle_callback',
-			// We do our own HMAC validation in the callback. Any unauthenticated
-			// caller is allowed through to the handler; the handler returns
-			// 401 if the bearer token doesn't validate.
-			'permission_callback' => '__return_true',
-		)
-	);
-}
-add_action( 'rest_api_init', 'ec_studio_transcription_register_callback_route' );
 
 /**
  * Log an inbound callback attempt before any validation runs.

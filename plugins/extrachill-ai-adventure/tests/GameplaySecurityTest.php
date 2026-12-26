@@ -221,6 +221,14 @@ class GameplaySecurityTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->counters, 'No admission counter may move.' );
 	}
 
+	public function test_the_route_is_registered_once_for_post(): void {
+		$handlers = rest_get_server()->get_routes()[ self::ROUTE ];
+
+		$this->assertCount( 1, $handlers );
+		$this->assertSame( array( 'POST' => true ), $handlers[0]['methods'] );
+		$this->assertSame( extrachill_ai_adventure_rest_args(), $handlers[0]['args'] );
+	}
+
 	public function test_player_input_has_a_strict_maximum(): void {
 		$args = rest_get_server()->get_routes()[ self::ROUTE ][0]['args'];
 		$this->assertSame( 500, $args['playerInput']['maxLength'] );

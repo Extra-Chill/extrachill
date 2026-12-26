@@ -37,44 +37,15 @@
  * sweatpants. This route is the authenticated, first-party ingress from a
  * logged-in team member's own browser session.
  *
+ * extrachill-api registers it as POST /extrachill/v1/transcribe/draft
+ * (inc/routes/studio/transcription.php).
+ *
  * @package    ExtraChillStudio
  * @subpackage Transcription
  * @since      X.Y.Z
  */
 
 defined( 'ABSPATH' ) || exit;
-
-/**
- * Register the browser-facing persistence route.
- *
- * @return void
- */
-function ec_studio_transcription_register_persist_route(): void {
-	register_rest_route(
-		'extrachill/v1',
-		'/transcribe/draft',
-		array(
-			'methods'             => 'POST',
-			'callback'            => 'ec_studio_transcription_handle_persist',
-			'permission_callback' => 'ec_studio_transcription_persist_permission_check',
-			'args'                => array(
-				'job_id'     => array(
-					'type'     => 'string',
-					'required' => true,
-				),
-				'transcript' => array(
-					'type'     => 'string',
-					'required' => true,
-				),
-				'filename'   => array(
-					'type'     => 'string',
-					'required' => false,
-				),
-			),
-		)
-	);
-}
-add_action( 'rest_api_init', 'ec_studio_transcription_register_persist_route' );
 
 /**
  * Only logged-in Studio team members may persist their own transcript.

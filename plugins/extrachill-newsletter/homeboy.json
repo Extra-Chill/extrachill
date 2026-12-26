@@ -11,6 +11,7 @@
         "wordpress_runtime_php_version": "8.5",
         "validation_dependencies": [
           "../extrachill-network",
+          "../extrachill-api",
           "data-machine",
           {
             "source_type": "github",

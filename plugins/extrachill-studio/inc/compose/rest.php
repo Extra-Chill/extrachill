@@ -16,12 +16,13 @@
  *
  * The compose pane is a frontend React/TS app, so it cannot call the PHP
  * `ec_cross_site_rest_request()` primitive directly. These thin Studio-local
- * REST routes are the server-side bridge: each one proxies to main via
+ * REST handlers are the server-side bridge: each one proxies to main via
  * `ec_cross_site_rest_request( 'main', ... )` (extrachill-multisite), which is
  * in-process by default (switch_to_blog + rest_do_request — no HTTP loopback)
  * and runs under the requesting user's auth, respecting WP core caps.
  *
- * Routes (all under the team-gated permission check):
+ * extrachill-api registers the routes (inc/routes/studio/compose.php), all under
+ * the team-gated permission check:
  *   - GET  /extrachill/v1/studio/compose/posts                 List the user's drafts on main.
  *   - POST /extrachill/v1/studio/compose/posts                 Create a draft on main.
  *   - GET  /extrachill/v1/studio/compose/posts/<id>            Fetch a post from main.
@@ -48,137 +49,6 @@
  */
 
 defined( 'ABSPATH' ) || exit;
-
-/**
- * REST namespace and route prefix for the compose proxy.
- */
-const EC_STUDIO_COMPOSE_NAMESPACE = 'extrachill/v1';
-const EC_STUDIO_COMPOSE_ROUTE     = 'studio/compose';
-
-/**
- * Register the compose proxy REST routes.
- *
- * @since 0.16.0
- *
- * @return void
- */
-function ec_studio_compose_register_routes(): void {
-	register_rest_route(
-		EC_STUDIO_COMPOSE_NAMESPACE,
-		'/' . EC_STUDIO_COMPOSE_ROUTE . '/posts',
-		array(
-			array(
-				'methods'             => 'GET',
-				'callback'            => 'ec_studio_compose_list_drafts',
-				'permission_callback' => 'ec_studio_compose_permission_check',
-			),
-			array(
-				'methods'             => 'POST',
-				'callback'            => 'ec_studio_compose_create_post',
-				'permission_callback' => 'ec_studio_compose_permission_check',
-			),
-		)
-	);
-
-	register_rest_route(
-		EC_STUDIO_COMPOSE_NAMESPACE,
-		'/' . EC_STUDIO_COMPOSE_ROUTE . '/posts/(?P<id>\d+)',
-		array(
-			array(
-				'methods'             => 'GET',
-				'callback'            => 'ec_studio_compose_get_post',
-				'permission_callback' => 'ec_studio_compose_permission_check',
-				'args'                => array(
-					'id' => array(
-						'required'          => true,
-						'type'              => 'integer',
-						'sanitize_callback' => 'absint',
-					),
-				),
-			),
-			array(
-				'methods'             => 'POST',
-				'callback'            => 'ec_studio_compose_update_post',
-				'permission_callback' => 'ec_studio_compose_permission_check',
-				'args'                => array(
-					'id' => array(
-						'required'          => true,
-						'type'              => 'integer',
-						'sanitize_callback' => 'absint',
-					),
-				),
-			),
-		)
-	);
-
-	register_rest_route(
-		EC_STUDIO_COMPOSE_NAMESPACE,
-		'/' . EC_STUDIO_COMPOSE_ROUTE . '/posts/(?P<id>\d+)/autosaves',
-		array(
-			array(
-				'methods'             => 'GET',
-				'callback'            => 'ec_studio_compose_list_autosaves',
-				'permission_callback' => 'ec_studio_compose_permission_check',
-				'args'                => array(
-					'id' => array(
-						'required'          => true,
-						'type'              => 'integer',
-						'sanitize_callback' => 'absint',
-					),
-				),
-			),
-			array(
-				'methods'             => 'POST',
-				'callback'            => 'ec_studio_compose_create_autosave',
-				'permission_callback' => 'ec_studio_compose_permission_check',
-				'args'                => array(
-					'id' => array(
-						'required'          => true,
-						'type'              => 'integer',
-						'sanitize_callback' => 'absint',
-					),
-				),
-			),
-		)
-	);
-
-	register_rest_route(
-		EC_STUDIO_COMPOSE_NAMESPACE,
-		'/' . EC_STUDIO_COMPOSE_ROUTE . '/media',
-		array(
-			array(
-				'methods'             => 'GET',
-				'callback'            => 'ec_studio_compose_list_media',
-				'permission_callback' => 'ec_studio_compose_permission_check',
-			),
-			array(
-				'methods'             => 'POST',
-				'callback'            => 'ec_studio_compose_upload_media',
-				'permission_callback' => 'ec_studio_compose_permission_check',
-			),
-		)
-	);
-
-	register_rest_route(
-		EC_STUDIO_COMPOSE_NAMESPACE,
-		'/' . EC_STUDIO_COMPOSE_ROUTE . '/media/(?P<id>\d+)',
-		array(
-			array(
-				'methods'             => 'GET',
-				'callback'            => 'ec_studio_compose_get_media_item',
-				'permission_callback' => 'ec_studio_compose_permission_check',
-				'args'                => array(
-					'id' => array(
-						'required'          => true,
-						'type'              => 'integer',
-						'sanitize_callback' => 'absint',
-					),
-				),
-			),
-		)
-	);
-}
-add_action( 'rest_api_init', 'ec_studio_compose_register_routes' );
 
 /**
  * Header the compose editor attaches to every write it originates, so the

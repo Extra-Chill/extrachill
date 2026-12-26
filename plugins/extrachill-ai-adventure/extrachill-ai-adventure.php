@@ -78,24 +78,9 @@ function extrachill_ai_adventure_register_blocks() {
 add_action( 'init', 'extrachill_ai_adventure_register_blocks' );
 
 /**
- * Register REST API route for AI adventure gameplay.
- */
-function extrachill_ai_adventure_register_routes() {
-	register_rest_route(
-		'extrachill/v1',
-		'/ai-adventure',
-		array(
-			'methods'             => WP_REST_Server::CREATABLE,
-			'callback'            => 'extrachill_ai_adventure_handle_request',
-			'permission_callback' => 'extrachill_ai_adventure_permission_check',
-			'args'                => extrachill_ai_adventure_rest_args(),
-		)
-	);
-}
-add_action( 'rest_api_init', 'extrachill_ai_adventure_register_routes' );
-
-/**
  * Permission check with rate limiting.
+ *
+ * extrachill-api registers the route (inc/routes/ai-adventure/gameplay.php).
  *
  * @return true|WP_Error
  */

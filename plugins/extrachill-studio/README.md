@@ -141,7 +141,7 @@ Source lives under `src/blocks/studio/`. Generated release assets are written to
 Key server modules:
 
 ```text
-inc/compose/             Cross-site editorial REST and lifecycle support
+inc/compose/             Cross-site editorial REST handlers and lifecycle support
 inc/review-submissions/  Main-site blog review queue behind the Review tab
 inc/social-drafts.php    Legacy Socials approval path pending migration
 inc/transcription/       Completion callback and email handoff

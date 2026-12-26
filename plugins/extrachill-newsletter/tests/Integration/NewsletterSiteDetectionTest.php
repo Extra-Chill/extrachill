@@ -32,7 +32,11 @@ final class NewsletterSiteDetectionTest extends WP_UnitTestCase {
 
 	public function test_delegated_campaign_route_is_registered_on_the_newsletter_site_only(): void {
 		$this->assertArrayNotHasKey( EXTRACHILL_NEWSLETTER_EXECUTE_ROUTE, $this->fresh_routes() );
-		$this->assertArrayHasKey( EXTRACHILL_NEWSLETTER_EXECUTE_ROUTE, $this->on_site( 'newsletter', fn (): array => $this->fresh_routes() ) );
+
+		$routes = $this->on_site( 'newsletter', fn (): array => $this->fresh_routes() );
+		$this->assertArrayHasKey( EXTRACHILL_NEWSLETTER_EXECUTE_ROUTE, $routes );
+		$this->assertCount( 1, $routes[ EXTRACHILL_NEWSLETTER_EXECUTE_ROUTE ] );
+		$this->assertSame( array( 'POST' => true ), $routes[ EXTRACHILL_NEWSLETTER_EXECUTE_ROUTE ][0]['methods'] );
 	}
 
 	/** Routes that a new request to the current site would register. */

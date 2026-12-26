@@ -151,7 +151,7 @@ Blocks are built with `@wordpress/scripts`. Source in `src/blocks/`, output to `
 ## File Structure
 
 ```
-extrachill-ai-adventure.php     ← plugin entry, REST route, request → runner
+extrachill-ai-adventure.php     ← plugin entry, REST handler, request → runner
 agent/
   SOUL.md                       ← Game Master identity, prepended to system prompt
 inc/
