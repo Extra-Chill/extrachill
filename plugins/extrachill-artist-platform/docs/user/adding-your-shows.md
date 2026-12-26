@@ -20,6 +20,8 @@ The tab gives you two ways to add shows: one at a time, or a whole calendar at o
 
 Our team reviews shows before they appear on the calendar. Once a show is on the calendar and matched to your artist, it shows up in the **Shows** section of your artist profile. If tickets are on sale through the calendar, the show can include a **Buy tickets** link with the ticket price. Sold-out or cancelled shows show that status instead of a buy link. For more detail, see [Submit a Show](https://docs.extrachill.com/events-calendar/submitting-an-event).
 
+If you see **Security challenge unavailable. Please contact support.**, you can't submit the show from that form. Contact support for help.
+
 ## Import Your Whole Calendar
 
 Playing a lot of dates? Give us the page where you already list them, and new shows land on the calendar on their own.

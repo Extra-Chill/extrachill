@@ -11,7 +11,7 @@ Building a public app or directory rather than a venue website? Use the [public 
 
 ## Your page gets the search credit
 
-Events are server-rendered as real HTML on your page, with each event's Schema.org JSON-LD. They are never iframed or dependent on a browser-only fetch. Crawlers such as Google and CitySpark can read the shows directly from your venue's page: your page gets the search credit, rather than an embedded calendar page.
+Events are server-rendered as real HTML on your page, with each event's Schema.org JSON-LD when available. They are never iframed or dependent on a browser-only fetch. Crawlers such as Google and CitySpark can read the shows directly from your venue's page: your page gets the search credit, rather than an embedded calendar page.
 
 Ticket and booking actions stay hosted by Extra Chill. Buy links use the supplied ticket URL, leading to Extra Chill checkout or a first-party redirect to an outside ticket seller. The optional booking embed is the **only iframe surface**; it is not an event calendar.
 

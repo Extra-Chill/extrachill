@@ -17,7 +17,7 @@ The email also has the show details. After you confirm, you get a reminder about
 
 ### What happens when I choose a show's ticket link?
 
-The ticket link takes you to tickets as usual. If the show is upcoming and you haven't marked it, the show page also offers to save it. Choose **Mark me going** if you're signed in. If not, enter your email and follow the steps above.
+The ticket link still takes you to tickets. If the show is upcoming and you haven't marked it, the show page offers to save it too. If you're signed in, choose **Mark me going**. If not, an email form opens on the show page. Enter your email and choose **Remind me**, then open the email, choose **Count me in**, and choose **Yes, confirm** to save the show.
 
 ### Why did I get an email asking how a show was?
 

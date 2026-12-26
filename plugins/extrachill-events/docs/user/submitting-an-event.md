@@ -16,7 +16,7 @@ Get your show in front of fans on the Events Calendar. It's free, and a flyer ca
 
 **No performers billed?** Leave **Lineup / Headliners** blank and add a link that shows who is presenting the event.
 
-If the security check doesn't finish, try sending again. If no check appears, reload the page.
+If the security check doesn't finish, try sending again. If no check appears and the page says **Security challenge unavailable. Please contact support.**, contact support before submitting. If no check appears and no notice is shown, reload the page.
 
 Have a page that lists all your dates? See [Add Your Tour or Venue Calendar](add-your-tour.md).
 

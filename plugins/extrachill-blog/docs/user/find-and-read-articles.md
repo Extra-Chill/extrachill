@@ -10,7 +10,7 @@ Go to [extrachill.com/blog](https://extrachill.com/blog) to see every story, new
 
 Tap the artist's name on a story to open their page. When there is something to show, you'll find:
 
-- **Artist activity:** recent stories, Community posts, comments, and other activity about the artist.
+- **Artist activity:** recent Extra Chill coverage, shows, Community discussions, comments, and profile updates related to the artist.
 - **From the publication:** Extra Chill's stories about the artist.
 
 Want to say something about a story? See [Join the conversation](commenting.md).
