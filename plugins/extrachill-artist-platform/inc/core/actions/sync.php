@@ -71,6 +71,8 @@ function ec_artist_push_link_page_identity( $artist_id, $seed = false, $composed
 	}
 	$link_page_id = (int) ec_get_link_page_for_artist( $artist_id );
 	if ( ! $link_page_id ) {
+		// A page created later seeds its own bio.
+		ArtistDataSyncManager::forget_first_bio( $artist_id );
 		return true;
 	}
 
