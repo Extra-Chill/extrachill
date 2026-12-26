@@ -123,16 +123,9 @@ Builds and releases are handled by [Homeboy](https://github.com/Extra-Chill/home
 
 ### Tests
 
-Run `composer test` for all standalone PHP smoke tests, or
-`homeboy review test extrachill-news-wire` for the managed test gate.
-Run `composer lint:php` to check test registration and PHP syntax in tests and tools.
-
-Each `tests/smoke-*.php` file must be registered as `standalone-php` in
-`homeboy-test-manifest.json` and executed by the Composer `test` script.
-`tools/check-test-registration.php` checks both registrations and rejects stale
-manifest entries. The `standalone_php_test_paths` setting in `homeboy.json`
-also routes `tests/smoke-*.php` for Homeboy versions using path-based selection.
-Run each smoke in its own PHP process to isolate WordPress stubs.
+`homeboy review test extrachill-news-wire` runs the PHPUnit classes in `tests/`
+on real multisite WordPress, with the Network, Users and Data Machine plugins.
+Run `composer lint:php` to check PHP syntax in the tests.
 
 ### WordPress Standards
 - Follows WordPress coding standards
