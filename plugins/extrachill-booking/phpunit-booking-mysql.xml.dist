@@ -28,6 +28,9 @@
 			<file>tests/MySQLIntegration/BookingCommunicationTest.php</file>
 			<file>tests/MySQLIntegration/BookingCorrespondenceAutomationTest.php</file>
 			<file>tests/MySQLIntegration/AbilityRegistrationLifecycleTest.php</file>
+			<file>tests/MySQLIntegration/BookingConsoleTest.php</file>
+			<file>tests/MySQLIntegration/BookingPrivateStorageReadinessTest.php</file>
+			<file>tests/MySQLIntegration/BookingAttachmentTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

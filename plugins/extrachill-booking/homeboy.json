@@ -65,11 +65,6 @@
             "runtime": "host"
           },
           {
-            "name": "booking-console",
-            "config": "phpunit-booking-console.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "venue-claim-box",
             "config": "phpunit-venue-claim-box.xml.dist",
             "runtime": "host"
