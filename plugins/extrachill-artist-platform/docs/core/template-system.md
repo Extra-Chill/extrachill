@@ -108,7 +108,7 @@ Templates automatically include CSS variable generation:
 
 ```php
 // Generate CSS block
-$css_block = ec_generate_css_variables_style_block($css_vars, 'link-page-custom-vars');
+$css_block = ec_link_page_css_variables_style_block($css_vars, 'link-page-custom-vars');
 
 // Output in template
 echo $css_block;
@@ -179,7 +179,7 @@ echo esc_url($link_url);
 echo esc_attr($css_class);
 
 // Safe CSS output
-echo ec_generate_css_variables_style_block($css_vars);
+echo ec_link_page_css_variables_style_block($css_vars);
 ```
 
 ## Template Customization
