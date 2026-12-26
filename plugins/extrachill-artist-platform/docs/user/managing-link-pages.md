@@ -21,6 +21,8 @@ Section headings are optional. **Remove** takes a link or section off your page 
 
 Open **Info** to add a profile photo and a short bio, then save. A photo helps your page look finished.
 
+If your page has no bio when you write the first one on your artist profile, we copy it to your page. After that the two are separate: change each one where you want it changed.
+
 ## Add social links
 
 1. Open **Socials**, choose **Add Social Link**, and pick the account type.

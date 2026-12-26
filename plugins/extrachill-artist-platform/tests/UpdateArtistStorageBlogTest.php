@@ -51,7 +51,13 @@ final class UpdateArtistStorageBlogTest extends EC_Artist_Platform_TestCase {
 			}
 		}
 
-		$this->profile_id = $this->create_artist_profile( 'Storage Split Band' );
+		$this->profile_id = $this->create_artist_profile(
+			'Storage Split Band',
+			array(
+				'post_content' => '',
+				'post_excerpt' => '',
+			)
+		);
 		$user_id          = (int) self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		$this->create_artist_membership( $user_id, $this->profile_id );
 		wp_set_current_user( $user_id );
@@ -125,6 +131,51 @@ final class UpdateArtistStorageBlogTest extends EC_Artist_Platform_TestCase {
 		$this->assert_bio_and_genres_save();
 		$this->assertContains( array( $page_id, $this->storage_blog_id ), $save_blogs );
 		$this->assertArrayNotHasKey( 'ec_link_page_lock_scope', $GLOBALS );
+	}
+
+	public function test_first_bio_fills_a_link_page_that_has_none(): void {
+		$page_id = $this->create_link_page();
+		$this->update_bio( "We play loud.\n\nIt's \"live\" music." );
+		$this->assertSame( "We play loud.\n\nIt's \"live\" music.", $this->storage_meta( $page_id, '_link_page_bio_text' ) );
+
+		$this->update_bio( 'A later edit.' );
+		$this->assertSame( "We play loud.\n\nIt's \"live\" music.", $this->storage_meta( $page_id, '_link_page_bio_text' ) );
+	}
+
+	public function test_first_bio_from_a_plain_post_save_fills_the_link_page(): void {
+		$page_id = $this->create_link_page();
+		wp_update_post(
+			array(
+				'ID'           => $this->profile_id,
+				'post_content' => 'Written in the editor.',
+			)
+		);
+		$this->assertSame( 'Written in the editor.', $this->storage_meta( $page_id, '_link_page_bio_text' ) );
+	}
+
+	public function test_first_bio_never_overwrites_a_link_page_bio(): void {
+		$page_id = $this->create_link_page();
+		$this->assertNotWPError( ec_artist_save_link_page_fields( $page_id, array( 'bio' => 'Page bio.' ) ) );
+		$this->update_bio( 'Profile bio.' );
+		$this->assertSame( 'Page bio.', $this->storage_meta( $page_id, '_link_page_bio_text' ) );
+	}
+
+	public function test_editing_an_existing_bio_leaves_an_emptied_link_page_bio_empty(): void {
+		$this->update_bio( 'Written before the page.' );
+		$page_id = $this->create_link_page();
+		$this->update_bio( 'Edited after the page.' );
+		$this->assertSame( '', $this->storage_meta( $page_id, '_link_page_bio_text' ) );
+	}
+
+	private function update_bio( string $bio ): void {
+		$result = wp_get_ability( 'extrachill/update-artist' )->execute(
+			array(
+				'artist_id' => $this->profile_id,
+				'bio'       => wp_slash( $bio ),
+			)
+		);
+		$this->assertNotWPError( $result );
+		$this->assertSame( $this->artist_blog_id(), get_current_blog_id() );
 	}
 
 	public function test_lock_callback_runs_on_the_caller_blog_and_restores_it_after_a_throw(): void {
