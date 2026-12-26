@@ -180,7 +180,7 @@ function extrachill_events_guest_subscribe_local_scene_digest( string $slug, str
 	}
 
 	$resolve = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/resolve-account-by-email' ) : null;
-	if ( ! $resolve || ! function_exists( 'ec_send_email_queued' ) ) {
+	if ( ! $resolve ) {
 		return new WP_Error( 'guest_digest_unavailable', __( 'Email signup is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
 	}
 
@@ -626,9 +626,8 @@ function extrachill_events_guest_digest_account_reminded_at( int $user_id ): ?in
 /**
  * Whether the account already receives any Local Scene city digest.
  *
- * Reads the account's entity subscriptions from extrachill-users when that
- * listing is available; otherwise (or when it errors) checks every requested
- * city one by one.
+ * Reads the account's entity subscriptions from extrachill-users; when that
+ * listing errors, checks every requested city one by one.
  *
  * @param int                                 $user_id  User ID.
  * @param array<string, array<string, mixed>> $requests Slug-keyed request map.
@@ -641,27 +640,21 @@ function extrachill_events_guest_digest_subscribed_to_any_city( int $user_id, ar
 
 	$definition = extrachill_events_digest_scope( 'location' );
 
-	if ( function_exists( 'extrachill_users_list_entity_subscriptions' ) ) {
-		$page = 1;
-		do {
-			$listing = extrachill_users_list_entity_subscriptions( $user_id, $page, 100 );
-			if ( ! is_array( $listing ) ) {
-				break;
-			}
-			foreach ( (array) ( $listing['subscriptions'] ?? array() ) as $subscription ) {
-				if ( is_array( $subscription ) && ( $subscription['entity_type'] ?? null ) === $definition['entity'] && ( $subscription['taxonomy'] ?? null ) === $definition['taxonomy'] ) {
-					return true;
-				}
-			}
-			++$page;
-		} while ( $page <= (int) ( $listing['total_pages'] ?? 0 ) );
-
-		if ( is_array( $listing ) ) {
-			return false;
+	$page = 1;
+	do {
+		$listing = extrachill_users_list_entity_subscriptions( $user_id, $page, 100 );
+		if ( ! is_array( $listing ) ) {
+			break;
 		}
-	}
+		foreach ( (array) ( $listing['subscriptions'] ?? array() ) as $subscription ) {
+			if ( is_array( $subscription ) && ( $subscription['entity_type'] ?? null ) === $definition['entity'] && ( $subscription['taxonomy'] ?? null ) === $definition['taxonomy'] ) {
+				return true;
+			}
+		}
+		++$page;
+	} while ( $page <= (int) ( $listing['total_pages'] ?? 0 ) );
 
-	if ( ! function_exists( 'extrachill_users_entity_subscription_status' ) ) {
+	if ( is_array( $listing ) ) {
 		return false;
 	}
 
@@ -706,7 +699,7 @@ function extrachill_events_guest_digest_reminder_blocked( int $user_id, string $
 		}
 	}
 
-	if ( '' === $email || ! is_email( $email ) || ( function_exists( 'ec_users_suggest_email_typo' ) && null !== ec_users_suggest_email_typo( $email ) ) ) {
+	if ( '' === $email || ! is_email( $email ) || null !== ec_users_suggest_email_typo( $email ) ) {
 		return 'email';
 	}
 
@@ -756,10 +749,6 @@ function extrachill_events_run_guest_digest_reminder_sweep( ?int $now = null, ?i
 	$batch    = max( 0, $batch ?? (int) apply_filters( 'extrachill_events_guest_digest_reminder_batch', EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_BATCH ) );
 	$reminded = 0;
 	$skipped  = 0;
-
-	if ( ! function_exists( 'ec_send_email_queued' ) ) {
-		return compact( 'reminded', 'skipped' );
-	}
 
 	foreach ( extrachill_events_guest_digest_request_user_ids() as $user_id ) {
 		if ( $reminded >= $batch ) {
@@ -1088,9 +1077,6 @@ function extrachill_events_confirm_guest_digest( array $params ) {
 	if ( is_wp_error( $verified ) ) {
 		return $verified;
 	}
-	if ( ! function_exists( 'extrachill_users_subscribe_to_entity' ) ) {
-		return new WP_Error( 'guest_digest_unavailable', __( 'Email signup is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
-	}
 
 	$user_id    = $verified['user_id'];
 	$term       = $verified['term'];
@@ -1108,9 +1094,7 @@ function extrachill_events_confirm_guest_digest( array $params ) {
 		return new WP_Error( 'guest_digest_failed', __( 'Something went wrong. Try again.', 'extrachill-events' ), array( 'status' => 500 ) );
 	}
 
-	if ( function_exists( 'ec_users_complete_email_registration' ) ) {
-		ec_users_complete_email_registration( $user_id );
-	}
+	ec_users_complete_email_registration( $user_id );
 
 	// Venue show updates never touch the city request ledger or the Local Scene.
 	if ( 'venue' === $definition['scope'] ) {
@@ -1124,7 +1108,7 @@ function extrachill_events_confirm_guest_digest( array $params ) {
 	extrachill_events_mark_guest_digest_request_confirmed( $user_id, $term->slug );
 
 	// Save the city as the account's Local Scene only when it has none.
-	if ( function_exists( 'extrachill_users_get_local_scene' ) && function_exists( 'extrachill_users_set_local_scene' ) && null === extrachill_users_get_local_scene( $user_id ) ) {
+	if ( null === extrachill_users_get_local_scene( $user_id ) ) {
 		extrachill_users_set_local_scene( $user_id, $term->slug );
 	}
 
@@ -1406,7 +1390,7 @@ function extrachill_events_guest_digest_form_html( WP_Term $term, string $placem
 		),
 	);
 
-	$turnstile = function_exists( 'ec_render_turnstile_widget' ) ? wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) ) : '';
+	$turnstile = wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
 
 	ob_start();
 	?>
@@ -1423,13 +1407,9 @@ function extrachill_events_guest_digest_form_html( WP_Term $term, string $placem
 
 /** Enqueue the guest form store piece and Turnstile once. */
 function extrachill_events_enqueue_guest_digest_assets(): void {
-	if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
-		ec_enqueue_turnstile_script();
-	}
+	ec_enqueue_turnstile_script();
 
-	if ( function_exists( 'ec_users_enqueue_email_typo_hint' ) ) {
-		ec_users_enqueue_email_typo_hint();
-	}
+	ec_users_enqueue_email_typo_hint();
 
 	extrachill_events_interactivity_enqueue( 'guest-digest' );
 }

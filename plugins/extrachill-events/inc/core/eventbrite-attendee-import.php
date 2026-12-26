@@ -617,7 +617,7 @@ function extrachill_events_import_ticket_spreadsheet( int $event_id, string $csv
 		}
 	}
 
-	if ( $result['added'] > 0 && function_exists( 'extrachill_cache_purge_post' ) ) {
+	if ( $result['added'] > 0 ) {
 		extrachill_cache_purge_post( $event_id );
 	}
 

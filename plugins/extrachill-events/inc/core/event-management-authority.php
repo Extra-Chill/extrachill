@@ -105,15 +105,13 @@ function extrachill_events_user_hosts_event( int $user_id, int $event_id ): bool
 		}
 	}
 
-	if ( class_exists( '\\ExtraChill\\Users\\Teams\\TeamMembershipRepository' ) ) {
-		$venue_terms = wp_get_post_terms( $event_id, 'venue' );
-		if ( ! is_wp_error( $venue_terms ) && ! empty( $venue_terms ) ) {
-			$repository = new \ExtraChillEvents\Core\VenueMembershipRepository();
-			foreach ( $venue_terms as $term ) {
-				$membership = $repository->get_active( (int) $term->term_id, $user_id );
-				if ( is_array( $membership ) ) {
-					return true;
-				}
+	$venue_terms = wp_get_post_terms( $event_id, 'venue' );
+	if ( ! is_wp_error( $venue_terms ) && ! empty( $venue_terms ) ) {
+		$repository = new \ExtraChillEvents\Core\VenueMembershipRepository();
+		foreach ( $venue_terms as $term ) {
+			$membership = $repository->get_active( (int) $term->term_id, $user_id );
+			if ( is_array( $membership ) ) {
+				return true;
 			}
 		}
 	}

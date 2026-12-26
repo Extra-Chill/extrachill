@@ -149,7 +149,7 @@ function extrachill_events_party_submit_guest_list( string $token, $names ) {
 	}
 
 	$event_id = (int) $party['event_id'];
-	if ( function_exists( 'ec_users_get_event_timing' ) && 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
+	if ( 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
 		return new WP_Error( 'guest_rsvp_closed', __( 'This event has already happened.', 'extrachill-events' ), array( 'status' => 410 ) );
 	}
 
@@ -214,7 +214,7 @@ function extrachill_events_request_guest_list_party( int $event_id, string $name
 		return new WP_Error( 'guest_list_unavailable', __( 'This event has no guest list.', 'extrachill-events' ), array( 'status' => 403 ) );
 	}
 
-	if ( function_exists( 'ec_users_get_event_timing' ) && 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
+	if ( 'past' === ec_users_get_event_timing( $event_id, (int) get_current_blog_id() ) ) {
 		return new WP_Error( 'guest_rsvp_closed', __( 'This event has already happened.', 'extrachill-events' ), array( 'status' => 410 ) );
 	}
 
@@ -435,7 +435,7 @@ function extrachill_events_activate_guest_list_party_names( int $event_id, int $
 		}
 	}
 
-	if ( $activated > 0 && function_exists( 'extrachill_cache_purge_post' ) ) {
+	if ( $activated > 0 ) {
 		extrachill_cache_purge_post( $event_id );
 	}
 
@@ -599,21 +599,19 @@ function extrachill_events_event_manager_user_ids( int $event_id ): array {
 		$ids[] = (int) $post->post_author;
 	}
 
-	if ( function_exists( 'wp_get_post_terms' ) && class_exists( '\\ExtraChill\\Users\\Teams\\TeamMembershipRepository' ) ) {
-		$venue_terms = wp_get_post_terms( $event_id, 'venue' );
-		if ( ! is_wp_error( $venue_terms ) ) {
-			$repository = new \ExtraChillEvents\Core\VenueMembershipRepository();
-			foreach ( (array) $venue_terms as $term ) {
-				$members = $repository->list_for_venue(
-					(int) $term->term_id,
-					array(
-						'status' => 'active',
-						'limit'  => 100,
-					)
-				);
-				foreach ( is_wp_error( $members ) ? array() : (array) $members as $member ) {
-					$ids[] = (int) $member['user_id'];
-				}
+	$venue_terms = wp_get_post_terms( $event_id, 'venue' );
+	if ( ! is_wp_error( $venue_terms ) ) {
+		$repository = new \ExtraChillEvents\Core\VenueMembershipRepository();
+		foreach ( (array) $venue_terms as $term ) {
+			$members = $repository->list_for_venue(
+				(int) $term->term_id,
+				array(
+					'status' => 'active',
+					'limit'  => 100,
+				)
+			);
+			foreach ( is_wp_error( $members ) ? array() : (array) $members as $member ) {
+				$ids[] = (int) $member['user_id'];
 			}
 		}
 	}
@@ -680,35 +678,33 @@ function extrachill_events_notify_guest_list_request( int $event_id, array $part
 	}
 
 	$queued = 0;
-	if ( function_exists( 'ec_send_email_queued' ) ) {
-		$body = '<p>' . esc_html( $summary ) . '</p><p>' . esc_html(
-			sprintf(
+	$body   = '<p>' . esc_html( $summary ) . '</p><p>' . esc_html(
+		sprintf(
+			/* translators: %s: event title. */
+			__( 'Event: %s. Nothing they send works at the door until you accept it. Accept or deny it under Pending requests on the event page.', 'extrachill-events' ),
+			$title
+		)
+	) . '</p>';
+	foreach ( array_unique( $emails ) as $email ) {
+		$result  = ec_send_email_queued(
+			array(
+				'to'        => $email,
 				/* translators: %s: event title. */
-				__( 'Event: %s. Nothing they send works at the door until you accept it. Accept or deny it under Pending requests on the event page.', 'extrachill-events' ),
-				$title
+				'subject'   => sprintf( __( 'Guest list request for %s', 'extrachill-events' ), $title ),
+				'from_name' => 'Extra Chill Events',
+				'template'  => 'extrachill/branded',
+				'context'   => array(
+					'body_html' => $body,
+					'cta_url'   => $link,
+					'cta_label' => __( 'Review request', 'extrachill-events' ),
+				),
 			)
-		) . '</p>';
-		foreach ( array_unique( $emails ) as $email ) {
-			$result  = ec_send_email_queued(
-				array(
-					'to'        => $email,
-					/* translators: %s: event title. */
-					'subject'   => sprintf( __( 'Guest list request for %s', 'extrachill-events' ), $title ),
-					'from_name' => 'Extra Chill Events',
-					'template'  => 'extrachill/branded',
-					'context'   => array(
-						'body_html' => $body,
-						'cta_url'   => $link,
-						'cta_label' => __( 'Review request', 'extrachill-events' ),
-					),
-				)
-			);
-			$queued += extrachill_events_rsvp_pass_email_queued( $result ) ? 1 : 0;
-		}
+		);
+		$queued += extrachill_events_rsvp_pass_email_queued( $result ) ? 1 : 0;
 	}
 
 	// The bell, best effort. This producer sends its own email above.
-	if ( $user_ids && function_exists( 'ec_users_notify_with_receipts' ) && function_exists( 'ec_get_network_bot_user_id' ) ) {
+	if ( $user_ids ) {
 		$actor_id = absint( ec_get_network_bot_user_id() );
 		if ( $actor_id ) {
 			try {
@@ -745,7 +741,7 @@ function extrachill_events_notify_guest_list_request( int $event_id, array $part
  */
 function extrachill_events_send_guest_list_request_decision_email( int $event_id, array $party, string $subject, string $message ): bool {
 	$email = (string) ( $party['email'] ?? '' );
-	if ( '' === $email || ! function_exists( 'ec_send_email_queued' ) || ! get_post( $event_id ) ) {
+	if ( '' === $email || ! get_post( $event_id ) ) {
 		return false;
 	}
 

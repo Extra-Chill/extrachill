@@ -214,7 +214,7 @@ function extrachill_events_ticket_setup_feedback( int $event_id ): array {
 		$seller           = $draft['input']['ticket_seller'] ?? \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_seller'];
 		$manager_url      = '';
 		if ( 'artist' === $seller['type'] ) {
-			if ( function_exists( 'ec_get_shop_manager_url' ) && \ExtraChillEvents\Abilities\TicketAbilities::can_manage_artist_seller( get_current_user_id(), (int) $seller['id'] ) ) {
+			if ( \ExtraChillEvents\Abilities\TicketAbilities::can_manage_artist_seller( get_current_user_id(), (int) $seller['id'] ) ) {
 				$manager_url = ec_get_shop_manager_url( $seller );
 			}
 		} else {
@@ -287,7 +287,7 @@ function extrachill_events_ticket_setup_stop_sales_feedback( int $event_id, arra
 		$draft['cancel_url']  = $url;
 	} else {
 		$draft['cancel_note'] = __( 'If the show is cancelled, don’t just turn sales off: contact Extra Chill so every buyer is refunded.', 'extrachill-events' );
-		$main                 = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'main' ) : '';
+		$main                 = (string) ec_get_site_url( 'main' );
 		$draft['contact_url'] = '' === $main ? '' : untrailingslashit( $main ) . '/contact-us/?subject=ticket-refunds';
 	}
 	return $draft;

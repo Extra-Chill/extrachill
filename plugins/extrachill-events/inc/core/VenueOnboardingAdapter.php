@@ -259,7 +259,7 @@ class VenueOnboardingAdapter implements TeamOnboardingAdapter, TeamClaimMessages
 			'heading' => $heading,
 			'text'    => $text,
 		);
-		$example = function_exists( 'ec_users_team_claim_example_url' ) ? ec_users_team_claim_example_url( $tool ) : '';
+		$example = ec_users_team_claim_example_url( $tool );
 		if ( '' !== $example ) {
 			$section['link_url'] = $example;
 		} elseif ( '' !== $own_url ) {

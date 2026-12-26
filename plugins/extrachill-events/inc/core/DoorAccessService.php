@@ -240,7 +240,7 @@ final class DoorAccessService {
 		if ( is_wp_error( $membership ) ) {
 			// Do not leave behind an account this call created for nothing.
 			// An uncertain commit may have kept the membership, so keep the account.
-			if ( ! empty( $account['created'] ) && 'door_access_commit_uncertain' !== $membership->get_error_code() && function_exists( 'extrachill_users_rollback_created_user' ) ) {
+			if ( ! empty( $account['created'] ) && 'door_access_commit_uncertain' !== $membership->get_error_code() ) {
 				extrachill_users_rollback_created_user( (int) $user->ID );
 			}
 			return $membership;
@@ -499,15 +499,8 @@ final class DoorAccessService {
 	 * @return array|\WP_Error {user_id, created, unclaimed, claim_url, claim_throttled}.
 	 */
 	private function resolve_account( string $email ) {
-		$resolver = $this->resolve_account;
-		if ( null === $resolver ) {
-			if ( ! function_exists( 'extrachill_users_ability_resolve_account_by_email' ) ) {
-				return new \WP_Error( 'door_access_account_unavailable', __( 'Account resolution is unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
-			}
-			$resolver = 'extrachill_users_ability_resolve_account_by_email';
-		}
 		$result = call_user_func(
-			$resolver,
+			$this->resolve_account ?? 'extrachill_users_ability_resolve_account_by_email',
 			array(
 				'email'               => $email,
 				'registration_source' => self::REGISTRATION_SOURCE,

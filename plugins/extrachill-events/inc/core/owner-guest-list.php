@@ -93,9 +93,6 @@ function extrachill_events_user_can_manage_owner_list( int $user_id, string $own
 	}
 
 	if ( RsvpPassesTable::OWNER_VENUE === $owner_type ) {
-		if ( ! class_exists( '\\ExtraChill\\Users\\Teams\\TeamMembershipRepository' ) ) {
-			return false;
-		}
 		$membership = ( new \ExtraChillEvents\Core\VenueMembershipRepository() )->get_active( $term_id, $user_id );
 		return is_array( $membership );
 	}
@@ -300,9 +297,7 @@ function extrachill_events_owner_list_check_in( int $event_id, array $pass, int 
 	}
 
 	$result = RsvpPassesTable::check_in( (int) $pass['id'], $event_id, $actor_id );
-	if ( function_exists( 'extrachill_cache_purge_post' ) ) {
-		extrachill_cache_purge_post( $event_id );
-	}
+	extrachill_cache_purge_post( $event_id );
 
 	return $result + array(
 		'name'  => (string) $pass['guest_name'],
@@ -430,12 +425,10 @@ function extrachill_events_owner_event_ids_in_window( string $owner_type, int $t
  * @return int[]
  */
 function extrachill_events_owner_list_staff_door_event_ids( int $user_id ): array {
-	$owners = array();
-	if ( class_exists( '\\ExtraChill\\Users\\Teams\\TeamMembershipRepository' ) ) {
-		$venue_ids = ( new \ExtraChillEvents\Core\VenueMembershipRepository() )->list_active_venue_ids_for_user( $user_id );
-		foreach ( is_wp_error( $venue_ids ) ? array() : (array) $venue_ids as $venue_id ) {
-			$owners[] = array( RsvpPassesTable::OWNER_VENUE, (int) $venue_id );
-		}
+	$owners    = array();
+	$venue_ids = ( new \ExtraChillEvents\Core\VenueMembershipRepository() )->list_active_venue_ids_for_user( $user_id );
+	foreach ( is_wp_error( $venue_ids ) ? array() : (array) $venue_ids as $venue_id ) {
+		$owners[] = array( RsvpPassesTable::OWNER_VENUE, (int) $venue_id );
 	}
 	if ( class_exists( '\\ExtraChillEvents\\Core\\PromoterAuthorityRepository' ) ) {
 		$memberships = ( new \ExtraChillEvents\Core\PromoterAuthorityRepository() )->list_active_memberships_for_user( $user_id );
@@ -537,7 +530,7 @@ function extrachill_events_owner_list_verify_view( ?array $member, int $user_id,
  * @return bool Whether the email was queued.
  */
 function extrachill_events_send_owner_list_pass_email( array $owner, array $member ): bool {
-	if ( ! function_exists( 'ec_send_email_queued' ) || '' === (string) ( $member['email'] ?? '' ) ) {
+	if ( '' === (string) ( $member['email'] ?? '' ) ) {
 		return false;
 	}
 

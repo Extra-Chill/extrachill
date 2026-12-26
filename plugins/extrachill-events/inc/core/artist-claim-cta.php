@@ -212,10 +212,7 @@ function extrachill_events_artist_claim_destination( WP_Term $term, int $user_id
 	if ( $user_id > 0 ) {
 		return $return;
 	}
-	$login = home_url( user_trailingslashit( '/login' ) );
-	return function_exists( 'ec_users_login_url_with_redirect' )
-		? ec_users_login_url_with_redirect( $login, $return )
-		: wp_login_url( $return );
+	return ec_users_login_url_with_redirect( home_url( user_trailingslashit( '/login' ) ), $return );
 }
 
 /**

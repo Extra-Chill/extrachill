@@ -213,7 +213,7 @@ final class ManagedEventScope {
 	 * @return int[]|\WP_Error
 	 */
 	private function default_venue_ids( int $user_id ) {
-		if ( ! class_exists( VenueMembershipRepository::class ) || ! class_exists( '\\ExtraChill\\Users\\Teams\\TeamMembershipRepository' ) ) {
+		if ( ! class_exists( VenueMembershipRepository::class ) ) {
 			return array();
 		}
 
