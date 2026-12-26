@@ -400,9 +400,7 @@ function ec_users_enrich_notification( array $row ): array {
 		$actor = get_userdata( $actor_id );
 		if ( $actor ) {
 			$actor_display_name = $actor->display_name;
-			if ( function_exists( 'extrachill_get_user_community_profile_url' ) ) {
-				$actor_profile_link = (string) extrachill_get_user_community_profile_url( $actor_id );
-			}
+			$actor_profile_link = (string) extrachill_get_user_community_profile_url( $actor_id );
 		}
 	}
 

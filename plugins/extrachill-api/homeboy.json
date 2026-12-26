@@ -23,7 +23,8 @@
         "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,
         "wp_codebox_extra_plugins": [
-          { "source": "../extrachill-link-pages/tests/support/harness-topology", "slug": "ec-link-pages-harness-topology", "loadAs": "mu-plugin" }
+          { "source": "../extrachill-link-pages/tests/support/harness-topology", "slug": "ec-link-pages-harness-topology", "loadAs": "mu-plugin" },
+          { "source": "../extrachill-shop", "slug": "extrachill-shop", "pluginFile": "extrachill-shop/contract.php", "activate": false }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed"
       }

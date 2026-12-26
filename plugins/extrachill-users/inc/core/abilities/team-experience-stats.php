@@ -121,9 +121,6 @@ function extrachill_users_team_mcp_usage( $days ) {
 		'tool_calls_unknown' => 0,
 		'top_abilities'      => array(),
 	);
-	if ( ! function_exists( 'extrachill_get_analytics_events' ) ) {
-		return $usage;
-	}
 
 	$team_ids = array_fill_keys(
 		get_users(
@@ -273,18 +270,13 @@ function extrachill_users_count_team_members() {
  * Count analytics events of a type within a day window.
  *
  * Delegates to the existing extrachill-analytics counter (the canonical
- * read path) rather than reimplementing the query. Returns 0 when the
- * analytics reader is unavailable.
+ * read path) rather than reimplementing the query.
  *
  * @param string $event_type Event type identifier.
  * @param int    $days       Window in days. 0 for all time.
  * @return int
  */
 function extrachill_users_count_window_events( $event_type, $days ) {
-	if ( ! function_exists( 'extrachill_count_analytics_events' ) ) {
-		return 0;
-	}
-
 	$args = array( 'event_type' => $event_type );
 
 	if ( $days > 0 ) {

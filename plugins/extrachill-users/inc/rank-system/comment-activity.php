@@ -89,12 +89,7 @@ if ( function_exists( 'wp_cache_add_global_groups' ) ) {
  * @return int[] Blog IDs, in order.
  */
 function ec_users_get_comment_activity_blog_ids() {
-	$defaults = array();
-	if ( function_exists( 'ec_get_blog_id' ) ) {
-		foreach ( array( 'main', 'events' ) as $key ) {
-			$defaults[] = (int) ec_get_blog_id( $key );
-		}
-	}
+	$defaults = array( (int) ec_get_blog_id( 'main' ), (int) ec_get_blog_id( 'events' ) );
 
 	/**
 	 * Filter the sites whose approved comments count as network activity.
@@ -655,7 +650,7 @@ function ec_users_bust_comment_activity_caches( $comment ) {
 	$keys = array( 'user_points_' . $user_id, 'ec_contrib_calendar_' . $user_id );
 	ec_site_delete_transients( get_current_blog_id(), $keys );
 
-	$community_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'community' ) : 0;
+	$community_blog_id = (int) ec_get_blog_id( 'community' );
 	if ( $community_blog_id > 0 && get_current_blog_id() !== $community_blog_id && get_site( $community_blog_id ) ) {
 		ec_site_delete_transients( $community_blog_id, $keys );
 	}

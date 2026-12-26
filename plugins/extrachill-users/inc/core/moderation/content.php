@@ -97,7 +97,7 @@ function extrachill_users_get_owned_artist_platform_objects( int $user_id ): arr
 		);
 	}
 
-	$link_page_type = function_exists( 'ec_link_page_post_type' ) ? ec_link_page_post_type() : 'ec_link_page';
+	$link_page_type = ec_link_page_post_type();
 
 	$collect_link_pages = static function ( $storage_blog_id ) use ( $owned_artist_ids, $link_page_type ) {
 		$found = array();
@@ -120,18 +120,9 @@ function extrachill_users_get_owned_artist_platform_objects( int $user_id ): arr
 	// Link pages are queried through the canonical storage helper so
 	// moderation finds them on the dedicated Link Pages site instead of
 	// silently assuming the artist blog.
-	if ( function_exists( 'ec_with_link_page_storage_blog' ) ) {
-		$link_page_objects = ec_with_link_page_storage_blog( $collect_link_pages );
-		if ( is_array( $link_page_objects ) ) {
-			$objects = array_merge( $objects, $link_page_objects );
-		}
-	} else {
-		switch_to_blog( $artist_blog_id );
-		try {
-			$objects = array_merge( $objects, $collect_link_pages( $artist_blog_id ) );
-		} finally {
-			restore_current_blog();
-		}
+	$link_page_objects = ec_with_link_page_storage_blog( $collect_link_pages );
+	if ( is_array( $link_page_objects ) ) {
+		$objects = array_merge( $objects, $link_page_objects );
 	}
 
 	return $objects;
@@ -142,19 +133,10 @@ function extrachill_users_get_owned_artist_platform_objects( int $user_id ): arr
  * direct posts-table write instead of wp_update_post() because their
  * registrations do not exist in the switch_to_blog() request context.
  *
- * Includes the Link Page post type (`ec_link_page`, or whatever
- * ec_link_page_post_type() resolves to).
- *
  * @return string[]
  */
 function extrachill_users_artist_platform_post_types(): array {
-	$post_types = array( 'artist_profile', 'ec_link_page' );
-
-	if ( function_exists( 'ec_link_page_post_type' ) ) {
-		$post_types[] = ec_link_page_post_type();
-	}
-
-	return array_values( array_unique( $post_types ) );
+	return array( 'artist_profile', ec_link_page_post_type() );
 }
 
 function extrachill_users_apply_spam_visibility_to_user_content( int $user_id ) {

@@ -64,7 +64,7 @@ function ec_get_manageable_shop_artist_sellers( $user_id ) {
  * @return string
  */
 function ec_get_artist_manage_url() {
-	return function_exists( 'ec_get_site_url' ) ? untrailingslashit( (string) ec_get_site_url( 'artist' ) ) . '/manage-artist' : '';
+	return untrailingslashit( (string) ec_get_site_url( 'artist' ) ) . '/manage-artist';
 }
 
 /**
@@ -77,7 +77,7 @@ function ec_get_artist_manage_url() {
  */
 function ec_get_manageable_shop_event_sellers( $user_id ) {
 	$user_id = (int) $user_id;
-	if ( $user_id < 1 || ! function_exists( 'ec_cross_site_rest_request' ) ) {
+	if ( $user_id < 1 ) {
 		return array();
 	}
 
@@ -162,7 +162,7 @@ function ec_user_has_shop_event_sellers( $user_id ) {
  * @return string Manager URL, or '' when the Shop site URL is unavailable.
  */
 function ec_get_shop_manager_url( $seller = null ) {
-	$shop_url = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'shop' ) : '';
+	$shop_url = (string) ec_get_site_url( 'shop' );
 	if ( '' === $shop_url ) {
 		return '';
 	}
@@ -215,7 +215,7 @@ function ec_shop_seller_ref( $seller ) {
 function ec_get_shop_storefront_url( $seller ) {
 	$ref      = ec_shop_seller_ref( $seller );
 	$slug     = is_array( $seller ) && isset( $seller['slug'] ) && is_string( $seller['slug'] ) ? sanitize_title( $seller['slug'] ) : '';
-	$shop_url = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'shop' ) : '';
+	$shop_url = (string) ec_get_site_url( 'shop' );
 	if ( null === $ref || '' === $slug || '' === $shop_url ) {
 		return '';
 	}
@@ -232,7 +232,7 @@ function ec_get_shop_storefront_url( $seller ) {
  */
 function ec_shop_seller_has_products( $seller ) {
 	$ref          = ec_shop_seller_ref( $seller );
-	$shop_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'shop' ) : 0;
+	$shop_blog_id = (int) ec_get_blog_id( 'shop' );
 	if ( null === $ref || $shop_blog_id < 1 ) {
 		return false;
 	}
@@ -243,9 +243,6 @@ function ec_shop_seller_has_products( $seller ) {
 		return 'yes' === $cached;
 	}
 
-	if ( ! function_exists( 'extrachill_shop_published_seller_product_count' ) ) {
-		return false;
-	}
 	$has = extrachill_shop_published_seller_product_count( $ref['type'], array( $ref['id'] ), true ) > 0;
 
 	set_site_transient( $key, $has ? 'yes' : 'no', 10 * MINUTE_IN_SECONDS );

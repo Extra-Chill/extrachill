@@ -155,7 +155,6 @@ function ec_users_cancel_action_scheduler_sweep( string $hook ): void {
  *
  * Pins ownership to the SMTP-configured mail site (main/community) so the
  * network-wide digest runs exactly once per tick from a mail-capable context.
- * Falls back to the main blog when the resolver is unavailable.
  *
  * @return bool
  */
@@ -165,11 +164,7 @@ function ec_notifications_email_is_owner_site() {
 		return false;
 	}
 
-	if ( function_exists( 'ec_mail_site_id' ) ) {
-		return (int) ec_mail_site_id() === $current;
-	}
-
-	return (int) ec_get_blog_id( 'main' ) === $current;
+	return (int) ec_mail_site_id() === $current;
 }
 
 // ─── Digest Run ──────────────────────────────────────────────────────────────

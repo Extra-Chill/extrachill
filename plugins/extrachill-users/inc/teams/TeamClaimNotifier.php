@@ -207,9 +207,6 @@ class TeamClaimNotifier {
 	 * @return bool Whether the email was queued.
 	 */
 	public function decided( array $claim, string $reason = '' ): bool {
-		if ( ! function_exists( 'ec_send_email_queued' ) ) {
-			return false;
-		}
 		$claimant = get_userdata( (int) $claim['claimant_user_id'] );
 		if ( ! $claimant instanceof \WP_User || ! is_email( (string) $claimant->user_email ) ) {
 			return false;
@@ -333,9 +330,6 @@ class TeamClaimNotifier {
 
 	/** Queue one branded email, logging (never throwing) on failure. */
 	private function send( array $args ): bool { // phpcs:ignore Squiz.Commenting.FunctionComment.MissingParamTag -- Private send helper.
-		if ( ! function_exists( 'ec_send_email_queued' ) ) {
-			return false;
-		}
 		$args['template'] = self::TEMPLATE;
 		try {
 			$result = ec_send_email_queued( $args );

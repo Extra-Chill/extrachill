@@ -186,7 +186,7 @@ function extrachill_users_get_avatar_menu_items( $user_id ) {
 /** Offer analytics to members of published venue or promoter Link Pages too. */
 function extrachill_users_get_team_link_page_analytics_url( int $user_id ): string {
 	$blog_id = (int) ec_get_blog_id( 'events' );
-	if ( ! $blog_id || ! function_exists( 'ec_get_link_page_tool_url' ) || ! function_exists( 'ec_get_link_page_id_for_owner' ) ) {
+	if ( ! $blog_id ) {
 		return '';
 	}
 	$members = new \ExtraChill\Users\Teams\TeamMembershipRepository();

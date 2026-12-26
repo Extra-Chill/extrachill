@@ -44,6 +44,12 @@
             "activate": false
           },
           {
+            "source": "../extrachill-link-pages",
+            "slug": "extrachill-link-pages",
+            "pluginFile": "extrachill-link-pages/extrachill-link-pages.php",
+            "activate": false
+          },
+          {
             "source": "../extrachill-search",
             "slug": "extrachill-search",
             "pluginFile": "extrachill-search/inc/core/term-suggestions.php",

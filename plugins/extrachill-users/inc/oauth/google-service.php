@@ -499,9 +499,7 @@ function ec_oauth_token_login_response( $user, array $tokens, array $flow ): arr
 			'email'        => $user->user_email,
 			'display_name' => $user->display_name,
 			'avatar_url'   => get_avatar_url( $user_id, array( 'size' => 96 ) ),
-			'profile_url'  => function_exists( 'extrachill_get_user_profile_url' )
-				? extrachill_get_user_profile_url( $user_id, $user->user_email )
-				: '',
+			'profile_url'  => extrachill_get_user_profile_url( $user_id, $user->user_email ),
 		),
 	);
 }

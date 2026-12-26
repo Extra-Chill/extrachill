@@ -31,6 +31,12 @@
         ],
         "wp_codebox_extra_plugins": [
           {
+            "source": "../extrachill-link-pages",
+            "slug": "extrachill-link-pages",
+            "pluginFile": "extrachill-link-pages/extrachill-link-pages.php",
+            "activate": false
+          },
+          {
             "source": "../extrachill-artist-platform",
             "slug": "extrachill-artist-platform",
             "pluginFile": "extrachill-artist-platform/contract.php",

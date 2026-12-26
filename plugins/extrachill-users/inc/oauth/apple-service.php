@@ -15,14 +15,9 @@ defined( 'ABSPATH' ) || exit;
  * @return array|WP_Error Verified identity or generic authentication error.
  */
 function ec_verify_apple_token( string $identity_token, string $raw_nonce ) {
-	$audiences = function_exists( 'ec_get_apple_audiences' )
-		? ec_get_apple_audiences()
-		: array_filter( array(
-			get_site_option( 'extrachill_apple_bundle_id', '' ),
-			get_site_option( 'extrachill_apple_client_id', '' ),
-		) );
+	$audiences = ec_get_apple_audiences();
 
-	if ( empty( $audiences ) || ( function_exists( 'ec_is_apple_oauth_configured' ) && ! ec_is_apple_oauth_configured() ) ) {
+	if ( empty( $audiences ) ) {
 		return new WP_Error( 'apple_not_configured', 'Apple Sign-In is not configured.', array( 'status' => 500 ) );
 	}
 

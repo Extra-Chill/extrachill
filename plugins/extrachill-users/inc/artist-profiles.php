@@ -93,8 +93,8 @@ function ec_can_create_artist_profiles( $user_id = null ) {
  * Resolve the Link Page bound to an artist profile, in any post status.
  *
  * The Link Pages runtime owner reference (`post:<artist_blog>:artist_profile:<id>`)
- * is the only artist/page binding. Returns 0 when the runtime is unavailable,
- * no page is bound, or the binding is ambiguous.
+ * is the only artist/page binding. Returns 0 when no page is bound or the
+ * binding is ambiguous.
  *
  * @param int $artist_id Artist profile ID on the Artist site.
  * @return int Link Page ID on the storage blog, or 0.
@@ -102,7 +102,7 @@ function ec_can_create_artist_profiles( $user_id = null ) {
 function ec_users_get_artist_link_page_id( $artist_id ) {
 	$artist_id      = absint( $artist_id );
 	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-	if ( ! $artist_id || ! $artist_blog_id || ! function_exists( 'ec_format_link_page_owner_reference' ) || ! function_exists( 'ec_get_link_page_id_for_owner' ) ) {
+	if ( ! $artist_id || ! $artist_blog_id ) {
 		return 0;
 	}
 
@@ -164,22 +164,8 @@ function ec_get_latest_artist_for_user( $user_id = null ) {
 	// Link pages are queried through the canonical storage helper so the
 	// lookup follows the storage blog (the dedicated Link Pages site)
 	// instead of assuming the artist blog.
-	if ( function_exists( 'ec_with_link_page_storage_blog' ) ) {
-		$result           = ec_with_link_page_storage_blog( $find_latest_artist_id );
-		$latest_artist_id = is_wp_error( $result ) ? 0 : (int) $result;
-	} else {
-		$artist_blog_id = ec_get_blog_id( 'artist' );
-		if ( ! $artist_blog_id ) {
-			return 0;
-		}
-
-		switch_to_blog( $artist_blog_id );
-		try {
-			$latest_artist_id = (int) $find_latest_artist_id();
-		} finally {
-			restore_current_blog();
-		}
-	}
+	$result           = ec_with_link_page_storage_blog( $find_latest_artist_id );
+	$latest_artist_id = is_wp_error( $result ) ? 0 : (int) $result;
 
 	// Fall back to first artist if no link pages are found.
 	return $latest_artist_id > 0 ? $latest_artist_id : reset( $user_artists );
@@ -188,7 +174,7 @@ function ec_get_latest_artist_for_user( $user_id = null ) {
 /** Pick the same published Link Page for both owner tools, from any site. */
 function ec_users_get_link_page_tool_url( $user_id, $tool ) {
 	$user_id = $user_id ? (int) $user_id : get_current_user_id();
-	if ( ! $user_id || ! function_exists( 'ec_get_link_page_tool_url' ) ) {
+	if ( ! $user_id ) {
 		return '';
 	}
 	$artist_ids = array_map( 'intval', ec_get_artists_for_user( $user_id ) );
@@ -342,20 +328,6 @@ function ec_get_link_page_count_for_user( $user_id = null ) {
 	// Link pages are queried through the canonical storage helper so the
 	// count follows the storage blog (the dedicated Link Pages site)
 	// instead of assuming the artist blog.
-	if ( function_exists( 'ec_with_link_page_storage_blog' ) ) {
-		$result = ec_with_link_page_storage_blog( $count_link_pages );
-		return is_wp_error( $result ) ? 0 : (int) $result;
-	}
-
-	$artist_blog_id = ec_get_blog_id( 'artist' );
-	if ( ! $artist_blog_id ) {
-		return 0;
-	}
-
-	switch_to_blog( $artist_blog_id );
-	try {
-		return (int) $count_link_pages();
-	} finally {
-		restore_current_blog();
-	}
+	$result = ec_with_link_page_storage_blog( $count_link_pages );
+	return is_wp_error( $result ) ? 0 : (int) $result;
 }
