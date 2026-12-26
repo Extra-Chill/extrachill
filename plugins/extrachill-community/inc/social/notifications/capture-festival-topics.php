@@ -88,10 +88,6 @@ add_action( 'set_object_terms', 'extrachill_community_notify_tagged_topic_subscr
  * @return void
  */
 function extrachill_community_notify_festival_topic_subscribers( $topic_id ) {
-	if ( ! function_exists( 'extrachill_users_entity_subscription_recipients' ) || ! function_exists( 'ec_users_notify_with_receipts' ) ) {
-		return;
-	}
-
 	$topic_id = (int) $topic_id;
 	if ( $topic_id <= 0 ) {
 		return;
@@ -169,10 +165,6 @@ add_action( 'bbp_new_topic', 'extrachill_community_notify_festival_topic_subscri
  * @return void
  */
 function extrachill_community_notify_artist_topic_subscribers( $topic_id ) {
-	if ( ! function_exists( 'extrachill_users_entity_subscription_recipients' ) || ! function_exists( 'ec_users_notify_with_receipts' ) ) {
-		return;
-	}
-
 	$topic_id = (int) $topic_id;
 	if ( $topic_id <= 0 ) {
 		return;

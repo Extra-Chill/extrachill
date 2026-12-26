@@ -54,7 +54,7 @@ function extrachill_community_reply_form_subscribed() {
 
 	$user_id = bbp_get_current_user_id();
 
-	return ( function_exists( 'ec_users_auto_subscribe_enabled' ) && ec_users_auto_subscribe_enabled( $user_id ) )
+	return ec_users_auto_subscribe_enabled( $user_id )
 		|| bbp_is_user_subscribed( $user_id, $topic_id );
 }
 
@@ -82,10 +82,6 @@ function extrachill_community_reply_form_subscribed() {
  * @param int   $reply_author   Reply author user ID.
  */
 function extrachill_capture_subscription_notifications( $reply_id, $topic_id, $forum_id, $anonymous_data, $reply_author ) {
-	if ( ! function_exists( 'ec_users_notify_with_receipts' ) ) {
-		return;
-	}
-
 	// Bail if bbPress subscriptions are disabled site-wide.
 	if ( ! function_exists( 'bbp_is_subscriptions_active' ) || ! bbp_is_subscriptions_active() ) {
 		return;
@@ -100,9 +96,8 @@ function extrachill_capture_subscription_notifications( $reply_id, $topic_id, $f
 	}
 
 	// Auto-subscribe the reply author when the preference is enabled, unless they
-	// made the choice on the reply form. Default is ON once extrachill-users
-	// ships the getter; before then the guard skips.
-	if ( ! extrachill_community_reply_subscription_offered() && function_exists( 'ec_users_auto_subscribe_enabled' ) && ec_users_auto_subscribe_enabled( $reply_author ) ) {
+	// made the choice on the reply form. Default is ON.
+	if ( ! extrachill_community_reply_subscription_offered() && ec_users_auto_subscribe_enabled( $reply_author ) ) {
 		bbp_add_user_subscription( $reply_author, $topic_id );
 	}
 

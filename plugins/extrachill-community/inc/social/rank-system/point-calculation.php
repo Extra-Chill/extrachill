@@ -142,12 +142,6 @@ add_action('extrachill_hourly_points_recalculation', 'extrachill_process_points_
  * Triggered hourly by WP Cron event 'extrachill_daily_points_recalculation'.
  */
 function extrachill_process_points_recalculation_queue() {
-	// The engine (extrachill_get_user_total_points) lives in extrachill-users.
-	// Guard so the queue no-ops gracefully if that plugin is not loaded.
-	if ( ! function_exists( 'extrachill_get_user_total_points' ) ) {
-		return;
-	}
-
 	$queue = get_option('extrachill_points_recalculation_queue', array());
 
 	foreach ( array_keys($queue) as $user_id ) {
@@ -199,16 +193,10 @@ function extrachill_display_user_points($user_id) {
 	$total_points = get_user_meta($user_id, 'extrachill_total_points', true);
 
 	// If total points is not set or empty, calculate and update it via the
-	// users-owned engine. Guard so the profile renders cleanly (returns 0) if
-	// the engine is not loaded — matches the function_exists() pattern used
-	// for ec_get_last_seen() / ec_get_rank_progress() in bbpress/user-details.php.
+	// users-owned engine.
 	if ( empty($total_points) ) {
-		if ( function_exists( 'extrachill_get_user_total_points' ) ) {
-			$total_points = extrachill_get_user_total_points($user_id);
-			update_user_meta($user_id, 'extrachill_total_points', $total_points);
-		} else {
-			$total_points = 0;
-		}
+		$total_points = extrachill_get_user_total_points($user_id);
+		update_user_meta($user_id, 'extrachill_total_points', $total_points);
 	}
 
 	return $total_points;

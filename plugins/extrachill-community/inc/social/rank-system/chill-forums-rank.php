@@ -5,13 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 function extrachill_determine_rank_by_points( $points ) {
-	if ( function_exists( 'ec_get_rank_for_points' ) ) {
-		return ec_get_rank_for_points( $points );
-	}
-
-	// extrachill-users is network-activated, so the canonical
-	// ec_get_rank_for_points() is always loaded and this is never reached.
-	return 'Dew';
+	return ec_get_rank_for_points( $points );
 }
 
 function extrachill_display_user_rank( $user_id ) {

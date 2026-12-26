@@ -33,10 +33,6 @@ function extrachill_render_badge( $icon_id, $class_name, $title ) {
  * @param int $user_id User ID.
  */
 function extrachill_render_user_badges( $user_id ) {
-	if ( ! function_exists( 'ec_get_user_badges' ) ) {
-		return;
-	}
-
 	$user_id = (int) $user_id;
 	if ( $user_id <= 0 ) {
 		return;

@@ -25,10 +25,6 @@ if ( ! defined('ABSPATH') ) {
  * @param int   $reply_author   Reply author ID (0 for topics)
  */
 function extrachill_capture_mention_notifications($post_id, $topic_id, $forum_id, $anonymous_data, $reply_author = 0) {
-	if ( ! function_exists( 'ec_users_notify_with_receipts' ) ) {
-		return;
-	}
-
 	// Get content based on context (topic or reply)
 	$content = ( 0 === $reply_author ) ? bbp_get_topic_content($post_id) : bbp_get_reply_content($post_id);
 
@@ -95,10 +91,6 @@ function extrachill_capture_mention_notifications($post_id, $topic_id, $forum_id
  */
 function extrachill_community_dedupe_reply_notification( $user_id, $actor_id, $topic_id ) {
 	global $wpdb;
-
-	if ( ! function_exists( 'extrachill_users_notifications_table_name' ) ) {
-		return;
-	}
 
 	$table = extrachill_users_notifications_table_name();
 
