@@ -76,10 +76,12 @@ export default async function EventsPage() {
               // "Sold Out" or "Cancelled"
               <p>{event.ticket.label}</p>
             )}
-            <script
-              type="application/ld+json"
-              dangerouslySetInnerHTML={{ __html: jsonLd(event.schema) }}
-            />
+            {event.schema && (
+              <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: jsonLd(event.schema) }}
+              />
+            )}
           </li>
         ))}
       </ul>
@@ -88,7 +90,7 @@ export default async function EventsPage() {
 }
 ```
 
-React escapes the visible text; the JSON-LD script uses `JSON.stringify` plus `<` escaping as `\u003c` so remote content cannot break out of the script tag. Do not put the API key or raw API response into a client component. The page renders each returned event once, including its complete `event.schema` object.
+React escapes the visible text; the JSON-LD script uses `JSON.stringify` plus `<` escaping as `\u003c` so remote content cannot break out of the script tag. Do not put the API key or raw API response into a client component. The page renders each returned event once and emits its complete `event.schema` object when that field is non-null.
 
 The example uses the current five-minute API TTL. If `cache_ttl` or `Cache-Control` changes, adjust your cache policy accordingly. For production, validate the response shape and HTTP(S) URLs, add monitoring without credentials, and consider a per-venue last-known-good server cache for outages. Do not cache a failed response as fresh data or mix keys in a shared public response cache.
 
@@ -98,7 +100,7 @@ The example uses the current five-minute API TTL. If `cache_ttl` or `Cache-Contr
 - Request a `limit` between 1 and 50; check HTTP status before decoding success data.
 - Respect `cache_ttl` and `Cache-Control: private, max-age=300`, isolating caches by key and arguments.
 - Render semantic event HTML on the server, including `<time datetime="…">`, in the venue's `timezone`. Escape text and attributes; treat all API data as untrusted.
-- Render each event's complete `schema` as its own `<script type="application/ld+json">` once per page. JSON-encode it and escape `<` as `\u003c`; do not interpolate raw strings into script markup.
+- When `schema` is non-null, render the complete object as its own `<script type="application/ld+json">` once per event. JSON-encode it and escape `<` as `\u003c`; do not interpolate raw strings into script markup.
 - Use `ticket.url` **as-is** for buy links, and `ticket.label` for their text. When the URL is null, show `ticket.label` as plain text: it reads `Sold Out` or `Cancelled`.
 - Distinguish a valid empty list from an outage; use a safe fallback or a last-known-good copy, without exposing keys or raw errors.
 - If adding booking, use only the optional booking iframe and configure the HTTPS origin allowlist as described in the [API reference](api.md). Events are never iframed.

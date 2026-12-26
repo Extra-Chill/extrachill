@@ -38,7 +38,7 @@ The **Preview** shows your form the way artists will see it. If anything needs f
 
 Artists can find your form on your Extra Chill venue page. You can also add it to your own website.
 
-1. Under **Put this booking form on your website**, enter **Your venue website address**. Add one website per line. The form will only work on the websites you list.
+1. Under **Put this booking form on your website**, enter **Your venue website address**. Use the main secure web address, such as **https://venue.example**. Add one website per line. The form will only work on the websites you list.
 2. Select **Save booking form**.
 3. Select **Copy website code**.
 4. Paste it into a page on your website, or send it to whoever runs your website.

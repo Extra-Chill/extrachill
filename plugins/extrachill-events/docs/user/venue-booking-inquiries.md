@@ -21,6 +21,8 @@ If the date is taken, the form tells you right away so you can pick another one.
 
 Your answers are saved as you type, but only in that browser tab and for up to 24 hours. If you close the tab before you send, you'll need to start over. If your connection drops while sending, your details stay on the page. Send again and the inquiry won't be created twice.
 
+If the form says **Security challenge unavailable. Please contact the venue directly.**, the form cannot be sent. Contact the venue directly instead.
+
 ## After You Send It
 
 You'll see an **Inquiry received** screen with your reference. A confirmation email should arrive within a few minutes, so check your spam folder if you don't see it.

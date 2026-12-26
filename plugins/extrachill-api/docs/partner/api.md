@@ -94,7 +94,7 @@ The example's `schema` is abbreviated; render the complete object returned by th
 | `excerpt` | plain-text string or null | Short event description; not HTML. |
 | `status` | string | Schema.org event status, such as `EventScheduled`. |
 | `ticket` | object | Ticket action described below. |
-| `schema` | object | Schema.org `MusicEvent` JSON-LD, including `@context: https://schema.org` and `@type: MusicEvent`. Emit the full object server-side. |
+| `schema` | object or null | Schema.org `MusicEvent` JSON-LD, including `@context: https://schema.org` and `@type: MusicEvent`, when available; it can be `null` if the event-schema data is unavailable. Emit the full object server-side when present. |
 
 ### Ticket fields
 
