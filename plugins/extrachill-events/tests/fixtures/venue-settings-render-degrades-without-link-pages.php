@@ -10,7 +10,8 @@
  * exact precondition — the Link Pages editor is available, but
  * `\ExtraChillEvents\Core\VenueLinkPages` is deliberately never loaded — and
  * asserts render.php degrades the Link Page tab to 'unavailable' instead of
- * fataling.
+ * fataling. It also reports how LinkPagesProvider answers when Link Pages is
+ * configured active but its code is not loaded.
  *
  * @package ExtraChillEvents\Tests
  */
@@ -46,6 +47,9 @@ namespace {
 		public $code;
 		public function __construct( string $code ) {
 			$this->code = $code;
+		}
+		public function get_error_code(): string {
+			return $this->code;
 		}
 	}
 	final class WP_Term {
@@ -129,9 +133,14 @@ namespace {
 	function apply_filters( $hook, $value ) {
 		unset( $hook );
 		return $value; }
-	function get_site_option( $name, $default = false ) {
+	function __( $text ): string {
+		return $text; }
+	function get_option( $name, $default = false ) {
 		unset( $name );
 		return $default; }
+	// Link Pages is network-active, but nothing here loads its code.
+	function get_site_option( $name, $default = false ) {
+		return 'active_sitewide_plugins' === $name ? array( 'extrachill-link-pages/extrachill-link-pages.php' => 1 ) : $default; }
 
 	// Load the real network blog-id contract (ec_get_site_url()). Homeboy
 	// exports EXTRACHILL_NETWORK_PATH when extrachill-network is a validation
@@ -161,6 +170,10 @@ namespace {
 
 	require_once dirname( __DIR__, 2 ) . '/inc/core/venue-settings.php';
 	require_once dirname( __DIR__, 2 ) . '/inc/core/docs-links.php';
+	require_once dirname( __DIR__, 2 ) . '/inc/Providers/LinkPagesProvider.php';
+
+	$runtime    = \ExtraChillEvents\Providers\LinkPagesProvider::validate_runtime();
+	$revocation = \ExtraChillEvents\Providers\LinkPagesProvider::promoter_authority_precommit( true, 1, 'organization_revoked' );
 
 	ob_start();
 	include dirname( __DIR__, 2 ) . '/blocks/venue-settings/render.php';
@@ -174,6 +187,8 @@ namespace {
 			'venue_count'      => count( $context['venues'] ?? array() ),
 			'ability_methods'  => $boot_data['abilityMethods'] ?? null,
 			'docs_urls'        => $boot_data['docs_urls'] ?? null,
+			'runtime_error'    => is_wp_error( $runtime ) ? $runtime->get_error_code() : '',
+			'revocation_error' => is_wp_error( $revocation ) ? $revocation->get_error_code() : '',
 		)
 	);
 }

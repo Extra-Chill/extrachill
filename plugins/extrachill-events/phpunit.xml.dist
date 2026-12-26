@@ -115,7 +115,6 @@
 			<file>tests/Unit/Core/VenueExpansionSystemTaskTest.php</file>
 			<file>tests/Unit/Core/GenreSyncTest.php</file>
 			<file>tests/EventActionDropdownWidthTest.php</file>
-			<file>tests/VenueLinkPagesRuntimeVersionContractTest.php</file>
 			<file>tests/VenueSettingsRenderLinkPagesDegradationTest.php</file>
 		</testsuite>
 	</testsuites>

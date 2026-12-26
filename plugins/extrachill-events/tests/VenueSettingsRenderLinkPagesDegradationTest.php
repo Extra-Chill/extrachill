@@ -12,8 +12,8 @@
 use PHPUnit\Framework\TestCase;
 
 final class VenueSettingsRenderLinkPagesDegradationTest extends TestCase {
-	/** A failed Link Pages provider must degrade the tab, never fatal the console. */
-	public function test_render_degrades_link_page_status_instead_of_fatalling(): void {
+	/** Run the page in a process where Link Pages is configured active but its code is absent. */
+	private function render(): array {
 		$output  = array();
 		$status  = 0;
 		$command = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/fixtures/venue-settings-render-degrades-without-link-pages.php' );
@@ -21,6 +21,19 @@ final class VenueSettingsRenderLinkPagesDegradationTest extends TestCase {
 		$this->assertSame( 0, $status, implode( "\n", $output ) );
 		$result = json_decode( implode( "\n", $output ), true );
 		$this->assertIsArray( $result );
+		return $result;
+	}
+
+	/** An active plugin whose code is not loaded is refused, and promoter authority cannot be revoked without it. */
+	public function test_runtime_that_is_not_loaded_fails_closed(): void {
+		$result = $this->render();
+		$this->assertSame( 'venue_link_pages_runtime_incomplete', $result['runtime_error'] );
+		$this->assertSame( 'promoter_link_page_runtime_unavailable', $result['revocation_error'] );
+	}
+
+	/** A failed Link Pages provider must degrade the tab, never fatal the console. */
+	public function test_render_degrades_link_page_status_instead_of_fatalling(): void {
+		$result = $this->render();
 
 		$this->assertSame( 1, $result['venue_count'] );
 		$this->assertSame( 'unavailable', $result['link_page_status'] );
