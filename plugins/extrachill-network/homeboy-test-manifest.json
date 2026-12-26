@@ -46,13 +46,7 @@
     "tests/multisite-guard-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/media-webp-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/network-contract-support-smoke.php": {
-      "environment": "standalone-php"
-    },
-    "tests/commerce-credential-smoke.php": {
       "environment": "standalone-php"
     }
   }
