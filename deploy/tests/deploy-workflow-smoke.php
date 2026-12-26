@@ -102,7 +102,7 @@ dws_assert(
 // #2465: production runs releases only. Unattended monorepo deploys pass no
 // --ref (Homeboy ships each component's latest <id>-vX.Y.Z release); building
 // from a commit is an explicit, loudly logged workflow_dispatch override.
-dws_assert( str_contains( $yaml, "if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'" ), 'only a successful Release run starts a deploy (#2465)' );
+dws_assert( str_contains( $yaml, "if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'\n" ), 'only a Release run that succeeded or failed starts a deploy (#2465, #3148)' );
 dws_assert( (bool) preg_match( '/^\s+unreleased_ref:\s*$/m', $yaml ) && ! preg_match( '/^\s+sha:\s*$/m', $yaml ), 'the monorepo ref input is the explicitly named unreleased_ref override (#2465)' );
 dws_assert( ! str_contains( $yaml, 'deploy extrachill-monorepo --ref' ), 'no monorepo command hardcodes --ref; only the override adds it (#2465)' );
 dws_assert( str_contains( $yaml, 'selector="--ref ${sha} "' ) && str_contains( $yaml, 'selector=""' ), 'release mode resolves and deploys without --ref (#2465)' );
