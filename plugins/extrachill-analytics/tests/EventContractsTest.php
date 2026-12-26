@@ -53,6 +53,7 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'attendance_intent_resumed', EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED );
 		$this->assertSame( 'attendance_login_prompted', EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED );
 		$this->assertSame( 'attendance_guest_prompted', EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED );
+		$this->assertSame( 'attendance_guest_step', EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_STEP );
 		$this->assertSame( 'attendance_guest_submitted', EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED );
 		$this->assertSame( 'attendance_guest_confirmed', EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED );
 		$this->assertSame( 'show_rating_prompted', EC_ANALYTICS_EVENT_SHOW_RATING_PROMPTED );
@@ -62,6 +63,7 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 			array(
 				EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED,
+				EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_STEP,
 				EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED,

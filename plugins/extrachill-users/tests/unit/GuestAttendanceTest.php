@@ -15,6 +15,7 @@ require_once dirname( __DIR__ ) . '/support/email-queue-double.php';
 foreach ( array(
 	'EC_ANALYTICS_EVENT_ATTENDANCE_MARKED'          => 'attendance_marked',
 	'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED'  => 'attendance_guest_prompted',
+	'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_STEP'      => 'attendance_guest_step',
 	'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED' => 'attendance_guest_submitted',
 	'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED' => 'attendance_guest_confirmed',
 ) as $ec_constant => $ec_value ) {
@@ -395,6 +396,77 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 
 		// No payload carries the email address.
 		$this->assertStringNotContainsString( 'funnel@example.com', wp_json_encode( $GLOBALS['ec_guest_attendance_events'] ) );
+	}
+
+	public function test_step_is_recorded_as_its_own_anonymous_event(): void {
+		$ability = wp_get_ability( 'extrachill/record-guest-attendance-prompt' );
+		foreach ( EC_USERS_GUEST_ATTENDANCE_STEPS as $step ) {
+			$this->assertSame(
+				array( 'status' => 'recorded' ),
+				$ability->execute(
+					array(
+						'event_id'          => $this->event_id,
+						'analytics_context' => 'ticket_click',
+						'step'              => $step,
+					)
+				)
+			);
+		}
+		$ability->execute(
+			array(
+				'event_id' => $this->event_id,
+				'step'     => 'viewed',
+			)
+		);
+
+		$events = $GLOBALS['ec_guest_attendance_events'];
+		$this->assertSame( array( EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_STEP ), array_values( array_unique( array_column( $events, 'event_type' ) ) ) );
+		$this->assertSame( array( 'viewed', 'started', 'failed', 'viewed' ), array_column( array_column( $events, 'event_data' ), 'step' ) );
+		$this->assertSame(
+			array(
+				'event_id' => $this->event_id,
+				'blog_id'  => $this->events_blog_id,
+				'timing'   => 'upcoming',
+				'context'  => 'ticket_click',
+				'step'     => 'viewed',
+			),
+			$events[0]['event_data']
+		);
+		$this->assertArrayNotHasKey( 'context', $events[3]['event_data'] );
+	}
+
+	public function test_unknown_step_is_rejected_and_records_nothing(): void {
+		$result = ec_users_record_guest_attendance_prompt( $this->event_id, 0, '', 'finished' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_step', $result->get_error_code() );
+
+		$this->assertWPError(
+			wp_get_ability( 'extrachill/record-guest-attendance-prompt' )->execute(
+				array(
+					'event_id' => $this->event_id,
+					'step'     => 'finished',
+				)
+			)
+		);
+		$this->assertSame( array(), $GLOBALS['ec_guest_attendance_events'] );
+	}
+
+	public function test_omitted_step_still_records_only_the_prompt(): void {
+		wp_get_ability( 'extrachill/record-guest-attendance-prompt' )->execute( array( 'event_id' => $this->event_id ) );
+
+		$this->assertSame(
+			array(
+				array(
+					'event_type' => EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED,
+					'event_data' => array(
+						'event_id' => $this->event_id,
+						'blog_id'  => $this->events_blog_id,
+						'timing'   => 'upcoming',
+					),
+				),
+			),
+			$GLOBALS['ec_guest_attendance_events']
+		);
 	}
 
 	public function test_repeat_submit_is_throttled_and_already_confirmed_sends_nothing(): void {

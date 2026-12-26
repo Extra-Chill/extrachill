@@ -197,6 +197,45 @@ class GuestAttendanceRouteTest extends WP_UnitTestCase {
 		);
 	}
 
+	/** A known step reaches the ability; an unknown one is refused by the route. */
+	public function test_prompt_step_is_forwarded_and_closed() {
+		$this->ability_result = array( 'status' => 'recorded' );
+		$args                 = rest_get_server()->get_routes()['/extrachill/v1/events/(?P<id>\d+)/guest-attendance/prompt'][0]['args'];
+
+		foreach ( array( 'viewed', 'started', 'failed' ) as $step ) {
+			$request = new WP_REST_Request( 'POST', '/extrachill/v1/events/42/guest-attendance/prompt' );
+			$request->set_attributes( array( 'args' => $args ) );
+			$request->set_param( 'id', 42 );
+			$request->set_param( 'step', $step );
+
+			$this->assertTrue( $request->sanitize_params() );
+			extrachill_api_handle_guest_attendance_prompt( $request );
+		}
+		$this->assertSame(
+			array( 'viewed', 'started', 'failed' ),
+			array_column( $this->ability_inputs['extrachill/record-guest-attendance-prompt'], 'step' )
+		);
+
+		$request->set_param( 'step', 'finished' );
+		// Enum is enforced by core's default rest_parse_request_arg sanitizer.
+		$invalid = $request->sanitize_params();
+		$this->assertWPError( $invalid );
+		$this->assertArrayHasKey( 'step', $invalid->get_error_data()['params'] );
+	}
+
+	/** One client can open ten email steps a minute and send every event. */
+	public function test_prompt_default_budget_covers_every_step_event() {
+		$_SERVER['REMOTE_ADDR'] = '203.0.113.10';
+		add_filter( 'extrachill_rate_limit_store', array( $this, 'use_test_rate_limit_store' ) );
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/events/42/guest-attendance/prompt' );
+
+		for ( $sent = 0; $sent < 40; $sent++ ) {
+			$this->assertTrue( extrachill_api_guest_attendance_prompt_permission( $request ) );
+		}
+		$this->assertWPError( extrachill_api_guest_attendance_prompt_permission( $request ) );
+		remove_filter( 'extrachill_rate_limit_store', array( $this, 'use_test_rate_limit_store' ) );
+	}
+
 	/** A missing Turnstile token is refused before the ability runs. */
 	public function test_permission_requires_turnstile() {
 		if ( defined( 'WP_ENVIRONMENT_TYPE' ) && 'local' === WP_ENVIRONMENT_TYPE ) {

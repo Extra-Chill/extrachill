@@ -114,6 +114,11 @@ describe( 'Logged-out attendance email step', () => {
 		} );
 	}
 
+	const submitted = () =>
+		apiFetch.mock.calls.find(
+			( [ { url } ] ) => url === guest.endpoint
+		)[ 0 ];
+
 	test( 'opens the inline email step instead of the login wall and records the prompt once', async () => {
 		await openStep();
 
@@ -178,7 +183,8 @@ describe( 'Logged-out attendance email step', () => {
 				email
 			);
 			expect( email.value ).toBe( 'guest@example.com' );
-			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+			// The prompt, then one `started` step.
+			expect( apiFetch ).toHaveBeenCalledTimes( 2 );
 
 			await act( async () => {
 				container
@@ -212,7 +218,7 @@ describe( 'Logged-out attendance email step', () => {
 			expect( container.textContent ).not.toContain(
 				'Got your tickets?'
 			);
-			expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+			expect( apiFetch ).toHaveBeenCalledTimes( 3 );
 		} finally {
 			ticket.remove();
 		}
@@ -239,8 +245,7 @@ describe( 'Logged-out attendance email step', () => {
 			await Promise.resolve();
 		} );
 
-		const submit = apiFetch.mock.calls[ 1 ][ 0 ];
-		expect( submit.url ).toBe( guest.endpoint );
+		const submit = submitted();
 		expect( submit.data ).toEqual( {
 			email: 'guest@example.com',
 			digest_opt_in: false,
@@ -268,9 +273,7 @@ describe( 'Logged-out attendance email step', () => {
 					new Event( 'submit', { bubbles: true, cancelable: true } )
 				);
 		} );
-		expect( apiFetch.mock.calls[ 1 ][ 0 ].data.email ).toBe(
-			'guest@gmail.com'
-		);
+		expect( submitted().data.email ).toBe( 'guest@gmail.com' );
 	} );
 
 	test( 'a ticked opt-in submits true', async () => {
@@ -292,7 +295,7 @@ describe( 'Logged-out attendance email step', () => {
 			await Promise.resolve();
 		} );
 
-		expect( apiFetch.mock.calls[ 1 ][ 0 ].data.digest_opt_in ).toBe( true );
+		expect( submitted().data.digest_opt_in ).toBe( true );
 	} );
 
 	test( 'no digest city means no opt-in checkbox', async () => {
@@ -331,5 +334,255 @@ describe( 'Logged-out attendance email step', () => {
 		expect( container.querySelector( '.notice-error' ).textContent ).toBe(
 			'Enter a valid email address.'
 		);
+	} );
+} );
+
+describe( 'Ticket click visibility and step tracking', () => {
+	let container;
+	let root;
+	let ticket;
+	let rect;
+	let observers;
+	let visibility;
+
+	beforeEach( () => {
+		global.IS_REACT_ACT_ENVIRONMENT = true;
+		useMarkAttendance.mockReturnValue( {
+			mark: jest.fn(),
+			isMarking: false,
+			error: null,
+		} );
+		apiFetch.mockResolvedValue( { status: 'recorded' } );
+
+		// The phone screen from the report: 664px tall, form at 812-1017.
+		window.innerHeight = 664;
+		rect = { top: 812, bottom: 1017, height: 205 };
+		window.scrollBy = jest.fn();
+		jest.spyOn(
+			window.HTMLElement.prototype,
+			'getBoundingClientRect'
+		).mockImplementation( () => rect );
+
+		visibility = 'visible';
+		jest.spyOn( document, 'visibilityState', 'get' ).mockImplementation(
+			() => visibility
+		);
+		observers = [];
+		window.IntersectionObserver = class {
+			constructor( callback ) {
+				this.callback = callback;
+				this.observe = jest.fn();
+				this.disconnect = jest.fn();
+				observers.push( this );
+			}
+		};
+
+		ticket = document.createElement( 'a' );
+		ticket.className = 'ticket-button';
+		container = document.createElement( 'div' );
+		document.body.append( ticket, container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => root.unmount() );
+		ticket.remove();
+		container.remove();
+		delete window.IntersectionObserver;
+		delete window.matchMedia;
+		delete window.scrollBy;
+		jest.restoreAllMocks();
+		jest.resetAllMocks();
+	} );
+
+	const render = ( overrides ) =>
+		act( async () =>
+			root.render(
+				<AttendanceButton
+					{ ...props }
+					timing="upcoming"
+					{ ...overrides }
+				/>
+			)
+		);
+	const clickTicket = async () => {
+		const click = new MouseEvent( 'click', {
+			bubbles: true,
+			cancelable: true,
+		} );
+		await act( async () => ticket.dispatchEvent( click ) );
+		return click;
+	};
+	const clickGoing = () =>
+		act( async () => container.querySelector( 'button' ).click() );
+	const seeEmail = ( intersectionRatio ) =>
+		act( async () =>
+			observers[ observers.length - 1 ].callback( [
+				{ intersectionRatio },
+			] )
+		);
+	const setVisibility = ( state ) =>
+		act( async () => {
+			visibility = state;
+			document.dispatchEvent( new Event( 'visibilitychange' ) );
+		} );
+	const type = ( value ) =>
+		act( async () =>
+			typeInto( container.querySelector( 'input[type="email"]' ), value )
+		);
+	const submit = () =>
+		act( async () =>
+			container
+				.querySelector( 'form' )
+				.dispatchEvent(
+					new Event( 'submit', { bubbles: true, cancelable: true } )
+				)
+		);
+	const steps = () =>
+		apiFetch.mock.calls
+			.map( ( [ request ] ) => request )
+			.filter( ( { data } ) => data.step );
+
+	test.each( [
+		[ 'guest email step', false ],
+		[ 'member offer', true ],
+	] )(
+		'scrolls an off-screen %s into view without touching focus or the link',
+		async ( _name, isLoggedIn ) => {
+			await render( { isLoggedIn } );
+			ticket.tabIndex = 0;
+			ticket.focus();
+
+			const click = await clickTicket();
+
+			expect( click.defaultPrevented ).toBe( false );
+			expect( document.activeElement ).toBe( ticket );
+			expect( window.scrollBy ).toHaveBeenCalledTimes( 1 );
+			expect( window.scrollBy ).toHaveBeenCalledWith( {
+				top: 582.5,
+				behavior: 'smooth',
+			} );
+		}
+	);
+
+	test( 'does not scroll when the step is already fully visible', async () => {
+		rect = { top: 300, bottom: 505, height: 205 };
+		await render();
+		await clickTicket();
+		expect( window.scrollBy ).not.toHaveBeenCalled();
+	} );
+
+	test( 'does not scroll when Going opens the step', async () => {
+		await render();
+		await clickGoing();
+		expect( window.scrollBy ).not.toHaveBeenCalled();
+	} );
+
+	test( 'does not animate under prefers-reduced-motion', async () => {
+		window.matchMedia = jest.fn( () => ( { matches: true } ) );
+		await render();
+		await clickTicket();
+		expect( window.scrollBy.mock.calls[ 0 ][ 0 ].behavior ).toBe(
+			'instant'
+		);
+	} );
+
+	test( 'finishes the scroll when the ticket tab hides the page', async () => {
+		await render();
+		await clickTicket();
+		await setVisibility( 'hidden' );
+		expect( window.scrollBy ).toHaveBeenCalledTimes( 2 );
+		expect( window.scrollBy ).toHaveBeenLastCalledWith( {
+			top: 582.5,
+			behavior: 'instant',
+		} );
+	} );
+
+	test( 'sends each step once with the ticket context and no email data', async () => {
+		await render();
+		await clickTicket();
+		await seeEmail( 0.4 );
+		expect( steps() ).toEqual( [] );
+
+		await seeEmail( 0.5 );
+		await seeEmail( 1 );
+		await type( 'a' );
+		await type( 'guest@example.com' );
+		apiFetch.mockImplementation( ( { url } ) =>
+			url === guest.endpoint
+				? Promise.reject( new Error( 'Nope.' ) )
+				: Promise.resolve()
+		);
+		await submit();
+		await submit();
+
+		expect( steps() ).toEqual(
+			[ 'viewed', 'started', 'failed' ].map( ( step ) => ( {
+				url: guest.promptEndpoint,
+				method: 'POST',
+				data: { blog_id: 7, analytics_context: 'ticket_click', step },
+			} ) )
+		);
+	} );
+
+	test( 'reopening the step does not repeat steps, and Going keeps its own context', async () => {
+		await render( { analyticsContext: 'partner_rsvp' } );
+		await clickGoing();
+		await seeEmail( 1 );
+		await clickGoing();
+		await clickGoing();
+		await seeEmail( 1 );
+		expect( steps().map( ( { data } ) => data ) ).toEqual( [
+			{ blog_id: 7, analytics_context: 'partner_rsvp', step: 'viewed' },
+		] );
+	} );
+
+	test( 'holds viewed until the tab is visible', async () => {
+		await render();
+		await clickTicket();
+		await setVisibility( 'hidden' );
+		await seeEmail( 1 );
+		expect( steps() ).toEqual( [] );
+
+		await setVisibility( 'visible' );
+		expect( steps().map( ( { data } ) => data.step ) ).toEqual( [
+			'viewed',
+		] );
+	} );
+
+	test.each( [
+		[ 'rejects', () => Promise.reject( new Error( 'offline' ) ) ],
+		[
+			'throws',
+			() => {
+				throw new Error( 'broken' );
+			},
+		],
+	] )(
+		'the form still submits when tracking %s',
+		async ( _name, failure ) => {
+			apiFetch.mockImplementation( ( { url } ) =>
+				url === guest.endpoint
+					? Promise.resolve( { status: 'check_inbox' } )
+					: failure()
+			);
+			await render();
+			await clickTicket();
+			await seeEmail( 1 );
+			await type( 'guest@example.com' );
+			expect( container.querySelector( '.notice-error' ) ).toBeNull();
+			await submit();
+			expect(
+				container.querySelector( '.notice-success' )
+			).not.toBeNull();
+		}
+	);
+
+	test( 'uses sized theme buttons', async () => {
+		await render();
+		await clickTicket();
+		const [ send, login ] = container.querySelectorAll( 'form button' );
+		expect( send.className ).toBe( 'button-primary button-medium' );
+		expect( login.className ).toBe( 'button-tertiary button-medium' );
 	} );
 } );

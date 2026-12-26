@@ -29,6 +29,7 @@ import dispatchAttendanceChanged from './dispatchAttendanceChanged';
 import dispatchLoginPrompted from './dispatchLoginPrompted';
 import GuestAttendanceForm from './GuestAttendanceForm';
 import recordGuestPrompt from './recordGuestPrompt';
+import revealPrompt from './revealPrompt';
 
 const TICKET_CONTEXT = 'ticket_click';
 
@@ -83,6 +84,9 @@ const AttendanceButton = ( {
 	const [ ticketOffer, setTicketOffer ] = useState( false );
 	const ticketOffered = useRef( false );
 	const promptRecorded = useRef( false );
+	const promptRef = useRef( null );
+	const revealed = useRef( false );
+	const recordedSteps = useRef( new Set() );
 	const guestEndpoint = guest?.endpoint;
 	const promptEndpoint = guest?.promptEndpoint;
 
@@ -135,6 +139,41 @@ const AttendanceButton = ( {
 		promptEndpoint,
 		timing,
 	] );
+
+	const guestTicketOffer = guestOrigin === TICKET_CONTEXT;
+	const memberTicketOffer = ticketOffer && ! marked;
+	const ticketOfferOpen = guestTicketOffer || memberTicketOffer;
+
+	// A ticket click leaves the visitor looking at the ticket button, with the
+	// offer often below the screen. Show it once; a failed mark that reopens
+	// the member offer must not scroll again.
+	useEffect( () => {
+		if ( ! ticketOfferOpen || revealed.current ) {
+			return;
+		}
+		revealed.current = true;
+		return revealPrompt( promptRef.current );
+	}, [ ticketOfferOpen ] );
+
+	const guestContext = guestTicketOffer ? TICKET_CONTEXT : analyticsContext;
+
+	// Like the prompt event, each step counts once per page load for each way
+	// the email step was opened (button or ticket click).
+	const recordStep = useCallback(
+		( step ) => {
+			const key = `${ guestOrigin }:${ step }`;
+			if ( recordedSteps.current.has( key ) ) {
+				return;
+			}
+			recordedSteps.current.add( key );
+			recordGuestPrompt( promptEndpoint, {
+				blogId,
+				analyticsContext: guestContext,
+				step,
+			} );
+		},
+		[ blogId, guestContext, guestOrigin, promptEndpoint ]
+	);
 
 	useEffect( () => {
 		if ( focusOnMount ) {
@@ -300,8 +339,6 @@ const AttendanceButton = ( {
 			} );
 	};
 
-	const memberTicketOffer = ticketOffer && ! marked;
-	const guestTicketOffer = guestOrigin === TICKET_CONTEXT;
 	const ticketMessage =
 		timing === 'ongoing'
 			? __(
@@ -354,8 +391,8 @@ const AttendanceButton = ( {
 				</span>
 			) }
 			{ ( memberTicketOffer || guestOrigin ) && (
-				<div className="ec-attendance__prompt">
-					{ ( memberTicketOffer || guestTicketOffer ) && (
+				<div ref={ promptRef } className="ec-attendance__prompt">
+					{ ticketOfferOpen && (
 						<p
 							id={ `ec-attendance-ticket-${ eventId }` }
 							className="notice notice-info"
@@ -371,11 +408,7 @@ const AttendanceButton = ( {
 							endpoint={ guestEndpoint }
 							turnstileHtml={ guest.turnstileHtml || '' }
 							digestCity={ guest.digestCity || '' }
-							analyticsContext={
-								guestTicketOffer
-									? TICKET_CONTEXT
-									: analyticsContext
-							}
+							analyticsContext={ guestContext }
 							autoFocusEmail={ ! guestTicketOffer }
 							label={
 								guestTicketOffer
@@ -391,6 +424,7 @@ const AttendanceButton = ( {
 									: undefined
 							}
 							onLogin={ showLoginGate }
+							onStep={ recordStep }
 						/>
 					) }
 				</div>

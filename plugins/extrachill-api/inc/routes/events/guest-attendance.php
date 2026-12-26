@@ -10,8 +10,9 @@
  *   account or had already confirmed.
  *
  * POST /extrachill/v1/events/{id}/guest-attendance/prompt
- *   Records that a logged-out visitor opened the inline email step. Adapter
- *   for extrachill/record-guest-attendance-prompt. Anonymous (event only),
+ *   Records that a logged-out visitor opened the inline email step, or the
+ *   optional `step` they then reached in it. Adapter for
+ *   extrachill/record-guest-attendance-prompt. Anonymous (event only),
  *   behind the public-write rate limit. No Turnstile: the widget has not run
  *   yet when the step opens.
  *
@@ -27,6 +28,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // Keep in sync with the owner abilities' attendance analytics contexts.
 const EXTRACHILL_API_GUEST_ATTENDANCE_CONTEXTS = array( 'partner_rsvp', 'ticket_click' );
+
+// Keep in sync with EC_USERS_GUEST_ATTENDANCE_STEPS in extrachill-users.
+const EXTRACHILL_API_GUEST_ATTENDANCE_STEPS = array( 'viewed', 'started', 'failed' );
 
 add_action( 'extrachill_api_register_routes', 'extrachill_api_register_guest_attendance_routes' );
 
@@ -81,7 +85,12 @@ function extrachill_api_register_guest_attendance_routes() {
 			'methods'             => WP_REST_Server::CREATABLE,
 			'callback'            => 'extrachill_api_handle_guest_attendance_prompt',
 			'permission_callback' => 'extrachill_api_guest_attendance_prompt_permission',
-			'args'                => $event_args,
+			'args'                => $event_args + array(
+				'step' => array(
+					'type' => 'string',
+					'enum' => EXTRACHILL_API_GUEST_ATTENDANCE_STEPS,
+				),
+			),
 		)
 	);
 }
@@ -108,7 +117,7 @@ function extrachill_api_guest_attendance_permission( WP_REST_Request $request ) 
 }
 
 /**
- * Public-write budget for the anonymous prompt event.
+ * Public-write budget for the anonymous prompt and step events.
  *
  * @param WP_REST_Request $request REST request.
  * @return true|WP_Error
@@ -117,9 +126,11 @@ function extrachill_api_guest_attendance_prompt_permission( WP_REST_Request $req
 	/**
 	 * Filters the guest attendance prompt events allowed per client per minute.
 	 *
-	 * @param int $limit Default 10.
+	 * One opened email step sends up to four: the prompt and three steps.
+	 *
+	 * @param int $limit Default 40, room for 10 opened steps.
 	 */
-	$limit = (int) apply_filters( 'extrachill_api_guest_attendance_prompt_rate_limit', 10 );
+	$limit = (int) apply_filters( 'extrachill_api_guest_attendance_prompt_rate_limit', 40 );
 	return extrachill_api_check_public_write_rate_limit( $request, 'guest-attendance-prompt', $limit );
 }
 
@@ -198,7 +209,14 @@ function extrachill_api_handle_guest_attendance_prompt( WP_REST_Request $request
 		return new WP_Error( 'ability_not_found', __( 'Attendance analytics are unavailable.', 'extrachill-api' ), array( 'status' => 503 ) );
 	}
 
-	$result = $ability->execute( extrachill_api_guest_attendance_event_input( $request ) );
+	$input = extrachill_api_guest_attendance_event_input( $request );
+	// Never drop an unknown step here: without one, the ability records a prompt.
+	$step = $request->get_param( 'step' );
+	if ( null !== $step ) {
+		$input['step'] = $step;
+	}
+
+	$result = $ability->execute( $input );
 	if ( is_wp_error( $result ) ) {
 		return $result;
 	}

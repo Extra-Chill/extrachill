@@ -6,7 +6,8 @@
  *   mark is recorded as pending confirmation; see
  *   inc/concert-tracking/guest-attendance.php.
  * - `extrachill/record-guest-attendance-prompt`: record that a logged-out
- *   visitor opened the inline email step (anonymous funnel event).
+ *   visitor opened the inline email step, or reached a `step` in it
+ *   (anonymous funnel events).
  *
  * Both are hidden from the generic Abilities REST runner. The public write
  * boundary (Turnstile, per-client rate limits) is the dedicated
@@ -96,11 +97,17 @@ function extrachill_users_register_guest_attendance_abilities() {
 		'extrachill/record-guest-attendance-prompt',
 		array(
 			'label'               => __( 'Record Guest Attendance Prompt', 'extrachill-users' ),
-			'description'         => __( 'Record that a logged-out visitor opened the inline email step on an attendance button. Anonymous: carries only the event.', 'extrachill-users' ),
+			'description'         => __( 'Record that a logged-out visitor opened the inline email step on an attendance button, or the step they then reached in it. Anonymous: carries only the event.', 'extrachill-users' ),
 			'category'            => 'extrachill-users',
 			'input_schema'        => array(
 				'type'                 => 'object',
-				'properties'           => $event_properties,
+				'properties'           => $event_properties + array(
+					'step' => array(
+						'type'        => 'string',
+						'enum'        => EC_USERS_GUEST_ATTENDANCE_STEPS,
+						'description' => __( 'Step reached in the open email step. Omit to record that it opened.', 'extrachill-users' ),
+					),
+				),
 				'required'             => array( 'event_id' ),
 				'additionalProperties' => false,
 			),
@@ -156,6 +163,7 @@ function extrachill_users_ability_record_guest_attendance_prompt( array $input )
 	return ec_users_record_guest_attendance_prompt(
 		(int) ( $input['event_id'] ?? 0 ),
 		(int) ( $input['blog_id'] ?? 0 ),
-		(string) ( $input['analytics_context'] ?? '' )
+		(string) ( $input['analytics_context'] ?? '' ),
+		(string) ( $input['step'] ?? '' )
 	);
 }
