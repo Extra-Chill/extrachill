@@ -10,7 +10,7 @@ Some shows on the [Extra Chill Events Calendar](https://events.extrachill.com/) 
 4. Choose a **Quantity**. You can buy up to 10 tickets in one order.
 5. Enter your **Name** and **Email**. The name goes on your passes, and the passes go to that email. If you're told the name is too long, shorten it. The limit is about 100 letters, or fewer if the name has accents or isn't in English letters.
 6. Check the box to agree to the [Terms of Service](https://extrachill.com/terms-of-service/). You can't continue without it.
-7. Select **Buy tickets** again. Before you go to the secure payment page, review the ticket subtotal, **Service fee**, and total. The fee is $1 per ticket plus the card processing cost.
+7. Select **Buy tickets** again. Before you go to the secure payment page, review the ticket subtotal, **Service fee**, and total. The fee is $1 per ticket plus the card processing cost. The fee is grossed up so the venue or promoter gets the full ticket price. For one $20 ticket, the service fee is $1.94: you pay $21.94, and the seller gets $20.
 8. Pay on the secure payment page.
 
 ## Use a Code
