@@ -34,11 +34,6 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Cron hook fired on the tight (~5 min) cadence to evaluate the alarm.
- */
-const EXTRACHILL_ANALYTICS_FATAL_ALARM_HOOK = 'extrachill_analytics_fatal_alarm_check';
-
-/**
  * Site-option key holding per-signature alarm state (last-alerted bookkeeping).
  */
 const EXTRACHILL_ANALYTICS_FATAL_ALARM_STATE_OPTION = 'extrachill_analytics_fatal_alarm_state';
@@ -158,22 +153,6 @@ function extrachill_analytics_fatal_alarm_owned_by_current_site() {
 
 	return is_main_site();
 }
-
-/**
- * Retire the legacy hand-rolled WP-cron event from pre-0.24.0 installs.
- *
- * Before the SystemTask migration (issue #98) the alarm self-scheduled a
- * recurring `extrachill_analytics_fatal_alarm_check` WP-cron event. That event
- * is now owned by DM's RecurringScheduleRegistry under a different hook, so the
- * stale WP-cron event must be cleared or the evaluator would fire twice each
- * tick. Idempotent: a no-op once the legacy event is gone.
- */
-function extrachill_analytics_clear_legacy_fatal_alarm_cron() {
-	if ( wp_next_scheduled( EXTRACHILL_ANALYTICS_FATAL_ALARM_HOOK ) ) {
-		wp_clear_scheduled_hook( EXTRACHILL_ANALYTICS_FATAL_ALARM_HOOK );
-	}
-}
-add_action( 'init', 'extrachill_analytics_clear_legacy_fatal_alarm_cron', 99 );
 
 /**
  * Marker source stamped on this plugin's dispatch so the scoped permission
