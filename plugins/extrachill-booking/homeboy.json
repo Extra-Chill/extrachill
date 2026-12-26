@@ -11,6 +11,12 @@
         "wp_codebox_multisite": true,
         "wp_codebox_extra_plugins": [
           {
+            "source": "../extrachill-shop",
+            "slug": "extrachill-shop",
+            "pluginFile": "extrachill-shop/contract.php",
+            "activate": false
+          },
+          {
             "source": "../extrachill-cache",
             "slug": "extrachill-cache",
             "pluginFile": "extrachill-cache/inc/cache-store.php",
