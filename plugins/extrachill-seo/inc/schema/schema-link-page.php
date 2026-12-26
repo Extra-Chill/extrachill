@@ -31,6 +31,9 @@ function ec_seo_emit_link_page_schema( $graph ) {
 	}
 
 	$post = get_queried_object();
+	if ( ! $post instanceof \WP_Post ) {
+		return $graph;
+	}
 
 	// The runtime owner reference is the only Link Page/artist binding.
 	$owner          = ec_get_link_page_owner( $post->ID );

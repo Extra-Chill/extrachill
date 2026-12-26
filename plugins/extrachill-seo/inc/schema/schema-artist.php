@@ -49,7 +49,11 @@ function ec_seo_emit_artist_schema( $graph ) {
 		return $graph;
 	}
 
-		$post        = get_queried_object();
+	$post = get_queried_object();
+	if ( ! $post instanceof \WP_Post ) {
+		return $graph;
+	}
+
 		$artist_data = ec_get_artist_profile_data( $post->ID );
 
 	if ( empty( $artist_data ) ) {
@@ -107,8 +111,8 @@ function ec_seo_emit_artist_schema( $graph ) {
 			}
 		}
 
-		// Dedupe and add if we have any
-		$same_as = array_unique( array_filter( $same_as ) );
+		// Every URL above is non-empty; dedupe and add if we have any.
+		$same_as = array_unique( $same_as );
 		if ( ! empty( $same_as ) ) {
 			$music_group['sameAs'] = array_values( $same_as );
 		}

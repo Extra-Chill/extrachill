@@ -24,11 +24,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return \WP_Term|null Location term if exactly one exists.
  */
 function ec_seo_get_festival_single_location_term( $festival_term ) {
-	$post_types = get_taxonomy( 'festival' )->object_type;
+	$taxonomy = get_taxonomy( 'festival' );
+	if ( ! $taxonomy ) {
+		return null;
+	}
 
 	$post_ids = get_posts(
 		array(
-			'post_type'      => $post_types,
+			'post_type'      => $taxonomy->object_type,
 			'post_status'    => 'publish',
 			'fields'         => 'ids',
 			'posts_per_page' => 200, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- Bounded candidate window for resolving a festival's single location.
@@ -61,9 +64,6 @@ function ec_seo_get_festival_single_location_term( $festival_term ) {
 
 	$unique = array();
 	foreach ( $location_terms as $location_term ) {
-		if ( ! ( $location_term instanceof \WP_Term ) ) {
-			continue;
-		}
 		$unique[ (int) $location_term->term_id ] = $location_term;
 	}
 

@@ -29,7 +29,11 @@ function ec_seo_emit_article_schema( $graph ) {
 		return $graph;
 	}
 
-		$post          = get_queried_object();
+	$post = get_queried_object();
+	if ( ! $post instanceof \WP_Post ) {
+		return $graph;
+	}
+
 		$site_base_url = ec_seo_get_schema_site_base_url();
 		$org_base_url  = ec_seo_get_schema_organization_base_url();
 		$permalink     = get_permalink( $post->ID );
@@ -64,7 +68,7 @@ function ec_seo_emit_article_schema( $graph ) {
 		// Add featured image
 		if ( has_post_thumbnail( $post->ID ) ) {
 			$image_id = get_post_thumbnail_id( $post->ID );
-			$image    = wp_get_attachment_image_src( $image_id, 'full' );
+			$image    = $image_id ? wp_get_attachment_image_src( $image_id, 'full' ) : false;
 
 			if ( $image ) {
 				$article['image'] = array(
@@ -112,11 +116,11 @@ add_filter( 'extrachill_seo_schema_graph', __NAMESPACE__ . '\\ec_seo_emit_articl
 /**
  * Get author data for article schema
  *
- * @param WP_Post $post Post object
+ * @param \WP_Post $post Post object
  * @return array Author schema data
  */
 function ec_seo_get_article_author( $post ) {
-	$author_id   = $post->post_author;
+	$author_id   = (int) $post->post_author;
 	$author_name = get_the_author_meta( 'display_name', $author_id );
 	$author_url  = get_author_posts_url( $author_id );
 
