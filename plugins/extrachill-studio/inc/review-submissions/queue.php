@@ -37,12 +37,6 @@ defined( 'ABSPATH' ) || exit;
 const EC_STUDIO_REVIEW_QUEUE_CAP = 'edit_others_posts';
 
 /**
- * Retired hourly recovery hook. Editor alerts now come from extrachill-users'
- * review-notify observer on core's pending transition; the event is cleared.
- */
-const EC_STUDIO_LEGACY_REVIEW_NOTIFICATION_CRON = 'ec_studio_recover_review_notifications';
-
-/**
  * Check the current user's editorial capability in the main-site context.
  *
  * Multisite roles are site-specific, so Studio access does not imply main-site
@@ -74,11 +68,3 @@ function ec_studio_review_queue_user_can_review_main( int $main_blog_id ): bool 
 function ec_studio_review_queue_fetch_submissions( int $main_blog_id ): array {
 	return $main_blog_id > 0 ? ec_blog_pending_team_articles() : array();
 }
-
-/** Clear the retired hourly recovery event left scheduled by earlier versions. */
-function ec_studio_review_queue_clear_legacy_notification_cron(): void {
-	if ( wp_next_scheduled( EC_STUDIO_LEGACY_REVIEW_NOTIFICATION_CRON ) ) {
-		wp_clear_scheduled_hook( EC_STUDIO_LEGACY_REVIEW_NOTIFICATION_CRON );
-	}
-}
-add_action( 'init', 'ec_studio_review_queue_clear_legacy_notification_cron' );

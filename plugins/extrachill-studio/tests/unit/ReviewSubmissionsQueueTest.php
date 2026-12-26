@@ -45,10 +45,6 @@ class Test_Review_Submissions_Queue extends WP_UnitTestCase {
 		$this->assertFalse( defined( 'EC_STUDIO_REVIEW_QUEUE_SLUG' ) );
 	}
 
-	public function test_legacy_notification_cron_cleanup_is_still_hooked(): void {
-		$this->assertNotFalse( has_action( 'init', 'ec_studio_review_queue_clear_legacy_notification_cron' ) );
-	}
-
 	public function test_list_admits_invitees_pending_post_without_studio_marker(): void {
 		$main = (int) ec_get_blog_id( 'main' );
 		$this->assertGreaterThan( 0, $main );
