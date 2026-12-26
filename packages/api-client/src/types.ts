@@ -463,12 +463,6 @@ export interface ImageVoteCountResponse {
   votes: Record<string, number>;
 }
 
-export interface AiAdventureResponse {
-  text: string;
-  choices?: string[];
-  game_over?: boolean;
-}
-
 export interface TaxonomyCountsResponse {
   counts: Record<string, number>;
 }

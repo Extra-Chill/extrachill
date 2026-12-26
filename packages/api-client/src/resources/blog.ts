@@ -4,7 +4,6 @@ import type {
   RapperNameResponse,
   ImageVoteResponse,
   ImageVoteCountResponse,
-  AiAdventureResponse,
   TaxonomyCountsResponse,
 } from '../types';
 
@@ -23,10 +22,6 @@ export class BlogResource extends BaseResource {
 
   getVoteCounts(postId: number, instanceId: string): Promise<ImageVoteCountResponse> {
     return this.get(`extrachill/v1/blog/image-voting/vote-count/${postId}/${instanceId}`);
-  }
-
-  aiAdventure(data: { action?: string; conversation?: Array<{ role: string; content: string }> }): Promise<AiAdventureResponse> {
-    return this.post('extrachill/v1/blog/ai-adventure', data as Record<string, unknown>);
   }
 
   taxonomyCounts(): Promise<TaxonomyCountsResponse> {
