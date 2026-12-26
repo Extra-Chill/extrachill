@@ -241,6 +241,19 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $this->queued( 'events', 'ec_drain_owner_projections' ) );
 	}
 
+	public function test_only_a_cold_read_keeps_the_page_out_of_the_page_cache(): void {
+		$key = ec_owner_projection_key( 'wire-recent-activity', array( 'limit' => 4 ) );
+		$this->on_site( 'wire', static fn () => ec_build_owner_projection( 'wire-recent-activity', array( 'limit' => 4 ) ) );
+		// Constants outlive a test, so an earlier cold read may have set it already.
+		$before = defined( 'DONOTCACHEPAGE' );
+		$this->assertNotNull( ec_get_owner_projection( 'wire-recent-activity', array( 'limit' => 4 ) ) );
+		$this->assertSame( $before, defined( 'DONOTCACHEPAGE' ), 'A warm read leaves the page cacheable.' );
+
+		$this->on_site( 'wire', static fn () => delete_transient( $key ) );
+		$this->assertNull( ec_get_owner_projection( 'wire-recent-activity', array( 'limit' => 4 ) ) );
+		$this->assertTrue( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE );
+	}
+
 	public function test_a_sweep_is_capped_and_drained_in_batches(): void {
 		$this->read_events();
 		for ( $i = 0; $i < 260; $i++ ) {

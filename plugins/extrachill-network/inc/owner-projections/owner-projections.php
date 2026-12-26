@@ -277,8 +277,8 @@ function ec_read_owner_projection( string $site_key, string $key ) {
 /**
  * Read a projection for a consumer.
  *
- * A cold miss queues an owner-side refresh and returns null. Nothing here
- * makes an HTTP request.
+ * A cold miss queues an owner-side refresh, keeps the current page out of the
+ * page cache, and returns null. Nothing here makes an HTTP request.
  *
  * @param string $name  Projection name.
  * @param array  $input Consumer input.
@@ -298,6 +298,11 @@ function ec_get_owner_projection( $name, array $input ) {
 	$projection = ec_read_owner_projection( $definition['site_key'], ec_owner_projection_key( $name, $normalized ) );
 	if ( null === $projection ) {
 		ec_schedule_owner_projection_refresh( $name, $normalized );
+
+		// The page renders an empty panel now; storing it would keep it empty long after the build.
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Shared page-cache convention.
+		}
 	}
 
 	return $projection;
