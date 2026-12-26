@@ -52,7 +52,7 @@ trait NewsletterSiteFixtures {
 		}
 		self::$provisioned_blog_ids = array();
 		if ( self::$sendy_db ) {
-			self::$sendy_db->query( 'DROP TABLE IF EXISTS campaigns, links' );
+			self::$sendy_db->query( 'DROP TABLE IF EXISTS campaigns, links, lists, subscribers' );
 			self::$sendy_db->close();
 			self::$sendy_db = null;
 		}
@@ -91,8 +91,9 @@ trait NewsletterSiteFixtures {
 			unregister_post_type( 'newsletter' );
 		}
 		if ( self::$sendy_db ) {
-			self::$sendy_db->query( 'DELETE FROM campaigns' );
-			self::$sendy_db->query( 'DELETE FROM links' );
+			foreach ( array( 'campaigns', 'links', 'lists', 'subscribers' ) as $table ) {
+				self::$sendy_db->query( "DELETE FROM {$table}" );
+			}
 		}
 		wp_set_current_user( 0 );
 		parent::tear_down();
@@ -210,6 +211,13 @@ trait NewsletterSiteFixtures {
 				)'
 			);
 			self::$sendy_db->query( 'CREATE TABLE links (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, campaign_id INT, link VARCHAR(500), clicks LONGTEXT)' );
+			self::$sendy_db->query( 'CREATE TABLE lists (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100))' );
+			self::$sendy_db->query(
+				'CREATE TABLE subscribers (
+					id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, list INT, confirmed INT DEFAULT 0,
+					unsubscribed INT DEFAULT 0, bounced INT DEFAULT 0, complaint INT DEFAULT 0
+				)'
+			);
 			add_filter( 'query', array( $this, '_create_temporary_tables' ) );
 		}
 		$host = explode( ':', DB_HOST, 2 );
