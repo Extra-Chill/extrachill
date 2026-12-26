@@ -490,14 +490,6 @@ function ec_studio_transcription_callback_create_draft(
 	string $job_id,
 	array $stats
 ) {
-	if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-		return new \WP_Error(
-			'multisite_helper_missing',
-			__( 'extrachill-multisite is required for cross-site draft creation.', 'extrachill-studio' ),
-			array( 'status' => 500 )
-		);
-	}
-
 	$title = sprintf(
 		/* translators: %s: source recording filename */
 		__( 'Transcription: %s', 'extrachill-studio' ),
@@ -590,10 +582,6 @@ function ec_studio_transcription_callback_send_email(
 	string $transcript,
 	array $stats
 ): bool {
-	if ( ! function_exists( 'ec_send_email' ) ) {
-		return false;
-	}
-
 	$duration_sec = isset( $stats['duration'] ) ? (float) $stats['duration'] : 0;
 	$segments     = isset( $stats['segments'] ) ? (int) $stats['segments'] : 0;
 	$has_speakers = ! empty( $stats['speakers'] );
@@ -677,7 +665,10 @@ function ec_studio_transcription_callback_send_email(
 		$email_args['mail_site_id'] = $mail_site_id;
 	}
 
-	$result = ec_studio_transcription_send_mail( $email_args );
+	// The callback already verified the sweatpants token, and ec_send_email()
+	// sends as the system (extrachill-network#318), so no authorization
+	// wrapper is needed here.
+	$result = ec_send_email( $email_args );
 
 	$sent = ! empty( $result['success'] );
 
@@ -707,25 +698,4 @@ function ec_studio_transcription_callback_send_email(
 	}
 
 	return $sent;
-}
-
-/**
- * Send the transcription completion email through the platform mail layer.
- *
- * The callback has already verified the sweatpants token, and ec_send_email()
- * sends as the system (extrachill-network#318), so no authorization wrapper
- * is needed here.
- *
- * @param array $args Arguments forwarded to {@see ec_send_email()}.
- * @return array Result envelope from ec_send_email().
- */
-function ec_studio_transcription_send_mail( array $args ) {
-	if ( ! function_exists( 'ec_send_email' ) ) {
-		return array(
-			'success' => false,
-			'error'   => 'ec_send_email() is unavailable — extrachill-network mail layer not loaded.',
-		);
-	}
-
-	return ec_send_email( $args );
 }

@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
  * @return bool Whether review access is granted.
  */
 function ec_studio_can_review_submissions(): bool {
-	return function_exists( 'ec_can_review_submissions' ) && ec_can_review_submissions();
+	return ec_can_review_submissions();
 }
 
 /**

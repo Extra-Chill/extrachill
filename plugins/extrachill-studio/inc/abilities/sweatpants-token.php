@@ -152,7 +152,7 @@ function ec_studio_register_sweatpants_token_ability(): void {
 				'execute_callback'    => 'ec_studio_execute_sweatpants_token',
 				'permission_callback' => function () {
 					return current_user_can( 'manage_options' )
-						|| ( function_exists( 'ec_is_team_member' ) && \ec_is_team_member() );
+						|| \ec_is_team_member();
 				},
 				'meta'                => array( 'show_in_rest' => true ),
 			)
