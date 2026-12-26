@@ -47,11 +47,10 @@ function extrachill_community_user_is_blocked( $user_id ) {
 /**
  * Get IDs of all blocked users, for excluding from sitemaps and listings.
  *
- * Queries only users carrying a moderation record (current or legacy meta
- * key — both owned by extrachill-users) and confirms each through
- * extrachill_users_is_blocked(), so policy interpretation stays in one
- * place. The candidate set is tiny relative to the user base. Cached
- * per-request.
+ * Queries only users carrying a moderation record (meta key owned by
+ * extrachill-users) and confirms each through extrachill_users_is_blocked(),
+ * so policy interpretation stays in one place. The candidate set is tiny
+ * relative to the user base. Cached per-request.
  *
  * @return int[] Blocked user IDs.
  */
@@ -68,22 +67,14 @@ function extrachill_community_get_blocked_user_ids() {
 		return $blocked;
 	}
 
-	$moderation_key = extrachill_users_moderation_meta_key();
-	$legacy_key     = extrachill_users_legacy_ban_meta_key();
-
 	$candidates = get_users(
 		array(
 			'fields'     => 'ID',
 			'number'     => -1,
 			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Moderation records exist only for actioned accounts; the candidate set is small.
 			'meta_query' => array(
-				'relation' => 'OR',
 				array(
-					'key'     => $moderation_key,
-					'compare' => 'EXISTS',
-				),
-				array(
-					'key'     => $legacy_key,
+					'key'     => extrachill_users_moderation_meta_key(),
 					'compare' => 'EXISTS',
 				),
 			),

@@ -121,16 +121,15 @@ class ProfileVisibilityTest extends WP_UnitTestCase {
 	/** Blocked members leave the sitemap; reinstated ones and existing exclusions stay. */
 	public function test_sitemap_excludes_blocked_members(): void {
 		$banned     = $this->moderated_member( 'Banned' );
-		$legacy     = $this->member( 'Legacy' );
+		$suspended  = $this->moderated_member( 'Suspended', 'suspended' );
 		$reinstated = $this->moderated_member( 'Reinstated', 'active' );
-		update_user_meta( $legacy, extrachill_users_legacy_ban_meta_key(), array( 'banned' => true ) );
 
 		$args = apply_filters( 'wp_sitemaps_users_query_args', array( 'exclude' => array( 7 ) ) );
-		$this->assertEqualsCanonicalizing( array( 7, $banned, $legacy ), $args['exclude'] );
+		$this->assertEqualsCanonicalizing( array( 7, $banned, $suspended ), $args['exclude'] );
 		$this->assertNotContains( $reinstated, $args['exclude'] );
 
 		$queries = get_num_queries();
-		$this->assertEqualsCanonicalizing( array( $banned, $legacy ), extrachill_community_get_blocked_user_ids() );
+		$this->assertEqualsCanonicalizing( array( $banned, $suspended ), extrachill_community_get_blocked_user_ids() );
 		$this->assertSame( $queries, get_num_queries(), 'The blocked list is read once per request.' );
 	}
 
