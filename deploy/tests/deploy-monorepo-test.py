@@ -124,6 +124,21 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertFalse(Path(attachment["local_path"]).is_absolute())
             self.assertEqual(json.loads(manifest.read_text())["id"], attachment["id"])
 
+    def test_every_component_ignores_its_release_notes(self):
+        # #3207: Homeboy leaves these after publishing; untracked, they stop the next component's release.
+        listed = subprocess.run(["git", "ls-files", "-z", "--", "homeboy.json", "**/homeboy.json"],
+                                cwd=ROOT, check=True, capture_output=True, text=True).stdout
+        manifests = [Path(path) for path in listed.split("\0") if path]
+        self.assertTrue(manifests)
+        for manifest in manifests:
+            component = json.loads((ROOT / manifest).read_text())["id"]
+            notes = manifest.parent / "build" / f"{component}-v1.0.0-release-notes.md"
+            with self.subTest(component=component):
+                # A developer's global excludes must not hide a missing rule.
+                result = subprocess.run(["git", "-c", "core.excludesFile=/dev/null", "check-ignore", "-q", str(notes)],
+                                        cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, f"{notes} is not ignored {result.stderr}")
+
     def test_booking_deploys_before_events(self):
         # Homeboy deploys project attachments one at a time, in order. Booking
         # must arrive before Events relinquishes the code it took over.
