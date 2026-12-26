@@ -158,9 +158,8 @@ function extrachill_users_link_type_to_social_type( $type_key ) {
 /**
  * Normalize one profile link URL through the shared social links rules.
  *
- * Uses ec_sanitize_social_links() (extrachill-link-pages) when available:
- * https for schemeless input, http/https only. Falls back to esc_url_raw()
- * when the shared primitive is not loaded.
+ * Uses ec_sanitize_social_links() (extrachill-link-pages): https for
+ * schemeless input, http/https only.
  *
  * @param string $type_key Community type key.
  * @param mixed  $url      Raw URL.
@@ -170,9 +169,6 @@ function extrachill_users_normalize_link_url( $type_key, $url ) {
 	$url = trim( wp_unslash( (string) $url ) );
 	if ( '' === $url ) {
 		return '';
-	}
-	if ( ! function_exists( 'ec_sanitize_social_links' ) ) {
-		return esc_url_raw( $url );
 	}
 	$clean = ec_sanitize_social_links(
 		array(

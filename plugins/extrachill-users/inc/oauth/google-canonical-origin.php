@@ -116,16 +116,8 @@ function ec_users_is_valid_return_to_url( $url ) {
 		return false;
 	}
 
-	if ( function_exists( 'ec_get_allowed_redirect_hosts' ) ) {
-		$allowed_hosts = array_map( 'strtolower', ec_get_allowed_redirect_hosts() );
-		return in_array( $host, $allowed_hosts, true );
-	}
-
-	// Keep the helper usable when the network plugin is unavailable, such as
-	// isolated tests, while preserving the original Extra Chill-only policy.
-	return 'extrachill.com' === $host
-		|| str_ends_with( $host, '.extrachill.com' )
-		|| in_array( $host, array( 'extrachill.link', 'www.extrachill.link' ), true );
+	$allowed_hosts = array_map( 'strtolower', ec_get_allowed_redirect_hosts() );
+	return in_array( $host, $allowed_hosts, true );
 }
 
 /**

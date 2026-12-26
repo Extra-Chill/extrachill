@@ -106,9 +106,7 @@ function extrachill_users_ability_local_scene_members( array $input ): array|WP_
 	foreach ( $query->get_results() as $user ) {
 		$user_id     = (int) $user->ID;
 		$points      = (float) get_user_meta( $user_id, 'extrachill_total_points', true );
-		$profile_url = function_exists( 'extrachill_get_user_profile_url' )
-			? extrachill_get_user_profile_url( $user_id, $user->user_email )
-			: get_author_posts_url( $user_id );
+		$profile_url = extrachill_get_user_profile_url( $user_id, $user->user_email );
 
 		$members[] = array(
 			'user_id'      => $user_id,

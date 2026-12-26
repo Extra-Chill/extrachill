@@ -48,16 +48,11 @@ function extrachill_users_display_online_stats() {
 	}
 
 	// Online-now and total-members counts: read straight from the NetworkStats
-	// primitive (single source, single cache per metric). When the primitive
-	// is unavailable (e.g. multisite a version behind during deploy) or a
-	// metric cannot resolve, fall back to 0.
-	$online_users_count = 0;
-	$total_members      = 0;
-	if ( function_exists( 'ec_get_network_stats' ) ) {
-		$stats              = ec_get_network_stats( array( 'online_users', 'total_members' ) );
-		$online_users_count = (int) ( $stats['online_users']['value'] ?? 0 );
-		$total_members      = (int) ( $stats['total_members']['value'] ?? 0 );
-	}
+	// primitive (single source, single cache per metric). When a metric cannot
+	// resolve, fall back to 0.
+	$stats              = ec_get_network_stats( array( 'online_users', 'total_members' ) );
+	$online_users_count = (int) ( $stats['online_users']['value'] ?? 0 );
+	$total_members      = (int) ( $stats['total_members']['value'] ?? 0 );
 	?>
 	<div class="online-stats-card">
 		<div class="online-stat">

@@ -118,7 +118,7 @@ function extrachill_users_refresh_avatar_snapshot( $user_id ) {
 		return null;
 	}
 
-	$community_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'community' ) : 0;
+	$community_blog_id = (int) ec_get_blog_id( 'community' );
 	if ( $community_blog_id <= 0 ) {
 		return null;
 	}
@@ -173,7 +173,7 @@ function extrachill_users_clear_avatar_snapshots_for_attachment( $attachment_id 
  * @return bool
  */
 function extrachill_users_is_avatar_blog() {
-	$community_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'community' ) : 0;
+	$community_blog_id = (int) ec_get_blog_id( 'community' );
 	return $community_blog_id > 0 && (int) get_current_blog_id() === $community_blog_id;
 }
 
@@ -243,7 +243,7 @@ function extrachill_users_backfill_avatar_snapshots( $args = array() ) {
 		'dry_run'     => $dry_run,
 	);
 
-	$community_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'community' ) : 0;
+	$community_blog_id = (int) ec_get_blog_id( 'community' );
 	$offset            = 0;
 
 	while ( 0 === $limit || $report['scanned'] < $limit ) {

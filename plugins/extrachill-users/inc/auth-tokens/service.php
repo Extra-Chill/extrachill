@@ -84,9 +84,7 @@ function extrachill_users_token_user_payload( WP_User $user ): array {
 		'username'     => $user->user_login,
 		'display_name' => $user->display_name,
 		'avatar_url'   => get_avatar_url( $user->ID, array( 'size' => 96 ) ),
-		'profile_url'  => function_exists( 'extrachill_get_user_profile_url' )
-			? extrachill_get_user_profile_url( $user->ID, $user->user_email )
-			: '',
+		'profile_url'  => extrachill_get_user_profile_url( $user->ID, $user->user_email ),
 	);
 }
 

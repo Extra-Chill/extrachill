@@ -364,7 +364,7 @@ function ec_users_notification_push_actor_name( int $actor_id ): string {
  * @return int Blog ID, or 0 when it cannot be resolved.
  */
 function ec_users_notification_push_forum_blog_id(): int {
-	$blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'community' ) : 0;
+	$blog_id = (int) ec_get_blog_id( 'community' );
 
 	/**
 	 * Filter the blog that owns forum notification items.

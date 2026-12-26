@@ -179,33 +179,12 @@ function ec_users_register_team_role_network_wide() {
 /**
  * Resolve the list of blog IDs to operate on.
  *
- * Prefers ec_get_all_site_ids() (active sites only), falls back to
- * ec_get_blog_ids() (the static map), then WP core get_sites().
+ * Active sites only: archived, deleted and spam sites are excluded.
  *
  * @return int[]
  */
 function ec_users_get_network_site_ids() {
-	if ( function_exists( 'ec_get_all_site_ids' ) ) {
-		return array_map( 'intval', ec_get_all_site_ids() );
-	}
-
-	if ( function_exists( 'ec_get_blog_ids' ) ) {
-		return array_map( 'intval', array_values( ec_get_blog_ids() ) );
-	}
-
-	if ( ! is_multisite() ) {
-		return array( get_current_blog_id() );
-	}
-
-	return array_map(
-		'intval',
-		get_sites(
-			array(
-				'fields' => 'ids',
-				'number' => 0,
-			)
-		)
-	);
+	return array_map( 'intval', ec_get_all_site_ids() );
 }
 
 /**
