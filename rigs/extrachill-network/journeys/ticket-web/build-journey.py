@@ -237,6 +237,6 @@ step('stripe-after-cancel', SHOP, [nav(SHOP, '/'), observe('refunded', "return a
 journey = dict(schema='extrachill-network/journey/v1', id='ticket-web', title='Ticket Web',
                description='A seller reprices and cancels one show; a fan buys its last ticket and marks Going.',
                sites=HOSTS, persona=dict(id='extra-chill-users/chris-gardner', version='2.0.0', file='gardner.v2.json'),
-               runtimeEnv={'WP_AGENT_RUNTIME': '1'}, fixtureMuPlugins=['../ticket-night/loopback.php', '../ticket-night/stripe.php', 'browser.php'],
+               runtimeEnv={'WP_AGENT_RUNTIME': '1'}, fixtureMuPlugins=['../ticket-night/loopback.php', '../ticket-night/stripe.php', '../ticket-night/owner-projections.php', 'browser.php'],
                seed=dict(codeFile='seed.php', timeoutMs=120000), grade=dict(codeFile='grade.php', timeoutMs=120000), steps=steps)
 Path(__file__).with_name('journey.json').write_text(json.dumps(journey, indent=2) + '\n')
