@@ -4,7 +4,7 @@
  *
  * The extra_chill_team WP role is the source of truth for team
  * membership. No meta, no derivation. These tests verify the role
- * surface, the one-shot migration, and the main-site role check.
+ * surface, the grant helpers, and the main-site role check.
  */
 
 class Test_Team_Role extends WP_UnitTestCase {
@@ -261,86 +261,6 @@ class Test_Team_Role extends WP_UnitTestCase {
 	public function test_grant_team_role_zero_user_id_returns_empty(): void {
 		$this->assertSame( array(), ec_users_grant_team_role( 0 ) );
 		$this->assertSame( array(), ec_users_grant_team_role( -1 ) );
-	}
-
-	// -----------------------------------------------------------------
-	// One-shot migration
-	// -----------------------------------------------------------------
-
-	public function test_migration_grants_role_to_users_with_team_flag(): void {
-		ec_users_register_team_role();
-
-		$team_user_id     = self::factory()->user->create();
-		$non_team_user_id = self::factory()->user->create();
-		update_user_meta( $team_user_id, 'extrachill_team', '1' );
-
-		$summary = ec_users_migrate_team_meta_to_role();
-
-		$this->assertSame( 1, $summary['granted'] );
-		$this->assertSame( 1, $summary['meta_deleted'] );
-
-		$this->assertTrue( user_can( $team_user_id, 'access_studio' ) );
-		$this->assertFalse( user_can( $non_team_user_id, 'access_studio' ) );
-	}
-
-	public function test_migration_honors_manual_override_add(): void {
-		ec_users_register_team_role();
-
-		$user_id = self::factory()->user->create();
-		update_user_meta( $user_id, 'extrachill_team', '0' );
-		update_user_meta( $user_id, 'extrachill_team_manual_override', 'add' );
-
-		ec_users_migrate_team_meta_to_role();
-
-		$this->assertTrue(
-			user_can( $user_id, 'access_studio' ),
-			'manual_override=add must grant the role even when the flag is 0.'
-		);
-	}
-
-	public function test_migration_honors_manual_override_remove(): void {
-		ec_users_register_team_role();
-
-		$user_id = self::factory()->user->create();
-		update_user_meta( $user_id, 'extrachill_team', '1' );
-		update_user_meta( $user_id, 'extrachill_team_manual_override', 'remove' );
-
-		ec_users_migrate_team_meta_to_role();
-
-		$this->assertFalse(
-			user_can( $user_id, 'access_studio' ),
-			'manual_override=remove must NOT grant the role even when the flag is 1.'
-		);
-	}
-
-	public function test_migration_deletes_legacy_meta(): void {
-		ec_users_register_team_role();
-
-		$user_id = self::factory()->user->create();
-		update_user_meta( $user_id, 'extrachill_team', '1' );
-		update_user_meta( $user_id, 'extrachill_team_manual_override', 'add' );
-
-		ec_users_migrate_team_meta_to_role();
-
-		$this->assertSame( '', (string) get_user_meta( $user_id, 'extrachill_team', true ) );
-		$this->assertSame( '', (string) get_user_meta( $user_id, 'extrachill_team_manual_override', true ) );
-	}
-
-	public function test_migration_idempotent_on_second_run(): void {
-		ec_users_register_team_role();
-
-		$user_id = self::factory()->user->create();
-		update_user_meta( $user_id, 'extrachill_team', '1' );
-
-		$first  = ec_users_migrate_team_meta_to_role();
-		$second = ec_users_migrate_team_meta_to_role();
-
-		$this->assertSame( 1, $first['granted'] );
-		$this->assertSame( 0, $second['granted'], 'Second pass finds no meta to migrate.' );
-		$this->assertSame( 0, $second['meta_deleted'] );
-
-		// Role assignment from the first pass is preserved.
-		$this->assertTrue( user_can( $user_id, 'access_studio' ) );
 	}
 
 	// -----------------------------------------------------------------

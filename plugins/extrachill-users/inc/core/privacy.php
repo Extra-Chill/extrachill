@@ -48,8 +48,6 @@ function extrachill_users_privacy_meta_keys() {
 		'custom_avatar_id',
 		'ec_avatar_urls',
 		'extrachill_total_points',
-		'extrachill_team',
-		'extrachill_team_manual_override',
 		'extrachill_lifetime_membership',
 		'extrachill_user_moderation',
 		'extrachill_user_ban',
