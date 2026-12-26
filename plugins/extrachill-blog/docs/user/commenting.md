@@ -4,13 +4,13 @@ Have a take on an article? Leave a comment below the story to share it with othe
 
 ## Leave a comment
 
-1. Sign in to your Extra Chill account. If you are signed out, the article shows **Log in to leave a comment.** where the comment form would be.
+1. Sign in to your Extra Chill account. If you are signed out, the article shows a prompt to log in or register, along with **Log in to leave a comment.** Google sign-in is also available.
 2. Open the article and scroll below the story to the comment form.
 3. Write your comment and submit it.
 
 Comments from signed-in members appear right away, with no wait for review. To answer someone else, choose **Reply** under their comment.
 
-You can edit or delete your own comment using **Edit** or **Delete** beside it. Choose **Save** to keep an edit, or confirm that you want to move a comment to the trash.
+You can edit your own comment or move it to the trash using **Edit** or **Delete** beside it. Choose **Save** to keep an edit, or confirm that you want to move a comment to the trash. You can only change the comment text; you cannot permanently delete it.
 
 If an article says **Comments are closed.**, you can still read the comments already there, but you cannot add new ones.
 

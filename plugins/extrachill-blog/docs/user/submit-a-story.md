@@ -1,6 +1,6 @@
 # Can I write for Extra Chill?
 
-Our team writes everything on the blog, so we don't take story submissions. If you make music, post your news in the Community, where fans and our writers can see it.
+Our team writes the blog articles, so we don't take story submissions. If you make music, share your own news, releases, and shows in the Community, where fans and our writers can see it.
 
 ## Share your music news
 
