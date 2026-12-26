@@ -79,6 +79,34 @@ git archive "$(git merge-base HEAD origin/main)" plugins themes | tar -x -C "$ba
 php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
 ```
 
+## Always-loaded guards ratchet
+
+Don't ask whether always-loaded code exists: call the function or use the class directly. The check is always true in production, and if a load ever breaks, it turns a visible error into a feature that quietly does nothing ([#2762](https://github.com/Extra-Chill/extrachill/issues/2762)).
+
+```php
+// Don't.
+$blog_id = function_exists( 'ec_get_blog_id' ) ? ec_get_blog_id( 'events' ) : 0;
+
+// Do.
+$blog_id = ec_get_blog_id( 'events' );
+```
+
+Always-loaded code is anything declared in a network-active plugin (`extrachill-analytics`, `extrachill-api`, `extrachill-cache`, `extrachill-link-pages`, `extrachill-network`, `extrachill-newsletter`, `extrachill-search`, `extrachill-seo`, `extrachill-users`) or in a `plugins/*/contract.php`. When that list changes, update `ALWAYS_ACTIVE` in the script.
+
+The ratchet counts `function_exists()` and `class_exists()` calls whose string literal names such a function, class, interface or trait from a different plugin than the caller. It skips `tests/`, `vendor/`, `node_modules/`, `build/`, `stubs/` and each plugin's root `tools/`. These are still fine and not counted:
+
+- Checks for optional third-party plugins such as WooCommerce, bbPress and Two Factor.
+- Checks for site-active plugins' code outside their contract.
+- `if ( ! function_exists( 'x' ) ) { function x() {} }`, which declares `x` itself.
+
+It can't see checks with a variable or a `Name::class` argument, so avoid those for always-loaded code too.
+
+CI counts each change and the commit it builds on, and fails when any plugin's count goes up. No baseline is stored, so removing checks needs no extra step. Moving a function into a contract makes existing checks for it count, so remove them in the same change. To compare a branch locally, extract the base as for the test fakes ratchet, then run:
+
+```sh
+php plugins/extrachill-network/tests/always-loaded-guards-ratchet-smoke.php --base-dir="$base"
+```
+
 ## Namespaced `function_exists()` check
 
 `function_exists()` ignores the current namespace and imports, so a namespaced function needs its full name: `function_exists( 'ExtraChill\SEO\Core\ec_seo_get_canonical_url' )`. With the short name the check is always false and the guarded code never runs. The check fails when a literal short name matches a function that `plugins/*/` and `themes/*/` declare only inside a namespace, with the same directory exclusions as the ratchet above. There is no baseline or allowlist. It can't see functions from outside this repo, such as Data Machine or the Agents API, so cover those guards with a test on real WordPress.
