@@ -58,7 +58,6 @@ final class LinkPagesProvider {
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/VenueLinkPages.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/PromoterLinkPages.php';
 		$registries = array(
-			'ec_can_register_link_page_owner_compatibility_provider' => array( 'ec_register_link_page_owner_compatibility_provider', 'compatibility_provider' ),
 			'ec_can_register_link_page_operation_provider' => array( 'ec_register_link_page_operation_provider', 'operation_provider' ),
 			'ec_can_register_link_page_public_projection_provider' => array( 'ec_register_link_page_public_projection_provider', 'public_projection_provider' ),
 		);

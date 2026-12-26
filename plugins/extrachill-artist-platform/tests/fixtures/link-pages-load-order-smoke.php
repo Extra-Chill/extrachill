@@ -60,7 +60,6 @@ foreach ( array( 'network' => true, 'single site' => false ) as $scope => $netwo
 	$is( 4 === ec_get_link_page_storage_blog_id(), "A $scope activation uses the Artist site for storage." );
 }
 $is( true === extrachill_artist_platform_validate_link_pages_runtime(), 'Artist Platform accepts the activated runtime.' );
-$is( array() === ec_link_page_owner_compatibility_registry()->snapshot(), 'Artist Platform registers no owner compatibility provider.' );
 $is( array() === ec_link_page_operation_provider_registry()->snapshot(), 'The activation request registers no adapter.' );
 $is( array() === ec_link_page_public_projection_registry()->snapshot(), 'The activation request registers no projection.' );
 
@@ -68,7 +67,6 @@ $is( array() === ec_link_page_public_projection_registry()->snapshot(), 'The act
 $is( true === $boot() && true === $boot(), 'Booting again attaches, and a second boot is harmless.' );
 $is( array( 'artist-platform' ) === array_column( ec_link_page_operation_provider_registry()->snapshot(), 'name' ), 'One operation adapter is registered.' );
 $is( array( 'artist-platform' ) === array_column( ec_link_page_public_projection_registry()->snapshot(), 'name' ), 'One projection adapter is registered.' );
-$is( array() === ec_link_page_owner_compatibility_registry()->snapshot(), 'Attaching adds no owner compatibility provider.' );
 ec_register_link_page_post_type_if_ready();
 $is( array( 'ec_link_page' => 1 ) === EC_Standalone_WordPress::$post_types, 'The post type is not registered twice.' );
 

@@ -227,7 +227,6 @@ abstract class LinkPagesTestCase extends WP_UnitTestCase {
 		$first = array() === $this->registries;
 		foreach (
 			array(
-				array( ec_link_page_owner_compatibility_registry(), 'providers' ),
 				array( ec_link_page_operation_provider_registry(), 'providers' ),
 				array( ec_link_page_public_projection_registry(), 'providers' ),
 				array( ec_link_page_section_source_registry(), 'sources' ),

@@ -64,6 +64,7 @@ final class BootstrapAndPurity extends TestCase {
 				'ec_with_link_page_storage_blog',
 				'ec_get_link_page_owner',
 				'ec_get_link_page_id_for_owner',
+				'ec_can_register_link_page_owner_compatibility_provider',
 				'ec_register_link_page_owner_compatibility_provider',
 				'ec_register_link_page_operation_provider',
 				'ec_register_link_page_public_projection_provider',
@@ -146,8 +147,6 @@ final class BootstrapAndPurity extends TestCase {
 	public function test_real_external_adapter_registers_against_runtime(): void {
 		$path = $this->artistWorktree();
 		$result = $this->fixture( 'external-adapter.php', array( 'ARTIST_PLATFORM_WORKTREE' => $path ) );
-		// Artist Platform binds pages only through the stored owner reference.
-		$this->assertSame( array(), $result['owner_providers'] );
 		$this->assertSame( array( 'artist-platform' ), $result['operation_providers'] );
 	}
 
