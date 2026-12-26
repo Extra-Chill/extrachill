@@ -8,9 +8,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-$turnstile_site_key = function_exists( 'ec_get_turnstile_site_key' )
-	? ec_get_turnstile_site_key()
-	: '';
+$turnstile_site_key = ec_get_turnstile_site_key();
 
 /*
  * Subjects keyed by a stable slug so other pages can link here with a topic
@@ -55,9 +53,7 @@ $config = array(
 	),
 );
 
-if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
-	ec_enqueue_turnstile_script();
-}
+ec_enqueue_turnstile_script();
 
 wp_enqueue_script( 'wp-element' );
 ?>

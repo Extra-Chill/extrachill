@@ -113,6 +113,41 @@ class Test_Contact_Submission extends WP_UnitTestCase {
 		$this->assertSame( 'subscribed', $result['side_effects']['newsletter_sync']['status'] );
 	}
 
+	public function test_token_rejected_by_turnstile_sends_nothing(): void {
+		remove_filter( 'extrachill_bypass_turnstile_verification', '__return_true' );
+		update_site_option( 'ec_turnstile_secret_key', 'test-secret-key' );
+		$verifications = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$verifications ) {
+				if ( 'https://challenges.cloudflare.com/turnstile/v0/siteverify' !== $url ) {
+					return $pre;
+				}
+				++$verifications;
+				return array(
+					'headers'  => array(),
+					'body'     => '{"success":false,"error-codes":["invalid-input-response"]}',
+					'response' => array(
+						'code'    => 200,
+						'message' => 'OK',
+					),
+					'cookies'  => array(),
+					'filename' => null,
+				);
+			},
+			10,
+			3
+		);
+
+		$result = extrachill_contact_ability_submit( $this->input() );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'turnstile_failed', $result->get_error_code() );
+		$this->assertSame( 1, $verifications );
+		$this->assertSame( 0, $this->email_calls );
+		$this->assertSame( 0, $this->newsletter_calls );
+	}
+
 	public function test_absent_opt_in_never_subscribes(): void {
 		$this->email_results = array( $this->delivered(), $this->delivered() );
 
@@ -239,12 +274,6 @@ class Test_Contact_Submission extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'failed', $result->get_error_data()['submission']['side_effects']['administrator_delivery']['status'] );
-	}
-
-	public function test_provider_unavailable_is_explicit(): void {
-		$status = ec_contact_normalize_email_result( new WP_Error( 'email_provider_unavailable', 'Provider missing.' ) )['status'];
-
-		$this->assertSame( 'provider_unavailable', $status );
 	}
 
 	public function test_failed_administrator_delivery_can_retry_without_other_duplicates(): void {

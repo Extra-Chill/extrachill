@@ -40,15 +40,6 @@ REST API endpoint for handling contact form submissions with security verificati
 
 ## Error Responses
 
-**Turnstile Missing** (HTTP 500):
-```json
-{
-  "code": "turnstile_missing",
-  "message": "Security verification unavailable.",
-  "data": { "status": 500 }
-}
-```
-
 **Turnstile Failed** (HTTP 403):
 ```json
 {

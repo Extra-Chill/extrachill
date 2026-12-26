@@ -17,10 +17,6 @@ defined( 'ABSPATH' ) || exit;
  * @return mixed Provider result.
  */
 function ec_contact_send_email( array $args ) {
-	if ( ! function_exists( 'ec_send_email' ) ) {
-		return new WP_Error( 'email_provider_unavailable', 'The email provider is unavailable.' );
-	}
-
 	return ec_send_email( $args );
 }
 
@@ -35,7 +31,7 @@ function ec_contact_normalize_email_result( $result, bool $optional = false ): a
 	if ( is_wp_error( $result ) ) {
 		return array(
 			'success'   => false,
-			'status'    => 'email_provider_unavailable' === $result->get_error_code() ? 'provider_unavailable' : 'failed',
+			'status'    => 'failed',
 			'provider'  => 'datamachine/send-email',
 			'optional'  => $optional,
 			'retryable' => true,
@@ -155,17 +151,6 @@ HTML;
  * @return array{success: bool, status: string, provider: string, optional: bool, retryable: bool, message: string}
  */
 function ec_contact_sync_to_sendy( $email, $name = '', $source_url = '' ): array {
-	if ( ! function_exists( 'extrachill_network_subscribe' ) ) {
-		return array(
-			'success'   => false,
-			'status'    => 'provider_unavailable',
-			'provider'  => 'extrachill/subscribe',
-			'optional'  => true,
-			'retryable' => true,
-			'message'   => 'Newsletter synchronization is unavailable.',
-		);
-	}
-
 	$result = extrachill_network_subscribe( $email, 'contact', $source_url, $name );
 	if ( is_wp_error( $result ) ) {
 		return array(
