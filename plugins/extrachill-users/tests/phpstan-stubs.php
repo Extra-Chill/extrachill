@@ -10,48 +10,8 @@
 // phpcs:ignoreFile
 
 namespace {
-	const EXTRACHILL_USERS_PLUGIN_DIR = '';
-	const EXTRACHILL_USERS_PLUGIN_URL = '';
-
-	const EC_ANALYTICS_ARTIST_ACCESS_GRANTED_METHODS           = array( 'artist' );
-	const EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_ONBOARDING = 'onboarding';
-	const EC_ANALYTICS_EVENT_ARTIST_ACCESS_APPROVED            = 'artist_access_approved';
-	const EC_ANALYTICS_EVENT_ARTIST_ACCESS_GRANTED             = 'artist_access_granted';
-	const EC_ANALYTICS_EVENT_ARTIST_ACCESS_REQUESTED           = 'artist_access_requested';
-	const EC_ANALYTICS_EVENT_ONBOARDING_COMPLETED              = 'onboarding_completed';
-	const EC_ANALYTICS_EVENT_ONBOARDING_REMINDER_RECOVERED     = 'onboarding_reminder_recovered';
-	const EC_ANALYTICS_EVENT_ONBOARDING_REMINDER_SENT          = 'onboarding_reminder_sent';
-	const EC_ANALYTICS_EVENT_ONBOARDING_SUBMISSION_FAILED      = 'onboarding_submission_failed';
-	const EC_ANALYTICS_EVENT_ONBOARDING_VIEWED                 = 'onboarding_viewed';
-	const EC_ANALYTICS_EVENT_SEARCH                            = 'search';
-	const EC_ANALYTICS_EVENT_TEAM_MEMBER_ADDED                 = 'team_member_added';
-	const EC_ANALYTICS_EVENT_TEAM_MEMBER_REMOVED               = 'team_member_removed';
-	const EC_ANALYTICS_EVENT_MCP_SESSION_STARTED               = 'mcp_session_started';
-	const EC_ANALYTICS_EVENT_MCP_TOOL_INVOKED                  = 'mcp_tool_invoked';
-	const EC_ANALYTICS_TEAM_EXPERIENCE_EVENTS                  = array( 'team_member_added', 'team_member_removed', 'studio_draft_created', 'studio_submitted_for_review', 'studio_transcription_run', 'mcp_session_started', 'mcp_tool_invoked' );
-
-	/** @return array<object> */
-	function extrachill_get_analytics_events( array $args = array() ): array {}
-
-	function ec_get_site_url( string $site ): string {}
-	function ec_get_blog_id( string $site ): int {}
-	function extrachill_get_user_community_profile_edit_url( int $user_id, string $user_email = '' ): string {}
 	function extrachill_set_notice( string $message, string $type = 'info', array $args = array() ): void {}
-	/** @param array<string,mixed> $args */
-	function ec_render_turnstile_widget( array $args = array() ): string {}
-	function ec_verify_turnstile_response( string $token ): bool {}
 	function ec_icon( string $name, string $class = '' ): string {}
-	/**
-	 * @param array<string,mixed> $args
-	 * @return array<string,mixed>
-	 */
-	function ec_send_email( array $args ): array {}
-
-	/**
-	 * @param array<string,mixed> $args
-	 * @return array<string,mixed>
-	 */
-	function ec_send_email_queued( array $args ): array {}
 
 	/** @return array{token:string,expires_at:int} */
 	function wp_native_auth_generate_access_token( int $user_id, string $device_id ): array {}

@@ -107,6 +107,10 @@ CI counts each change and the commit it builds on, and fails when any plugin's c
 php plugins/extrachill-network/tests/always-loaded-guards-ratchet-smoke.php --base-dir="$base"
 ```
 
+## PHPStan and sibling code
+
+Every component's PHPStan config includes [`phpstan-siblings.neon`](../phpstan-siblings.neon), which declares the network-active plugins and every `plugins/*/contract.php`, so calling them needs no `scanFiles` entry or stub. Add a line there for a new contract; keep an entry in the component's own config only for other code, such as a site-active plugin's files or the theme. Fix findings instead of suppressing them: `tests/phpstan-suppressions-ratchet-smoke.php` fails CI when a component's `ignoreErrors`, baseline and inline `@phpstan-ignore` count goes up, or when a neon file repeats a key.
+
 ## Namespaced `function_exists()` check
 
 `function_exists()` ignores the current namespace and imports, so a namespaced function needs its full name: `function_exists( 'ExtraChill\SEO\Core\ec_seo_get_canonical_url' )`. With the short name the check is always false and the guarded code never runs. The check fails when a literal short name matches a function that `plugins/*/` and `themes/*/` declare only inside a namespace, with the same directory exclusions as the ratchet above. There is no baseline or allowlist. It can't see functions from outside this repo, such as Data Machine or the Agents API, so cover those guards with a test on real WordPress.

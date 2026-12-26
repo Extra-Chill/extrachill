@@ -15,25 +15,14 @@
 # that coupling, so the include (and the duplicated require-dev behind it) is
 # no longer needed.
 
+includes:
+	- ../extrachill-network/phpstan-siblings.neon
+
 parameters:
 	level: 5
 	treatPhpDocTypesAsCertain: false
-	# WP-CLI defines WP_CLI at runtime. The extrachill-network validation
-	# dependency is scanned for declarations, and one of its CLI probes defines
-	# WP_CLI as true, which would otherwise make the canonical
-	# `defined( 'WP_CLI' ) && WP_CLI` guard look always-true.
-	dynamicConstantNames:
-		- WP_CLI
 	# Match the minimum supported PHP version.
 	phpVersion: 80400
-	excludePaths:
-		analyseAndScan:
-			- %currentWorkingDirectory%/../extrachill-network/tests/*
-			- %currentWorkingDirectory%/../extrachill-api/tests/*
-	# Site contracts (Events, Artist) are listed under scanFiles below: the
-	# network loads them on every blog, so their helpers are callable here.
-	# A second scanFiles key used to sit here; NEON rejects duplicate keys, so
-	# analysis never ran and the next two findings stayed hidden.
 	ignoreErrors:
 		-
 			# Two Factor's login-challenge API is newer than the wp.org stubs.
@@ -54,15 +43,5 @@ parameters:
 		- inc
 		- blocks
 	scanFiles:
-		- extrachill-users.php
-		- ../extrachill-events/contract.php
-		- ../extrachill-artist-platform/contract.php
-		- ../extrachill-shop/contract.php
-		- ../extrachill-link-pages/inc/edit-entry.php
-		- ../extrachill-link-pages/inc/owner-reference.php
-		- ../extrachill-link-pages/inc/post-type.php
-		- ../extrachill-link-pages/inc/public-runtime.php
-		- ../extrachill-link-pages/inc/social-types.php
-		- ../extrachill-network/inc/core/site-primitives.php
-		# Constants owned by sibling Extra Chill plugins, not by WordPress.
+		# Functions owned by the theme, wp-native-auth and Data Machine.
 		- tests/phpstan-stubs.php

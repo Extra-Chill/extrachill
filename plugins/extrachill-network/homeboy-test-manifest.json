@@ -19,6 +19,9 @@
     "tests/always-loaded-guards-ratchet-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/phpstan-suppressions-ratchet-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/namespaced-function-exists-smoke.php": {
       "environment": "standalone-php"
     },

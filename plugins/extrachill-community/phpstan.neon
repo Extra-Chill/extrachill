@@ -1,3 +1,6 @@
+includes:
+	- ../extrachill-network/phpstan-siblings.neon
+
 parameters:
 	# bbPress exposes its loop-context state through __get()/__set() magic
 	# methods without @property annotations, so static analysis cannot see
@@ -5,13 +8,9 @@ parameters:
 	# declares those real properties for analysis only.
 	stubFiles:
 		- tests/phpstan-bbpress-stubs.php
-	# Rate limiting is supplied by the network foundation.
 	scanFiles:
-		- ../extrachill-network/inc/core/rate-limit.php
-		- ../extrachill-network/inc/core/blog-ids.php
-		# Events publishes its cross-site read helpers through its site contract.
-		- ../extrachill-events/contract.php
 		# The active theme renders these components.
 		- ../../themes/extrachill/inc/components/filter-bar.php
 		- ../../themes/extrachill/inc/core/templates/breadcrumbs.php
 		- ../../themes/extrachill/inc/core/templates/pagination.php
+		- ../../themes/extrachill/inc/core/icons.php

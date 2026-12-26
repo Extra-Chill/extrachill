@@ -14,15 +14,14 @@
 # defects. homeboy-extensions#2849 removed that coupling, so the include (and
 # the duplicated require-dev behind it) is no longer needed.
 
+includes:
+	- ../extrachill-network/phpstan-siblings.neon
+
 parameters:
 	level: 5
 	paths:
 		- inc
 		- includes
-	scanFiles:
-		- ../extrachill-network/inc/core/extrachill-turnstile.php
-		- ../extrachill-network/inc/core/mail.php
-		- ../extrachill-newsletter/inc/core/sendy-api.php
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php
 	treatPhpDocTypesAsCertain: false

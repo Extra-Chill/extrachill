@@ -1,0 +1,53 @@
+# Declarations every component may use without a check: the network-active
+# plugins and each site contract. Every component's PHPStan config includes this
+# file, so a new sibling function needs no entry anywhere. Paths are relative to
+# this file. Site-active plugins stay out, apart from their contract.php: calling
+# their other code unchecked must keep failing lint.
+#
+# See docs/site-contracts.md, and ALWAYS_ACTIVE in
+# tests/always-loaded-guards-ratchet-smoke.php for the same plugin list.
+parameters:
+	scanDirectories:
+		- ../extrachill-analytics/inc
+		- ../extrachill-api/inc
+		- ../extrachill-cache/inc
+		- ../extrachill-link-pages/inc
+		- admin
+		- inc
+		- ../extrachill-newsletter/inc
+		- ../extrachill-search/inc
+		- ../extrachill-search/templates
+		- ../extrachill-seo/inc
+		- ../extrachill-users/inc
+	# Main plugin files declare constants and functions too. NEON has no globs, so
+	# a new contract.php needs a line here.
+	scanFiles:
+		- ../extrachill-analytics/extrachill-analytics.php
+		- ../extrachill-api/extrachill-api.php
+		- ../extrachill-cache/extrachill-cache.php
+		- ../extrachill-link-pages/extrachill-link-pages.php
+		- extrachill-network.php
+		- ../extrachill-newsletter/extrachill-newsletter.php
+		- ../extrachill-search/extrachill-search.php
+		- ../extrachill-seo/extrachill-seo.php
+		- ../extrachill-users/extrachill-users.php
+		- ../extrachill-artist-platform/contract.php
+		- ../extrachill-blog/contract.php
+		- ../extrachill-booking/contract.php
+		- ../extrachill-community/contract.php
+		- ../extrachill-events/contract.php
+		- ../extrachill-link-pages/contract.php
+		- contract.php
+		- ../extrachill-news-wire/contract.php
+		- ../extrachill-newsletter/contract.php
+		- ../extrachill-shop/contract.php
+	# The Homeboy runner scans a component's validation dependencies whole. Their
+	# test doubles and stubs would shadow the real signatures.
+	excludePaths:
+		analyseAndScan:
+			- ../*/tests/*
+			- ../*/stubs/*
+	# WP-CLI defines WP_CLI at runtime. A scanned CLI probe defines it as true,
+	# which would make `defined( 'WP_CLI' ) && WP_CLI` look always true.
+	dynamicConstantNames:
+		- WP_CLI

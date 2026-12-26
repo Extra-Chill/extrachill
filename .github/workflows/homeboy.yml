@@ -63,7 +63,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # The test fakes and always-loaded guards ratchets compare with the first parent.
+          # The test fakes, always-loaded guards and PHPStan suppressions ratchets
+          # compare with the first parent.
           fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
@@ -86,6 +87,9 @@ jobs:
       # Reuses the base extracted by the previous step.
       - name: Always-loaded guards ratchet
         run: php plugins/extrachill-network/tests/always-loaded-guards-ratchet-smoke.php --base-dir="$RUNNER_TEMP/test-fakes-base"
+      # Reuses the same base.
+      - name: PHPStan suppressions ratchet
+        run: php plugins/extrachill-network/tests/phpstan-suppressions-ratchet-smoke.php --base-dir="$RUNNER_TEMP/test-fakes-base"
       - name: Namespaced function_exists() check
         run: php plugins/extrachill-network/tests/namespaced-function-exists-smoke.php
       - name: PHPUnit suite coverage check

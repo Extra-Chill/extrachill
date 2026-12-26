@@ -1,11 +1,4 @@
-# Stories schemas and projections, blog/site lookups, and cross-site REST
-# helpers are supplied by the network foundation, the artist profile stamp by the
-# Artist Platform contract, and the device class by the page cache.
-parameters:
-	scanFiles:
-		- ../extrachill-artist-platform/contract.php
-		- ../extrachill-cache/inc/cache-store.php
-		- ../extrachill-network/inc/core/stories.php
-		- ../extrachill-network/inc/core/blog-ids.php
-		- ../extrachill-network/inc/core/cross-site-rest.php
-		- ../extrachill-network/inc/cross-site-links/network-bridge.php
+# The WordPress environment and shared settings come from the Homeboy
+# wordpress extension. This file carries only what is specific to this component.
+includes:
+	- ../extrachill-network/phpstan-siblings.neon

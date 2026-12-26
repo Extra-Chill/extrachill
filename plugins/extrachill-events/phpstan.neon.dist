@@ -1,40 +1,9 @@
-# Rate limiting, service-assertion grants and currency units are supplied by the network foundation.
-# Analytics and Cache are network-active but are not validation dependencies.
-# The shared term matcher (TermMatcher, extrachill_search_term_suggestions()) comes from extrachill-search.
+includes:
+	- ../extrachill-network/phpstan-siblings.neon
+
 parameters:
 	scanFiles:
-		- ../extrachill-blog/contract.php
-		- ../extrachill-artist-platform/contract.php
-		- ../extrachill-network/inc/core/blog-ids.php
-		- ../extrachill-network/inc/core/rate-limit.php
-		- ../extrachill-network/inc/core/signed-token.php
-		- ../extrachill-network/inc/core/service-assertions.php
-		- ../extrachill-network/inc/core/mail.php
-		- ../extrachill-network/inc/core/extrachill-turnstile.php
-		- ../extrachill-network/inc/core/cross-site-rest.php
-		- ../extrachill-network/inc/commerce/currency.php
-		- ../extrachill-network/inc/commerce/ticket-service-contract.php
-		- ../extrachill-network/inc/cross-site-links/network-bridge.php
-		- ../extrachill-network/inc/cross-site-links/renderers.php
-		- ../extrachill-cache/inc/cache-store.php
-		- ../extrachill-cache/inc/purge.php
-		- ../extrachill-link-pages/inc/class-owned-link-pages.php
-		- ../extrachill-link-pages/inc/owner-reference.php
-		- ../extrachill-link-pages/inc/post-type.php
-		- ../extrachill-search/inc/core/TermMatcher.php
-		- ../extrachill-search/inc/core/term-suggestions.php
-		- ../extrachill-search/inc/core/search-algorithm.php
-		- ../extrachill-search/inc/core/search-correction.php
-		- ../extrachill-seo/inc/core/recurring-events.php
-		- ../extrachill-users/inc/entity-subscriptions/service.php
-		- ../extrachill-users/inc/concert-tracking/service.php
-		- ../extrachill-users/inc/shop-sellers.php
-		- ../extrachill-users/inc/core/email-typo.php
-		- ../extrachill-users/inc/core/abilities/user-settings.php
-		- ../extrachill-analytics/inc/core/events.php
-		- ../extrachill-analytics/inc/core/route-classifier.php
-		- ../extrachill-analytics/inc/core/assets.php
-		- ../extrachill-analytics/inc/core/calendar-query-report.php
-		- ../extrachill-cache/inc/cache-store.php
-		- ../extrachill-cache/inc/purge.php
 		- tests/phpstan-external-stubs.php
+		# The theme's extrachill_breadcrumbs() and ec_icon().
+		- ../../themes/extrachill/inc/core/templates/breadcrumbs.php
+		- ../../themes/extrachill/inc/core/icons.php
