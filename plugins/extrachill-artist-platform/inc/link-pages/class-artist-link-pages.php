@@ -309,8 +309,8 @@ final class Artist_Link_Pages extends \ExtraChill\LinkPages\Owned_Link_Pages {
 	}
 
 	/**
-	 * Authorized refresh (editor, backfill migration) without re-queueing
-	 * from the hooks the refresh itself fires.
+	 * Authorized refresh without re-queueing from the hooks the refresh
+	 * itself fires.
 	 *
 	 * @param int $owner_id Artist profile ID.
 	 */

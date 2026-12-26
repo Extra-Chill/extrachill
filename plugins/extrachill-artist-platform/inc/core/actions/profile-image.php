@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Resolve/copy a source image into the current blog. Never reuse a bare ID.
  * Existing migration copies are adopted only after verifying file contents.
- * With $create=false this is a read-only identity comparison for backfills.
+ * With $create=false this is a read-only identity comparison.
  *
  * @return int|WP_Error Local attachment ID (zero if absent in read-only mode).
  */

@@ -10,10 +10,8 @@ Attachment IDs are local to one WordPress site, not network-wide.
   media library. `0` clears the image on both sites.
 - The Link Page editor uploads its image into the Link Page storage site.
 
-The artist title and image seed the Link Page at creation. Later artist saves
-sync schema type and URL only. For legacy pages, run
-`wp extrachill artists backfill-link-page-content` after deploying, then rerun
-with `--apply` to fill missing title, bio and image fields.
+The artist title, bio and image are copied to the Link Page once, at creation.
+Later artist saves do not change them; they sync schema type and URL only.
 
 Cross-site image copies store
 `_ec_source_attachment = <source-blog-id>:<source-attachment-id>` on the copy.

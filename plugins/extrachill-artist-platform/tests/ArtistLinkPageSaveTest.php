@@ -295,7 +295,12 @@ final class ArtistLinkPageSaveTest extends EC_Artist_Platform_TestCase {
 	/** Every save path pushes the schema identity once and leaves page content alone. */
 	public function test_each_artist_save_pushes_identity_once_and_keeps_page_content(): void {
 		$image_id = $this->create_image( $this->storage_blog_id );
-		$this->assertNotWPError( ec_artist_save_link_page_fields( $this->page_id, array( 'profile_image_id' => $image_id ) ) );
+		$own      = array(
+			'display_title'    => 'Page title',
+			'bio'              => "Page bio.\n\nSecond paragraph.",
+			'profile_image_id' => $image_id,
+		);
+		$this->assertNotWPError( ec_artist_save_link_page_fields( $this->page_id, $own ) );
 		set_post_thumbnail( $this->artist_id, $this->create_image( $this->artist_blog_id() ) );
 
 		$failures = array();
@@ -316,8 +321,10 @@ final class ArtistLinkPageSaveTest extends EC_Artist_Platform_TestCase {
 		);
 		$rename = fn( string $name ) => wp_update_post(
 			array(
-				'ID'         => $this->artist_id,
-				'post_title' => $name,
+				'ID'           => $this->artist_id,
+				'post_title'   => $name,
+				'post_excerpt' => 'New artist excerpt.',
+				'post_content' => 'New artist content.',
 			),
 			true
 		);
@@ -336,8 +343,12 @@ final class ArtistLinkPageSaveTest extends EC_Artist_Platform_TestCase {
 			$this->assertSame( array(), $failures, $path );
 			$this->assertSame( 1, $pushes, $path );
 			$page = ec_read_link_page_persistence( $this->page_id );
-			$this->assertSame( 'Combined Artist', $page['display_title'], $path );
-			$this->assertSame( $image_id, $page['profile_image_id'], $path );
+			if ( 'Link Page save' === $path ) {
+				$own['bio'] = 'Updated page bio';
+			}
+			foreach ( $own as $field => $value ) {
+				$this->assertSame( $value, $page[ $field ], "$path: $field" );
+			}
 		}
 		$this->assertSame( 'Classic editor rename', get_post_field( 'post_title', $this->artist_id ) );
 	}
