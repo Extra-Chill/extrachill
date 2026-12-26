@@ -7,6 +7,13 @@
 
 class NewsWireRedirectsTest extends WP_UnitTestCase {
 
+	/** Header calls that replace the 404's cache policy. */
+	private const CACHEABLE = array(
+		array( 'header_remove', 'Expires' ),
+		array( 'header_remove', 'Pragma' ),
+		array( 'header', 'Cache-Control: public, max-age=600' ),
+	);
+
 	/** Request path before the test. */
 	private ?string $request_uri;
 
@@ -48,10 +55,10 @@ class NewsWireRedirectsTest extends WP_UnitTestCase {
 	/**
 	 * Request a URL that is a 404 and run the redirect.
 	 *
-	 * PHPUnit has already printed output, so PHP refuses each header change with a warning. Counting the warnings
-	 * shows whether the handler replaced the 404's cache headers.
+	 * PHPUnit has already printed output, so PHP refuses each header change with a warning. The warning's backtrace
+	 * holds the refused call, which shows how the handler changed the 404's cache headers.
 	 *
-	 * @return array{0:?string,1:?int,2:int} Redirect URL, status, and number of header changes.
+	 * @return array{0:?string,1:?int,2:array<int,array{0:string,1:string}>} Redirect URL, status, and header calls.
 	 */
 	private function request( string $path ): array {
 		$this->go_to( home_url( $path ) );
@@ -62,7 +69,7 @@ class NewsWireRedirectsTest extends WP_UnitTestCase {
 			$redirect = array( $location, $status );
 			throw new RuntimeException( 'redirected' ); // Stop before the handler exits.
 		};
-		$changes  = 0;
+		$changes  = array();
 		add_filter( 'wp_redirect', $capture, 10, 2 );
 		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- Restored below.
 		set_error_handler(
@@ -70,7 +77,9 @@ class NewsWireRedirectsTest extends WP_UnitTestCase {
 				if ( ! str_contains( $message, 'Cannot modify header information' ) ) {
 					return false;
 				}
-				++$changes;
+				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Reads the refused call.
+				$call      = debug_backtrace( 0, 2 )[1];
+				$changes[] = array( $call['function'], $call['args'][0] );
 				return true;
 			},
 			E_WARNING
@@ -118,25 +127,17 @@ class NewsWireRedirectsTest extends WP_UnitTestCase {
 	}
 
 	public function test_legacy_404s_become_cacheable_permanent_redirects(): void {
-		$this->assertSame( array( home_url( '/news/moved-story/' ), 301, 3 ), $this->request( '/festival-wire/moved-story/' ) );
-		$this->assertSame(
-			array(
-				'Expires'       => null,
-				'Pragma'        => null,
-				'Cache-Control' => 'public, max-age=600',
-			),
-			ec_news_wire_legacy_redirect_cache_headers( '' )
-		);
-		$this->assertSame( array( home_url( '/news/' ), 301, 3 ), $this->request( '/festival-wire/' ) );
+		$this->assertSame( array( home_url( '/news/moved-story/' ), 301, self::CACHEABLE ), $this->request( '/festival-wire/moved-story/' ) );
+		$this->assertSame( array( home_url( '/news/' ), 301, self::CACHEABLE ), $this->request( '/festival-wire/' ) );
 	}
 
 	public function test_unknown_legacy_paths_stay_uncached_404s(): void {
-		$this->assertSame( array( null, null, 0 ), $this->request( '/festival-wire/unknown/' ) );
+		$this->assertSame( array( null, null, array() ), $this->request( '/festival-wire/unknown/' ) );
 	}
 
 	public function test_query_strings_are_kept_and_not_cached(): void {
 		$this->assertSame(
-			array( home_url( '/news/moved-story/?utm_source=sample' ), 301, 0 ),
+			array( home_url( '/news/moved-story/?utm_source=sample' ), 301, array() ),
 			$this->request( '/festival-wire/moved-story/?utm_source=sample' )
 		);
 	}
@@ -146,6 +147,6 @@ class NewsWireRedirectsTest extends WP_UnitTestCase {
 		remove_action( 'wp', 'ec_record_user_activity' );
 		wp_set_current_user( self::factory()->user->create() );
 
-		$this->assertSame( array( home_url( '/news/moved-story/' ), 301, 0 ), $this->request( '/festival-wire/moved-story/' ) );
+		$this->assertSame( array( home_url( '/news/moved-story/' ), 301, array() ), $this->request( '/festival-wire/moved-story/' ) );
 	}
 }

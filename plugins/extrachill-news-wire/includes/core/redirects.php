@@ -62,26 +62,6 @@ function ec_news_wire_resolve_legacy_redirect( $path ) {
 }
 
 /**
- * Headers that replace the 404 cache policy, so nginx can refresh a stale legacy page.
- *
- * A query-specific Location must not be cached under a normalized cache key.
- *
- * @param string $query Request query string.
- * @return array<string,string|null> Header name => value, or null to remove the header.
- */
-function ec_news_wire_legacy_redirect_cache_headers( $query ) {
-	if ( '' !== $query || ! is_404() || is_user_logged_in() ) {
-		return array();
-	}
-
-	return array(
-		'Expires'       => null,
-		'Pragma'        => null,
-		'Cache-Control' => 'public, max-age=600',
-	);
-}
-
-/**
  * Issue the legacy redirect for the current request, if any.
  *
  * Runs before redirect_canonical() so WordPress never guesses a different URL.
@@ -113,14 +93,12 @@ function ec_news_wire_legacy_redirect() {
 	$query = wp_parse_url( $request_uri, PHP_URL_QUERY );
 	if ( is_string( $query ) && '' !== $query ) {
 		$target .= ( str_contains( $target, '?' ) ? '&' : '?' ) . $query;
-	}
-
-	foreach ( ec_news_wire_legacy_redirect_cache_headers( (string) $query ) as $name => $value ) {
-		if ( null === $value ) {
-			header_remove( $name );
-		} else {
-			header( $name . ': ' . $value );
-		}
+	} elseif ( is_404() && ! is_user_logged_in() ) {
+		// Replace the 404 cache policy so nginx can refresh a stale legacy page.
+		// Don't cache a query-specific Location under a normalized cache key.
+		header_remove( 'Expires' );
+		header_remove( 'Pragma' );
+		header( 'Cache-Control: public, max-age=600' );
 	}
 
 	wp_safe_redirect( $target, 301 );
