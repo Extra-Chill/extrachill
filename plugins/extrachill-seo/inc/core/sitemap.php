@@ -112,7 +112,7 @@ class EC_Sitemaps_Custom_Provider extends \WP_Sitemaps_Provider {
 		 * must have a 'loc' key with the full URL. Optional 'lastmod'
 		 * key for last modification date in W3C format.
 		 *
-		 * @param array[] $urls Array of URL entry arrays.
+		 * @param array $urls URL entry arrays. Malformed entries are dropped.
 		 */
 		$urls = apply_filters( 'extrachill_seo_sitemap_urls', array() );
 

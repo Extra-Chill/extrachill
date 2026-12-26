@@ -86,7 +86,7 @@ function ec_seo_enqueue_network_assets( $hook_suffix ) {
 			'extrachill-seo-admin',
 			EXTRACHILL_SEO_URL . 'build/seo-admin.css',
 			array( 'wp-components' ),
-			filemtime( $css_path )
+			(string) filemtime( $css_path )
 		);
 	}
 }
