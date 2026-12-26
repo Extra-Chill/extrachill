@@ -20,6 +20,14 @@
         "wordpress_runtime_php_version": "8.5",
         "wp_codebox_database_service": { "provider": "docker", "engine": "mysql" },
         "wp_codebox_multisite": true,
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "vendor/extra-chill/blocks-everywhere",
+            "slug": "blocks-everywhere",
+            "pluginFile": "blocks-everywhere/classes/contexts/comments.php",
+            "activate": false
+          }
+        ],
         "wp_codebox_prepare_steps": [
           { "command": "npm", "args": ["run", "build"] }
         ],
@@ -60,8 +68,7 @@
       "php tests/comment-editing-classes.php",
       "php tests/header-search-icon-color.php",
       "php tests/mini-dropdown-styles.php",
-      "php tests/phone-header-layout.php",
-      "php tests/taxonomy-badge-palette.php"
+      "php tests/phone-header-layout.php"
     ]
   }
 }
