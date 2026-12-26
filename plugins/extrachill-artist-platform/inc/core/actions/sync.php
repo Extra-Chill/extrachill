@@ -29,8 +29,8 @@ require_once __DIR__ . '/class-artist-data-sync-manager.php';
  */
 function ec_artist_save_link_page_fields( $link_page_id, $fields, $composed = false ) {
 	$link_page_id = absint( $link_page_id );
-	if ( ! $link_page_id || ! function_exists( 'ec_with_link_page_storage_blog' ) || ! function_exists( 'ec_with_link_page_lock_scope' ) || ! function_exists( 'ec_save_link_page_persistence_locked' ) ) {
-		return new WP_Error( 'link_pages_runtime_unavailable', 'The Link Pages runtime is not loaded.' );
+	if ( ! $link_page_id ) {
+		return new WP_Error( 'invalid_link_page', 'Invalid Link Page ID.' );
 	}
 	return ec_with_link_page_storage_blog(
 		static function () use ( $link_page_id, $fields, $composed ) {
@@ -67,9 +67,6 @@ function ec_artist_push_link_page_identity( $artist_id, $seed = false, $composed
 	}
 	if ( ArtistDataSyncManager::is_syncing() ) {
 		return true;
-	}
-	if ( ! function_exists( 'ec_read_link_page_persistence' ) || ! function_exists( 'ec_with_link_page_storage_blog' ) || ! function_exists( 'ec_with_link_page_lock_scope' ) || ! function_exists( 'ec_save_link_page_persistence_locked' ) ) {
-		return new WP_Error( 'link_pages_runtime_unavailable', 'The Link Pages runtime is not loaded.' );
 	}
 	$link_page_id = (int) ec_get_link_page_for_artist( $artist_id );
 	if ( ! $link_page_id ) {

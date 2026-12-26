@@ -244,7 +244,7 @@ function extrachill_artist_platform_ability_onboard_external_artist( $input ) {
 	$claim_delivery  = 'not_required';
 	if ( ! $user ) {
 		$create_user = wp_get_ability( 'extrachill/create-user' );
-		if ( ! $create_user || ! function_exists( 'ec_generate_username_from_email' ) ) {
+		if ( ! $create_user ) {
 			return new WP_Error( 'account_creation_unavailable', __( 'Claimable account creation is unavailable.', 'extrachill-artist-platform' ) );
 		}
 
@@ -320,7 +320,7 @@ function extrachill_artist_platform_ability_onboard_external_artist( $input ) {
 
 	$profile_id = (int) $identity['profile_id'];
 	$term_id    = (int) $identity['term_id'];
-	$managed    = $profile_id && function_exists( 'ec_can_manage_artist' ) && ec_can_manage_artist( $user_id, $profile_id );
+	$managed    = $profile_id && ec_can_manage_artist( $user_id, $profile_id );
 	$trusted    = get_current_user_id() === $user_id
 		|| current_user_can( 'manage_options' )
 		|| current_user_can( 'manage_network_options' )
@@ -394,7 +394,7 @@ function extrachill_artist_platform_ability_onboard_external_artist( $input ) {
 		}
 		$profile_id        = (int) $locked_identity['profile_id'];
 		$term_id           = (int) $locked_identity['term_id'];
-		$managed           = $profile_id && function_exists( 'ec_can_manage_artist' ) && ec_can_manage_artist( $user_id, $profile_id );
+		$managed           = $profile_id && ec_can_manage_artist( $user_id, $profile_id );
 		$context['artist'] = array(
 			'name'       => $name,
 			'profile_id' => ( $profile_id ? $profile_id : null ),

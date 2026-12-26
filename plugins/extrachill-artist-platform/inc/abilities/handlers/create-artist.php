@@ -52,7 +52,7 @@ function extrachill_artist_platform_ability_create_artist( $input ) {
 	// inc/core/filters/create.php:128 (return WP_Error 'already_exists').
 	// ec_get_artists_for_user() (extrachill-users) is the single source of
 	// truth for a user's published profiles.
-	if ( $user_id && function_exists( 'ec_get_artists_for_user' ) ) {
+	if ( $user_id ) {
 		$existing_artist_ids = ec_get_artists_for_user( $user_id );
 		if ( ! empty( $existing_artist_ids ) ) {
 			$normalized_new = function_exists( 'mb_strtolower' ) ? mb_strtolower( $name ) : strtolower( $name );

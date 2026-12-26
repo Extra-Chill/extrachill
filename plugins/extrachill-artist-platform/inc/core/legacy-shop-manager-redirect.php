@@ -20,12 +20,8 @@ defined( 'ABSPATH' ) || exit;
  * @return string New manager URL, or '' when the Shop URL is unavailable.
  */
 function ec_artist_platform_legacy_shop_manager_url( $user_id, array $query = array() ) {
-	if ( ! function_exists( 'ec_get_shop_manager_url' ) ) {
-		return '';
-	}
-
 	$seller    = null;
-	$artist_id = ( $user_id > 0 && function_exists( 'ec_get_latest_artist_for_user' ) ) ? (int) ec_get_latest_artist_for_user( $user_id ) : 0;
+	$artist_id = $user_id > 0 ? (int) ec_get_latest_artist_for_user( $user_id ) : 0;
 	if ( $artist_id > 0 ) {
 		$seller = array(
 			'type' => 'artist',

@@ -191,7 +191,7 @@ class ExtraChillArtistPlatform {
 		// as of extrachill-artist-platform#89 / extrachill-analytics#94. ECA also
 		// unschedules AP's legacy 'extrachill_artist_daily_analytics_prune_event'
 		// in its coexistence shim.
-		if ( function_exists( 'ec_get_blog_id' ) && ec_get_blog_id( 'artist' ) ) {
+		if ( ec_get_blog_id( 'artist' ) ) {
 			require_once EXTRACHILL_ARTIST_PLATFORM_PLUGIN_DIR . 'inc/platform-resolution/class-artist-platform-stats.php';
 			ec_network_clear_site_cron_hook( \ExtraChillArtistPlatform\Platform_Resolution\Artist_Platform_Stats::REFRESH_HOOK, (int) ec_get_blog_id( 'artist' ) );
 		}

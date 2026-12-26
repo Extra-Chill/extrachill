@@ -166,7 +166,7 @@ function ec_artist_register_performer_kind_meta() {
 			'sanitize_callback' => 'ec_artist_normalize_performer_kind',
 			'auth_callback'     => static function ( $allowed, $meta_key, $post_id ) {
 				unset( $allowed, $meta_key );
-				return function_exists( 'ec_can_manage_artist' ) && ec_can_manage_artist( get_current_user_id(), (int) $post_id );
+				return ec_can_manage_artist( get_current_user_id(), (int) $post_id );
 			},
 			'show_in_rest'      => false,
 		)

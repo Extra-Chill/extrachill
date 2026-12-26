@@ -28,15 +28,13 @@ $share_url    = ! empty( $link_url ) ? $link_url : '#';
 $share_title  = ! empty( $link_text ) ? $link_text : 'Untitled Link';
 
 // The share dialog is the Link Pages runtime's `extrachill/ui` modal.
-$share_trigger = function_exists( 'ec_link_page_modal_trigger_attributes' )
-	? ec_link_page_modal_trigger_attributes(
-		'extrch-share-modal',
-		array(
-			'url'   => esc_url_raw( $share_url ),
-			'title' => $share_title,
-		)
+$share_trigger = ec_link_page_modal_trigger_attributes(
+	'extrch-share-modal',
+	array(
+		'url'   => esc_url_raw( $share_url ),
+		'title' => $share_title,
 	)
-	: '';
+);
 
 if ( $youtube_embed ) {
 	$link_classes .= ' extrch-youtube-embed-link';

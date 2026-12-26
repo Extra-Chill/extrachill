@@ -21,7 +21,7 @@ if ( ! is_user_logged_in() ) {
 $current_user_id = get_current_user_id();
 
 // Ensure required functions exist
-if ( ! function_exists( 'ec_get_artists_for_user' ) || ! function_exists( 'ec_can_create_artist_profiles' ) || ! function_exists( 'extrachill_artist_platform_manager_state' ) ) {
+if ( ! function_exists( 'extrachill_artist_platform_manager_state' ) ) {
 	echo '<div class="notice notice-error">';
 	echo '<p>' . esc_html__( 'Artist platform is not properly configured.', 'extrachill-artist-platform' ) . '</p>';
 	echo '</div>';
@@ -38,7 +38,7 @@ $selected_artist_id = (int) $manager_state['selectedId'];
 $config = array(
 	'restUrl'         => rest_url( 'extrachill/v1/' ),
 	'nonce'           => wp_create_nonce( 'wp_rest' ),
-	'genreOptions'    => function_exists( 'extrachill_network_get_genre_vocabulary' ) ? array_values( extrachill_network_get_genre_vocabulary() ) : array(),
+	'genreOptions'    => array_values( extrachill_network_get_genre_vocabulary() ),
 	'userArtists'     => $manager_state['userArtists'],
 	'selectedId'      => $selected_artist_id,
 	'initialTab'      => $manager_state['initialTab'],

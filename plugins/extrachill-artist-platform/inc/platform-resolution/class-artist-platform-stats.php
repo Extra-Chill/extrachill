@@ -88,6 +88,6 @@ final class Artist_Platform_Stats {
 
 	/** Cron is owned by the Artist Platform site, not by other network sites. */
 	private static function is_artist_site(): bool {
-		return function_exists( 'ec_get_blog_id' ) && get_current_blog_id() === (int) ec_get_blog_id( 'artist' );
+		return get_current_blog_id() === (int) ec_get_blog_id( 'artist' );
 	}
 }

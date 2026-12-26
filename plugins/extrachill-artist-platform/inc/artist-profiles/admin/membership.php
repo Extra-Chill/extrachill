@@ -65,41 +65,39 @@ function ec_remove_artist_membership( $user_id, $artist_id ) {
 
 /** Persist a single-row transition with optimistic conflict retries. */
 function ec_write_artist_team_membership( $user_id, $artist_id, $add ) {
-	if ( class_exists( '\ExtraChill\Users\Teams\TeamMembershipRepository' ) ) {
-		$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
-		for ( $attempt = 0; $attempt < 5; ++$attempt ) {
-			$row = $repository->get( 'artist', $artist_id, $user_id );
-			if ( is_wp_error( $row ) ) {
-				break;
-			}
-			if ( ! $row ) {
-				if ( ! $add || $repository->insert( 'artist', $repository->new_row( 'artist', $artist_id, $user_id, true, get_current_user_id() ) ) ) {
-					return true;
-				}
-				// A competing insert may have won the unique key. Read it again.
-				continue;
-			}
-			if ( ( $add ? 'active' : 'revoked' ) === $row['status'] ) {
+	$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
+	for ( $attempt = 0; $attempt < 5; ++$attempt ) {
+		$row = $repository->get( 'artist', $artist_id, $user_id );
+		if ( is_wp_error( $row ) ) {
+			break;
+		}
+		if ( ! $row ) {
+			if ( ! $add || $repository->insert( 'artist', $repository->new_row( 'artist', $artist_id, $user_id, true, get_current_user_id() ) ) ) {
 				return true;
 			}
-			if ( $add ) {
-				$result = $repository->update( 'artist', $artist_id, $user_id, $row['version'], array(
-					'status'             => 'active',
-					'is_owner'           => 1,
-					'version'            => $row['version'] + 1,
-					'updated_at'         => gmdate( 'Y-m-d H:i:s' ),
-					'revoked_at'         => null,
-					'revoked_by_user_id' => null,
-				) );
-			} else {
-				$result = $repository->mutate( 'artist', $artist_id, $user_id, $row['version'], null, true, get_current_user_id() );
-			}
-			if ( 1 === $result ) {
-				return true;
-			}
-			if ( false === $result ) {
-				break;
-			}
+			// A competing insert may have won the unique key. Read it again.
+			continue;
+		}
+		if ( ( $add ? 'active' : 'revoked' ) === $row['status'] ) {
+			return true;
+		}
+		if ( $add ) {
+			$result = $repository->update( 'artist', $artist_id, $user_id, $row['version'], array(
+				'status'             => 'active',
+				'is_owner'           => 1,
+				'version'            => $row['version'] + 1,
+				'updated_at'         => gmdate( 'Y-m-d H:i:s' ),
+				'revoked_at'         => null,
+				'revoked_by_user_id' => null,
+			) );
+		} else {
+			$result = $repository->mutate( 'artist', $artist_id, $user_id, $row['version'], null, true, get_current_user_id() );
+		}
+		if ( 1 === $result ) {
+			return true;
+		}
+		if ( false === $result ) {
+			break;
 		}
 	}
 	ec_set_artist_membership_failure( $add ? 'artist_roster_update_failed' : 'artist_membership_remove_failed', __( 'The artist membership could not be updated.', 'extrachill-artist-platform' ), array(

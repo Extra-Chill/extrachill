@@ -51,7 +51,7 @@ add_action( 'template_redirect', 'ec_artist_analytics_route_to_link_page', 20 );
  * @return array<int,WP_Post>
  */
 function ec_manage_link_page_artists_without_page() {
-	if ( ! is_user_logged_in() || ! function_exists( 'ec_get_artists_for_user' ) ) {
+	if ( ! is_user_logged_in() ) {
 		return array();
 	}
 	$missing = array();
@@ -75,9 +75,9 @@ function ec_manage_link_page_create_prompt( $content, $block ) {
 	if ( 'extrachill/link-page-editor' !== ( $block['blockName'] ?? '' ) || ! is_user_logged_in() ) {
 		return $content;
 	}
-	$has_artists = function_exists( 'ec_get_artists_for_user' ) && ec_get_artists_for_user( get_current_user_id() );
+	$has_artists = ec_get_artists_for_user( get_current_user_id() );
 	if ( ! $has_artists ) {
-		$can_create = function_exists( 'ec_can_create_artist_profiles' ) && ec_can_create_artist_profiles( get_current_user_id() );
+		$can_create = ec_can_create_artist_profiles( get_current_user_id() );
 		return '<div class="notice notice-info"><p>'
 			. esc_html__( 'Create an artist profile to get your free link-in-bio.', 'extrachill-artist-platform' )
 			. '</p>'

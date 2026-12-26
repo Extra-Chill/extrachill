@@ -57,6 +57,12 @@ final class LinkPageIdentityPushReportingTest extends EC_Artist_Platform_TestCas
 		return file_exists( $this->log_file ) ? (string) file_get_contents( $this->log_file ) : '';
 	}
 
+	public function test_a_missing_page_id_never_falls_back_to_the_current_post(): void {
+		$result = ec_artist_save_link_page_fields( 0, array( 'bio' => 'Unused' ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_link_page', $result->get_error_code() );
+	}
+
 	public function test_hook_callers_are_registered(): void {
 		$this->assertSame( 10, has_action( 'ec_artist_platform_sync', 'ec_handle_sync_action' ) );
 		$this->assertSame( 20, has_action( 'save_post_artist_profile', 'ec_artist_push_identity_on_save' ) );

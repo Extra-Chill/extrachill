@@ -54,9 +54,7 @@ if ( ! function_exists('ec_display_manage_members_section') ) {
 						$processed_emails[] = strtolower($user_info->user_email);
 						?>
 						<?php
-						$community_profile_url = function_exists( 'extrachill_get_user_community_profile_url' )
-							? extrachill_get_user_community_profile_url( $user_info->ID )
-							: '';
+						$community_profile_url = extrachill_get_user_community_profile_url( $user_info->ID );
 						?>
 						<li data-user-id="<?php echo esc_attr( (string) $user_info->ID ); ?>" class="ec-member-linked">
 							<?php echo get_avatar( $user_info->ID, 32 ); ?>

@@ -286,7 +286,7 @@ if ( ! function_exists( 'ec_artist_contract_invalidate_slug_cache' ) ) {
 			: 0;
 	}
 
-	/** Read the legacy fallback socials stored on the profile. */
+	/** Read the pre-migration socials stored on the profile. */
 	function ec_artist_contract_legacy_socials( int $artist_id ): array {
 		if ( $artist_id < 1 ) {
 			return array();
@@ -298,15 +298,7 @@ if ( ! function_exists( 'ec_artist_contract_invalidate_slug_cache' ) ) {
 		} );
 	}
 
-	/** Save fallback socials, treating an identical payload as success. */
-	function ec_artist_contract_save_legacy_socials( int $artist_id, array $links ): bool {
-		return $artist_id > 0 && extrachill_artist_contract_run( static function () use ( $artist_id, $links ): bool {
-			$key = '_artist_profile_social_links';
-			return false !== update_post_meta( $artist_id, $key, $links ) || get_post_meta( $artist_id, $key, true ) === $links;
-		} );
-	}
-
-	/** Remove fallback socials once the Link Page owns the value. */
+	/** Remove legacy profile socials once the Link Page owns the value. */
 	function ec_artist_contract_delete_legacy_socials( int $artist_id ): void {
 		if ( $artist_id > 0 ) {
 			extrachill_artist_contract_run( static fn (): bool => delete_post_meta( $artist_id, '_artist_profile_social_links' ) );

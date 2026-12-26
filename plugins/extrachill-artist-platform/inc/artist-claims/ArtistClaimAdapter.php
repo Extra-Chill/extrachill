@@ -248,7 +248,7 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver, Te
 				__( 'Your shows page:', 'extrachill-artist-platform' )
 			),
 		);
-		$city     = function_exists( 'extrachill_events_artist_top_show_city' ) ? extrachill_events_artist_top_show_city( $events_term_id ) : '';
+		$city     = extrachill_events_artist_top_show_city( $events_term_id );
 		if ( '' !== $city ) {
 			$sections[] = $this->section(
 				'discovery',
@@ -290,7 +290,7 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver, Te
 			'heading' => $heading,
 			'text'    => $text,
 		);
-		$example = function_exists( 'ec_users_team_claim_example_url' ) ? ec_users_team_claim_example_url( $tool ) : '';
+		$example = ec_users_team_claim_example_url( $tool );
 		if ( '' !== $example ) {
 			$section['link_url'] = $example;
 		} elseif ( '' !== $own_url ) {

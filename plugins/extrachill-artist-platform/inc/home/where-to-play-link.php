@@ -78,7 +78,7 @@ function extrachill_artist_platform_where_to_play_url( int $artist_id ): string 
 		return extrachill_events_where_to_play_url( $slug, $city );
 	}
 
-	$base = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'events' ) : '';
+	$base = (string) ec_get_site_url( 'events' );
 	if ( '' === $base ) {
 		return '';
 	}

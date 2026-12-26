@@ -10,8 +10,7 @@
  * rows. Unresolved rows keep `_genre` so the review list can be re-run after
  * the values are corrected by hand.
  *
- * Dry-run is the default. --apply aborts unless the genre resolver from
- * extrachill-network (Extra-Chill/extrachill-network#191) is available.
+ * Dry-run is the default.
  *
  * @package ExtraChillArtistPlatform
  */
@@ -50,7 +49,7 @@ class EC_CLI_MigrateGenreCommand {
 		foreach ( $post_ids as $post_id ) {
 			$input    = trim( (string) get_post_meta( (int) $post_id, '_genre', true ) );
 			$resolved = array();
-			if ( '' !== $input && function_exists( 'extrachill_network_resolve_genres' ) ) {
+			if ( '' !== $input ) {
 				$resolved = array_values( array_unique( array_filter( (array) extrachill_network_resolve_genres( $input, EC_ARTIST_GENRE_MAX ) ) ) );
 				$resolved = array_slice( $resolved, 0, EC_ARTIST_GENRE_MAX );
 			}
@@ -90,10 +89,6 @@ class EC_CLI_MigrateGenreCommand {
 	public static function run( $args, $assoc_args ) {
 		$apply  = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'apply', false );
 		$format = (string) \WP_CLI\Utils\get_flag_value( $assoc_args, 'format', 'table' );
-
-		if ( $apply && ! function_exists( 'extrachill_network_resolve_genres' ) ) {
-			WP_CLI::error( 'The genre resolver (extrachill-network#191) is not available; refusing to apply the migration.' );
-		}
 
 		$rows = self::collect_rows();
 

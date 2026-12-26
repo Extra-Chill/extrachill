@@ -59,9 +59,9 @@ function extrachill_artist_platform_ability_get_artist_platform_stats( array $in
 		$total_artist_profiles = (int) $profile_query->found_posts;
 	}
 
-	// Total published link pages. Queried through the storage blog helper
-	// when available: after cutover, Link Pages live on the dedicated Link
-	// Pages site, not the Artist blog this function has already switched to.
+	// Total published link pages. Queried through the storage blog helper:
+	// Link Pages live on the dedicated Link Pages site, not the Artist blog
+	// this function has already switched to.
 	$link_page_query_args    = array(
 		'post_type'      => extrachill_artist_platform_link_page_post_type(),
 		'post_status'    => 'publish',
@@ -81,16 +81,12 @@ function extrachill_artist_platform_ability_get_artist_platform_stats( array $in
 			),
 		);
 	};
-	if ( function_exists( 'ec_with_link_page_storage_blog' ) ) {
-		$link_page_stats = ec_with_link_page_storage_blog( $collect_link_page_stats );
-		if ( is_wp_error( $link_page_stats ) ) {
-			$link_page_stats = array(
-				'total' => 0,
-				'ids'   => array(),
-			);
-		}
-	} else {
-		$link_page_stats = $collect_link_page_stats();
+	$link_page_stats         = ec_with_link_page_storage_blog( $collect_link_page_stats );
+	if ( is_wp_error( $link_page_stats ) ) {
+		$link_page_stats = array(
+			'total' => 0,
+			'ids'   => array(),
+		);
 	}
 	$total_link_pages = $link_page_stats['total'];
 	$link_page_ids    = $link_page_stats['ids'];

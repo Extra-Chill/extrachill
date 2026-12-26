@@ -444,10 +444,6 @@ function extrachill_artist_run_show_announcement_batch( $artist_id, $show, $afte
  * @return bool Whether the email was queued.
  */
 function extrachill_artist_send_show_announcement_email( int $artist_id, string $artist_name, array $show, string $email, int $subscriber_id ): bool {
-	if ( ! function_exists( 'ec_send_email_queued' ) ) {
-		return false;
-	}
-
 	$unsubscribe_url = extrachill_artist_subscriber_unsubscribe_url( $artist_id, $email, $subscriber_id );
 	if ( '' === $unsubscribe_url ) {
 		return false;

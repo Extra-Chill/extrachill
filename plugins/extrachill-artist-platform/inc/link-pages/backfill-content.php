@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * @return array|WP_Error Batch result.
  */
 function ec_artist_backfill_link_page_content( bool $apply = false, int $offset = 0 ) {
-	if ( ! function_exists( 'ec_with_link_page_storage_blog' ) || ! class_exists( \ExtraChillArtistPlatform\Artist_Link_Pages::class ) ) {
+	if ( ! class_exists( \ExtraChillArtistPlatform\Artist_Link_Pages::class ) ) {
 		return new WP_Error( 'link_pages_runtime_unavailable', 'The Link Pages runtime is not loaded.' );
 	}
 	return ec_with_link_page_storage_blog(

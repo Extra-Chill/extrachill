@@ -26,7 +26,7 @@ function ec_artist_claim_service() {
 	if ( $service instanceof \ExtraChill\Users\Teams\TeamOnboardingService ) {
 		return $service;
 	}
-	if ( ! class_exists( '\ExtraChill\Users\Teams\TeamOnboardingService' ) || ! class_exists( '\ExtraChillArtistPlatform\ArtistClaimAdapter' ) ) {
+	if ( ! class_exists( '\ExtraChillArtistPlatform\ArtistClaimAdapter' ) ) {
 		return new WP_Error( 'artist_claim_unavailable', __( 'Artist claims are unavailable.', 'extrachill-artist-platform' ), array( 'status' => 503 ) );
 	}
 	return new \ExtraChill\Users\Teams\TeamOnboardingService( new \ExtraChillArtistPlatform\ArtistClaimAdapter() );
@@ -128,7 +128,7 @@ function ec_artist_claim_submit( int $user_id, int $events_term_id, string $evid
  * @return array|WP_Error Public claim, with `binding` on approval.
  */
 function ec_artist_claim_review( int $actor_user_id, int $claim_id, string $decision, int $expected_version, int $artist_id = 0, string $reason = '' ) {
-	if ( $actor_user_id < 1 || ! function_exists( 'ec_users_can_review_team_claims' ) || ! ec_users_can_review_team_claims( $actor_user_id ) ) {
+	if ( $actor_user_id < 1 || ! ec_users_can_review_team_claims( $actor_user_id ) ) {
 		return new WP_Error( 'artist_action_forbidden', __( 'You are not authorized to perform this artist action.', 'extrachill-artist-platform' ), array( 'status' => 403 ) );
 	}
 	$service = ec_artist_claim_service();
@@ -192,7 +192,7 @@ function ec_artist_claim_review( int $actor_user_id, int $claim_id, string $deci
  * @return array|WP_Error Public claim with its evidence and check result.
  */
 function ec_artist_claim_recheck_evidence( int $actor_user_id, int $claim_id ) {
-	if ( $actor_user_id < 1 || ! function_exists( 'ec_users_can_review_team_claims' ) || ! ec_users_can_review_team_claims( $actor_user_id ) ) {
+	if ( $actor_user_id < 1 || ! ec_users_can_review_team_claims( $actor_user_id ) ) {
 		return new WP_Error( 'artist_action_forbidden', __( 'You are not authorized to perform this artist action.', 'extrachill-artist-platform' ), array( 'status' => 403 ) );
 	}
 	$service = ec_artist_claim_service();
@@ -360,7 +360,7 @@ function ec_artist_claim_register_abilities(): void {
 		'type'    => 'integer',
 		'minimum' => 1,
 	);
-	$statuses = class_exists( '\ExtraChill\Users\Teams\TeamOnboardingRepository' ) ? \ExtraChill\Users\Teams\TeamOnboardingRepository::claim_statuses() : array( 'pending', 'approved', 'rejected', 'cancelled' );
+	$statuses = \ExtraChill\Users\Teams\TeamOnboardingRepository::claim_statuses();
 
 	wp_register_ability(
 		'extrachill/submit-artist-claim',
@@ -531,7 +531,7 @@ function ec_artist_claim_permission_authenticated() {
 
 /** Only team claim reviewers (`review_team_claims`) review and list claims. */
 function ec_artist_claim_permission_reviewer() {
-	if ( function_exists( 'ec_users_team_claims_permission' ) && true === ec_users_team_claims_permission() ) {
+	if ( true === ec_users_team_claims_permission() ) {
 		return true;
 	}
 	return new WP_Error( 'artist_action_forbidden', __( 'Team claim review access is required.', 'extrachill-artist-platform' ), array( 'status' => get_current_user_id() > 0 ? 403 : 401 ) );

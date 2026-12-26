@@ -27,7 +27,7 @@ function extrachill_artist_platform_ability_artist_get_permissions( array $input
 		return new WP_Error( 'missing_id', 'id is required.' );
 	}
 
-	if ( $current_user_id && function_exists( 'ec_user_can' ) && ec_user_can(
+	if ( $current_user_id && ec_user_can(
 		'manage_artist',
 		array(
 			'artist_id' => $artist_id,

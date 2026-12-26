@@ -21,7 +21,7 @@ $can_manage = ec_can_manage_artist( $user_id, $artist_id );
 
 **Permission Logic** (`ec_can_manage_artist()` / `ec_can_create_artist_profiles()` live in the network-activated `extrachill-users` plugin; `inc/core/filters/permissions.php` adds request helpers and WordPress capability filtering):
 
-See `extrachill-users` for the canonical permission logic (administrator override, author/roster membership, etc.). This plugin treats those helpers as the source of truth and uses them via `function_exists()` checks where relevant.
+See `extrachill-users` for the canonical permission logic (administrator override, author/roster membership, etc.). This plugin treats those helpers as the source of truth and calls them directly.
 
 ## REST API Permission Helpers
 
