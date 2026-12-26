@@ -50,7 +50,6 @@ function extrachill_users_privacy_meta_keys() {
 		'extrachill_total_points',
 		'extrachill_lifetime_membership',
 		'extrachill_user_moderation',
-		'extrachill_user_ban',
 		'extrachill_newsletter_registration_consent',
 		'extrachill_notifications',
 		'ec_notifications_last_emailed',

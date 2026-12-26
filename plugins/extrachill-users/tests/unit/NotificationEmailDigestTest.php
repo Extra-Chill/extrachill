@@ -186,6 +186,21 @@ class Test_Notification_Email_Digest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Installing the table again never marks an unread notification as emailed,
+	 * even when the user was last emailed after it was created.
+	 */
+	public function test_reinstall_leaves_unmailed_notifications_unmailed(): void {
+		list( $user_id, $table ) = $this->make_candidate();
+		update_user_meta( $user_id, EC_NOTIFICATIONS_LAST_EMAILED_META, time() );
+
+		$this->assertTrue( extrachill_users_install_notifications_table() );
+
+		$row = $GLOBALS['wpdb']->get_row( $GLOBALS['wpdb']->prepare( "SELECT is_read, emailed_at FROM {$table} WHERE user_id = %d", $user_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- test table from trusted helper.
+		$this->assertSame( '0', (string) $row['is_read'] );
+		$this->assertNull( $row['emailed_at'] );
+	}
+
+	/**
 	 * Regression for #384: the digest counts and previews only never-emailed
 	 * unread notifications. Already-emailed backlog stays out of the count,
 	 * preview, and "…and N more" footer — mentioned only once as a trailing
