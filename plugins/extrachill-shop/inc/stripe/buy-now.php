@@ -207,7 +207,7 @@ function extrachill_shop_validate_return_url( string $url ) {
 	$url    = trim( $url );
 	$scheme = strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) );
 	$host   = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
-	$hosts  = function_exists( 'ec_get_allowed_redirect_hosts' ) ? (array) ec_get_allowed_redirect_hosts() : array();
+	$hosts  = (array) ec_get_allowed_redirect_hosts();
 
 	$hosts[] = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 	$hosts   = array_map( 'strtolower', array_filter( $hosts ) );

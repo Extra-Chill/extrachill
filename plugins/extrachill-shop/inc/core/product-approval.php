@@ -96,7 +96,7 @@ function extrachill_shop_product_approval_transition( $new_status, $old_status, 
  */
 function extrachill_shop_notify_admin_of_pending_product( int $product_id, string $title, array $seller ): void {
 	$admin = (string) get_option( 'admin_email' );
-	if ( '' === $admin || ! function_exists( 'ec_send_email' ) ) {
+	if ( '' === $admin ) {
 		return;
 	}
 

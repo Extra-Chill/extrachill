@@ -204,7 +204,7 @@ function extrachill_shop_in_person_photo_html( string $url ): string {
  * @return array{checkout_url: string, session_id: string}|WP_Error
  */
 function extrachill_shop_start_in_person_checkout( int $product_id, array $form, string $client ) {
-	if ( ! function_exists( 'extrachill_rate_limit_admit' ) || '' === $client ) {
+	if ( '' === $client ) {
 		return new WP_Error( 'in_person_admission_unavailable', 'Checkout is temporarily unavailable. Please try again.', array( 'status' => 503 ) );
 	}
 	$admitted = extrachill_rate_limit_admit( 'shop_in_person:' . $client, EXTRACHILL_SHOP_IN_PERSON_RATE_LIMIT, MINUTE_IN_SECONDS );

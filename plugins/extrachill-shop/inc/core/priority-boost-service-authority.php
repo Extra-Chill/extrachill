@@ -60,12 +60,7 @@ function extrachill_shop_priority_boost_source_grant() {
 	$target_site_id = (int) ec_get_blog_id( 'events' );
 	$target_url     = (string) ec_get_site_url( 'events' );
 	$target_host    = $target_url ? wp_parse_url( $target_url, PHP_URL_HOST ) : '';
-	$auto           = function_exists( 'ec_cross_site_service_assertion_service_keys' )
-		? ec_cross_site_service_assertion_service_keys( EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_ID )
-		: array(
-			'active_key_id' => '',
-			'keys'          => array(),
-		);
+	$auto           = ec_cross_site_service_assertion_service_keys( EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_ID );
 	// Deployment constants are an optional override; Network-provisioned keys are the default.
 	$keys          = defined( 'EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_ASSERTION_KEYS' )
 		? constant( 'EXTRACHILL_SHOP_PRIORITY_BOOST_SERVICE_ASSERTION_KEYS' )
@@ -113,10 +108,6 @@ add_filter( 'ec_cross_site_service_assertion_source_grants', 'extrachill_shop_re
  * @return array|WP_Error Owner response.
  */
 function extrachill_shop_execute_priority_boost_owner_ability( array $input ) {
-	if ( ! function_exists( 'ec_cross_site_rest_request_http' ) ) {
-		return new WP_Error( 'owner_runtime_unavailable', __( 'The owning site runtime is unavailable.', 'extrachill-shop' ), array( 'status' => 503 ) );
-	}
-
 	return extrachill_shop_owner_response(
 		ec_cross_site_rest_request_http(
 			'events',

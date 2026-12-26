@@ -3,6 +3,7 @@ parameters:
 	scanFiles:
 		- ../extrachill-artist-platform/contract.php
 		- ../extrachill-events/contract.php
+		- ../extrachill-link-pages/inc/owner-reference.php
 		- ../extrachill-network/inc/core/blog-ids.php
 		- ../extrachill-network/inc/commerce/auth/bootstrap.php
 		- ../extrachill-network/inc/commerce/fee-settings.php

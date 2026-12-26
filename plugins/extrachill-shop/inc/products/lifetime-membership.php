@@ -226,11 +226,6 @@ function extrachill_shop_handle_lifetime_membership_purchase( $order_id ) {
 		return;
 	}
 
-	if ( ! function_exists( 'ec_create_lifetime_membership' ) ) {
-		error_log( 'extrachill-shop: ec_create_lifetime_membership() not found.' );
-		return;
-	}
-
 	foreach ( $order->get_items() as $item ) {
 		if ( ! extrachill_shop_is_lifetime_membership_product_id( $item->get_product_id() ) ) {
 			continue;

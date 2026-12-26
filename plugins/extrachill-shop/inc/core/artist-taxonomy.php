@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  * @return string Storefront URL, or '' when unavailable.
  */
 function extrachill_shop_get_seller_store_url( $seller ): string {
-	if ( ! function_exists( 'ec_get_shop_storefront_url' ) || ! is_array( $seller ) ) {
+	if ( ! is_array( $seller ) ) {
 		return '';
 	}
 	if ( empty( $seller['slug'] ) ) {
@@ -113,7 +113,7 @@ function extrachill_shop_resolve_storefront_slug( string $type, string $slug ): 
 
 	$id = 0;
 	if ( 'artist' === $type ) {
-		$artist = function_exists( 'extrachill_get_artist_profile_by_slug' ) ? extrachill_get_artist_profile_by_slug( $slug ) : false;
+		$artist = extrachill_get_artist_profile_by_slug( $slug );
 		$id     = is_array( $artist ) ? (int) ( $artist['id'] ?? 0 ) : 0;
 	} else {
 		$result = extrachill_shop_execute_owner_ability(

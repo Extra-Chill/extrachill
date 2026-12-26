@@ -61,7 +61,7 @@ function extrachill_shop_recovery_orders( string $email, bool $guest_only ): arr
  * @param string $ip      Request IP.
  */
 function extrachill_shop_ticket_recovery_admit( string $purpose, string $email, string $ip ): bool {
-	if ( ! function_exists( 'extrachill_rate_limit_admit' ) || ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+	if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
 		return false;
 	}
 	$packed_ip = inet_pton( $ip );
@@ -89,7 +89,7 @@ function extrachill_shop_ticket_recovery_ip(): string {
  */
 function extrachill_shop_request_ticket_resend( string $email, string $ip, bool $signed_in, string $captcha ): string {
 	$email = extrachill_shop_ticket_recovery_email( $email );
-	if ( '' !== $email && ( $signed_in || ( function_exists( 'ec_verify_turnstile_response' ) && ec_verify_turnstile_response( $captcha ) ) )
+	if ( '' !== $email && ( $signed_in || ec_verify_turnstile_response( $captcha ) )
 		&& extrachill_shop_ticket_recovery_admit( 'resend', $email, $ip )
 		&& function_exists( 'as_enqueue_async_action' ) ) {
 		as_enqueue_async_action( 'extrachill_shop_email_recovered_tickets', array( $email ), 'extrachill-shop' );
@@ -148,9 +148,7 @@ function extrachill_shop_ticket_recovery_page(): void {
 		add_action(
 			'wp_enqueue_scripts',
 			static function (): void {
-				if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
-					ec_enqueue_turnstile_script();
-				}
+				ec_enqueue_turnstile_script();
 			}
 		);
 	}
@@ -167,7 +165,7 @@ function extrachill_shop_ticket_recovery_page(): void {
 			<input id="ec-ticket-recovery-email" type="email" name="email" autocomplete="email" maxlength="254" required>
 			<?php if ( $signed_in ) : ?>
 				<?php wp_nonce_field( 'extrachill_shop_resend_tickets', '_wpnonce', false ); ?>
-			<?php elseif ( function_exists( 'ec_render_turnstile_widget' ) ) : ?>
+			<?php else : ?>
 				<?php echo wp_kses_post( ec_render_turnstile_widget() ); ?>
 			<?php endif; ?>
 			<button type="submit" class="button-primary"><?php esc_html_e( 'Email me my tickets', 'extrachill-shop' ); ?></button>

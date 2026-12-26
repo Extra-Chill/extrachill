@@ -13,7 +13,7 @@
  * Requires at least: 5.0
  * Tested up to: 6.4
  * Requires PHP: 8.4
- * Requires Plugins: woocommerce
+ * Requires Plugins: woocommerce, extrachill-network, extrachill-users
  */
 
 defined( 'ABSPATH' ) || exit;
