@@ -16,6 +16,7 @@ class BookingCommunicationService {
 
 	public const REMINDER_HOOK          = 'extrachill_events_dispatch_booking_reminder';
 	public const SUPPRESSION_HOOK       = 'extrachill_events_continue_booking_reminder_suppression';
+	public const QUEUE_RESULT_HOOK      = 'datamachine_queued_email_result';
 	public const SCHEDULER_GROUP        = 'extrachill-events-booking-reminders';
 	public const SUPPRESSION_BATCH_SIZE = 25;
 	public const MAX_ATTEMPTS           = 3;
@@ -51,6 +52,8 @@ class BookingCommunicationService {
 	private $locked_memberships = array();
 	/** @var string|null */
 	private $delivery_cc;
+	/** @var int|null Claim attempt that the current delivery belongs to. */
+	private $delivery_attempt;
 	/** @var bool */
 	private $transaction_active = false;
 
@@ -66,10 +69,11 @@ class BookingCommunicationService {
 		$this->venue_recipients = $venue_recipients;
 	}
 
-	/** Register the policy preflight that runs before a delayed reminder is queued. */
+	/** Register the reminder preflight and the listener for Data Machine's delivery results. */
 	public static function register(): void {
 		add_action( self::REMINDER_HOOK, array( self::class, 'dispatch_scheduled' ), 10, 1 );
 		add_action( self::SUPPRESSION_HOOK, array( self::class, 'continue_suppression' ), 10, 3 );
+		add_action( self::QUEUE_RESULT_HOOK, array( self::class, 'record_queue_result' ), 10, 3 );
 	}
 
 	/** Action Scheduler callback. */
@@ -85,6 +89,36 @@ class BookingCommunicationService {
 		$result = ( new self() )->suppress_pending_reminders( $booking_id, $reason, $after_intent_id );
 		if ( is_wp_error( $result ) ) {
 			throw new \RuntimeException( $result->get_error_message() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Exception text is consumed by Action Scheduler, not rendered.
+		}
+	}
+
+	/**
+	 * Settle a booking message from Data Machine's final result, and log what could not be stored.
+	 *
+	 * Runs inside Data Machine's mail worker for every plugin's mail, so it never throws.
+	 *
+	 * @param mixed $status      Final outcome: `sent` or `failed`.
+	 * @param mixed $correlation Values the sender attached when queueing.
+	 * @param mixed $meta        Worker action ID, attempt and failure code.
+	 */
+	public static function record_queue_result( $status, $correlation, $meta = array() ): void {
+		$intent_id = is_array( $correlation ) ? ( $correlation['booking_communication_intent_id'] ?? null ) : null;
+		$attempt   = is_array( $correlation ) ? ( $correlation['booking_communication_attempt'] ?? null ) : null;
+		if ( ! is_int( $intent_id ) || $intent_id < 1 || ! is_int( $attempt ) || $attempt < 1 || ! in_array( $status, array( 'sent', 'failed' ), true ) ) {
+			return;
+		}
+		$result = ( new self() )->settle_queue_result( $intent_id, $attempt, $status, is_array( $meta ) ? $meta : array() );
+		if ( is_wp_error( $result ) ) {
+			do_action(
+				'datamachine_log',
+				'error',
+				'Booking message result could not be recorded',
+				array(
+					'intent_id' => $intent_id,
+					'result'    => $status,
+					'error'     => $result->get_error_code(),
+				)
+			);
 		}
 	}
 
@@ -375,6 +409,7 @@ class BookingCommunicationService {
 		if ( is_wp_error( $claim ) ) {
 			return $this->rollback( $claim );
 		}
+		$this->delivery_attempt = (int) $claim['payload']['data']['attempt'];
 		return $this->deliver_claimed( $intent, true );
 	}
 
@@ -460,7 +495,12 @@ class BookingCommunicationService {
 				$committed = $this->commit();
 				return is_wp_error( $committed ) ? $committed : $event;
 			}
-			return $event;
+			// The worker can finish, and settle this claim, before its receipt is stored here.
+			$state = $this->state_for_intent( $intent );
+			if ( is_array( $state ) && 'failed' === $state['status'] ) {
+				return new \WP_Error( 'booking_message_queue_failed', __( 'Data Machine could not send the booking message.', 'extrachill-booking' ), array( 'status' => 503 ) );
+			}
+			return is_array( $state ) && 'queued' === $state['status'] ? $state : $event;
 		}
 		if ( $commit_transaction ) {
 			$committed = $this->commit();
@@ -489,7 +529,69 @@ class BookingCommunicationService {
 		) : $result;
 	}
 
-	/** Recover a missing scheduler receipt from exact Action Scheduler evidence. */
+	/** Apply one final delivery result to the claim that queued it, if that claim is still open. */
+	private function settle_queue_result( int $intent_id, int $attempt, string $status, array $meta ) {
+		$intent = $this->activity->get( $intent_id );
+		if ( ! is_array( $intent ) || 'booking_message_requested' !== $intent['kind'] ) {
+			return is_wp_error( $intent ) ? $intent : true;
+		}
+		$snapshot = $this->bookings->get( (int) $intent['booking_id'] );
+		if ( ! is_array( $snapshot ) ) {
+			return is_wp_error( $snapshot ) ? $snapshot : true;
+		}
+		$started = $this->begin();
+		if ( is_wp_error( $started ) ) {
+			return $started;
+		}
+		$locked = $this->lock_venue_memberships( (int) $snapshot['venue_term_id'] );
+		if ( is_wp_error( $locked ) ) {
+			return $this->rollback( $locked );
+		}
+		$booking = $this->bookings->get_for_update( $intent['booking_id'] );
+		if ( ! is_array( $booking ) ) {
+			return $this->rollback( is_wp_error( $booking ) ? $booking : new \WP_Error( 'booking_not_found', __( 'The booking was not found.', 'extrachill-booking' ) ) );
+		}
+		$state = $this->state_for_intent( $intent );
+		if ( is_wp_error( $state ) ) {
+			return $this->rollback( $state );
+		}
+		$claims = $this->activity->communication_attempt_count( $intent['id'], 'booking_message_dispatching' );
+		if ( is_wp_error( $claims ) ) {
+			return $this->rollback( $claims );
+		}
+		if ( 'dispatching' !== $state['raw_status'] || $claims !== $attempt ) {
+			return $this->commit();
+		}
+		if ( 'sent' === $status ) {
+			$action_id = (int) ( $meta['action_id'] ?? 0 );
+			$event     = $this->append_state(
+				$intent,
+				'booking_message_queued',
+				'queued',
+				array(
+					'action_id'    => $action_id,
+					'reconciled'   => true,
+					'queue_result' => 'sent',
+				),
+				(string) $action_id
+			);
+		} else {
+			$event = $this->append_state(
+				$intent,
+				'booking_message_failed',
+				'queue',
+				array(
+					'retryable'    => true,
+					'error'        => (string) ( $meta['error'] ?? 'email_send_failed' ),
+					'reconciled'   => true,
+					'queue_result' => 'failed',
+				)
+			);
+		}
+		return is_wp_error( $event ) ? $this->rollback( $event ) : $this->commit();
+	}
+
+	/** Recover a missing reminder receipt from Action Scheduler, or report that a queued message has no result yet. */
 	public function reconcile( int $intent_id, int $actor_id ) {
 		$intent = $this->activity->get( $intent_id );
 		if ( ! is_array( $intent ) || 'booking_message_requested' !== $intent['kind'] ) {
@@ -518,7 +620,13 @@ class BookingCommunicationService {
 		if ( 'reconciliation_required' !== $state['status'] || ! in_array( $state['claim_stage'] ?? '', array( 'scheduling', 'dispatching' ), true ) ) {
 			return $this->rollback( new \WP_Error( 'booking_message_reconciliation_not_required', __( 'This booking message does not require reconciliation.', 'extrachill-booking' ), array( 'status' => 409 ) ) );
 		}
-		$evidence = $this->scheduler_evidence( $intent, $state['claim_stage'] );
+		if ( 'dispatching' === $state['claim_stage'] ) {
+			$committed             = $this->commit();
+			$state['queue_result'] = 'not_received';
+			$state['message']      = __( 'No delivery result has arrived for this booking message yet, so it is not resent.', 'extrachill-booking' );
+			return is_wp_error( $committed ) ? $committed : $state;
+		}
+		$evidence = $this->scheduler_evidence( $intent );
 		if ( is_wp_error( $evidence ) ) {
 			return $this->rollback( $evidence );
 		}
@@ -535,8 +643,7 @@ class BookingCommunicationService {
 		if ( ! is_int( $action_id ) || $action_id < 1 || ! in_array( $status, array( 'pending', 'in-progress', 'complete', 'failed', 'canceled' ), true ) ) {
 			return $this->rollback( new \WP_Error( 'booking_message_reconciliation_evidence_invalid', __( 'Scheduler evidence for this booking message is invalid.', 'extrachill-booking' ) ) );
 		}
-		$is_schedule = 'scheduling' === $state['claim_stage'];
-		if ( $is_schedule && ! in_array( $status, array( 'pending', 'in-progress' ), true ) ) {
+		if ( ! in_array( $status, array( 'pending', 'in-progress' ), true ) ) {
 			$committed                   = $this->commit();
 			$state['scheduler_evidence'] = 'terminal';
 			$state['evidence_action_id'] = $action_id;
@@ -545,8 +652,8 @@ class BookingCommunicationService {
 		}
 		$event = $this->append_state(
 			$intent,
-			$is_schedule ? 'booking_reminder_scheduled' : 'booking_message_queued',
-			$is_schedule ? 'scheduled' : 'queued',
+			'booking_reminder_scheduled',
+			'scheduled',
 			array(
 				'action_id'        => $action_id,
 				'reconciled'       => true,
@@ -897,27 +1004,16 @@ class BookingCommunicationService {
 		return new \WP_Error( 'booking_communication_state_invalid', __( 'Booking communication history is contradictory.', 'extrachill-booking' ), array( 'activity_id' => $row['id'] ) );
 	}
 
-	/** Find exact scheduler actions for the unresolved claim stage. */
-	private function scheduler_evidence( array $intent, string $stage ) {
-		if ( 'scheduling' === $stage ) {
-			$query = array(
-				'hook'  => self::REMINDER_HOOK,
-				'group' => self::SCHEDULER_GROUP,
-				'args'  => array( $intent['id'] ),
-			);
-		} elseif ( 'dispatching' === $stage ) {
-			$query = array(
-				'hook'                  => class_exists( '\DataMachine\Abilities\Publish\SendEmailQueuedAbility' ) ? \DataMachine\Abilities\Publish\SendEmailQueuedAbility::WORKER_HOOK : 'datamachine_send_email_worker',
-				'group'                 => class_exists( '\DataMachine\Abilities\Publish\SendEmailQueuedAbility' ) ? \DataMachine\Abilities\Publish\SendEmailQueuedAbility::GROUP : 'data-machine-email',
-				'args'                  => array( 'booking_communication_intent_ref' => 'intent:' . (int) $intent['id'] ),
-				'partial_args_matching' => 'like',
-			);
-		} else {
-			return new \WP_Error( 'booking_message_reconciliation_unavailable', __( 'The scheduler evidence contract is unavailable.', 'extrachill-booking' ), array( 'status' => 503 ) );
-		}
+	/** Find the exact scheduler actions for an unresolved reminder schedule claim. */
+	private function scheduler_evidence( array $intent ) {
+		$query = array(
+			'hook'  => self::REMINDER_HOOK,
+			'group' => self::SCHEDULER_GROUP,
+			'args'  => array( $intent['id'] ),
+		);
 		if ( $this->find_actions ) {
 			try {
-				$result = call_user_func( $this->find_actions, $query, $intent, $stage );
+				$result = call_user_func( $this->find_actions, $query, $intent, 'scheduling' );
 			} catch ( \Throwable $throwable ) {
 				unset( $throwable );
 				return new \WP_Error( 'booking_message_reconciliation_query_failed', __( 'Action Scheduler evidence could not be read.', 'extrachill-booking' ), array( 'status' => 503 ) );
@@ -925,7 +1021,7 @@ class BookingCommunicationService {
 			if ( is_wp_error( $result ) || ! is_array( $result ) ) {
 				return is_wp_error( $result ) ? $result : new \WP_Error( 'booking_message_reconciliation_evidence_invalid', __( 'Scheduler evidence for this booking message is invalid.', 'extrachill-booking' ) );
 			}
-			return 'dispatching' === $stage ? $this->collapse_dispatch_evidence( $result ) : $result;
+			return $result;
 		}
 		if ( ! function_exists( 'as_get_scheduled_actions' ) ) {
 			return new \WP_Error( 'booking_message_reconciliation_unavailable', __( 'Action Scheduler evidence is unavailable.', 'extrachill-booking' ), array( 'status' => 503 ) );
@@ -955,78 +1051,13 @@ class BookingCommunicationService {
 				if ( ! is_numeric( $action_id ) || (int) $action_id < 1 ) {
 					return new \WP_Error( 'booking_message_reconciliation_evidence_invalid', __( 'Scheduler evidence for this booking message is invalid.', 'extrachill-booking' ) );
 				}
-				$attempt = null;
-				if ( 'dispatching' === $stage ) {
-					$payload = $this->scheduler_action_payload( (int) $action_id, (int) $intent['id'] );
-					if ( is_wp_error( $payload ) ) {
-						return $payload;
-					}
-					if ( ! is_array( $payload ) ) {
-						continue;
-					}
-					$attempt = $payload['_attempt'] ?? null;
-				}
 				$evidence[ (int) $action_id ] = array(
 					'action_id' => (int) $action_id,
 					'status'    => $status,
-					'attempt'   => $attempt,
 				);
 			}
 		}
-		$evidence = array_values( $evidence );
-		return 'dispatching' === $stage ? $this->collapse_dispatch_evidence( $evidence ) : $evidence;
-	}
-
-	/** Read one queued payload and verify its exact non-sensitive intent marker. */
-	private function scheduler_action_payload( int $action_id, int $intent_id ) {
-		if ( ! class_exists( 'ActionScheduler_Store' ) ) {
-			return new \WP_Error( 'booking_message_reconciliation_unavailable', __( 'Action Scheduler evidence is unavailable.', 'extrachill-booking' ), array( 'status' => 503 ) );
-		}
-		try {
-			/** @var mixed $action The store class is filterable, so its result is verified before use. */
-			$action = \ActionScheduler_Store::instance()->fetch_action( (string) $action_id );
-			$args   = is_object( $action ) && method_exists( $action, 'get_args' ) ? $action->get_args() : null;
-		} catch ( \Throwable $throwable ) {
-			unset( $throwable );
-			return new \WP_Error( 'booking_message_reconciliation_query_failed', __( 'Action Scheduler evidence could not be read.', 'extrachill-booking' ), array( 'status' => 503 ) );
-		}
-		$payload = is_array( $args ) && is_array( $args[0] ?? null ) ? $args[0] : null;
-		return is_array( $payload ) && ( $payload['context']['booking_communication_intent_ref'] ?? '' ) === 'intent:' . $intent_id ? $payload : false;
-	}
-
-	/** Collapse one legitimate retry chain while preserving duplicate-attempt ambiguity. */
-	private function collapse_dispatch_evidence( array $evidence ) {
-		if ( count( $evidence ) < 2 ) {
-			return $evidence;
-		}
-		$attempts = array();
-		foreach ( $evidence as $item ) {
-			$attempt = $item['attempt'] ?? null;
-			if ( ! is_int( $attempt ) || $attempt < 1 || isset( $attempts[ $attempt ] ) ) {
-				return $evidence;
-			}
-			$attempts[ $attempt ] = true;
-		}
-		usort( $evidence, static fn( array $left, array $right ): int => (int) $left['action_id'] <=> (int) $right['action_id'] );
-		$priority = array(
-			'canceled'    => 0,
-			'failed'      => 1,
-			'pending'     => 2,
-			'in-progress' => 3,
-			'complete'    => 4,
-		);
-		$status   = 'canceled';
-		foreach ( $evidence as $item ) {
-			if ( ( $priority[ $item['status'] ] ?? -1 ) > $priority[ $status ] ) {
-				$status = $item['status'];
-			}
-		}
-		return array(
-			array(
-				'action_id' => (int) $evidence[0]['action_id'],
-				'status'    => $status,
-			),
-		);
+		return array_values( $evidence );
 	}
 
 	private function queue_input( array $intent ): array {
@@ -1048,8 +1079,12 @@ class BookingCommunicationService {
 			'subject'      => $data['subject'],
 			'body'         => $body,
 			'context'      => array(
-				'booking_communication_intent_id'  => (int) $intent['id'],
-				'booking_communication_intent_ref' => 'intent:' . (int) $intent['id'],
+				'booking_communication_intent_id' => (int) $intent['id'],
+			),
+			// Data Machine returns these with the final result; see record_queue_result().
+			'correlation'  => array(
+				'booking_communication_intent_id' => (int) $intent['id'],
+				'booking_communication_attempt'   => (int) $this->delivery_attempt,
 			),
 			'content_type' => 'text/plain',
 			'from_name'    => $data['from_name'],
@@ -1153,6 +1188,8 @@ class BookingCommunicationService {
 		if ( is_wp_error( $event ) ) {
 			return $this->rollback( $event );
 		}
+		$this->delivery_attempt = (int) $event['payload']['data']['attempt'];
+
 		$committed = $this->commit();
 		return is_wp_error( $committed ) ? $committed : true;
 	}

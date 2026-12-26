@@ -23,6 +23,8 @@ trait BookingCorrespondenceFixtures {
 	private array $sent_mail = array();
 	/** Decides per message whether Action Scheduler refuses it. */
 	private ?Closure $refuse = null;
+	/** Whether the mail server accepts messages. */
+	private bool $mail_accepted = true;
 
 	/** Name the venue, give it an owner beside the operator, and watch the mail path. */
 	private function set_up_correspondence( string $venue_name ): void {
@@ -55,7 +57,7 @@ trait BookingCorrespondenceFixtures {
 			'pre_wp_mail',
 			function ( $pre, array $mail ): bool {
 				$this->sent_mail[] = $mail;
-				return true;
+				return $this->mail_accepted;
 			},
 			10,
 			2

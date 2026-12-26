@@ -8,6 +8,7 @@
 // phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL -- Tests inspect and damage disposable rows directly.
 
 use DataMachine\Abilities\Publish\SendEmailQueuedAbility;
+use ExtraChill\Users\Teams\TeamMembershipRepository;
 use ExtraChillEvents\Core\BookingActivityRepository;
 use ExtraChillEvents\Core\BookingCommunicationService;
 use ExtraChillEvents\Core\BookingSchema;
@@ -29,11 +30,14 @@ final class BookingCommunicationTest extends BookingStateTestCase {
 
 	/** Second active venue member, copied on every message beside the operator. */
 	private int $owner_id;
+	/** Results Data Machine had already fired when the test started. */
+	private int $results_before;
 
 	public function set_up(): void {
 		parent::set_up();
 		$this->set_up_correspondence( 'The Room' );
-		$this->owner_id = $this->member( 'owner@example.com' );
+		$this->owner_id       = $this->member( 'owner@example.com' );
+		$this->results_before = did_action( SendEmailQueuedAbility::RESULT_ACTION );
 		$this->configure(
 			array(
 				'correspondence' => array(
@@ -426,24 +430,176 @@ final class BookingCommunicationTest extends BookingStateTestCase {
 		$this->assertCount( 1, $this->queued );
 	}
 
-	public function test_operator_reconciles_dispatch_claim_from_exact_scheduler_evidence(): void {
+	public function test_sent_result_settles_a_message_whose_receipt_was_lost(): void {
 		$booking = $this->contacted_booking();
 		$intent  = $this->uncertain_message( $booking );
-		$id      = $intent['id'];
-		$this->worker_action( 'intent:' . $id . '0' );
-		$this->worker_action( 'intent:' . $id, 1, 'another-group' );
-		$this->worker_action( 'intent:' . $id, 1, SendEmailQueuedAbility::GROUP, 'another_worker_hook' );
-		$exact = $this->worker_action( 'intent:' . $id );
-		ActionScheduler::store()->mark_complete( $exact );
+		$this->assertSame( $this->correlation( $intent['id'] ), $this->queued[0]['correlation'] );
+		$action = $this->worker_actions()[0];
+		$this->assertStringNotContainsString( 'booking_communication', wp_json_encode( $action['args'] ) );
 
-		$result = $this->service()->reconcile( $id, $this->actor_id );
-		$this->assertSame( 'queued', $result['status'] );
-		$this->assertSame( $exact, $result['action_id'] );
-		$stored = $this->stored_data( 'booking_message_queued' );
-		$this->assertTrue( $stored['reconciled'] );
-		$this->assertSame( 'complete', $stored['scheduler_status'] );
+		$this->deliver( $action['id'] );
+
+		$stored = $this->communication_row( $intent['id'] );
+		$this->assertSame( array( 'queued', null, (string) $action['id'] ), array( $stored['status'], $stored['claim_stage'], $stored['action_id'] ) );
+		$marker = $this->stored_data( 'booking_message_queued' );
+		$this->assertSame( array( true, 'sent' ), array( $marker['reconciled'], $marker['queue_result'] ) );
+		$this->assertSame( 'queued', $this->request( $booking )['status'] );
 		$this->assertCount( 1, $this->queued );
-		$this->assertErrorCode( 'booking_message_reconciliation_not_required', $this->service()->reconcile( $id, $this->actor_id ) );
+		$this->assertErrorCode( 'booking_message_reconciliation_not_required', $this->service()->reconcile( $intent['id'], $this->actor_id ) );
+	}
+
+	public function test_failed_result_makes_a_lost_message_retryable_within_the_attempt_limit(): void {
+		$booking             = $this->contacted_booking();
+		$this->mail_accepted = false;
+		for ( $attempt = 1; $attempt <= BookingCommunicationService::MAX_ATTEMPTS; ++$attempt ) {
+			$intent = $this->uncertain_message( $booking );
+			$this->assertSame( $this->correlation( $intent['id'], $attempt ), end( $this->queued )['correlation'] );
+			$this->exhaust_delivery();
+
+			$this->assertSame( 'failed', $this->communication_row( $intent['id'] )['status'] );
+			$this->assertCount( $attempt, $this->activity_rows( 'booking_message_failed' ) );
+			$marker = $this->stored_data( 'booking_message_failed' );
+			$this->assertSame( array( true, true, 'failed', $attempt ), array( $marker['retryable'], $marker['reconciled'], $marker['queue_result'], $marker['attempt'] ) );
+			$this->assertNotSame( '', $marker['error'] );
+		}
+		$this->assertErrorCode( 'booking_message_retry_limit_exceeded', $this->request( $booking ) );
+		$this->assertCount( BookingCommunicationService::MAX_ATTEMPTS, $this->queued );
+		$public = wp_json_encode( $this->service()->list_for_booking( $booking['id'], $this->actor_id ) );
+		foreach ( array( 'queue_result', 'reconciled', 'retryable', 'email_send_failed' ) as $private_key ) {
+			$this->assertStringNotContainsString( $private_key, $public );
+		}
+	}
+
+	public function test_result_settles_a_reminder_whose_queue_receipt_was_lost(): void {
+		$state = $this->remind( $this->contacted_booking() );
+		$this->crash_after_queueing();
+		$this->assertErrorCode( 'booking_message_delivery_uncertain', $this->service()->dispatch_reminder( $state['intent_id'] ) );
+		$this->stop_crashing();
+
+		$this->deliver( $this->worker_actions()[0]['id'] );
+		$this->assertSame( 'queued', $this->communication_row( $state['intent_id'] )['status'] );
+	}
+
+	public function test_result_arriving_before_the_receipt_is_stored_is_kept(): void {
+		$deliver = function ( string $name ): void {
+			if ( 'datamachine/send-email-queued' === $name ) {
+				$this->mail_accepted ? $this->deliver( array_slice( $this->worker_actions(), -1 )[0]['id'] ) : $this->exhaust_delivery();
+			}
+		};
+		add_action( 'wp_after_execute_ability', $deliver );
+
+		$this->assertSame( 'queued', $this->request( $this->contacted_booking() )['status'] );
+		$this->assertCount( 1, $this->activity_rows( 'booking_message_queued' ) );
+
+		$this->mail_accepted = false;
+		$this->assertErrorCode( 'booking_message_queue_failed', $this->request( $this->contacted_booking() ) );
+		$this->assertCount( 1, $this->activity_rows( 'booking_message_queued' ) );
+		$this->assertCount( 1, $this->activity_rows( 'booking_message_failed' ) );
+	}
+
+	public function test_duplicate_results_settle_a_message_once(): void {
+		$intent  = $this->uncertain_message( $this->contacted_booking() );
+		$results = array();
+		add_action(
+			SendEmailQueuedAbility::RESULT_ACTION,
+			static function ( ...$result ) use ( &$results ): void {
+				$results[] = $result;
+			},
+			10,
+			3
+		);
+		$this->deliver( $this->worker_actions()[0]['id'] );
+		$this->assertCount( 1, $results );
+		$settled = $this->communication_row( $intent['id'] );
+		$rows    = $this->activity_rows();
+		$this->assertSame( 'queued', $settled['status'] );
+
+		$this->fire_result( ...$results[0] );
+		$this->fire_result( 'failed', $results[0][1] );
+		$this->assertSame( $settled, $this->communication_row( $intent['id'] ) );
+		$this->assertSame( $rows, $this->activity_rows() );
+	}
+
+	public function test_unrelated_results_change_nothing(): void {
+		$booking = $this->contacted_booking();
+		$intent  = $this->uncertain_message( $booking );
+		$other   = ( new BookingActivityRepository() )->append(
+			array(
+				'booking_id' => $booking['id'],
+				'kind'       => 'booking_note_added',
+			)
+		);
+		$rows    = $this->activity_rows();
+		$state   = $this->communication_row( $intent['id'] );
+
+		foreach ( array(
+			array( 'newsletter_id' => $intent['id'] ),
+			array( 'booking_communication_intent_id' => $intent['id'] ),
+			$this->correlation( $intent['id'], 2 ),
+			$this->correlation( $other['id'] ),
+			$this->correlation( $other['id'] + 1000 ),
+		) as $correlation ) {
+			$this->fire_result( 'sent', $correlation );
+			$this->fire_result( 'failed', $correlation );
+		}
+		$this->fire_result( 'deferred', $this->correlation( $intent['id'] ) );
+		$this->assertSame( $rows, $this->activity_rows() );
+		$this->assertSame( $state, $this->communication_row( $intent['id'] ) );
+	}
+
+	public function test_result_for_an_already_settled_message_changes_nothing(): void {
+		$result              = $this->request( $this->contacted_booking() );
+		$settled             = $this->communication_row( $result['intent_id'] );
+		$this->mail_accepted = false;
+		$this->exhaust_delivery();
+
+		$this->assertSame( 1, did_action( SendEmailQueuedAbility::RESULT_ACTION ) - $this->results_before );
+		$this->assertSame( $settled, $this->communication_row( $result['intent_id'] ) );
+		$this->assertSame( array(), $this->activity_rows( 'booking_message_failed' ) );
+	}
+
+	public function test_result_takes_the_membership_and_booking_locks(): void {
+		$this->uncertain_message( $this->contacted_booking() );
+		$this->queries = array();
+		$this->deliver( $this->worker_actions()[0]['id'] );
+
+		$locks = array_values( preg_grep( '/ FOR UPDATE$/', $this->queries ) );
+		$this->assertCount( 2, $locks );
+		$this->assertStringContainsString( TeamMembershipRepository::table(), $locks[0] );
+		$this->assertMatchesRegularExpression( $this->booking_lock_pattern(), $locks[1] );
+	}
+
+	public function test_result_that_cannot_be_stored_is_logged_and_leaves_the_claim(): void {
+		$intent = $this->uncertain_message( $this->contacted_booking() );
+		$logged = array();
+		add_action(
+			'datamachine_log',
+			static function ( $level, $message, $context = array() ) use ( &$logged ): void {
+				if ( 'error' === $level ) {
+					$logged[] = $context;
+				}
+			},
+			10,
+			3
+		);
+		$this->fail_state_update( 'queued' );
+		$this->deliver( $this->worker_actions()[0]['id'] );
+		$this->clear_interceptors();
+
+		$this->assertSame( 'booking_communication_state_write_failed', $logged[0]['error'] );
+		$this->assertSame( 'dispatching', $this->communication_row( $intent['id'] )['status'] );
+		$this->assertSame( array(), $this->activity_rows( 'booking_message_queued' ) );
+	}
+
+	public function test_reconciling_a_queued_message_reports_that_no_result_has_arrived(): void {
+		$intent = $this->uncertain_message( $this->contacted_booking() );
+		$rows   = $this->activity_rows();
+		$result = $this->service()->reconcile( $intent['id'], $this->actor_id );
+
+		$this->assertSame( 'reconciliation_required', $result['status'] );
+		$this->assertSame( 'not_received', $result['queue_result'] );
+		$this->assertStringContainsString( 'No delivery result has arrived', $result['message'] );
+		$this->assertSame( $rows, $this->activity_rows() );
 	}
 
 	public function test_operator_recovers_only_live_reminder_schedule_evidence(): void {
@@ -453,19 +609,6 @@ final class BookingCommunicationTest extends BookingStateTestCase {
 		$this->assertSame( 'scheduled', $result['status'] );
 		$this->assertSame( $this->reminders()[0]['id'], $result['action_id'] );
 		$this->assertSame( 'pending', $this->stored_data( 'booking_reminder_scheduled' )['scheduler_status'] );
-	}
-
-	public function test_dispatch_reconciliation_collapses_unique_retry_attempts(): void {
-		$intent = $this->uncertain_message( $this->contacted_booking() );
-		$first  = $this->worker_action( 'intent:' . $intent['id'], 1 );
-		ActionScheduler::store()->mark_failure( $first );
-		$this->worker_action( 'intent:' . $intent['id'], 2 );
-
-		$result = $this->service()->reconcile( $intent['id'], $this->actor_id );
-
-		$this->assertSame( 'queued', $result['status'] );
-		$this->assertSame( $first, $result['action_id'] );
-		$this->assertSame( 'pending', $this->stored_data( 'booking_message_queued' )['scheduler_status'] );
 	}
 
 	public function test_reconciliation_does_not_infer_replay_from_absent_or_terminal_evidence(): void {
@@ -485,21 +628,19 @@ final class BookingCommunicationTest extends BookingStateTestCase {
 		$this->assertSame( array(), $this->activity_rows( 'booking_reminder_scheduled' ) );
 	}
 
-	public function test_reconciliation_rejects_ambiguous_or_malformed_evidence(): void {
-		$intent = $this->uncertain_message( $this->contacted_booking() );
-		$this->worker_action( 'intent:' . $intent['id'], 1 );
-		$this->worker_action( 'intent:' . $intent['id'], 1 );
+	public function test_reconciliation_rejects_ambiguous_reminder_evidence(): void {
+		$intent = $this->uncertain_reminder( $this->contacted_booking() );
+		as_schedule_single_action( time() + HOUR_IN_SECONDS, BookingCommunicationService::REMINDER_HOOK, array( $intent['id'] ), BookingCommunicationService::SCHEDULER_GROUP );
 		$this->assertErrorCode( 'booking_message_reconciliation_ambiguous', $this->service()->reconcile( $intent['id'], $this->actor_id ) );
-		$this->assertSame( array(), $this->activity_rows( 'booking_message_queued' ) );
+		$this->assertSame( array(), $this->activity_rows( 'booking_reminder_scheduled' ) );
 	}
 
 	public function test_reconciliation_reauthorizes_internal_operator_under_lock(): void {
-		$intent = $this->uncertain_message( $this->contacted_booking() );
-		$this->worker_action( 'intent:' . $intent['id'] );
+		$intent = $this->uncertain_reminder( $this->contacted_booking() );
 		$this->revoke_before_next_transaction();
 
 		$this->assertErrorCode( 'venue_action_forbidden', $this->service()->reconcile( $intent['id'], $this->actor_id ) );
-		$this->assertSame( array(), $this->activity_rows( 'booking_message_queued' ) );
+		$this->assertSame( array(), $this->activity_rows( 'booking_reminder_scheduled' ) );
 	}
 
 	public function test_state_read_failure_fails_closed_without_duplicate_delivery(): void {
@@ -894,19 +1035,35 @@ final class BookingCommunicationTest extends BookingStateTestCase {
 		return $this->intent( $booking['id'] );
 	}
 
-	/** Store the scheduler evidence shape that reconciliation reads. */
-	private function worker_action( string $reference, int $attempt = 1, string $group = SendEmailQueuedAbility::GROUP, string $hook = SendEmailQueuedAbility::WORKER_HOOK ): int {
-		return as_schedule_single_action(
-			time() + HOUR_IN_SECONDS,
-			$hook,
-			array(
-				array(
-					'context'  => array( 'booking_communication_intent_ref' => $reference ),
-					'_attempt' => $attempt,
-				),
-			),
-			$group
+	/** The correlation Booking attaches to one claim of a message. */
+	private function correlation( int $intent_id, int $attempt = 1 ): array {
+		return array(
+			'booking_communication_intent_id' => $intent_id,
+			'booking_communication_attempt'   => $attempt,
 		);
+	}
+
+	/** Report a final outcome the way Data Machine's worker does. */
+	private function fire_result( string $status, array $correlation, array $meta = array() ): void {
+		do_action( SendEmailQueuedAbility::RESULT_ACTION, $status, $correlation, $meta + array( 'action_id' => 501 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Data Machine's own hook.
+	}
+
+	/** Actions waiting for, or finished by, Data Machine's mail worker. */
+	private function worker_actions(): array {
+		return $this->scheduled_actions( SendEmailQueuedAbility::WORKER_HOOK );
+	}
+
+	/** Run the newest queued email and Data Machine's own retries until it gives up. */
+	private function exhaust_delivery(): void {
+		$runs = 0;
+		do {
+			$action = array_slice( $this->worker_actions(), -1 )[0];
+			if ( 'pending' !== $action['status'] ) {
+				break;
+			}
+			$this->deliver( $action['id'] );
+		} while ( ++$runs < 5 );
+		$this->assertSame( 3, $runs, 'Data Machine makes three delivery attempts.' );
 	}
 
 	/** Answer reminder scheduling in place of Action Scheduler. */
