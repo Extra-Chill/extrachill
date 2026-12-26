@@ -2,3 +2,7 @@
 # wordpress extension. This file carries only what is specific to this component.
 includes:
 	- ../extrachill-network/phpstan-siblings.neon
+parameters:
+	# Booking runs only on some sites; its route registers where it is loaded.
+	scanFiles:
+		- ../extrachill-booking/inc/Core/booking-console.php
