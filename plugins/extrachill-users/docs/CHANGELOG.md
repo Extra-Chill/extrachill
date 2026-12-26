@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.102.7] - 2026-12-26
+
+### Changed
+- delete the finished genre and Local Scene migrations
+
 ## [0.102.6] - 2026-12-26
 
 ### Changed
