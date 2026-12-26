@@ -18,6 +18,9 @@
  *   `extrachill/community-recent-public-activity` result, artist-scoped
  *   (`artist_slug`, `limit=4`) or the unscoped feed (`limit=5`, `limit=3`, or
  *   any `activity_types` variant).
+ * - `wire-recent-activity` (owner: wire). The
+ *   `extrachill-news-wire/get-recent-activity` result (`limit=4` on the blog
+ *   homepage).
  *
  * Every stored value is the envelope consumers already validate:
  * `array( 'schema_version' => '1', 'items' => array( ... ) )`.
@@ -100,10 +103,19 @@ function ec_owner_projection_definitions() {
 			'site_key'  => 'community',
 			'ability'   => 'extrachill/community-recent-public-activity',
 			'normalize' => 'ec_owner_projection_normalize_community_input',
-			'envelope'  => 'ec_owner_projection_community_envelope',
+			'envelope'  => 'ec_owner_projection_own_envelope',
 			'seeds'     => array(
 				array( 'limit' => 5 ),
 				array( 'limit' => 3 ),
+			),
+		),
+		'wire-recent-activity'      => array(
+			'site_key'  => 'wire',
+			'ability'   => 'extrachill-news-wire/get-recent-activity',
+			'normalize' => 'ec_owner_projection_normalize_wire_input',
+			'envelope'  => 'ec_owner_projection_own_envelope',
+			'seeds'     => array(
+				array( 'limit' => 4 ),
 			),
 		),
 	);
@@ -174,6 +186,16 @@ function ec_owner_projection_normalize_community_input( array $input ) {
 }
 
 /**
+ * Normalize a News Wire activity request.
+ *
+ * @param array $input Consumer input.
+ * @return array Canonical ability input.
+ */
+function ec_owner_projection_normalize_wire_input( array $input ) {
+	return array( 'limit' => max( 1, min( 20, (int) ( $input['limit'] ?? 4 ) ) ) );
+}
+
+/**
  * Wrap an events-by-term result in the versioned envelope.
  *
  * @param mixed $result Ability result.
@@ -204,12 +226,12 @@ function ec_owner_projection_events_envelope( $result ) {
 }
 
 /**
- * Keep the community ability's own envelope.
+ * Keep the envelope of an ability that already returns one.
  *
  * @param mixed $result Ability result.
  * @return array|null Envelope.
  */
-function ec_owner_projection_community_envelope( $result ) {
+function ec_owner_projection_own_envelope( $result ) {
 	return ec_is_owner_projection( $result ) ? $result : null;
 }
 

@@ -4,7 +4,7 @@
  *
  * Changes queue an asynchronous refresh in the owner blog: artist keys join
  * the owner's bounded pending set (drained by `ec_drain_owner_projections`),
- * community changes queue a delayed rebuild. Builds run anonymously, in the
+ * community and Wire changes queue a delayed rebuild. Builds run anonymously, in the
  * owner's runtime, so the change request itself never builds a projection or
  * makes an HTTP request.
  *
@@ -14,6 +14,8 @@
  *   or reply, and any change to an approved comment on any site, rebuilds the
  *   community activity projections. The rebuild is delayed a minute so a
  *   burst of changes costs one rebuild.
+ * - Wire: publishing, editing, or unpublishing a News Wire story rebuilds the
+ *   Wire activity projections, with the same delay.
  *
  * The hourly backstop in owner-projections.php covers anything these miss.
  *
@@ -26,6 +28,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /** Events post type whose artists own the events projection. */
 const EC_OWNER_PROJECTION_EVENT_POST_TYPE = 'data_machine_events';
+
+/** Wire post type whose published stories make up the Wire projection. */
+const EC_OWNER_PROJECTION_WIRE_POST_TYPE = 'news_wire';
 
 /**
  * Whether the current blog is the given site.
@@ -152,6 +157,24 @@ function ec_owner_projection_forum_post_transition( $new_status, $old_status, $p
 }
 
 /**
+ * Rebuild Wire projections when a public News Wire story changes.
+ *
+ * @param string  $new_status New status.
+ * @param string  $old_status Old status.
+ * @param WP_Post $post       Post.
+ * @return void
+ */
+function ec_owner_projection_wire_post_transition( $new_status, $old_status, $post ) {
+	if ( ! ec_owner_projection_on_site( 'wire' ) || EC_OWNER_PROJECTION_WIRE_POST_TYPE !== $post->post_type ) {
+		return;
+	}
+
+	if ( 'publish' === $new_status || 'publish' === $old_status ) {
+		ec_schedule_owner_projection_rebuild( 'wire-recent-activity' );
+	}
+}
+
+/**
  * Rebuild community projections when a new comment is approved.
  *
  * @param int        $comment_id Comment ID.
@@ -195,6 +218,7 @@ add_action( 'wp_after_insert_post', 'ec_owner_projection_event_saved', 10, 2 );
 add_action( 'before_delete_post', 'ec_owner_projection_event_deleted', 10, 1 );
 add_action( 'set_object_terms', 'ec_owner_projection_event_terms_set', 10, 6 );
 add_action( 'transition_post_status', 'ec_owner_projection_forum_post_transition', 10, 3 );
+add_action( 'transition_post_status', 'ec_owner_projection_wire_post_transition', 10, 3 );
 add_action( 'wp_insert_comment', 'ec_owner_projection_comment_inserted', 10, 2 );
 add_action( 'transition_comment_status', 'ec_owner_projection_comment_transition', 10, 2 );
 add_action( 'edit_comment', 'ec_owner_projection_comment_changed', 10, 1 );

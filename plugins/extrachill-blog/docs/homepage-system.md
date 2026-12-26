@@ -44,10 +44,12 @@ Each section is a separate template file loaded via the hook system.
 The homepage uses specialized functions in `homepage-queries.php` to fetch real-time data from other sites in the multisite network:
 
 ### `extrachill_blog_get_location_event_counts()`
-Queries Blog ID 7 (events.extrachill.com) for the top 8 locations with upcoming events. Uses `switch_to_blog()` and `WP_Query` with `meta_query` for date filtering.
+Returns the top 8 cities by upcoming events. Reads the bulk location list the Events site keeps warm (`extrachill_events_read_upcoming_term_counts()`), in-process. A signed-in member's local scene leads when it is in that list. A cold list returns an empty array.
 
-### `extrachill_blog_get_wire_festival_counts()`
-Queries Blog ID 11 (wire.extrachill.com) for the top 8 festival taxonomy terms by post count. Uses `switch_to_blog()` and `get_terms()`.
+### `extrachill_blog_get_wire_latest( $limit )`
+Returns the latest News Wire stories as `title`, `url`, and `time_diff`. Reads the `wire-recent-activity` projection the Wire site stores (see extrachill-network's `docs/owner-projections.md`), in-process, and drops invalid items. A cold projection returns an empty array and queues one build on the Wire site.
+
+Neither function makes an HTTP request.
 
 ## Hook System
 

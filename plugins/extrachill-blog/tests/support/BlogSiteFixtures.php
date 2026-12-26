@@ -10,7 +10,7 @@
  *
  * The runtime starts with no canonical site besides main, so a class names the
  * sites it needs and they are created at their production IDs. No test reaches
- * the network: every request is recorded and answered by $http_response.
+ * the network: every request is recorded and answered with an empty JSON list.
  */
 trait BlogSiteFixtures {
 
@@ -27,13 +27,6 @@ trait BlogSiteFixtures {
 	 * @var array[]
 	 */
 	private array $requests = array();
-
-	/**
-	 * What the next requests return: data to send as JSON, a WP_Error, or a Throwable to throw.
-	 *
-	 * @var mixed
-	 */
-	private $http_response = array();
 
 	/**
 	 * Lifetimes given to transients stored during the test, by name.
@@ -74,7 +67,6 @@ trait BlogSiteFixtures {
 		// The suite flushes the object cache; drop the identities read before that.
 		ec_forget_artist_identity();
 		$this->requests            = array();
-		$this->http_response       = array();
 		$this->transient_lifetimes = array();
 		add_filter( 'pre_http_request', array( $this, 'answer_http_request' ), 10, 3 );
 		add_action( 'set_transient', array( $this, 'record_transient_lifetime' ), 10, 3 );
@@ -90,15 +82,9 @@ trait BlogSiteFixtures {
 	/** Record a request and answer it without the network. */
 	public function answer_http_request( $response, $args, $url ) {
 		$this->requests[] = array( $url, $args );
-		if ( $this->http_response instanceof Throwable ) {
-			throw $this->http_response;
-		}
-		if ( is_wp_error( $this->http_response ) ) {
-			return $this->http_response;
-		}
 		return array(
 			'headers'  => array(),
-			'body'     => wp_json_encode( $this->http_response ),
+			'body'     => '[]',
 			'response' => array(
 				'code'    => 200,
 				'message' => 'OK',

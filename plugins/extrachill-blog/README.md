@@ -5,7 +5,7 @@ Blog-specific functionality for the Extra Chill Platform's main site (extrachill
 ## Features
 
 - Custom homepage templates with multiple content sections
-- **Dynamic Network Discovery**: Content counts from Events and News Wire surfaces (via internal REST API requests)
+- **Dynamic Network Discovery**: City counts from Events and the latest News Wire stories, read in-process from values those sites keep warm
 - Secondary header navigation
 - Blog archive system and template routing
 - Integration with extrachill.link marketing
