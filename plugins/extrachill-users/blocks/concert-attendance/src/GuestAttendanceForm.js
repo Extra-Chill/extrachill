@@ -10,8 +10,8 @@
  * The weekly digest checkbox is unchecked by default and only shown when the
  * event has a digest city.
  *
- * Uses theme classes only: button-1, button-3, notice, notice-success,
- * notice-error, card.
+ * Uses theme classes only: button-primary, button-tertiary, button-medium,
+ * notice, notice-success, notice-error, card.
  *
  * @package
  */
@@ -23,18 +23,21 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { __, sprintf } from '@wordpress/i18n';
 
+const noop = () => {};
+
 /**
- * @param {Object}     props                  Component properties.
- * @param {number}     props.eventId          Event post ID.
- * @param {number}     props.blogId           Events blog ID.
- * @param {string}     props.endpoint         Guest attendance REST URL.
- * @param {string}     props.turnstileHtml    Server-rendered Turnstile widget.
- * @param {string}     props.digestCity       City name for the digest opt-in, or ''.
- * @param {string}     props.analyticsContext Optional path attribution.
- * @param {boolean}    props.autoFocusEmail   Focus the email input when the form opens.
- * @param {string}     props.label            Optional email label when the offer supplies its own copy.
- * @param {string}     props.submitLabel      Optional submit button copy.
- * @param {() => void} props.onLogin          Fallback to the login continuation.
+ * @param {Object}                 props                  Component properties.
+ * @param {number}                 props.eventId          Event post ID.
+ * @param {number}                 props.blogId           Events blog ID.
+ * @param {string}                 props.endpoint         Guest attendance REST URL.
+ * @param {string}                 props.turnstileHtml    Server-rendered Turnstile widget.
+ * @param {string}                 props.digestCity       City name for the digest opt-in, or ''.
+ * @param {string}                 props.analyticsContext Optional path attribution.
+ * @param {boolean}                props.autoFocusEmail   Focus the email input when the form opens.
+ * @param {string}                 props.label            Optional email label when the offer supplies its own copy.
+ * @param {string}                 props.submitLabel      Optional submit button copy.
+ * @param {() => void}             props.onLogin          Fallback to the login continuation.
+ * @param {(step: string) => void} props.onStep           Told each step reached: viewed|started|failed. Keep it stable.
  */
 const GuestAttendanceForm = ( {
 	eventId,
@@ -47,6 +50,7 @@ const GuestAttendanceForm = ( {
 	label,
 	submitLabel,
 	onLogin,
+	onStep = noop,
 } ) => {
 	const formRef = useRef( null );
 	const emailRef = useRef( null );
@@ -67,6 +71,34 @@ const GuestAttendanceForm = ( {
 			window.ecTurnstileBoot();
 		}
 	}, [ turnstileHtml ] );
+
+	// Viewed: the email field is at least half on screen in a visible tab. A
+	// ticket click usually hides this tab, so wait for the visitor's return.
+	useEffect( () => {
+		if ( done || typeof window.IntersectionObserver !== 'function' ) {
+			return;
+		}
+		let onScreen = false;
+		const check = () => {
+			if ( onScreen && document.visibilityState === 'visible' ) {
+				onStep( 'viewed' );
+			}
+		};
+		const observer = new window.IntersectionObserver(
+			( entries ) => {
+				onScreen =
+					entries[ entries.length - 1 ].intersectionRatio >= 0.5;
+				check();
+			},
+			{ threshold: 0.5 }
+		);
+		observer.observe( emailRef.current );
+		document.addEventListener( 'visibilitychange', check );
+		return () => {
+			observer.disconnect();
+			document.removeEventListener( 'visibilitychange', check );
+		};
+	}, [ done, onStep ] );
 
 	const handleSubmit = ( event ) => {
 		event.preventDefault();
@@ -97,6 +129,7 @@ const GuestAttendanceForm = ( {
 				setDone( true );
 			} )
 			.catch( ( err ) => {
+				onStep( 'failed' );
 				setSending( false );
 				setError(
 					( err && err.message ) ||
@@ -149,7 +182,10 @@ const GuestAttendanceForm = ( {
 				placeholder={ __( 'you@example.com', 'extrachill-users' ) }
 				required
 				value={ email }
-				onChange={ ( e ) => setEmail( e.target.value ) }
+				onChange={ ( e ) => {
+					setEmail( e.target.value );
+					onStep( 'started' );
+				} }
 			/>
 			<span aria-live="polite" data-ec-email-typo-hint="" />
 			{ digestCity && (
@@ -174,12 +210,20 @@ const GuestAttendanceForm = ( {
 			{ turnstileHtml && (
 				<div dangerouslySetInnerHTML={ { __html: turnstileHtml } } />
 			) }
-			<button type="submit" className="button-1" disabled={ sending }>
+			<button
+				type="submit"
+				className="button-primary button-medium"
+				disabled={ sending }
+			>
 				{ sending
 					? __( 'Sending…', 'extrachill-users' )
 					: submitLabel || __( 'Remind me', 'extrachill-users' ) }
 			</button>{ ' ' }
-			<button type="button" className="button-3" onClick={ onLogin }>
+			<button
+				type="button"
+				className="button-tertiary button-medium"
+				onClick={ onLogin }
+			>
 				{ __( 'Log in instead', 'extrachill-users' ) }
 			</button>
 			{ error && (

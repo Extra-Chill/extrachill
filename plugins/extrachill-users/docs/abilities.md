@@ -401,12 +401,12 @@ These abilities use the plugin's `extrachill-users` category. Writes go through 
 
 ### `extrachill/record-guest-attendance-prompt`
 
-- **Purpose:** Record that a logged-out visitor opened the inline email step via Going or the ticket button.
-- **Input:** `event_id` (integer, **required**); `blog_id` (integer; default 0, optional); `analytics_context` (string; enum ["partner_rsvp", "ticket_click"], optional).
+- **Purpose:** Record that a logged-out visitor opened the inline email step via Going or the ticket button, or the step they then reached in it.
+- **Input:** `event_id` (integer, **required**); `blog_id` (integer; default 0, optional); `analytics_context` (string; enum ["partner_rsvp", "ticket_click"], optional); `step` (string; enum ["viewed", "started", "failed"], optional).
 - **Output:** `object {status: string}`.
 - **Permission:** Always allows (`__return_true`). The public write boundary (rate limit) is the extrachill-api adapter.
 - **Exposure:** `show_in_rest: false`; REST `POST /extrachill/v1/events/{id}/guest-attendance/prompt`.
-- **Side effects:** Emits the anonymous `attendance_guest_prompted` analytics event (event, blog, timing, optional context).
+- **Side effects:** Emits the anonymous `attendance_guest_prompted` analytics event (event, blog, timing, optional context), or `attendance_guest_step` with the same fields plus `step` when `step` is given.
 
 ### `extrachill/toggle-event-mark`
 

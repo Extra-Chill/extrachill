@@ -49,6 +49,9 @@ const EC_USERS_GUEST_ATTENDANCE_QUERY_VAR = 'ec_attendance_confirm';
 /** Signed-token purpose for confirm links. */
 const EC_USERS_GUEST_ATTENDANCE_PURPOSE = 'users.attendance_guest_confirm';
 
+/** Steps a visitor can reach in the open email step (analytics only). */
+const EC_USERS_GUEST_ATTENDANCE_STEPS = array( 'viewed', 'started', 'failed' );
+
 /** Registration source recorded on accounts created by this flow. */
 const EC_USERS_GUEST_ATTENDANCE_SOURCE = 'event_attendance';
 
@@ -365,16 +368,22 @@ function ec_users_guest_attendance_resend_key( int $user_id, int $event_id, int 
 }
 
 /**
- * Record the logged-out attendance prompt (the inline email step opened).
+ * Record the logged-out attendance prompt (the inline email step opened), or
+ * a step the visitor then reached in it.
  *
  * Anonymous by construction: no user, no email, only the event.
  *
  * @param int    $event_id Event post ID.
  * @param int    $blog_id  Requested blog ID, or zero for the canonical site.
  * @param string $context  Optional path attribution.
+ * @param string $step     Optional EC_USERS_GUEST_ATTENDANCE_STEPS value; omitted records the prompt itself.
  * @return array{status:string}|WP_Error
  */
-function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 0, string $context = '' ) {
+function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 0, string $context = '', string $step = '' ) {
+	if ( '' !== $step && ! in_array( $step, EC_USERS_GUEST_ATTENDANCE_STEPS, true ) ) {
+		return new WP_Error( 'invalid_step', __( 'Unknown guest attendance step.', 'extrachill-users' ), array( 'status' => 400 ) );
+	}
+
 	$blog_id = ec_users_validate_event_target( $event_id, $blog_id );
 	if ( is_wp_error( $blog_id ) ) {
 		return $blog_id;
@@ -388,7 +397,12 @@ function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 
 	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
 		$data['context'] = $context;
 	}
-	ec_users_emit_attendance_event( 'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED', $data );
+	if ( '' !== $step ) {
+		$data['step'] = $step;
+		ec_users_emit_attendance_event( 'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_STEP', $data );
+	} else {
+		ec_users_emit_attendance_event( 'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED', $data );
+	}
 
 	return array( 'status' => 'recorded' );
 }

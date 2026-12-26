@@ -380,6 +380,12 @@ const EC_ANALYTICS_ATTENDANCE_PROMPT_CONTEXTS = array( 'partner_rsvp', 'past_her
  * from the browser. Never record the email address or the city.
  * - `attendance_guest_prompted`: the inline email step opened. Anonymous:
  *   `event_id`, `blog_id`, `timing`, optional `context` (partner_rsvp).
+ * - `attendance_guest_step`: how far the visitor got in the open email step,
+ *   at most once per step per opened email step per page load. Anonymous:
+ *   `event_id`, `blog_id`, `timing`, `step`, optional `context`
+ *   (partner_rsvp|ticket_click). Never the email, its length or error text.
+ *   `step` is `viewed` (email field at least half visible in a visible tab),
+ *   `started` (first input in the email field) or `failed` (submit rejected).
  * - `attendance_guest_submitted`: the email step was submitted and the mark
  *   recorded as pending confirmation. `user_id`, `event_id`, `blog_id`,
  *   `timing`, boolean `digest_opt_in`, optional `context`.
@@ -388,6 +394,7 @@ const EC_ANALYTICS_ATTENDANCE_PROMPT_CONTEXTS = array( 'partner_rsvp', 'past_her
  *   boolean `first_mark`.
  */
 const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED  = 'attendance_guest_prompted';
+const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_STEP      = 'attendance_guest_step';
 const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED = 'attendance_guest_submitted';
 const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED = 'attendance_guest_confirmed';
 
@@ -564,6 +571,7 @@ const EC_ANALYTICS_LOCAL_SCENE_PROMPT_EVENTS = array(
 const EC_ANALYTICS_ATTENDANCE_FUNNEL_EVENTS = array(
 	EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED,
+	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_STEP,
 	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED,
