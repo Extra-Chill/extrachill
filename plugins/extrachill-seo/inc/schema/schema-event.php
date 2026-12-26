@@ -240,10 +240,6 @@ function ec_seo_resolve_event_schema_type( int $post_id ): string {
 	}
 
 	foreach ( $terms as $term ) {
-		if ( ! ( $term instanceof \WP_Term ) ) {
-			continue;
-		}
-
 		$schema_type = trim( (string) get_term_meta( (int) $term->term_id, '_schema_type', true ) );
 		if ( in_array( $schema_type, EVENT_SCHEMA_TYPES, true ) ) {
 			return $schema_type;
@@ -474,7 +470,7 @@ function ec_seo_build_event_schema( \WP_Post $post, array $attrs ): ?array {
 	$venue_term = null;
 	$venue_data = null;
 	$terms      = get_the_terms( $post->ID, 'venue' );
-	if ( is_array( $terms ) && ! empty( $terms ) && $terms[0] instanceof \WP_Term ) {
+	if ( is_array( $terms ) && ! empty( $terms ) ) {
 		$venue_term = $terms[0];
 		if ( function_exists( 'data_machine_events_get_venue_data' ) ) {
 			$venue_data = data_machine_events_get_venue_data( (int) $venue_term->term_id );

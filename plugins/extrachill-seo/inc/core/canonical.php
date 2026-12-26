@@ -111,7 +111,7 @@ function ec_seo_get_default_canonical_url() {
 	// Taxonomy archives may have cross-site canonical authority.
 	if ( is_tax() ) {
 		$term = get_queried_object();
-		if ( $term instanceof \WP_Term && isset( $term->taxonomy ) ) {
+		if ( $term instanceof \WP_Term ) {
 			// Location archives must be indexable on all sites, so keep them self-canonical.
 			if ( 'location' !== $term->taxonomy ) {
 				$canonical = ec_seo_get_taxonomy_canonical_url();

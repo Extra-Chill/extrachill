@@ -143,7 +143,7 @@ function execute_get_redirect_conversion_stats( $input ) {
 	$fire_type     = 'redirect_fire';
 
 	$now_utc = gmdate( 'Y-m-d H:i:s' );
-	$since   = gmdate( 'Y-m-d H:i:s', strtotime( "-{$days} days" ) );
+	$since   = gmdate( 'Y-m-d H:i:s', (int) strtotime( "-{$days} days" ) );
 
 	// ---------------------------------------------------------------------
 	// Pull measurable fires: one row per redirect_fire event that carried a
@@ -313,7 +313,7 @@ function execute_get_redirect_conversion_stats( $input ) {
 		),
 		'days'           => $days,
 		'window_minutes' => $window_minutes,
-		'period'         => gmdate( 'Y-m-d', strtotime( "-{$days} days" ) ) . ' to ' . gmdate( 'Y-m-d' ),
+		'period'         => gmdate( 'Y-m-d', (int) strtotime( "-{$days} days" ) ) . ' to ' . gmdate( 'Y-m-d' ),
 		'since'          => $since,
 		'as_of'          => $now_utc,
 		'definitions'    => array(

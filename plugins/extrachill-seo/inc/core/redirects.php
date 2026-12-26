@@ -39,8 +39,7 @@ add_action(
 		$raw_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
 
 		// Strip query string and fragment before matching.
-		$request_path = strtok( $raw_uri, '?' );
-		$request_path = strtok( $request_path, '#' );
+		$request_path = substr( $raw_uri, 0, strcspn( $raw_uri, '?#' ) );
 
 		$slug = '';
 

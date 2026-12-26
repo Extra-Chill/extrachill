@@ -58,7 +58,7 @@ function ec_seo_emit_product_schema( $graph ) {
 		// Add image.
 		$image_id = $product->get_image_id();
 		if ( $image_id ) {
-			$image = wp_get_attachment_image_src( $image_id, 'full' );
+			$image = wp_get_attachment_image_src( (int) $image_id, 'full' );
 			if ( $image ) {
 				$schema['image'] = array(
 					'@type'  => 'ImageObject',

@@ -84,9 +84,12 @@ function ec_seo_get_breadcrumb_items() {
 		'url'  => home_url( '/' ),
 	);
 
+	// Null or false on archives that resolve no single term or author.
+	$queried = get_queried_object();
+
 	// Singular posts
-	if ( is_singular( 'post' ) ) {
-		$post = get_queried_object();
+	if ( is_singular( 'post' ) && $queried instanceof \WP_Post ) {
+		$post = $queried;
 
 		// Add primary category if available
 		$categories = get_the_category( $post->ID );
@@ -106,8 +109,8 @@ function ec_seo_get_breadcrumb_items() {
 	}
 
 	// Singular pages
-	if ( is_singular( 'page' ) ) {
-		$page = get_queried_object();
+	if ( is_singular( 'page' ) && $queried instanceof \WP_Post ) {
+		$page = $queried;
 
 		// Add parent pages if hierarchical
 		$ancestors = get_post_ancestors( $page->ID );
@@ -129,8 +132,8 @@ function ec_seo_get_breadcrumb_items() {
 	}
 
 	// Category archive
-	if ( is_category() ) {
-		$category = get_queried_object();
+	if ( is_category() && $queried instanceof \WP_Term ) {
+		$category = $queried;
 
 		// Add parent categories
 		$ancestors = get_ancestors( $category->term_id, 'category' );
@@ -138,7 +141,13 @@ function ec_seo_get_breadcrumb_items() {
 			$ancestors = array_reverse( $ancestors );
 			foreach ( $ancestors as $ancestor_id ) {
 				$ancestor = get_category( $ancestor_id );
-				$items[]  = array(
+
+				// The parent may have been deleted without updating its children.
+				if ( ! $ancestor instanceof \WP_Term ) {
+					continue;
+				}
+
+				$items[] = array(
 					'name' => $ancestor->name,
 					'url'  => get_category_link( $ancestor_id ),
 				);
@@ -152,19 +161,17 @@ function ec_seo_get_breadcrumb_items() {
 	}
 
 	// Tag archive
-	if ( is_tag() ) {
-		$tag     = get_queried_object();
+	if ( is_tag() && $queried instanceof \WP_Term ) {
 		$items[] = array(
-			'name' => $tag->name,
+			'name' => $queried->name,
 			'url'  => '',
 		);
 	}
 
 	// Author archive
-	if ( is_author() ) {
-		$author  = get_queried_object();
+	if ( is_author() && $queried instanceof \WP_User ) {
 		$items[] = array(
-			'name' => $author->display_name,
+			'name' => $queried->display_name,
 			'url'  => '',
 		);
 	}

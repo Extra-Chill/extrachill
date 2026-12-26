@@ -310,7 +310,7 @@ function ec_seo_fetch_live_music_query_demand( $days ) {
 		array(
 			'action'       => 'query_stats',
 			'query_filter' => 'live music in',
-			'start_date'   => gmdate( 'Y-m-d', strtotime( "-{$days} days" ) ),
+			'start_date'   => gmdate( 'Y-m-d', (int) strtotime( "-{$days} days" ) ),
 			'end_date'     => gmdate( 'Y-m-d', strtotime( '-3 days' ) ),
 			'limit'        => 1000,
 		)
@@ -585,7 +585,7 @@ function ec_seo_select_city_term( $city_phrase, $state_hint ) {
 
 	// No state hint — detect real ambiguity by NAME across all state terms.
 	$usa    = get_term_by( 'slug', 'usa', 'location' );
-	$usa_id = ( $usa && ! is_wp_error( $usa ) ) ? (int) $usa->term_id : 0;
+	$usa_id = $usa ? (int) $usa->term_id : 0;
 
 	$states = get_terms(
 		array(
@@ -632,7 +632,7 @@ function ec_seo_state_term_for_abbr( $state_abbr ) {
 	}
 
 	$usa    = get_term_by( 'slug', 'usa', 'location' );
-	$usa_id = ( $usa && ! is_wp_error( $usa ) ) ? (int) $usa->term_id : 0;
+	$usa_id = $usa ? (int) $usa->term_id : 0;
 
 	$state_terms = get_terms(
 		array(
@@ -703,10 +703,6 @@ function ec_seo_state_slug_for_abbr( $abbr ) {
  * @return string Two-letter state abbreviation (lowercase) or empty string.
  */
 function ec_seo_state_abbr_for_term( $term ) {
-	if ( ! ( $term instanceof \WP_Term ) ) {
-		return '';
-	}
-
 	$map = ec_seo_state_abbreviations();
 
 	$ancestors = get_ancestors( $term->term_id, 'location', 'taxonomy' );

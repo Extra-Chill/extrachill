@@ -33,7 +33,7 @@ function ec_seo_get_allowed_post_types() {
  */
 function ec_seo_extract_image_urls( $content ) {
 	preg_match_all( '/<img[^>]+src=["\']([^"\']+)["\']/', $content, $matches );
-	return array_unique( $matches[1] ?? array() );
+	return array_unique( $matches[1] );
 }
 
 /**
@@ -44,7 +44,7 @@ function ec_seo_extract_image_urls( $content ) {
  */
 function ec_seo_extract_link_urls( $content ) {
 	preg_match_all( '/<a[^>]+href=["\']([^"\']+)["\']/', $content, $matches );
-	return array_unique( $matches[1] ?? array() );
+	return array_unique( $matches[1] );
 }
 
 /**

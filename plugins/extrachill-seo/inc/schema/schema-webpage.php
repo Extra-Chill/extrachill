@@ -29,7 +29,7 @@ function ec_seo_emit_webpage_schema( $graph ) {
 		// Use canonical authority URL for taxonomy archives with cross-site authority.
 	if ( is_tax() && function_exists( 'ec_get_canonical_authority_url' ) ) {
 		$term          = get_queried_object();
-		$authority_url = ec_get_canonical_authority_url( $term, $term->taxonomy );
+		$authority_url = $term instanceof \WP_Term ? ec_get_canonical_authority_url( $term, $term->taxonomy ) : '';
 		if ( $authority_url ) {
 			$page_url = $authority_url;
 		}
@@ -71,18 +71,28 @@ function ec_seo_emit_webpage_schema( $graph ) {
 			$webpage['description'] = $description;
 		}
 
+		// Virtual singular views query no post; they describe the global one, if any.
+		$post = is_singular() ? get_queried_object() : null;
+		if ( is_singular() && ! $post instanceof \WP_Post ) {
+			$post = get_post();
+		}
+
 		// Add date info for singular content
-		if ( is_singular() ) {
-			$post                     = get_queried_object();
-			$webpage['datePublished'] = get_the_date( 'c', $post );
-			$webpage['dateModified']  = get_the_modified_date( 'c', $post );
+		if ( $post instanceof \WP_Post ) {
+			$date_published = get_the_date( 'c', $post );
+			if ( $date_published ) {
+				$webpage['datePublished'] = $date_published;
+			}
+			$date_modified = get_the_modified_date( 'c', $post );
+			if ( $date_modified ) {
+				$webpage['dateModified'] = $date_modified;
+			}
 		}
 
 		// Add featured image for singular content
-		if ( is_singular() && has_post_thumbnail() ) {
-			$post     = get_queried_object();
+		if ( $post instanceof \WP_Post && has_post_thumbnail() ) {
 			$image_id = get_post_thumbnail_id( $post->ID );
-			$image    = wp_get_attachment_image_src( $image_id, 'full' );
+			$image    = $image_id ? wp_get_attachment_image_src( $image_id, 'full' ) : false;
 
 			if ( $image ) {
 				$webpage['primaryImageOfPage'] = array(
