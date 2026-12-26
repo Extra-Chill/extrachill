@@ -84,6 +84,9 @@ function ec_events_user_has_active_venue_membership( int $user_id ): bool {
 /**
  * Test whether a user has any currently authorized Events managed identity.
  *
+ * Other sites ask Events through the route extrachill-api registers
+ * (inc/routes/events/booking-workspace-access.php).
+ *
  * @param int $user_id User ID.
  */
 function ec_events_user_has_managed_identity( int $user_id ): bool {
@@ -114,23 +117,6 @@ function ec_events_user_has_managed_identity( int $user_id ): bool {
 	}
 	return true === ( new PromoterAuthorityRepository() )->has_active_organization_for_user( $user_id );
 }
-
-/** Register the current user's workspace access check on Events. */
-function ec_booking_register_workspace_access_route(): void {
-	if ( get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) ) {
-		return;
-	}
-	register_rest_route(
-		'extrachill/v1',
-		'/events/booking-workspace-access',
-		array(
-			'methods'             => WP_REST_Server::READABLE,
-			'permission_callback' => 'is_user_logged_in',
-			'callback'            => static fn() => array( 'allowed' => ec_events_user_has_managed_identity( get_current_user_id() ) ),
-		)
-	);
-}
-add_action( 'rest_api_init', 'ec_booking_register_workspace_access_route' );
 
 /**
  * Add one Events workspace to the shared avatar menu for active identities.

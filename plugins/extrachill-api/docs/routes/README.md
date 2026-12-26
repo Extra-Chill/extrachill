@@ -10,6 +10,7 @@ Paths in this reference use the `/wp-json/extrachill/v1` namespace. Route-level 
 - [Guest digest signup and ticket refunds](events/guest-digest-and-refunds.md)
 - [Internal attachment handoff and delivery](events/internal-attachment-callbacks.md)
 - [Booking transport](events/booking-transport.md)
+- [Booking workspace access](events/booking-workspace-access.md)
 - [Booking availability and ticket redirect](events/availability-and-ticket-redirect.md)
 - [Event source moderation](events/event-source.md)
 - [Event submissions](events/event-submissions.md)
