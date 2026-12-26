@@ -7,7 +7,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
-// Temporary compatibility window: delete every legacy verification branch after this date.
+// Unused in this tree. Network deploys before Users, and Users releases up to
+// 0.102.3 read this constant unguarded when a link's token is invalid. Delete it
+// once a Users release without those reads is live.
 if ( ! defined( 'EXTRACHILL_SIGN_LEGACY_UNTIL' ) ) {
 	define( 'EXTRACHILL_SIGN_LEGACY_UNTIL', 1797724800 ); // 2026-12-20 00:00:00 UTC.
 }

@@ -21,7 +21,6 @@ add_action( 'extrachill_api_register_routes', 'extrachill_api_register_notificat
 
 /** Register the click-to-read and mark-all-read links. */
 function extrachill_api_register_notification_read_routes() {
-	// `id`, `uid` and `sig` authorize links issued before signed tokens.
 	register_rest_route(
 		'extrachill/v1',
 		'/notifications/read',
@@ -31,18 +30,6 @@ function extrachill_api_register_notification_read_routes() {
 			'permission_callback' => '__return_true',
 			'args'                => array(
 				'token' => array( 'type' => 'string' ),
-				'id'    => array(
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'uid'   => array(
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'sig'   => array(
-					'type'              => 'string',
-					'sanitize_callback' => 'sanitize_text_field',
-				),
 				'to'    => array(
 					'required'          => false,
 					'type'              => 'string',
@@ -61,14 +48,6 @@ function extrachill_api_register_notification_read_routes() {
 			'permission_callback' => '__return_true',
 			'args'                => array(
 				'token' => array( 'type' => 'string' ),
-				'uid'   => array(
-					'type'              => 'integer',
-					'sanitize_callback' => 'absint',
-				),
-				'sig'   => array(
-					'type'              => 'string',
-					'sanitize_callback' => 'sanitize_text_field',
-				),
 				'to'    => array(
 					'required'          => false,
 					'type'              => 'string',

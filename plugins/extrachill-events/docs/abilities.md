@@ -868,7 +868,7 @@ Registration: [`LocalSceneDigestGuestAbilities.php`](../inc/Abilities/LocalScene
 ### `extrachill/unsubscribe-local-scene-digest`
 
 - **Purpose:** Resolve a signed Local Scene digest unsubscribe link. Without confirm it returns a scanner-safe confirmation page and never changes consent; with confirm it removes only that location's digest subscription. See [existing guide](local-scene-weekly-digest.md).
-- **Input:** `confirm` (boolean, optional); `token` (string, optional); `user` (integer, optional); `location` (string, optional); `expires` (integer, optional); `signature` (string, optional).
+- **Input:** `confirm` (boolean, optional); `token` (string, optional). Other fields are ignored.
 - **Output:** `object {status: string, title: string, message: string, action_html: string, html: string}`.
 - **Permission:** Always allowed by the callback (no authentication check).
 - **Exposure:** `show_in_rest: false`; [API: local-scene-digest-unsubscribe](../../extrachill-api/docs/routes/events/local-scene-digest-unsubscribe.md).

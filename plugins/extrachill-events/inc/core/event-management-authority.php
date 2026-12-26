@@ -31,8 +31,6 @@
  * here (#879) once RSVP perk configuration needed the identical check
  * (previously a separate, narrower `edit_post`-only check duplicated in
  * EventPerkAbilities) and slice 2's scan-to-redeem will need it too.
- * `extrachill_events_user_can_manage_event_door_list()` is kept as a thin
- * back-compat alias for any external caller pinned to the old name.
  *
  * This function is also wired into extrachill-users' own
  * `extrachill_users_can_manage_event_attendance` filter (see bottom of this
@@ -143,21 +141,6 @@ function extrachill_events_user_sells_event_as_artist( int $user_id, int $event_
 	$seller = \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_seller'] ?? array();
 	return 'artist' === ( $seller['type'] ?? '' ) && (int) ( $seller['id'] ?? 0 ) > 0
 		&& \ExtraChillEvents\Abilities\TicketAbilities::can_manage_artist_seller( $user_id, (int) $seller['id'] );
-}
-
-/**
- * Back-compat alias for the door-list-specific name this function used to
- * have. New call sites should use extrachill_events_user_can_manage_event()
- * directly.
- *
- * @deprecated 0.70.0 Use extrachill_events_user_can_manage_event().
- *
- * @param int $user_id  Candidate user ID.
- * @param int $event_id Event post ID.
- * @return bool
- */
-function extrachill_events_user_can_manage_event_door_list( int $user_id, int $event_id ): bool {
-	return extrachill_events_user_can_manage_event( $user_id, $event_id );
 }
 
 /**

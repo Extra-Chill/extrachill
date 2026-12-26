@@ -9,10 +9,8 @@
  * then renders a small confirmation page.
  *
  * Security:
- *   - New links carry a purpose-bound extrachill_sign() token containing the
+ *   - Links carry a purpose-bound extrachill_sign() token containing the
  *     user ID and expire after EC_NOTIFICATIONS_UNSUBSCRIBE_TTL.
- *   - Previously issued uid/ts/sig links remain valid only until the fixed
- *     EXTRACHILL_SIGN_LEGACY_UNTIL cutoff (and within their original TTL).
  *   - The flag is written ONLY through the canonical setter
  *     ec_users_set_notification_emails_disabled() (defined in email.php) — the
  *     same setter the settings-UI toggle uses.
@@ -44,29 +42,6 @@ if ( ! defined( 'EC_NOTIFICATIONS_UNSUBSCRIBE_TTL' ) ) {
 }
 
 /**
- * Action context string mixed into the HMAC so a signature minted for the
- * unsubscribe flow can't be replayed against any other wp_hash-style use.
- */
-const EC_NOTIFICATIONS_UNSUBSCRIBE_ACTION = 'ec_notifications_unsubscribe';
-
-/**
- * Compute the legacy HMAC signature for an already-issued unsubscribe link.
- *
- * New links must use ec_notifications_unsubscribe_url() instead.
- *
- * Keyed by wp_salt('auth') (per-install secret). Binds the user id, the issue
- * timestamp, and a fixed action context so the signature is non-transferable.
- *
- * @param int $user_id  User ID.
- * @param int $issued_at Unix timestamp the link was issued.
- * @return string Hex HMAC signature.
- */
-function ec_notifications_unsubscribe_signature( $user_id, $issued_at ) {
-	$message = EC_NOTIFICATIONS_UNSUBSCRIBE_ACTION . '|' . (int) $user_id . '|' . (int) $issued_at;
-	return hash_hmac( 'sha256', $message, wp_salt( 'auth' ) );
-}
-
-/**
  * Build a signed one-click unsubscribe URL for a user.
  *
  * Returns a GET URL into the extrachill/v1/notifications/unsubscribe REST route
@@ -90,57 +65,19 @@ function ec_notifications_unsubscribe_url( $user_id ) {
 }
 
 /**
- * Verify a new token first, then a legacy triple during the migration window.
+ * Verify the purpose-bound token in an unsubscribe link.
  *
- * Returns the verified user ID, or a WP_Error for an invalid or expired link.
- *
- * @param int    $user_id   Claimed user ID.
- * @param int    $issued_at Claimed issue timestamp.
- * @param string $sig       Legacy HMAC signature.
- * @param string $token     New purpose-bound token.
- * @param int|null $now     Optional time for expiry and cutoff checks.
- * @return int|WP_Error Verified user ID, or WP_Error on failure.
+ * @param string   $token Signed token from the link.
+ * @param int|null $now   Optional time for the expiry check.
+ * @return int|WP_Error Verified user ID, or WP_Error for an invalid or expired link.
  */
-function ec_notifications_unsubscribe_verify( $user_id, $issued_at, $sig, $token = '', ?int $now = null ) {
-	$now    = $now ?? time();
-	$claims = extrachill_verify( 'users.notifications_unsubscribe', $token, $now );
-	if ( null !== $claims ) {
-		$user_id = (int) ( $claims['user_id'] ?? 0 );
-		if ( $user_id > 0 && get_userdata( $user_id ) ) {
-			return $user_id;
-		}
-	} elseif ( $now < EXTRACHILL_SIGN_LEGACY_UNTIL ) {
-		return ec_notifications_unsubscribe_legacy_verify( $user_id, $issued_at, $sig );
+function ec_notifications_unsubscribe_verify( $token, ?int $now = null ) {
+	$claims  = extrachill_verify( 'users.notifications_unsubscribe', $token, $now );
+	$user_id = (int) ( $claims['user_id'] ?? 0 );
+	if ( $user_id > 0 && get_userdata( $user_id ) ) {
+		return $user_id;
 	}
 	return new WP_Error( 'invalid_unsubscribe_token', 'Invalid unsubscribe link.', array( 'status' => 400 ) );
-}
-
-/** @internal Temporary legacy email verification; delete after the cutoff. */
-function ec_notifications_unsubscribe_legacy_verify( $user_id, $issued_at, $sig ) {
-	$user_id   = (int) $user_id;
-	$issued_at = (int) $issued_at;
-	$sig       = (string) $sig;
-
-	if ( $user_id <= 0 || $issued_at <= 0 || '' === $sig ) {
-		return new WP_Error( 'invalid_unsubscribe_token', 'Invalid unsubscribe link.', array( 'status' => 400 ) );
-	}
-
-	// Reject expired or future-dated links.
-	$now = time();
-	if ( $issued_at > $now + MINUTE_IN_SECONDS || ( $now - $issued_at ) > EC_NOTIFICATIONS_UNSUBSCRIBE_TTL ) {
-		return new WP_Error( 'expired_unsubscribe_token', 'This unsubscribe link has expired.', array( 'status' => 400 ) );
-	}
-
-	$expected = ec_notifications_unsubscribe_signature( $user_id, $issued_at );
-	if ( ! hash_equals( $expected, $sig ) ) {
-		return new WP_Error( 'invalid_unsubscribe_token', 'Invalid unsubscribe link.', array( 'status' => 400 ) );
-	}
-
-	if ( ! get_userdata( $user_id ) ) {
-		return new WP_Error( 'invalid_unsubscribe_token', 'Invalid unsubscribe link.', array( 'status' => 400 ) );
-	}
-
-	return $user_id;
 }
 
 /**
@@ -153,12 +90,7 @@ function ec_notifications_unsubscribe_legacy_verify( $user_id, $issued_at, $sig 
  * @return void Always renders HTML and exits.
  */
 function ec_notifications_handle_unsubscribe( WP_REST_Request $request ) {
-	$verified = ec_notifications_unsubscribe_verify(
-		$request->get_param( 'uid' ),
-		$request->get_param( 'ts' ),
-		(string) $request->get_param( 'sig' ),
-		(string) $request->get_param( 'token' )
-	);
+	$verified = ec_notifications_unsubscribe_verify( (string) $request->get_param( 'token' ) );
 
 	if ( is_wp_error( $verified ) ) {
 		ec_notifications_render_unsubscribe_page(

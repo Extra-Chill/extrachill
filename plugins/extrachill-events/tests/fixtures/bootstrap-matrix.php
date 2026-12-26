@@ -190,7 +190,7 @@ namespace {
 			'ability_lifecycle_hooked' => in_array( array( 'plugins_loaded', array( \ExtraChillEvents\Providers\AbilitiesProvider::class, 'initialize' ), 25, 1 ), $GLOBALS['bootstrap_matrix_hooks'], true ),
 			'public_contract_hooks'    => array_values(
 				array_intersect(
-					array( 'extrachill_homepage_content', 'extrachill_template_archive', 'template_redirect', 'admin_post_ec_accept_venue_invitation', 'admin_post_nopriv_ec_accept_venue_invitation', 'ec_points_sources' ),
+					array( 'extrachill_homepage_content', 'extrachill_template_archive', 'template_redirect', 'ec_points_sources' ),
 					array_column( $GLOBALS['bootstrap_matrix_hooks'], 0 )
 				)
 			),

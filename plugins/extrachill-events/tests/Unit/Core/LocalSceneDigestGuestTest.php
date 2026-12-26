@@ -203,19 +203,25 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Set your password', $mail[0]['message'] );
 	}
 
-	public function test_legacy_confirmation_cutoff(): void {
+	/** A correctly signed old link gets the invalid page and subscribes nobody. */
+	public function test_old_style_confirm_links_are_rejected(): void {
 		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
 		$user_id = $this->guest_id();
 		$expires = time() + 60;
-		$params  = array(
-		'user' => $user_id,
-		'location' => 'charleston',
-		'expires' => $expires,
-		'signature' => extrachill_events_guest_digest_signature( $user_id, 'charleston', $expires )
+		$old     = array(
+			'user'      => (string) $user_id,
+			'location'  => 'charleston',
+			'expires'   => (string) $expires,
+			'signature' => hash_hmac( 'sha256', "confirm|$user_id|charleston|$expires", wp_salt( 'auth' ) ),
 		);
-		$this->assertIsArray( extrachill_events_verify_guest_digest_confirm( $params, EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
-		$this->assertWPError( extrachill_events_verify_guest_digest_confirm( $params, EXTRACHILL_SIGN_LEGACY_UNTIL ) );
-		$this->assertWPError( extrachill_events_verify_guest_digest_confirm( $params, EXTRACHILL_SIGN_LEGACY_UNTIL + 1 ) );
+
+		$this->assertWPError( extrachill_events_confirm_guest_digest( $old ) );
+		foreach ( array( false, true ) as $is_post ) {
+			$page = extrachill_events_guest_digest_confirm_page( $old, $is_post );
+			$this->assertSame( 'Confirmation link invalid', $page['title'] );
+			$this->assertSame( '', $page['action_html'] );
+		}
+		$this->assertSame( array(), $this->subscriptions( $user_id ) );
 	}
 
 	public function test_tampered_cross_purpose_and_expired_links_are_rejected(): void {
@@ -234,7 +240,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 		$bad_sig['token'] = 'invalid';
 		$this->assertWPError( extrachill_events_confirm_guest_digest( $bad_sig ) );
 
-		// An unsubscribe signature over the same user/city/expiry is not a confirm.
+		// An unsubscribe token for the same user and city is not a confirm.
 		$unsub              = $params;
 		$unsub['token'] = extrachill_sign( 'events.digest_unsubscribe', array(
 		'user_id' => $user_id,
@@ -242,14 +248,8 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 		), 3600 );
 		$this->assertWPError( extrachill_events_confirm_guest_digest( $unsub ) );
 
-		$expires = time() - 1;
-		$expired = array(
-			'user'      => '$user_id',
-			'location'  => 'charleston',
-			'expires'   => (string) $expires,
-			'signature' => extrachill_events_guest_digest_signature( $user_id, 'charleston', $expires ),
-		);
-		$this->assertWPError( extrachill_events_confirm_guest_digest( $expired ) );
+		$this->assertIsArray( extrachill_events_verify_guest_digest_confirm( $params ) );
+		$this->assertWPError( extrachill_events_verify_guest_digest_confirm( $params, time() + EXTRACHILL_EVENTS_GUEST_DIGEST_CONFIRM_TTL + 1 ) );
 
 		$this->assertSame( array(), $this->subscriptions( $user_id ) );
 	}

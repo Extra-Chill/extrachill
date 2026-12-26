@@ -6,7 +6,7 @@
  */
 
 /**
- * Verify read and read-all links and their legacy form.
+ * Verify read and read-all links.
  */
 class Test_Notification_Read_Token extends WP_UnitTestCase {
 	// phpcs:disable Squiz.Commenting.FunctionComment.Missing
@@ -41,21 +41,20 @@ class Test_Notification_Read_Token extends WP_UnitTestCase {
 				'user_id'         => $user_id,
 				'notification_id' => $all ? 0 : 9,
 			),
-			ec_notifications_read_verify( 0, 0, '', $params['token'], $all )
+			ec_notifications_read_verify( $params['token'], $all )
 		);
-		$this->assertNull( ec_notifications_read_verify( 0, 0, '', $params['token'], $all, time() + 90 * DAY_IN_SECONDS + 1 ) );
+		$this->assertNull( ec_notifications_read_verify( $params['token'], $all, time() + 90 * DAY_IN_SECONDS + 1 ) );
 	}
 
 	/**
 	 * @dataProvider flows
 	 */
-	public function test_legacy_links_stop_at_the_cutoff( bool $all ): void {
+	public function test_old_style_links_are_rejected( bool $all ): void {
 		$user_id = self::factory()->user->create();
-		$sig     = $all ? ec_notifications_read_all_signature( $user_id ) : ec_notifications_read_signature( $user_id, 9 );
+		$message = $all ? "ec_notifications_read_all|$user_id" : "ec_notifications_read|$user_id|9";
 
-		$this->assertNotNull( ec_notifications_read_verify( $user_id, 9, $sig, '', $all, EXTRACHILL_SIGN_LEGACY_UNTIL - 1 ) );
-		$this->assertNull( ec_notifications_read_verify( $user_id, 9, $sig, '', $all, EXTRACHILL_SIGN_LEGACY_UNTIL ) );
-		$this->assertNull( ec_notifications_read_verify( $user_id, 9, $sig, '', $all, EXTRACHILL_SIGN_LEGACY_UNTIL + 1 ) );
+		$this->assertNull( ec_notifications_read_verify( '', $all ) );
+		$this->assertNull( ec_notifications_read_verify( hash_hmac( 'sha256', $message, wp_salt( 'auth' ) ), $all ) );
 	}
 
 	/**
@@ -72,7 +71,7 @@ class Test_Notification_Read_Token extends WP_UnitTestCase {
 			HOUR_IN_SECONDS
 		);
 
-		$this->assertNull( ec_notifications_read_verify( 0, 0, '', $params['token'], ! $all ) );
-		$this->assertNull( ec_notifications_read_verify( 0, 0, '', $missing, $all ) );
+		$this->assertNull( ec_notifications_read_verify( $params['token'], ! $all ) );
+		$this->assertNull( ec_notifications_read_verify( $missing, $all ) );
 	}
 }

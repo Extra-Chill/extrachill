@@ -76,7 +76,7 @@ class LocalSceneDigestUnsubscribeRouteTest extends WP_UnitTestCase {
 		foreach ( $routes['/extrachill/v1/local-scene-digest/unsubscribe'] as $endpoint ) {
 			$methods = array_merge( $methods, array_keys( array_filter( $endpoint['methods'] ) ) );
 			$this->assertSame( '__return_true', $endpoint['permission_callback'] );
-			$this->assertSame( array( 'token', 'user', 'location', 'expires', 'signature' ), array_keys( $endpoint['args'] ) );
+			$this->assertSame( array( 'token' ), array_keys( $endpoint['args'] ) );
 		}
 		sort( $methods );
 		$this->assertSame( array( 'GET', 'POST' ), $methods );
@@ -110,26 +110,43 @@ class LocalSceneDigestUnsubscribeRouteTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'Cache-Control', $headers );
 	}
 
-	/** POST confirms and forwards the legacy signed fields. */
-	public function test_post_confirms_with_legacy_fields() {
+	/** POST confirms with the token. */
+	public function test_post_confirms_with_token() {
 		$request = new WP_REST_Request( 'POST', '/extrachill/v1/local-scene-digest/unsubscribe' );
-		$request->set_param( 'user', 7 );
-		$request->set_param( 'location', 'austin' );
-		$request->set_param( 'expires', 1900000000 );
-		$request->set_param( 'signature', 'abc' );
+		$request->set_param( 'token', 'signed.token' );
 
 		extrachill_api_handle_local_scene_digest_unsubscribe( $request );
 
 		$this->assertSame(
 			array(
-				'confirm'   => true,
-				'user'      => 7,
-				'location'  => 'austin',
-				'expires'   => 1900000000,
-				'signature' => 'abc',
+				'confirm' => true,
+				'token'   => 'signed.token',
 			),
 			$this->ability_inputs[0]
 		);
+	}
+
+	/** An old-style link reaches the ability without its retired fields and still gets a page. */
+	public function test_old_style_links_get_the_ability_page() {
+		// Dispatch on this site instead of proxying to the events site; WP_UnitTestCase restores the hook.
+		remove_filter( 'rest_pre_dispatch', 'extrachill_api_route_affinity_dispatch', 10 );
+		foreach ( array( 'GET', 'POST' ) as $method ) {
+			$request = new WP_REST_Request( $method, '/extrachill/v1/local-scene-digest/unsubscribe' );
+			$request->set_query_params(
+				array(
+					'user'      => '7',
+					'location'  => 'austin',
+					'expires'   => '1900000000',
+					'signature' => 'abc',
+				)
+			);
+
+			$response = rest_do_request( $request );
+
+			$this->assertSame( 200, $response->get_status() );
+			$this->assertSame( $this->ability_result['html'], $response->get_data() );
+			$this->assertSame( array( 'confirm' => 'POST' === $method ), array_pop( $this->ability_inputs ) );
+		}
 	}
 
 	/** The serve filter prints raw HTML for this route only. */

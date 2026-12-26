@@ -108,8 +108,7 @@ final class FeatureProviderBootstrapTest extends \WP_UnitTestCase {
 	/** Public hook names remain unchanged across the structural extraction. */
 	public function test_public_hook_contracts_are_unchanged(): void {
 		$directory = wp_normalize_path( EXTRACHILL_EVENTS_PLUGIN_DIR );
-		// The admin_post_* names are legacy aliases for venue invitation links already delivered (#1325).
-		foreach ( array( 'extrachill_homepage_content', 'extrachill_template_archive', 'template_redirect', 'admin_post_ec_accept_venue_invitation', 'admin_post_nopriv_ec_accept_venue_invitation', 'ec_points_sources' ) as $hook ) {
+		foreach ( array( 'extrachill_homepage_content', 'extrachill_template_archive', 'template_redirect', 'ec_points_sources' ) as $hook ) {
 			$this->assertTrue( has_filter( $hook ), $hook );
 			$owned = false;
 			foreach ( $GLOBALS['wp_filter'][ $hook ]->callbacks as $callbacks ) {

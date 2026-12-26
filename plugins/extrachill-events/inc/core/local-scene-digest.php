@@ -981,7 +981,7 @@ function extrachill_events_local_scene_digest_add_query_args( string $url, array
  * the transport: GET asks for confirmation (scanner-safe, never mutates
  * consent) and POST performs the location-scoped unsubscribe.
  *
- * @param array $params  Signed request parameters (token, or legacy user/location/expires/signature).
+ * @param array $params  Signed request parameters (`token`).
  * @param bool  $is_post Whether the request is the confirming POST.
  * @return array{status: string, title: string, message: string, action_html: string, html: string}
  */
@@ -1082,7 +1082,6 @@ function extrachill_events_venue_updates_unsubscribe_page( array $params, bool $
  * @return array|WP_Error
  */
 function extrachill_events_verify_local_scene_digest_unsubscribe( array $params, ?int $now = null ) {
-	$now    = $now ?? time();
 	$token  = (string) ( $params['token'] ?? '' );
 	$claims = extrachill_verify( 'events.digest_unsubscribe', $token, $now );
 	if ( null !== $claims ) {
@@ -1093,31 +1092,8 @@ function extrachill_events_verify_local_scene_digest_unsubscribe( array $params,
 		if ( $user_id > 0 && '' !== $slug && $scope === $raw_scope ) {
 			return compact( 'user_id', 'slug', 'token', 'scope' );
 		}
-	} elseif ( $now < EXTRACHILL_SIGN_LEGACY_UNTIL ) {
-		return extrachill_events_local_scene_digest_unsubscribe_legacy_verify( $params );
 	}
 	return new WP_Error( 'invalid_local_scene_digest_unsubscribe', __( 'This unsubscribe link is invalid or expired.', 'extrachill-events' ), array( 'status' => 403 ) );
-}
-
-/**
- * Temporary legacy verification; delete after the cutoff.
- *
- * @internal
- * @param array $params Signed request parameters.
- * @return array|WP_Error
- */
-function extrachill_events_local_scene_digest_unsubscribe_legacy_verify( array $params ) {
-	$user_id   = absint( $params['user'] ?? 0 );
-	$slug      = sanitize_title( (string) ( $params['location'] ?? '' ) );
-	$expires   = absint( $params['expires'] ?? 0 );
-	$signature = (string) ( $params['signature'] ?? '' );
-	$expected  = hash_hmac( 'sha256', $user_id . '|' . $slug . '|' . $expires, wp_salt( 'auth' ) );
-	if ( ! $user_id || '' === $slug || $expires < time() || $expires > time() + 30 * DAY_IN_SECONDS || ! hash_equals( $expected, $signature ) ) {
-		return new WP_Error( 'invalid_local_scene_digest_unsubscribe', __( 'This unsubscribe link is invalid or expired.', 'extrachill-events' ), array( 'status' => 403 ) );
-	}
-
-	$scope = 'location'; // Legacy links predate venue show updates.
-	return compact( 'user_id', 'slug', 'expires', 'signature', 'scope' );
 }
 
 /**
@@ -1145,18 +1121,9 @@ function extrachill_events_local_scene_digest_unsubscribe_confirmation( array $p
  * @return string
  */
 function extrachill_events_build_local_scene_digest_unsubscribe_form( array $verified ): string {
-	$fields = '';
-	$args   = isset( $verified['token'] ) ? array( 'token' => $verified['token'] ) : array(
-		'user'      => $verified['user_id'],
-		'location'  => $verified['slug'],
-		'expires'   => $verified['expires'],
-		'signature' => $verified['signature'],
-	);
-	foreach ( $args as $name => $value ) {
-		$fields .= '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
-	}
+	$field = '<input type="hidden" name="token" value="' . esc_attr( $verified['token'] ) . '">';
 	$label = 'venue' === ( $verified['scope'] ?? 'location' ) ? __( 'Unsubscribe from this venue', 'extrachill-events' ) : __( 'Unsubscribe from this Local Scene', 'extrachill-events' );
-	return '<form method="post" action="' . esc_url( rest_url( 'extrachill/v1/local-scene-digest/unsubscribe' ) ) . '">' . $fields . '<button type="submit">' . esc_html( $label ) . '</button></form>';
+	return '<form method="post" action="' . esc_url( rest_url( 'extrachill/v1/local-scene-digest/unsubscribe' ) ) . '">' . $field . '<button type="submit">' . esc_html( $label ) . '</button></form>';
 }
 
 /**
