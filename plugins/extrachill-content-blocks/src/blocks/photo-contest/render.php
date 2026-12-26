@@ -16,9 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
-	ec_enqueue_turnstile_script();
-}
+ec_enqueue_turnstile_script();
 
 $contest_id  = isset( $attributes['contestId'] ) ? (string) $attributes['contestId'] : '';
 $heading     = isset( $attributes['heading'] ) ? (string) $attributes['heading'] : 'Enter the Contest';
@@ -72,11 +70,7 @@ $wrapper_attributes = get_block_wrapper_attributes(
 		</div>
 	<?php endif; ?>
 	<template class="extrachill-blocks-photo-contest-turnstile">
-		<?php
-		if ( function_exists( 'ec_render_turnstile_widget' ) ) {
-			echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'always' ) ) );
-		}
-		?>
+		<?php echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'always' ) ) ); ?>
 	</template>
 	<div class="extrachill-blocks-photo-contest-app">
 		<noscript>

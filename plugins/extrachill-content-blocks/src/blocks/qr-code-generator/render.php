@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$ec_qr_link_pages = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'link_pages' ) : '';
+$ec_qr_link_pages = (string) ec_get_site_url( 'link_pages' );
 $ec_qr_join_url   = $ec_qr_link_pages ? trailingslashit( $ec_qr_link_pages ) . 'join' : '';
 $ec_qr_return     = add_query_arg( 'view', 'mine', get_permalink() );
 $ec_qr_teams      = array();
@@ -49,12 +49,12 @@ if ( is_user_logged_in() && class_exists( \ExtraChill\Users\Teams\TeamMembership
 $ec_qr_config = array(
 	'joinUrl'      => add_query_arg( 'redirect_to', $ec_qr_return, $ec_qr_join_url ),
 	'loginUrl'     => wp_login_url( $ec_qr_return ),
-	'profileUrl'   => function_exists( 'ec_get_site_url' ) ? trailingslashit( ec_get_site_url( 'artist' ) ) . 'join' : $ec_qr_join_url,
+	'profileUrl'   => trailingslashit( (string) ec_get_site_url( 'artist' ) ) . 'join',
 	'loggedIn'     => is_user_logged_in(),
 	'teams'        => $ec_qr_teams,
 	'supporterUrl' => (string) apply_filters(
 		'extrachill_supporter_url',
-		function_exists( 'ec_get_site_url' ) ? trailingslashit( (string) ec_get_site_url( 'shop' ) ) . 'product/lifetime-extra-chill-membership/' : ''
+		trailingslashit( (string) ec_get_site_url( 'shop' ) ) . 'product/lifetime-extra-chill-membership/'
 	),
 );
 ?>

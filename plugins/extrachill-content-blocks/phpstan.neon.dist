@@ -5,3 +5,7 @@ parameters:
 	# (ec_get_artist_identity()) are callable here without artist-platform.
 	scanFiles:
 		- ../extrachill-artist-platform/contract.php
+		- ../extrachill-network/inc/core/blog-ids.php
+		- ../extrachill-network/inc/core/extrachill-turnstile.php
+		- ../extrachill-network/inc/core/mail.php
+		- ../extrachill-newsletter/inc/core/sendy-api.php

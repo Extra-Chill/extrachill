@@ -206,10 +206,10 @@ add_action( 'extrachill_content_blocks_photo_contest_participant', 'extrachill_c
 /**
  * Participant listener: queue the contest's welcome email.
  *
- * @param array $event Participant event payload.
+ * @param mixed $event Participant event payload.
  */
 function extrachill_content_blocks_photo_contest_send_welcome( $event ) {
-	if ( ! is_array( $event ) || ! function_exists( 'ec_send_email_queued' ) ) {
+	if ( ! is_array( $event ) ) {
 		return;
 	}
 

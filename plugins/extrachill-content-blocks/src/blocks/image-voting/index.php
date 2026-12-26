@@ -317,17 +317,15 @@ function extrachill_content_blocks_process_image_vote( $post_id, $instance_id, $
 
 	// Newsletter integration (non-blocking). Behavior unchanged — still
 	// delegates to the extrachill/subscribe ability via the network bridge.
-	if ( function_exists( 'extrachill_network_subscribe' ) ) {
-		$subscription_result = extrachill_network_subscribe( $email_address, (string) $newsletter_context );
-		if ( ! $subscription_result['success'] ) {
-			error_log(
-				sprintf(
-					'Image voting newsletter subscription failed for %s: %s',
-					$email_address,
-					$subscription_result['message']
-				)
-			);
-		}
+	$subscription_result = extrachill_network_subscribe( $email_address, (string) $newsletter_context );
+	if ( ! $subscription_result['success'] ) {
+		error_log( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			sprintf(
+				'Image voting newsletter subscription failed for %s: %s',
+				$email_address,
+				$subscription_result['message']
+			)
+		);
 	}
 
 	return array(
