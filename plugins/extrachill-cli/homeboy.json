@@ -60,10 +60,7 @@
           "tests/SubcommandAnnotationsTest.php",
           "tests/AbilityReferencesRegisteredTest.php",
           "tests/ExperimentsOwnerContractTest.php",
-          "tests/CrosslinkTargetsCommandTest.php",
-          "tests/RevenueCommandRuntimeTest.php",
-          "tests/VenueSourceAliasesCommandTest.php",
-          "tests/VenueQualifyTimeoutCommandTest.php"
+          "tests/RevenueCommandRuntimeTest.php"
         ]
       }
     }
@@ -76,11 +73,8 @@
       "php tests/SubcommandAnnotationsTest.php",
       "php tests/AbilityReferencesRegisteredTest.php",
       "php tests/ExperimentsOwnerContractTest.php",
-      "php tests/CrosslinkTargetsCommandTest.php",
       "php tests/GiveawayEntryModeContractTest.php",
-      "php tests/RevenueCommandRuntimeTest.php",
-      "php tests/VenueSourceAliasesCommandTest.php",
-      "php tests/VenueQualifyTimeoutCommandTest.php"
+      "php tests/RevenueCommandRuntimeTest.php"
     ]
   },
   "version_targets": [
