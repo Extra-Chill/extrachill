@@ -26,7 +26,7 @@ function extrachill_community_normalize_public_voice_reference( $reference ) {
  */
 function extrachill_community_get_managed_artist_voices( $user_id ) {
 	$user_id = absint( $user_id );
-	if ( ! $user_id || ! function_exists( 'ec_get_artists_for_user' ) || ! function_exists( 'ec_user_can' ) ) {
+	if ( ! $user_id ) {
 		return array();
 	}
 
@@ -87,10 +87,6 @@ function extrachill_community_venue_voices_use_http_loopback( bool $use_http, st
 add_filter( 'ec_cross_site_use_http_loopback', 'extrachill_community_venue_voices_use_http_loopback', 10, 5 );
 
 function extrachill_community_get_managed_venue_voices() {
-	if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-		return new WP_Error( 'managed_venue_voices_unavailable', __( 'Managed venues are temporarily unavailable.', 'extra-chill-community' ) );
-	}
-
 	$response = ec_cross_site_rest_request(
 		'events',
 		'GET',

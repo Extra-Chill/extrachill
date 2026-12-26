@@ -81,11 +81,9 @@ function ec_user_exempt_from_spam_detection($user_id = 0) {
 		return true;
 	}
 
-	if ( function_exists('extrachill_get_user_total_points') ) {
-		$user_points = extrachill_get_user_total_points($user_id);
-		if ( $user_points >= 10 ) {
-			return true;
-		}
+	$user_points = extrachill_get_user_total_points($user_id);
+	if ( $user_points >= 10 ) {
+		return true;
 	}
 
 	return apply_filters('ec_user_exempt_from_spam_detection', false, $user_id);
