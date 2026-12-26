@@ -480,18 +480,6 @@ class BookingSchema {
 			KEY settlement_created (show_settlement_id, created_at, id)
 		) ENGINE=InnoDB {$charset};";
 
-		$migration = self::migrate_v13_ticket_provenance();
-		if ( is_wp_error( $migration ) ) {
-			self::record_failure( $migration );
-			return $migration;
-		}
-
-		$migration = self::migrate_v16_remove_booking_assignment();
-		if ( is_wp_error( $migration ) ) {
-			self::record_failure( $migration );
-			return $migration;
-		}
-
 		$repair = self::drop_conflicting_indexes();
 		if ( is_wp_error( $repair ) ) {
 			self::record_failure( $repair );
@@ -785,94 +773,6 @@ class BookingSchema {
 						'database_error' => $wpdb->last_error,
 					)
 				);
-			}
-		}
-		return true;
-	}
-
-	/** Remove the retired per-user booking assignment storage. */
-	private static function migrate_v16_remove_booking_assignment() {
-		global $wpdb;
-
-		$table = self::bookings_table();
-		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Explicit private schema migration.
-		if ( $found !== $table ) {
-			return '' === (string) $wpdb->last_error ? true : self::database_error( __( 'Could not inspect retired booking assignment storage.', 'extrachill-booking' ), $table );
-		}
-
-		$indexes = self::normalize_indexes( (array) $wpdb->get_results( "SHOW INDEX FROM `{$table}`", ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Explicit private schema migration.
-		if ( '' !== (string) $wpdb->last_error ) {
-			return self::database_error( __( 'Could not inspect retired booking assignment indexes.', 'extrachill-booking' ), $table );
-		}
-		if ( isset( $indexes['assignee_status'] ) && false === $wpdb->query( "ALTER TABLE `{$table}` DROP INDEX `assignee_status`" ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Removes the obsolete private index under the installer lock.
-			$current = self::normalize_indexes( (array) $wpdb->get_results( "SHOW INDEX FROM `{$table}`", ARRAY_A ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Distinguishes completed removal from failure.
-			if ( '' !== self::last_database_error() || isset( $current['assignee_status'] ) ) {
-				return self::database_error( __( 'Could not remove the retired booking assignment index.', 'extrachill-booking' ), $table );
-			}
-		}
-
-		$columns = array_column( (array) $wpdb->get_results( "SHOW COLUMNS FROM `{$table}`", ARRAY_A ), 'Field' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Explicit private schema migration.
-		if ( '' !== self::last_database_error() ) {
-			return self::database_error( __( 'Could not inspect retired booking assignment columns.', 'extrachill-booking' ), $table );
-		}
-		if ( in_array( 'assignee_user_id', $columns, true ) && false === $wpdb->query( "ALTER TABLE `{$table}` DROP COLUMN `assignee_user_id`" ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Removes the obsolete private column under the installer lock.
-			$current = array_column( (array) $wpdb->get_results( "SHOW COLUMNS FROM `{$table}`", ARRAY_A ), 'Field' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Distinguishes completed removal from failure.
-			if ( '' !== self::last_database_error() || in_array( 'assignee_user_id', $current, true ) ) {
-				return self::database_error( __( 'Could not remove the retired booking assignment column.', 'extrachill-booking' ), $table );
-			}
-		}
-		return true;
-	}
-
-	/** Add and backfill v14 identity/provenance storage before unique-index repair. */
-	private static function migrate_v13_ticket_provenance() {
-		global $wpdb;
-
-		$connection = $wpdb->dbh ?? null;
-		if ( ! $connection instanceof \mysqli || version_compare( (string) get_option( self::VERSION_OPTION, '0' ), '14', '>=' ) ) {
-			return true;
-		}
-		$tables = array(
-			self::ticket_sources_table() => array(
-				'columns'  => array( 'source_key_hash CHAR(64) NULL' ),
-				'backfill' => 'source_key_hash = SHA2(source_key, 256)',
-				'where'    => "source_key_hash IS NULL OR source_key_hash = ''",
-				'final'    => 'source_key_hash CHAR(64) NOT NULL',
-			),
-			self::sales_reports_table()  => array(
-				'columns'  => array(
-					'external_report_id_hash CHAR(64) NULL',
-					"provenance_version BIGINT UNSIGNED NOT NULL DEFAULT '1'",
-					'ticket_source_request_hash CHAR(64) NULL',
-					'evidence_attachment_request_hash CHAR(64) NULL',
-					'evidence_content_hash CHAR(64) NULL',
-					'evidence_byte_size BIGINT UNSIGNED NULL',
-				),
-				'backfill' => 'external_report_id_hash = SHA2(external_report_id, 256)',
-				'where'    => "external_report_id_hash IS NULL OR external_report_id_hash = ''",
-				'final'    => 'external_report_id_hash CHAR(64) NOT NULL',
-			),
-		);
-		foreach ( $tables as $table => $migration ) {
-			$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Explicit private schema migration.
-			if ( $found !== $table ) {
-				continue;
-			}
-			$found_columns = array_column( (array) $wpdb->get_results( "SHOW COLUMNS FROM `{$table}`", ARRAY_A ), 'Field' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Explicit private schema migration.
-			foreach ( $migration['columns'] as $definition ) {
-				$name = strtok( $definition, ' ' );
-				if ( in_array( $name, $found_columns, true ) ) {
-					continue;
-				}
-				if ( false === $wpdb->query( "ALTER TABLE `{$table}` ADD COLUMN {$definition}" ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Fixed internal migration definitions.
-					return self::database_error( __( 'Could not add ticket provenance storage.', 'extrachill-booking' ), $table );
-				}
-			}
-			if ( false === $wpdb->query( "UPDATE `{$table}` SET {$migration['backfill']} WHERE {$migration['where']}" ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Deterministic in-place identity hash backfill.
-				return self::database_error( __( 'Could not backfill lossless ticket identity hashes.', 'extrachill-booking' ), $table );
-			}
-			if ( false === $wpdb->query( "ALTER TABLE `{$table}` MODIFY COLUMN {$migration['final']}" ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Makes the completed identity migration mandatory.
-				return self::database_error( __( 'Could not finalize ticket identity hash storage.', 'extrachill-booking' ), $table );
 			}
 		}
 		return true;

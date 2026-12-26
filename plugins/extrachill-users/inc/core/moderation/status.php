@@ -18,22 +18,6 @@ function extrachill_users_get_moderation_status( int $user_id ): array {
 
 	$record = get_user_meta( $user_id, extrachill_users_moderation_meta_key(), true );
 
-	if ( ( ! is_array( $record ) || empty( $record['state'] ) ) ) {
-		$legacy = get_user_meta( $user_id, extrachill_users_legacy_ban_meta_key(), true );
-		if ( is_array( $legacy ) && ! empty( $legacy['banned'] ) ) {
-			$record = array(
-				'state'      => 'banned',
-				'reason_key' => 'other',
-				'reason'     => isset( $legacy['reason'] ) ? (string) $legacy['reason'] : '',
-				'note'       => isset( $legacy['note'] ) ? (string) $legacy['note'] : '',
-				'source'     => isset( $legacy['source'] ) ? (string) $legacy['source'] : '',
-				'acted_at'   => isset( $legacy['banned_at'] ) ? (int) $legacy['banned_at'] : 0,
-				'acted_by'   => isset( $legacy['banned_by'] ) ? (int) $legacy['banned_by'] : 0,
-				'effects'    => extrachill_users_get_moderation_policy( 'other' )['effects'],
-			);
-		}
-	}
-
 	if ( ! is_array( $record ) || empty( $record['state'] ) || 'active' === $record['state'] ) {
 		return array(
 			'active'  => true,

@@ -97,7 +97,7 @@ Guest forms can opt into `ec_users_enqueue_email_typo_hint()` and mark their ema
 - **Output:** `{active: true, state: "active", user_id}`.
 - **Permission:** Allows WP-CLI or `manage_network_users`, then applies the `extrachill_users_can_moderate_users` filter.
 - **Exposure:** `show_in_rest: false`; CLI `wp extrachill users unban`.
-- **Side effects:** Deletes current and legacy moderation metadata; does not restore separately revoked product access.
+- **Side effects:** Deletes moderation metadata; does not restore separately revoked product access.
 
 ## Artist access
 

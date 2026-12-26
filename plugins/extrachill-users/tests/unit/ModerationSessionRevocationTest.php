@@ -108,6 +108,41 @@ class Test_Moderation_Session_Revocation extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A ban is reported by the status and block checks until it is lifted.
+	 */
+	public function test_ban_status_and_unban(): void {
+		$user_id = self::factory()->user->create();
+		$active  = array(
+			'active'  => true,
+			'state'   => 'active',
+			'user_id' => $user_id,
+		);
+		$this->assertSame( $active, extrachill_users_get_moderation_status( $user_id ) );
+		$this->assertFalse( extrachill_users_is_blocked( $user_id ) );
+
+		$this->assertNotWPError(
+			extrachill_users_apply_moderation_action(
+				$user_id,
+				array(
+					'reason_key' => 'other',
+					'reason'     => 'Test reason',
+					'source'     => 'phpunit',
+				)
+			)
+		);
+		$status = extrachill_users_get_moderation_status( $user_id );
+		$this->assertFalse( $status['active'] );
+		$this->assertSame( 'banned', $status['state'] );
+		$this->assertSame( 'Test reason', $status['reason'] );
+		$this->assertSame( 'phpunit', $status['source'] );
+		$this->assertTrue( extrachill_users_is_blocked( $user_id ) );
+
+		$this->assertSame( $active, extrachill_users_clear_moderation_action( $user_id ) );
+		$this->assertSame( $active, extrachill_users_get_moderation_status( $user_id ) );
+		$this->assertFalse( extrachill_users_is_blocked( $user_id ) );
+	}
+
+	/**
 	 * Native refresh tokens issued before moderation stay invalid after unban.
 	 */
 	public function test_ban_revokes_native_refresh_sessions_for_only_the_moderated_user(): void {

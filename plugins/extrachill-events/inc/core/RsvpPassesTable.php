@@ -67,9 +67,6 @@ final class RsvpPassesTable {
 	const OWNER_VENUE    = 'venue';
 	const OWNER_PROMOTER = 'promoter';
 
-	/** Tables of the old standalone owner's list (schema 6-7), dropped by schema 8 when empty. */
-	private const LEGACY_OWNER_TABLES = array( 'ec_owner_guest_list', 'ec_owner_guest_list_checkins' );
-
 	/** Charset-safe alphabet for pass codes: no ambiguous 0/O/1/I/L. */
 	private const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -192,8 +189,7 @@ final class RsvpPassesTable {
 		// Schema 8 (extrachill#1521): the owner's list (#1130) moves into
 		// this table as owner passes (event_id 0 + owner_type/owner_term_id,
 		// plus email). Their once-per-show check-ins get a small table whose
-		// unique key is the compare-and-set. The two old owner tables are
-		// dropped only while empty.
+		// unique key is the compare-and-set.
 		dbDelta(
 			"CREATE TABLE {$checkins} (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -206,7 +202,6 @@ final class RsvpPassesTable {
 			KEY event_id (event_id)
 		) ENGINE=InnoDB {$charset};"
 		);
-		self::drop_legacy_owner_tables();
 
 		// Schema 5 (extrachill#1129) adds the party request columns (origin,
 		// requested_spots, request_note, requested_at, decided_*). Pass rows
@@ -232,46 +227,6 @@ final class RsvpPassesTable {
 		$wpdb->query( "ALTER TABLE {$table} MODIFY user_id bigint(20) unsigned NULL DEFAULT NULL" );
 
 		update_option( self::VERSION_OPTION, self::SCHEMA_VERSION, false );
-	}
-
-	/**
-	 * Drop the old standalone owner's-list tables, but only when both are
-	 * empty. Rows left behind mean someone wrote to them after the move: the
-	 * tables stay and the upgrade logs it rather than destroying data.
-	 */
-	private static function drop_legacy_owner_tables(): void {
-		global $wpdb;
-
-		$rows  = 0;
-		$found = array();
-		foreach ( self::LEGACY_OWNER_TABLES as $suffix ) {
-			$legacy = $wpdb->prefix . $suffix;
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Schema existence cannot use cached data.
-			if ( $legacy !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $legacy ) ) ) {
-				continue;
-			}
-			$found[] = $legacy;
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Trusted internal table name; live count.
-			$rows += (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$legacy}" );
-		}
-
-		if ( $rows > 0 ) {
-			do_action(
-				'datamachine_log',
-				'warning',
-				'Legacy owner guest list tables still hold rows; left in place',
-				array(
-					'tables' => $found,
-					'rows'   => $rows,
-				)
-			);
-			return;
-		}
-
-		foreach ( $found as $legacy ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- One-time drop of an empty legacy table with a trusted internal name.
-			$wpdb->query( "DROP TABLE IF EXISTS {$legacy}" );
-		}
 	}
 
 	/** Install only when the stored schema version is stale. */
