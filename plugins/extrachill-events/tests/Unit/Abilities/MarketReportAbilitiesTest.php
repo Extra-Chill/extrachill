@@ -27,6 +27,16 @@ final class MarketReportAbilitiesTest extends WP_UnitTestCase {
 	private const GA  = 'datamachine/google-analytics';
 	private const GSC = 'datamachine/google-search-console';
 
+	/** Install the analytics table outside the per-test transaction. */
+	public static function wpSetUpBeforeClass(): void {
+		// The sandbox mounts extrachill-analytics without activating it; load only what this suite calls.
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/event-types.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/database/events-db.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/events.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/calendar-query-report.php';
+		extrachill_analytics_events_create_table();
+	}
+
 	/** Run as an Events administrator. */
 	public function set_up(): void {
 		$this->enter_events_site();

@@ -47,10 +47,7 @@ final class EventSubmissionReviewReportAbility {
 		);
 	}
 
-	public static function report( ?array $input = null ): array|\WP_Error {
-		if ( ! function_exists( 'extrachill_get_analytics_events' ) ) {
-			return new \WP_Error( 'review_analytics_unavailable', __( 'Submission review reporting requires Extra Chill Analytics.', 'extrachill-events' ) );
-		}
+	public static function report( ?array $input = null ): array {
 		$days  = (int) ( $input['days'] ?? 30 );
 		$since = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
 		return array(

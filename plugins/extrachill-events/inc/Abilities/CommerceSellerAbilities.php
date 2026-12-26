@@ -176,7 +176,7 @@ class CommerceSellerAbilities {
 			return new \WP_Error( 'invalid_commerce_seller', __( 'A venue or promoter seller with a positive ID or a slug is required.', 'extrachill-events' ), array( 'status' => 400 ) );
 		}
 
-		$events_blog_id = function_exists( 'ec_get_blog_id' ) ? absint( ec_get_blog_id( 'events' ) ) : 0;
+		$events_blog_id = absint( ec_get_blog_id( 'events' ) );
 		if ( $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id ) {
 			$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/get-commerce-seller/run', array(
 				'target_runtime' => true,
@@ -209,7 +209,7 @@ class CommerceSellerAbilities {
 			return $allowed;
 		}
 
-		$events_blog_id = function_exists( 'ec_get_blog_id' ) ? absint( ec_get_blog_id( 'events' ) ) : 0;
+		$events_blog_id = absint( ec_get_blog_id( 'events' ) );
 		if ( $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id ) {
 			$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/list-commerce-sellers/run', array( 'target_runtime' => true ) );
 			if ( is_string( $result ) ) {
@@ -278,10 +278,7 @@ class CommerceSellerAbilities {
 	 */
 	public function shop_manager_url( string $type, int $id ): string {
 		$user_id = get_current_user_id();
-		if ( $user_id < 1 || ! function_exists( 'ec_get_shop_manager_url' ) ) {
-			return '';
-		}
-		if ( ! function_exists( 'ec_feature_available' ) || ! ec_feature_available( 'shop', $user_id ) ) {
+		if ( $user_id < 1 || ! ec_feature_available( 'shop', $user_id ) ) {
 			return '';
 		}
 

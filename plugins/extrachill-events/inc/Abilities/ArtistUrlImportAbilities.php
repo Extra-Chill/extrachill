@@ -1144,10 +1144,6 @@ class ArtistUrlImportAbilities {
 
 	/** Write only bounded, diagnostic metadata. Never send the raw URL to analytics. */
 	private function trackPreview( string $url, string $outcome, int $duration_ms, string $origin, array $qualification = array() ): bool {
-		if ( ! function_exists( 'extrachill_track_analytics_event' ) ) {
-			return false;
-		}
-
 		$parts = wp_parse_url( $url );
 		$host  = strtolower( $parts['host'] ?? '' );
 		$path  = '';
@@ -2953,8 +2949,7 @@ class ArtistUrlImportAbilities {
 	 * Dispatch an outgoing notification through the EC mail layer.
 	 *
 	 * Mirrors EventSubmissionAbilities::dispatchEmail(): sends through
-	 * `ec_send_email()` (which sends as the system), falling back to the raw
-	 * `datamachine/send-email` ability when the network mail layer is absent.
+	 * `ec_send_email()` (which sends as the system).
 	 * Failures are logged (never thrown) so a transient send error does not
 	 * break submission.
 	 *
@@ -2962,18 +2957,8 @@ class ArtistUrlImportAbilities {
 	 * @param string $audience Tag used in log context ("submitter" | "admin").
 	 */
 	private function dispatchEmail( array $args, string $audience ): void {
-		$result = null;
-
-		if ( function_exists( 'ec_send_email' ) ) {
-			$result = ec_send_email( $args );
-		} elseif ( function_exists( 'wp_get_ability' ) ) {
-			$send_ability = wp_get_ability( 'datamachine/send-email' );
-			if ( $send_ability ) {
-				$result = $send_ability->execute( $args );
-			}
-		}
-
-		$sent = is_array( $result ) ? (bool) ( $result['success'] ?? false ) : false;
+		$result = ec_send_email( $args );
+		$sent   = (bool) ( $result['success'] ?? false );
 
 		if ( ! $sent ) {
 			do_action(
@@ -2984,7 +2969,7 @@ class ArtistUrlImportAbilities {
 					'audience' => $audience,
 					'to'       => $args['to'] ?? '',
 					'subject'  => $args['subject'] ?? '',
-					'result'   => is_array( $result ) ? $result : array( 'result' => $result ),
+					'result'   => $result,
 				)
 			);
 		}
@@ -3025,10 +3010,6 @@ class ArtistUrlImportAbilities {
 	 * @param int    $item_id    Optional related object ID.
 	 */
 	private function notifySubmitter( array $submission, string $type, string $title, string $link, int $item_id = 0 ): void {
-		if ( ! function_exists( 'ec_users_notify_with_receipts' ) ) {
-			return;
-		}
-
 		$submitter_id  = isset( $submission['user_id'] ) ? (int) $submission['user_id'] : 0;
 		$submission_id = isset( $submission['id'] ) ? (int) $submission['id'] : 0;
 		if ( $submitter_id <= 0 || $submission_id <= 0 ) {

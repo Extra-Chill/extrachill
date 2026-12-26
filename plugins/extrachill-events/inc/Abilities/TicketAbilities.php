@@ -181,14 +181,14 @@ class TicketAbilities {
 	 * without it can edit the show but not the money (extrachill#2672).
 	 */
 	public static function can_manage_artist_seller( int $user_id, int $artist_id ): bool {
-		return $user_id > 0 && $artist_id > 0 && function_exists( 'ec_can_manage_artist_finances' )
-			&& ( user_can( $user_id, 'manage_options' ) || ( function_exists( 'ec_feature_available' ) && ec_feature_available( 'shop', $user_id ) ) )
+		return $user_id > 0 && $artist_id > 0
+			&& ( user_can( $user_id, 'manage_options' ) || ec_feature_available( 'shop', $user_id ) )
 			&& ec_can_manage_artist_finances( $user_id, $artist_id );
 	}
 
 	/** Whether the actor's own published submission is eligible for artist-only ticket setup. */
 	private static function is_artist_submitter( int $user_id, int $event_id ): bool {
-		if ( $user_id < 1 || $event_id < 1 || ! function_exists( 'ec_get_artists_for_user' ) ) {
+		if ( $user_id < 1 || $event_id < 1 ) {
 			return false;
 		}
 
@@ -213,7 +213,7 @@ class TicketAbilities {
 
 	/** List published artist profiles the actor may sell for. */
 	public static function artist_sellers( int $user_id ): array {
-		if ( $user_id < 1 || ! function_exists( 'ec_get_artists_for_user' ) || ! function_exists( 'ec_get_artist_identity' ) ) {
+		if ( $user_id < 1 ) {
 			return array();
 		}
 
@@ -398,9 +398,6 @@ class TicketAbilities {
 	 */
 	public static function seller_can_receive_payments( array $seller ) {
 		$unknown = new \WP_Error( 'ticket_seller_payments_unknown', 'Could not confirm the seller\'s payment setup. Try again in a moment.', array( 'status' => 503 ) );
-		if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-			return $unknown;
-		}
 
 		// The ability is annotated readonly, so core's run route takes GET with
 		// the input in the query string.
@@ -774,7 +771,7 @@ class TicketAbilities {
 		// abilities-docs: extrachill/get-event-ticket-offer, extrachill/issue-ticket-passes, extrachill/get-ticket-order-status.
 		// abilities-docs: extrachill/revoke-ticket-passes, extrachill/restore-ticket-passes, extrachill/notify-commerce-seller.
 		// abilities-docs: extrachill/resend-ticket-pass-emails, extrachill/get-event-ticket-seller, extrachill/email-recovered-ticket-passes.
-		$service_annotations = function_exists( 'ec_ticket_service_annotations' ) ? ec_ticket_service_annotations() : array();
+		$service_annotations = ec_ticket_service_annotations();
 		if ( ! $is_public && ! isset( $service_annotations[ $name ] ) ) {
 			return;
 		}
@@ -1157,7 +1154,7 @@ class TicketAbilities {
 				}
 			}
 		}
-		if ( ! $shows || ! function_exists( 'ec_send_email_queued' ) ) {
+		if ( ! $shows ) {
 			return array( 'queued' => false );
 		}
 
@@ -1339,9 +1336,6 @@ class TicketAbilities {
 	 * @return int Emails queued.
 	 */
 	public static function email_seller_owners( array $seller, array $message ): int {
-		if ( ! function_exists( 'ec_send_email_queued' ) ) {
-			return 0;
-		}
 		$data = CommerceSellerNotifications::get_data( (string) ( $seller['type'] ?? '' ), (int) ( $seller['id'] ?? 0 ) );
 		$sent = 0;
 		foreach ( $data['recipients'] as $email ) {

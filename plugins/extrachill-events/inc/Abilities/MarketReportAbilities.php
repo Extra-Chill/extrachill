@@ -493,13 +493,9 @@ class MarketReportAbilities {
 	 * Read per-archive calendar demand from extrachill-analytics for this site.
 	 *
 	 * @param int $days Report window.
-	 * @return array<string, array<string,mixed>> "{taxonomy}:{slug}" => demand bucket; empty when analytics is absent.
+	 * @return array<string, array<string,mixed>> "{taxonomy}:{slug}" => demand bucket.
 	 */
 	private function getCalendarDemandBuckets( int $days ): array {
-		if ( ! function_exists( 'extrachill_analytics_calendar_archive_demand' ) ) {
-			return array();
-		}
-
 		return extrachill_analytics_calendar_archive_demand( $days, (int) get_current_blog_id() );
 	}
 

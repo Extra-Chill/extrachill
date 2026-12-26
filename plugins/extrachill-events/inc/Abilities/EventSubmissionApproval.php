@@ -293,16 +293,13 @@ final class EventSubmissionApproval {
 	 * Queue a notice for the team channel. Starts no agent session unless given a prompt.
 	 *
 	 * @param string        $kind            Notice kind.
-	 * @param callable      $text            Returns the channel message. Called only when extrachill-users can make it safe to post.
+	 * @param callable      $text            Returns the channel message. Called only once the fallback email has rendered.
 	 * @param array         $email           Fallback email, as EventSubmissionAbilities::dispatchEmail() arguments.
 	 * @param callable|null $prompt          Returns the agent prompt, called like $text. Null to never start an agent.
 	 * @param string        $conversation_id Configured conversation the agent continues.
 	 * @return bool Whether it was queued. If not, the caller must send the email.
 	 */
 	public static function queueTeamNotice( string $kind, callable $text, array $email, ?callable $prompt = null, string $conversation_id = '' ): bool {
-		if ( ! function_exists( 'ec_users_queue_team_notice' ) || ! function_exists( 'ec_users_team_review_email' ) ) {
-			return false;
-		}
 		try {
 			$mail = \ec_users_team_review_email( $email );
 			return $mail && true === \ec_users_queue_team_notice(
