@@ -221,9 +221,7 @@ function extrachill_content_blocks_photo_contest_submit_entry( array $args ) {
 	}
 
 	// Newsletter sync (non-blocking), dedicated photo_contest integration.
-	// extrachill_network_subscribe is a cross-plugin bridge (extrachill-newsletter),
-	// so the function_exists guard stays.
-	if ( '' !== $email && function_exists( 'extrachill_network_subscribe' ) ) {
+	if ( '' !== $email ) {
 		$subscription_result = extrachill_network_subscribe( $email, 'photo_contest' );
 		if ( empty( $subscription_result['success'] ) ) {
 			error_log( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
