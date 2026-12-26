@@ -87,10 +87,9 @@ final class Access {
 	 * @param callable|null $feature_available Optional rollout resolver with
 	 *                                         `ec_feature_available()`'s
 	 *                                         signature. Defaults to
-	 *                                         extrachill-users' function when
-	 *                                         it is loaded; injectable so the
-	 *                                         decision can be tested without
-	 *                                         that plugin.
+	 *                                         extrachill-users' function;
+	 *                                         injectable so tests can pin one
+	 *                                         tier.
 	 */
 	public function __construct( ?callable $feature_available = null ) {
 		$this->feature_available = $feature_available;
@@ -236,12 +235,6 @@ final class Access {
 			return (bool) call_user_func( $this->feature_available, self::FEATURE, $user_id );
 		}
 
-		if ( function_exists( 'ec_feature_available' ) ) {
-			return (bool) ec_feature_available( self::FEATURE, $user_id );
-		}
-
-		// Without the rollout provider, use the default team tier, not Studio access.
-		$user = new \WP_User( $user_id, '', get_main_site_id() );
-		return user_can( $user_id, 'manage_options' ) || in_array( 'extra_chill_team', $user->roles, true );
+		return (bool) ec_feature_available( self::FEATURE, $user_id );
 	}
 }

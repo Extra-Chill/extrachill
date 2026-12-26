@@ -4,7 +4,8 @@
  *
  * Local discovery reads the exposed registry directly, without requiring
  * agents/ability-search. Remote fan-out across `NetworkDispatch::remote_sites()`
- * is fully exercised through `NetworkStub`'s cross-site transport.
+ * runs extrachill-network's real dispatcher; `RemoteSites` answers for the
+ * other sites.
  *
  * @package ExtraChillMcp\Tests
  */
@@ -12,11 +13,13 @@
 declare( strict_types = 1 );
 
 use ExtraChillMcp\Abilities\NetworkAbilitySearch;
-use ExtraChillMcp\Tests\Support\NetworkStub;
+use ExtraChillMcp\Tests\Support\RemoteSites;
 
 if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 	return;
 }
+
+require_once __DIR__ . '/Support/siblings.php';
 
 /**
  * @group extrachill-mcp
@@ -29,18 +32,9 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 
-		if ( ! NetworkStub::install() ) {
-			$this->markTestSkipped( 'A real extrachill-network registry owns these globals; the stub must not shadow it.' );
-		}
-
-		NetworkStub::reset();
+		RemoteSites::install();
 
 		$this->search = new NetworkAbilitySearch( new \ExtraChillMcp\Access() );
-	}
-
-	public function tear_down(): void {
-		NetworkStub::reset();
-		parent::tear_down();
 	}
 
 	public function test_fan_out_merges_a_remote_sites_results_and_tags_them_by_site(): void {
@@ -50,7 +44,11 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 		// HTTP loopback is what lets the target site's own registry answer,
 		// instead of the in-process transport re-listing this site's registry
 		// (Extra-Chill/extrachill-mcp#22).
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$forced ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$forced ) {
+			if ( 'events' !== $site_key ) {
+				return array();
+			}
+
 			$forced = apply_filters( 'ec_cross_site_use_http_loopback', false, $site_key, $method, $path, $args );
 
 			// Core's GET /wp-abilities/v1/abilities collection on the target.
@@ -77,7 +75,7 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 		// `+get` leaves out this plugin's own ability-search, which mentions venues.
 		$result = $this->search->execute( array( 'query' => 'venue +get' ) );
 
-		$this->assertSame( array( 'main', 'events' ), $result['sites_queried'] );
+		$this->assertSame( array_merge( array( 'main' ), RemoteSites::keys() ), $result['sites_queried'] );
 		$this->assertCount( 1, $result['abilities'] );
 		$this->assertSame( 'extrachill/get-venue', $result['abilities'][0]['name'] );
 		$this->assertSame( 'events', $result['abilities'][0]['site'] );
@@ -90,30 +88,24 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 	}
 
 	public function test_fan_out_records_a_remote_site_error_without_failing_the_whole_search(): void {
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) {
-			return new WP_Error( 'http_request_failed', 'timeout' );
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) {
+			return 'events' === $site_key ? new WP_Error( 'http_request_failed', 'timeout' ) : array();
 		};
 
 		$result = $this->search->execute( array( 'query' => 'zzqxfixture' ) );
 
-		$this->assertSame( array( 'main' ), $result['sites_queried'] );
+		$this->assertSame( array_merge( array( 'main' ), array_values( array_diff( RemoteSites::keys(), array( 'events' ) ) ) ), $result['sites_queried'] );
 		$this->assertSame( array(), $result['abilities'] );
 		$this->assertSame( 0, $result['count'] );
-		$this->assertArrayHasKey( 'events', $result['errors'] );
-		$this->assertSame( 'timeout (http_request_failed)', $result['errors']['events'] );
-		$this->assertArrayNotHasKey( 'main', $result['errors'] );
+		$this->assertSame( array( 'events' ), array_keys( $result['errors'] ) );
+		$this->assertStringContainsString( 'timed out after 30 seconds', $result['errors']['events'] );
+		$this->assertStringContainsString( '(cross_site_timeout)', $result['errors']['events'] );
 	}
 
 	public function test_fan_out_queries_every_remote_site_with_the_same_search_input(): void {
-		NetworkStub::$blog_ids = array(
-			'main'    => 1,
-			'events'  => 7,
-			'artists' => 4,
-		);
-
 		$queried_sites = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$queried_sites ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$queried_sites ) {
 			$queried_sites[] = $site_key;
 
 			return array();
@@ -121,8 +113,7 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 
 		$this->search->execute( array( 'query' => 'venue', 'limit' => 5 ) );
 
-		sort( $queried_sites );
-		$this->assertSame( array( 'artists', 'events' ), $queried_sites );
+		$this->assertSame( RemoteSites::keys(), $queried_sites );
 	}
 
 	public function test_match_records_follows_the_substrate_query_syntax(): void {
@@ -143,8 +134,8 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 
 	public function test_remote_best_match_after_position_100_is_ranked_first(): void {
 		$records = self::late_best_records();
-		NetworkStub::$cross_site_handler = static function ( string $site, string $method, string $path, array $args ) use ( $records ) {
-			return array_slice( $records, ( ( $args['query']['page'] ?? 1 ) - 1 ) * 100, 100 );
+		RemoteSites::$handler = static function ( string $site, string $method, string $path, array $args ) use ( $records ) {
+			return 'events' !== $site ? array() : array_slice( $records, ( ( $args['query']['page'] ?? 1 ) - 1 ) * 100, 100 );
 		};
 
 		$this->assertCount( 151, NetworkAbilitySearch::match_records( $records, 'event' ) );
@@ -192,7 +183,7 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 		add_action( 'wp_abilities_api_init', $register );
 		try {
 			do_action( 'wp_abilities_api_init' );
-			NetworkStub::$cross_site_handler = static fn() => array();
+			RemoteSites::$handler = static fn() => array();
 			$result = $this->search->execute( array( 'query' => 'event', 'limit' => 1 ) );
 			$this->assertSame( 1, $result['count'] );
 			$this->assertSame( 'data-machine-events/update-event', $result['abilities'][0]['name'] );
@@ -254,14 +245,11 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 	}
 
 	public function test_limit_is_global_and_top_hits_carry_a_compact_schema(): void {
-		NetworkStub::$blog_ids = array(
-			'main'    => 1,
-			'events'  => 7,
-			'artists' => 4,
-		);
-
-		NetworkStub::$cross_site_handler = static function ( string $site_key ) {
+		RemoteSites::$handler = static function ( string $site_key ) {
 			$records = array();
+			if ( ! in_array( $site_key, array( 'artist', 'events' ), true ) ) {
+				return $records;
+			}
 			for ( $i = 1; $i <= 6; $i++ ) {
 				$records[] = array(
 					'name'         => "{$site_key}/venue-tool-{$i}",
@@ -295,7 +283,7 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'upcoming', 'past' ), $schema['properties']['scope']['enum'] );
 		$this->assertSame( array( 'type' => 'object' ), $schema['properties']['nested'] );
 
-		$selected = $this->search->execute( array( 'query' => 'select:events/venue-tool-5,artists/venue-tool-6' ) );
+		$selected = $this->search->execute( array( 'query' => 'select:events/venue-tool-5,artist/venue-tool-6' ) );
 		$this->assertCount( 2, $selected['abilities'] );
 		foreach ( $selected['abilities'] as $entry ) {
 			$this->assertArrayHasKey( 'input_schema', $entry );
@@ -303,12 +291,7 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 	}
 
 	public function test_select_of_a_remote_ability_includes_its_optional_properties(): void {
-		NetworkStub::$blog_ids = array(
-			'main'   => 1,
-			'studio' => 12,
-		);
-
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) {
 			if ( 'studio' !== $site_key ) {
 				return array();
 			}

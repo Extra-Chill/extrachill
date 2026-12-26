@@ -9,7 +9,7 @@
  * itself worth testing, since usage instrumentation must never fatal a
  * transport just because the analytics plugin is deactivated.
  *
- * Following `NetworkStub`, the global function is declared lazily inside
+ * The global function is declared lazily inside
  * `install()` rather than at file scope, so tests asserting the absent path
  * can run first. `install()` is a no-op when a real `wp_get_ability()` is
  * present, and `$captured` stays empty — callers should skip in that case

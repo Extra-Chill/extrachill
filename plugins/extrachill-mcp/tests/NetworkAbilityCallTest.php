@@ -5,8 +5,8 @@
  * The local hop reuses the Agents API substrate's own `agents/ability-call`
  * (via `NetworkDispatch::run_local_ability()`). It refuses these signed-out
  * calls with its own permission error, which proves the local branch was
- * attempted. The remote branch is fully exercised through `NetworkStub`'s
- * cross-site transport.
+ * attempted. The remote branch runs extrachill-network's real ownership index
+ * and dispatcher; `RemoteSites` answers for the other sites.
  *
  * @package ExtraChillMcp\Tests
  */
@@ -14,11 +14,13 @@
 declare( strict_types = 1 );
 
 use ExtraChillMcp\Abilities\NetworkAbilityCall;
-use ExtraChillMcp\Tests\Support\NetworkStub;
+use ExtraChillMcp\Tests\Support\RemoteSites;
 
 if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 	return;
 }
+
+require_once __DIR__ . '/Support/siblings.php';
 
 /**
  * @group extrachill-mcp
@@ -33,11 +35,7 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 
-		if ( ! NetworkStub::install() ) {
-			$this->markTestSkipped( 'A real extrachill-network registry owns these globals; the stub must not shadow it.' );
-		}
-
-		NetworkStub::reset();
+		RemoteSites::install();
 
 		// Remote schemas come from the cached REST ability listing; never let
 		// one test's listing leak into another.
@@ -50,7 +48,6 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 		if ( function_exists( 'wp_has_ability' ) && wp_has_ability( self::LOCAL_SCHEMA_ABILITY ) ) {
 			wp_unregister_ability( self::LOCAL_SCHEMA_ABILITY );
 		}
-		NetworkStub::reset();
 		parent::tear_down();
 	}
 
@@ -69,10 +66,6 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_execute_attempts_the_local_hop_when_the_owner_is_unresolved(): void {
-		NetworkStub::$affinity_handler = static function ( string $ability_name ) {
-			return null;
-		};
-
 		$result = $this->call->execute( array( 'name' => 'extrachill/get-venue' ) );
 
 		// agents/ability-call refuses the signed-out caller, proving the local
@@ -82,13 +75,11 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_execute_routes_to_the_remote_hop_when_the_owner_resolves(): void {
-		NetworkStub::$affinity_handler = static function ( string $ability_name ) {
-			return 'extrachill/get-venue' === $ability_name ? 'events' : null;
-		};
+		RemoteSites::publish( 'extrachill/get-venue', 'events' );
 
 		$captured = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
 			$captured[] = array( $site_key, $method, $path, $args );
 
 			return array( 'venue_id' => 4, 'name' => 'The Royal American' );
@@ -120,8 +111,8 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_remote_base64_image_is_returned_as_adapter_content(): void {
-		NetworkStub::$affinity_handler   = static fn(): string => 'events';
-		NetworkStub::$cross_site_handler = static fn(): array => array(
+		RemoteSites::publish( 'datamachine/web-screenshot', 'events' );
+		RemoteSites::$handler = static fn(): array => array(
 			'type'         => 'image',
 			'mimeType'     => 'image/png',
 			'image_base64' => 'iVBORw0KGgo=',
@@ -150,8 +141,8 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_remote_image_carries_every_non_binary_target_field_in_meta(): void {
-		NetworkStub::$affinity_handler   = static fn(): string => 'main';
-		NetworkStub::$cross_site_handler = static fn(): array => array(
+		RemoteSites::publish( 'vendor/some-image', 'main' );
+		RemoteSites::$handler = static fn(): array => array(
 			'type'         => 'image',
 			'mimeType'     => 'image/jpeg',
 			'image_base64' => 'iVBORw0KGgo=',
@@ -191,28 +182,23 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_execute_surfaces_a_remote_transport_error(): void {
-		NetworkStub::$affinity_handler = static function () {
-			return 'events';
-		};
+		RemoteSites::publish( 'extrachill/get-venue', 'events' );
 
-		NetworkStub::$cross_site_handler = static function () {
+		RemoteSites::$handler = static function () {
 			return new WP_Error( 'http_request_failed', 'timeout' );
 		};
 
 		$result = $this->call->execute( array( 'name' => 'extrachill/get-venue' ) );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'http_request_failed', $result->get_error_code() );
+		$this->assertSame( 'cross_site_timeout', $result->get_error_code() );
 	}
 
 	public function test_execute_keeps_the_upstream_error_code_visible_in_a_generic_transport_message(): void {
-		NetworkStub::$affinity_handler = static function () {
-			return 'events';
-		};
+		RemoteSites::publish( 'extrachill/get-venue', 'events' );
 
-		// extrachill-network's HTTP loopback path preserves the upstream code
-		// but flattens every message to this generic one.
-		NetworkStub::$cross_site_handler = static function () {
+		// The target's message does not name the code.
+		RemoteSites::$handler = static function () {
 			return new WP_Error( 'ability_invalid_input', 'Cross-site request failed', array( 'status' => 400 ) );
 		};
 
@@ -228,17 +214,15 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_execute_calls_a_remote_readonly_ability_with_empty_parameters(): void {
-		NetworkStub::$affinity_handler = static function ( string $ability_name ) {
-			return 'extrachill/community-list-forums' === $ability_name ? 'events' : null;
-		};
+		RemoteSites::publish( 'extrachill/community-list-forums', 'events' );
 
 		$captured = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
 			$captured[] = array( $method, $args );
 
 			if ( 'POST' === $method ) {
-				return new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.' );
+				return new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.', array( 'status' => 405 ) );
 			}
 
 			return array( 'forums' => array() );
@@ -262,23 +246,7 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_execute_without_a_site_returns_the_candidate_list_for_an_ambiguous_owner(): void {
-		NetworkStub::$blog_ids = array(
-			'main'   => 1,
-			'events' => 7,
-			'wire'   => 9,
-		);
-
-		// Multi-owner, no override: ec_get_ability_site_affinity() answers null.
-		NetworkStub::$affinity_handler = static function () {
-			return null;
-		};
-
-		NetworkStub::$owner_index = array(
-			'datamachine/instagram-read' => array(
-				'events' => true,
-				'wire'   => true,
-			),
-		);
+		RemoteSites::publish( 'datamachine/instagram-read', 'events', 'wire' );
 
 		$result = $this->call->execute( array( 'name' => 'datamachine/instagram-read' ) );
 
@@ -292,27 +260,12 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_execute_with_an_explicit_site_reaches_a_multi_owner_ability(): void {
-		NetworkStub::$blog_ids = array(
-			'main'   => 1,
-			'events' => 7,
-			'wire'   => 9,
-		);
-
-		NetworkStub::$affinity_handler = static function () {
-			return null;
-		};
-
-		NetworkStub::$owner_index = array(
-			'datamachine/instagram-read' => array(
-				'events' => true,
-				'wire'   => true,
-			),
-		);
+		RemoteSites::publish( 'datamachine/instagram-read', 'events', 'wire' );
 
 		$captured = array();
 		$forced   = null;
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured, &$forced ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured, &$forced ) {
 			$captured[] = array( $site_key, $method, $path );
 			$forced     = apply_filters( 'ec_cross_site_use_http_loopback', false, $site_key, $method, $path, $args );
 
@@ -336,22 +289,11 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_execute_with_an_explicit_site_validates_against_recorded_owners_and_the_local_key(): void {
-		NetworkStub::$blog_ids = array(
-			'main'   => 1,
-			'events' => 7,
-			'wire'   => 9,
-		);
-
-		NetworkStub::$owner_index = array(
-			'datamachine/instagram-read' => array(
-				'events' => true,
-				'wire'   => true,
-			),
-		);
+		RemoteSites::publish( 'datamachine/instagram-read', 'events', 'wire' );
 
 		$reached_transport = false;
 
-		NetworkStub::$cross_site_handler = static function () use ( &$reached_transport ) {
+		RemoteSites::$handler = static function () use ( &$reached_transport ) {
 			$reached_transport = true;
 
 			return array();
@@ -383,7 +325,7 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 			)
 		);
 
-		// 'main' is the local site in this stub topology, so the local hop is
+		// 'main' is the local site, so the local hop is
 		// attempted (and agents/ability-call refuses the signed-out caller)
 		// rather than a remote dispatch.
 		$this->assertInstanceOf( WP_Error::class, $result );
@@ -392,17 +334,7 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function test_execute_rejects_an_explicit_remote_site_outside_the_recorded_owners(): void {
-		NetworkStub::$blog_ids = array(
-			'main'   => 1,
-			'events' => 7,
-			'wire'   => 9,
-		);
-
-		NetworkStub::$owner_index = array(
-			'datamachine/instagram-read' => array(
-				'wire' => true,
-			),
-		);
+		RemoteSites::publish( 'datamachine/instagram-read', 'wire' );
 
 		$result = $this->call->execute(
 			array(
@@ -589,14 +521,9 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	 * @param array<string,mixed> $input_schema
 	 */
 	private function stub_remote_wiki_create( array $input_schema, bool &$ran ): void {
-		NetworkStub::$blog_ids = array(
-			'main'   => 1,
-			'studio' => 12,
-		);
+		RemoteSites::publish( 'intelligence/wiki-create', 'studio' );
 
-		NetworkStub::$affinity_handler = static fn( string $ability_name ): ?string => 'intelligence/wiki-create' === $ability_name ? 'studio' : null;
-
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path ) use ( $input_schema, &$ran ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path ) use ( $input_schema, &$ran ) {
 			if ( 'GET' === $method && '/wp-abilities/v1/abilities' === $path ) {
 				return array(
 					array(

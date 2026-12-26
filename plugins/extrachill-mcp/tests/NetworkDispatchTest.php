@@ -1,11 +1,8 @@
 <?php
 /**
  * Tests for NetworkDispatch, the sole adapter over extrachill-network's
- * ownership index and cross-site dispatcher, through `NetworkStub`.
- *
- * `NetworkAbilityAbsenceTest` must run before this file and already covers
- * the genuinely-absent path; the tests below cover the same methods once
- * the stub is installed.
+ * ownership index and cross-site dispatcher. Both are the real code;
+ * `RemoteSites` answers for the other sites.
  *
  * @package ExtraChillMcp\Tests
  */
@@ -13,11 +10,13 @@
 declare( strict_types = 1 );
 
 use ExtraChillMcp\Network\NetworkDispatch;
-use ExtraChillMcp\Tests\Support\NetworkStub;
+use ExtraChillMcp\Tests\Support\RemoteSites;
 
 if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 	return;
 }
+
+require_once __DIR__ . '/Support/siblings.php';
 
 /**
  * @group extrachill-mcp
@@ -28,44 +27,24 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 
-		if ( ! NetworkStub::install() ) {
-			$this->markTestSkipped( 'A real extrachill-network registry owns these globals; the stub must not shadow it.' );
-		}
-
-		NetworkStub::reset();
-	}
-
-	public function tear_down(): void {
-		NetworkStub::reset();
-		parent::tear_down();
-	}
-
-	public function test_available_is_true_once_the_stub_installs(): void {
-		$this->assertTrue( NetworkDispatch::available() );
+		RemoteSites::install();
 	}
 
 	public function test_local_site_key_resolves_the_current_blog(): void {
-		// NetworkStub maps blog id 1 to 'main'; a single-site test run's
-		// get_current_blog_id() is 1.
+		// The tests run on blog 1, the main site.
 		$this->assertSame( 'main', NetworkDispatch::local_site_key() );
 	}
 
 	public function test_remote_sites_excludes_the_current_blog(): void {
-		$this->assertSame( array( 'events' ), NetworkDispatch::remote_sites() );
+		$this->assertSame( RemoteSites::keys(), NetworkDispatch::remote_sites() );
 	}
 
-	public function test_resolve_owner_returns_null_when_the_affinity_handler_says_local(): void {
-		NetworkStub::$affinity_handler = static function ( string $ability_name ) {
-			return null;
-		};
-
+	public function test_resolve_owner_returns_null_when_no_site_publishes_the_ability(): void {
 		$this->assertNull( NetworkDispatch::resolve_owner( 'extrachill/get-venue' ) );
 	}
 
 	public function test_resolve_owner_returns_the_owning_site_key(): void {
-		NetworkStub::$affinity_handler = static function ( string $ability_name ) {
-			return 'extrachill/get-venue' === $ability_name ? 'events' : null;
-		};
+		RemoteSites::publish( 'extrachill/get-venue', 'events' );
 
 		$this->assertSame( 'events', NetworkDispatch::resolve_owner( 'extrachill/get-venue' ) );
 	}
@@ -73,7 +52,7 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 	public function test_run_ability_posts_to_the_targets_run_route_by_default(): void {
 		$captured = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
 			$captured[] = array( $site_key, $method, $path, $args );
 
 			return array( 'ok' => true );
@@ -92,11 +71,11 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 	public function test_run_ability_retries_with_get_when_the_route_rejects_post(): void {
 		$attempts = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$attempts ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$attempts ) {
 			$attempts[] = $method;
 
 			if ( 'POST' === $method ) {
-				return new WP_Error( 'rest_ability_invalid_method', 'wrong method' );
+				return new WP_Error( 'rest_ability_invalid_method', 'wrong method', array( 'status' => 405 ) );
 			}
 
 			return array( 'ok' => true );
@@ -111,11 +90,11 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 	public function test_run_ability_sends_empty_input_as_the_empty_list_query_marker_on_the_get_retry(): void {
 		$captured = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
 			$captured[] = array( $method, $args );
 
 			if ( 'POST' === $method ) {
-				return new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.' );
+				return new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.', array( 'status' => 405 ) );
 			}
 
 			return array( 'ok' => true );
@@ -136,16 +115,16 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 	public function test_run_ability_retries_empty_input_without_input_when_the_target_takes_none(): void {
 		$captured = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
 			$captured[] = array( $method, $args );
 
 			if ( 'POST' === $method ) {
-				return new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.' );
+				return new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.', array( 'status' => 405 ) );
 			}
 
 			// A schema-less ability refuses any non-null input.
 			if ( isset( $args['query']['input'] ) ) {
-				return new WP_Error( 'ability_invalid_input', 'Ability does not accept input.' );
+				return new WP_Error( 'ability_invalid_input', 'Ability does not accept input.', array( 'status' => 400 ) );
 			}
 
 			return array( 'ok' => true );
@@ -161,12 +140,12 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 	public function test_run_ability_does_not_retry_invalid_non_empty_input(): void {
 		$attempts = 0;
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$attempts ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$attempts ) {
 			++$attempts;
 
 			return 'POST' === $method
-				? new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.' )
-				: new WP_Error( 'ability_invalid_input', 'bad input' );
+				? new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.', array( 'status' => 405 ) )
+				: new WP_Error( 'ability_invalid_input', 'bad input', array( 'status' => 400 ) );
 		};
 
 		$result = NetworkDispatch::run_ability( 'events', 'extrachill/community-list-forums', array( 'per_page' => 3 ) );
@@ -178,7 +157,7 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 	public function test_list_abilities_reads_cores_collection_route_over_http_loopback_and_paginates(): void {
 		$calls = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$calls ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$calls ) {
 			$calls[] = array( $method, $path, $args['query'] ?? array(), apply_filters( 'ec_cross_site_use_http_loopback', false, $site_key, $method, $path, $args ) );
 			$page    = (int) ( $args['query']['page'] ?? 1 );
 			$count   = 1 === $page ? 100 : 3;
@@ -201,8 +180,8 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 				'GET',
 				'/wp-abilities/v1/abilities',
 				array(
-					'per_page' => 100,
-					'page'     => 1,
+					'per_page' => '100',
+					'page'     => '1',
 					'_fields'  => 'name,label,description,category,input_schema',
 					'category' => 'venues',
 				),
@@ -216,11 +195,11 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 	public function test_run_ability_still_sends_non_empty_input_as_an_array_on_the_get_retry(): void {
 		$captured = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$captured ) {
 			$captured[] = array( $method, $args );
 
 			if ( 'POST' === $method ) {
-				return new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.' );
+				return new WP_Error( 'rest_ability_invalid_method', 'Read-only abilities require GET method.', array( 'status' => 405 ) );
 			}
 
 			return array( 'ok' => true );
@@ -228,20 +207,20 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 
 		NetworkDispatch::run_ability( 'events', 'extrachill/community-list-forums', array( 'archive_only' => false ) );
 
-		$this->assertSame( array( 'query' => array( 'input' => array( 'archive_only' => false ) ) ), $captured[1][1] );
+		$this->assertSame( array( 'query' => array( 'input' => array( 'archive_only' => '0' ) ) ), $captured[1][1] );
 	}
 
 	public function test_run_ability_forces_the_http_loopback_filter_only_for_the_duration_of_the_call(): void {
 		$forced = null;
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$forced ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$forced ) {
 			// Mirror the real transport's own decision point.
 			$forced = apply_filters( 'ec_cross_site_use_http_loopback', false, $site_key, $method, $path, $args );
 
 			return array( 'ok' => true );
 		};
 
-		NetworkDispatch::run_ability( 'events', 'agents/ability-search', array( 'query' => 'venue' ), true );
+		NetworkDispatch::run_ability( 'events', 'extrachill/get-venue', array( 'query' => 'venue' ), true );
 
 		$this->assertTrue( $forced, 'The forced hop must see the loopback filter answer true.' );
 		$this->assertFalse(
@@ -249,18 +228,13 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 			'The filter must be removed again after the call.'
 		);
 
-		NetworkDispatch::run_ability( 'events', 'agents/ability-search', array( 'query' => 'venue' ) );
+		NetworkDispatch::run_ability( 'events', 'extrachill/get-venue', array( 'query' => 'venue' ) );
 
 		$this->assertFalse( $forced, 'An unforced hop must leave the loopback decision to the transport.' );
 	}
 
 	public function test_owner_candidates_reads_the_network_ownership_index(): void {
-		NetworkStub::$owner_index = array(
-			'datamachine/instagram-read' => array(
-				'main' => true,
-				'wire' => true,
-			),
-		);
+		RemoteSites::publish( 'datamachine/instagram-read', 'main', 'wire' );
 
 		$this->assertSame( array( 'main', 'wire' ), NetworkDispatch::owner_candidates( 'datamachine/instagram-read' ) );
 		$this->assertSame( array(), NetworkDispatch::owner_candidates( 'extrachill/unknown' ) );
@@ -284,7 +258,7 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 	public function test_run_ability_does_not_retry_on_a_different_error(): void {
 		$attempts = array();
 
-		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$attempts ) {
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$attempts ) {
 			$attempts[] = $method;
 
 			return new WP_Error( 'http_request_failed', 'nope' );
@@ -293,7 +267,7 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 		$result = NetworkDispatch::run_ability( 'events', 'extrachill/get-venue', array() );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'http_request_failed', $result->get_error_code() );
+		$this->assertSame( 'ec_cross_site_request_failed', $result->get_error_code() );
 		$this->assertSame( array( 'POST' ), $attempts );
 	}
 
@@ -301,7 +275,7 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 		$calls = 0;
 		$fail  = true;
 
-		NetworkStub::$cross_site_handler = static function () use ( &$calls, &$fail ) {
+		RemoteSites::$handler = static function () use ( &$calls, &$fail ) {
 			++$calls;
 			return $fail ? new WP_Error( 'http_request_failed', 'timeout' ) : array( array( 'name' => 'ns/a' ) );
 		};

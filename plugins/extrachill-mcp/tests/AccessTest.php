@@ -8,12 +8,9 @@
  * substrate's `agents_ability_call_permission` filter for the local hop)
  * both reach the same decision: Access::is_authorized().
  *
- * This CI environment does not install extrachill-users, so
- * `function_exists( 'ec_feature_available' )` is false here. Tests that need
- * a rollout tier inject a resolver that follows extrachill-users' documented
- * ladder (see tier_resolver()); the remaining tests exercise the fallback
- * path (the active team role), which is the behavior for a site running this
- * plugin without extrachill-users.
+ * Tests of one fixed tier inject a resolver that follows extrachill-users'
+ * documented ladder (see tier_resolver()); the remaining tests run the real
+ * `ec_feature_available()`.
  *
  * The `register_feature_ceiling()` regression tests exist because a prior
  * PHPStan pass deleted the `is_string()` guard on this plugin's previous
@@ -32,6 +29,8 @@ use ExtraChillMcp\Access;
 if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 	return;
 }
+
+require_once __DIR__ . '/Support/siblings.php';
 
 /**
  * @group extrachill-mcp
@@ -91,6 +90,7 @@ class AccessTest extends WP_UnitTestCase {
 	// Rollout tier.
 
 	public function test_studio_capability_alone_does_not_grant_mcp_access(): void {
+		$this->access->register();
 		$user_id = $this->subscriber();
 		get_user_by( 'id', $user_id )->add_cap( 'access_studio' );
 		wp_set_current_user( $user_id );
@@ -199,18 +199,28 @@ class AccessTest extends WP_UnitTestCase {
 	}
 
 	// -----------------------------------------------------------------
-	// Fallback path (no extrachill-users).
+	// The real extrachill-users rollout ladder.
 	// -----------------------------------------------------------------
 
-	public function test_team_member_reaches_wrapper_abilities_without_extrachill_users(): void {
-		wp_set_current_user( $this->team_member() );
+	public function test_unset_tier_admits_the_team_only(): void {
+		$this->access->register();
 
+		wp_set_current_user( $this->team_member() );
 		$this->assertTrue( $this->access->permission_callback() );
+
+		wp_set_current_user( $this->subscriber() );
+		$this->assertFalse( $this->access->permission_callback() );
 	}
 
-	public function test_non_team_user_is_denied_without_extrachill_users(): void {
-		wp_set_current_user( $this->subscriber() );
+	public function test_stored_tier_decides_who_is_admitted(): void {
+		$this->access->register();
 
+		update_site_option( Access::TIER_OPTION, 'public' );
+		wp_set_current_user( $this->subscriber() );
+		$this->assertTrue( $this->access->permission_callback() );
+
+		update_site_option( Access::TIER_OPTION, 'admin' );
+		wp_set_current_user( $this->team_member() );
 		$this->assertFalse( $this->access->permission_callback() );
 	}
 

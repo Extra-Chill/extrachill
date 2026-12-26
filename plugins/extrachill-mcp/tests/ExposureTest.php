@@ -14,6 +14,8 @@ if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 	return;
 }
 
+require_once __DIR__ . '/Support/siblings.php';
+
 /**
  * @group extrachill-mcp
  */
@@ -127,9 +129,7 @@ class ExposureTest extends WP_UnitTestCase {
 	}
 
 	public function test_ability_call_refuses_hidden_primitive_without_running_it(): void {
-		// No network stub: this must not define the network globals, which
-		// NetworkAbilityAbsenceTest asserts are absent. With no network the
-		// owner resolves to null and the call takes the local hop.
+		// The ability is registered here, so the call takes the local hop.
 		$call   = new NetworkAbilityCall( new \ExtraChillMcp\Access() );
 		$result = $call->execute( array( 'name' => self::HIDDEN ) );
 
@@ -139,9 +139,7 @@ class ExposureTest extends WP_UnitTestCase {
 	}
 
 	public function test_ability_call_lets_exposed_abilities_reach_the_local_hop(): void {
-		// No network stub: this must not define the network globals, which
-		// NetworkAbilityAbsenceTest asserts are absent. With no network the
-		// owner resolves to null and the call takes the local hop.
+		// The ability is registered here, so the call takes the local hop.
 		$call = new NetworkAbilityCall( new \ExtraChillMcp\Access() );
 
 		foreach ( array( self::REST, self::MCP ) as $name ) {

@@ -9,11 +9,18 @@
           "agents-api"
         ],
         "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_multisite": true,
         "wp_codebox_extra_plugins": [
           {
             "source": "../extrachill-network",
             "slug": "extrachill-network",
             "pluginFile": "extrachill-network/inc/core/human-confirmation.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-users",
+            "slug": "extrachill-users",
+            "pluginFile": "extrachill-users/inc/core/gating.php",
             "activate": false
           },
           {

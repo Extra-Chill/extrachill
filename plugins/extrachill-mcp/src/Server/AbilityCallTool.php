@@ -64,15 +64,6 @@ final class AbilityCallTool {
 	 * @return mixed Ability result, confirmation request, or error.
 	 */
 	public static function dispatch( array $input, McpToolCallContext $context, callable $execute, string $tool, ?callable $client_identity = null ) {
-		if ( ! function_exists( 'ec_human_confirmation_with_context' )
-			|| ! function_exists( 'ec_human_confirmation_digest' )
-			|| ! function_exists( 'ec_human_confirmation_read' )
-			|| ! function_exists( 'ec_human_confirmation_delete' )
-			|| ! function_exists( 'ec_human_confirmation_store' )
-			|| ! function_exists( 'ec_human_confirmation_rehydrate' ) ) {
-			return new WP_Error( 'confirmation_runtime_unavailable', __( 'Network dispatch is temporarily unavailable.', 'extrachill-mcp' ) );
-		}
-
 		$client      = $context->client_supports_elicitation( 'form' ) ? ( $client_identity ?? array( self::class, 'oauth_client' ) )() : '';
 		$can_confirm = is_string( $client ) && '' !== $client && get_current_user_id() > 0;
 		$transport   = array(
