@@ -32,7 +32,6 @@ php scripts/check-user-docs-voice.php ../extrachill-events/docs/user
 - `inc/core/heading-slug.php` holds the slug and duplicate rules, free of WordPress so the section link check can use them.
 - `inc/abilities/adopt-mdi-pages.php` adopts existing pages using metadata only (dry-run by default; `apply: true` to write).
 - `inc/core/platform-map.php` reads parent-page identities from the platform map.
-- `inc/core/sync-cleanup.php` performs one-shot cleanup of old scheduled jobs and page metadata; it does not publish documentation.
 - `extrachill-api/inc/routes/docs/docs-info.php` provides the separate live public metadata route.
 
 Ability contracts (input, output, permission, side effects) are in [docs/abilities.md](docs/abilities.md).

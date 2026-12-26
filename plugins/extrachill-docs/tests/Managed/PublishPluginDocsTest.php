@@ -177,37 +177,14 @@ final class PublishPluginDocsTest extends DocsSiteTestCase {
 				),
 				array_column( $this->plan( "plugins/$component" ), 'action', 'path' )
 			);
+			$this->assertSame( array(), $this->layout()['map_source']( "$component/docs/user/README.md" ) );
+			$this->assertNull( extrachill_docs_mdi_source( "plugins/$component/docs/user/README.md" ) );
 		}
-		$this->assertSame( array(), $this->layout()['map_source']( 'extrachill-contact/docs/user/README.md' ) );
-		$this->assertNull( extrachill_docs_mdi_source( self::PUBLIC_REPO . '/docs/user/README.md' ) );
 	}
 
 	public function test_source_paths_cannot_leave_the_docs_directory(): void {
 		$this->assertNotNull( extrachill_docs_mdi_source( self::TEAM_REPO . '/docs/user/evil.md' ) );
 		$this->assertNull( extrachill_docs_mdi_source( self::TEAM_REPO . '/docs/user/../evil.md' ) );
-	}
-
-	public static function source_paths(): array {
-		return array(
-			'unprefixed README'    => array( 'extrachill-contact/docs/user/README.md', true ),
-			'README identity'      => array( 'plugins/extrachill-studio/docs/user/README.md', true ),
-			'real doc'             => array( 'plugins/extrachill-contact/docs/user/start.md', false ),
-			'README of other repo' => array( 'other/docs/user/README.md', false ),
-		);
-	}
-
-	/**
-	 * @dataProvider source_paths
-	 */
-	public function test_cleanup_deletes_only_stray_posts( string $source_path, bool $stray ): void {
-		$this->assertSame( $stray, extrachill_docs_is_stray_doc_source_path( $source_path ) );
-
-		$post_id = self::factory()->post->create( array( 'meta_input' => array( '_markdown_source_path' => $source_path ) ) );
-		$page_id = $this->create_page( 'readme', 0, array( 'meta_input' => array( '_markdown_source_path' => $source_path ) ) );
-
-		$this->assertSame( $stray ? array( $post_id ) : array(), extrachill_docs_delete_stray_doc_posts() );
-		$this->assertSame( ! $stray, get_post( $post_id ) instanceof WP_Post, 'A stray post is deleted, not trashed.' );
-		$this->assertInstanceOf( WP_Post::class, get_post( $page_id ), 'Pages are never touched.' );
 	}
 
 	public static function components(): array {

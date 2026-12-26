@@ -51,7 +51,7 @@ final class RuntimeTest extends DocsSiteTestCase {
 
 	public function test_the_plugin_loads_its_parts_and_not_the_removed_sync(): void {
 		$this->assertSame( 10, has_filter( 'user_has_cap', 'extrachill_docs_grant_team_private_page_access' ) );
-		$this->assertSame( 10, has_action( 'init', 'extrachill_docs_maybe_run_sync_cleanup' ) );
+		$this->assertSame( 20, has_action( 'init', 'extrachill_docs_register_mdi_layout' ) );
 		$this->assertFileDoesNotExist( EXTRACHILL_DOCS_PLUGIN_DIR . 'inc/sync/sync-orchestrator.php' );
 		$this->assertFileDoesNotExist( EXTRACHILL_DOCS_PLUGIN_DIR . 'inc/sync/synced-page-guard.php' );
 	}
