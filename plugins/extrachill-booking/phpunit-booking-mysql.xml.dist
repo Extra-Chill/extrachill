@@ -13,6 +13,11 @@
 			<file>tests/MySQLIntegration/BookingEventConversionTest.php</file>
 			<file>tests/MySQLIntegration/BookingMarketingTest.php</file>
 			<file>tests/MySQLIntegration/BookingSchemaMultisiteTest.php</file>
+			<file>tests/MySQLIntegration/BookingSchemaInstallTest.php</file>
+			<file>tests/MySQLIntegration/BookingRepositoryTest.php</file>
+			<file>tests/MySQLIntegration/BookingLifecycleTest.php</file>
+			<file>tests/MySQLIntegration/VenueBookingConfigTest.php</file>
+			<file>tests/MySQLIntegration/VenueBookingAbilitiesTest.php</file>
 			<file>tests/MySQLIntegration/BookingApprovalTest.php</file>
 			<file>tests/MySQLIntegration/BookingHoldTest.php</file>
 			<file>tests/MySQLIntegration/BookingMutationTest.php</file>

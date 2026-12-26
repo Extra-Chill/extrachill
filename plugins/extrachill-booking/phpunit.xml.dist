@@ -8,13 +8,13 @@
 	failOnWarning="true">
 	<testsuites>
 		<!--
-			booking-foundation: pure-PHP booking tests on the BookingTestHarness
-			doubles.
+			booking-foundation: host-run checks that need no WordPress. Booking
+			behaviour is tested on real WordPress in
+			phpunit-booking-mysql.xml.dist.
 		-->
 		<testsuite name="booking-foundation">
 			<file>tests/PluginSmokeTest.php</file>
 			<file>tests/EventsPathCouplingTest.php</file>
-			<file>tests/BookingFoundationTest.php</file>
 			<file>tests/BookingPrivateFileProviderTest.php</file>
 		</testsuite>
 	</testsuites>

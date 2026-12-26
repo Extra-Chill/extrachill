@@ -2,8 +2,8 @@
 /**
  * One request that spans two extrachill-events release directories (extrachill#2908).
  *
- * Release one is this checkout; the shared harness loads the plugin body's
- * ArtistMappingLock from it. Release two is a copy at another real path. The
+ * Release one is this checkout; the plugin body's ArtistMappingLock is loaded
+ * from it. Release two is a copy at another real path. The
  * plugin path is a symlink, as in production.
  *
  * Modes:
@@ -50,12 +50,82 @@ final class WP_Term_Query {
 	}
 }
 
-require dirname( __DIR__, 3 ) . '/extrachill-booking/tests/Support/BookingTestHarness.php';
+/** Carries a stable failure code and its data. */
+final class WP_Error {
+	public function __construct( private string $code, private string $message = '', private $data = null ) {}
 
-$GLOBALS['wpdb']           = new BookingWpdb();
+	public function get_error_code(): string {
+		return $this->code;
+	}
+
+	public function get_error_data() {
+		return $this->data;
+	}
+}
+
+/** Grants every advisory lock and records the order they were taken and released. */
+final class Mapping_Lock_Database {
+	public array $lock_names  = array();
+	public string $last_error = '';
+
+	public function flush(): void {}
+
+	public function prepare( string $query, ...$args ): string {
+		return vsprintf( str_replace( '%s', "'%s'", $query ), $args );
+	}
+
+	public function get_var( string $query ): int {
+		preg_match( "/^SELECT (GET|RELEASE)_LOCK\('([^']+)'/", $query, $match );
+		$this->lock_names[] = array( strtolower( $match[1] ), $match[2] );
+		return 1;
+	}
+}
+
+function is_wp_error( $value ) {
+	return $value instanceof WP_Error;
+}
+
+function __( $text ) {
+	return $text;
+}
+
+function absint( $value ) {
+	return abs( (int) $value );
+}
+
+function ec_get_blog_id( $site ) {
+	return array( 'main' => 1, 'artist' => 4, 'events' => 7 )[ $site ] ?? 0;
+}
+
+function get_current_blog_id() {
+	return $GLOBALS['ec_artist_test']['blog_id'];
+}
+
+function ec_with_blog( int $blog_id, callable $callback ) {
+	$caller = $GLOBALS['ec_artist_test']['blog_id'];
+	$GLOBALS['ec_artist_test']['blog_id'] = $blog_id;
+	try {
+		return $callback();
+	} finally {
+		$GLOBALS['ec_artist_test']['blog_id'] = $caller;
+	}
+}
+
+function get_term_meta( $term_id, $key, $single = false ) {
+	return $GLOBALS['ec_artist_test']['meta'][ get_current_blog_id() ][ $term_id ][ $key ] ?? '';
+}
+
+function update_term_meta( $term_id, $key, $value ) {
+	$GLOBALS['ec_artist_test']['meta'][ get_current_blog_id() ][ $term_id ][ $key ] = $value;
+	return true;
+}
+
+require dirname( __DIR__, 3 ) . '/extrachill-artist-platform/contract.php';
+require $release_one . '/inc/core/ArtistMappingLock.php';
+
+$GLOBALS['wpdb']           = new Mapping_Lock_Database();
 $GLOBALS['ec_artist_test'] = array(
 	'blog_id' => 4,
-	'stack'   => array(),
 	'terms'   => array(
 		1 => array( 10 => new WP_Term( 10, 'swap-band' ) ),
 		7 => array( 70 => new WP_Term( 70, 'swap-band' ) ),

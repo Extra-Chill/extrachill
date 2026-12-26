@@ -224,7 +224,8 @@ class BookingLifecycle {
 				$sanitized = esc_url_raw( (string) $value );
 				$scheme    = wp_parse_url( $sanitized, PHP_URL_SCHEME );
 				$host      = wp_parse_url( $sanitized, PHP_URL_HOST );
-				if ( '' !== (string) $value && ( '' === $sanitized || ! in_array( $scheme, array( 'http', 'https' ), true ) || ! is_string( $host ) || '' === $host ) ) {
+				// esc_url_raw() turns any bare word into http://word, so require a dotted host name.
+				if ( '' !== (string) $value && ( '' === $sanitized || ! in_array( $scheme, array( 'http', 'https' ), true ) || ! is_string( $host ) || 1 !== preg_match( '/^[^\s%.]+(?:\.[^\s%.]+)+$/', $host ) ) ) {
 					return new \WP_Error(
 						'booking_inquiry_field_invalid',
 						__( 'A configured booking field is invalid.', 'extrachill-booking' ),
