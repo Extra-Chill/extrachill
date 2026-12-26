@@ -316,7 +316,7 @@ function ec_users_publish_notify_apply_source( string $context, array $descripto
  * @return bool True when the email was accepted by the queue.
  */
 function ec_users_publish_notify_queue_email( \WP_User $user, string $subject, string $post_title, string $link ): bool {
-	if ( ! is_email( $user->user_email ) || '' === $subject || '' === $post_title || ! wp_http_validate_url( $link ) || ! function_exists( 'ec_send_email_queued' ) ) {
+	if ( ! is_email( $user->user_email ) || '' === $subject || '' === $post_title || ! wp_http_validate_url( $link ) ) {
 		return false;
 	}
 

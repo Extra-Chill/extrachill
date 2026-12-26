@@ -51,10 +51,6 @@ function ec_users_validate_event_target( int $event_id, int $blog_id = 0 ) {
 		return new WP_Error( 'noncanonical_event_site', __( 'Attendance can only be recorded for events on the canonical Events site.', 'extrachill-users' ), array( 'status' => 400 ) );
 	}
 
-	if ( ! function_exists( 'extrachill_events_attendance_target_state' ) ) {
-		return new WP_Error( 'events_site_unavailable', __( 'The canonical Events site is unavailable.', 'extrachill-users' ), array( 'status' => 500 ) );
-	}
-
 	switch ( extrachill_events_attendance_target_state( $event_id, $events_blog_id ) ) {
 		case 'event_not_found':
 			return new WP_Error( 'event_not_found', __( 'The requested event does not exist.', 'extrachill-users' ), array( 'status' => 404 ) );
@@ -1164,7 +1160,7 @@ function ec_users_link_top_terms( array $items, string $taxonomy, int $blog_id )
 			continue;
 		}
 
-		if ( 'artist' === $taxonomy && function_exists( 'extrachill_get_artist_profile_by_slug' ) ) {
+		if ( 'artist' === $taxonomy ) {
 			$profile = extrachill_get_artist_profile_by_slug( $slug );
 			if ( is_array( $profile ) && ! empty( $profile['permalink'] ) ) {
 				$item['url'] = (string) $profile['permalink'];
@@ -1193,7 +1189,7 @@ function ec_users_events_term_archive_url( string $slug, string $taxonomy, int $
 		return '';
 	}
 
-	return function_exists( 'extrachill_events_term_archive_url' ) ? extrachill_events_term_archive_url( $slug, $taxonomy, $blog_id ) : '';
+	return extrachill_events_term_archive_url( $slug, $taxonomy, $blog_id );
 }
 
 // ─── Event Attendees ─────────────────────────────────────────────────────────
@@ -1251,9 +1247,7 @@ function ec_users_get_event_attendees( int $event_id, int $blog_id = 0, $limit =
 			continue;
 		}
 
-		$profile_url = function_exists( 'extrachill_get_user_community_profile_url' )
-			? (string) extrachill_get_user_community_profile_url( (int) $user->ID )
-			: '';
+		$profile_url = (string) extrachill_get_user_community_profile_url( (int) $user->ID );
 
 		$attendees[] = array(
 			'user_id'      => (int) $user->ID,
@@ -1321,9 +1315,7 @@ function ec_users_get_event_attendees_full( int $event_id, int $blog_id = 0, int
 			continue;
 		}
 
-		$profile_url = function_exists( 'extrachill_get_user_community_profile_url' )
-			? (string) extrachill_get_user_community_profile_url( (int) $user->ID )
-			: '';
+		$profile_url = (string) extrachill_get_user_community_profile_url( (int) $user->ID );
 
 		$attendees[] = array(
 			'user_id'      => (int) $user->ID,
@@ -1575,6 +1567,7 @@ function ec_users_marking_term_suggestions( string $query, int $blog_id, int $li
 		'limit'      => $limit,
 	);
 
+	// Missing only when extrachill-search is not loaded (tests/event-search-without-matcher-smoke.php).
 	if ( function_exists( 'extrachill_search_term_suggestions' ) ) {
 		$suggestions = extrachill_search_term_suggestions( $query, $args );
 	} else {

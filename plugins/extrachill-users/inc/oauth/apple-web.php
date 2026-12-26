@@ -21,8 +21,7 @@ const EC_APPLE_STATE_COOKIE = '__Host-ec_apple_oauth';
 
 /** Whether the Services ID and the server signing credentials are all set. */
 function ec_is_apple_web_configured(): bool {
-	return function_exists( 'ec_is_apple_server_credentials_configured' )
-		&& ec_is_apple_server_credentials_configured();
+	return ec_is_apple_server_credentials_configured();
 }
 
 /** Whether Apple web sign-in can run on this request's site. */

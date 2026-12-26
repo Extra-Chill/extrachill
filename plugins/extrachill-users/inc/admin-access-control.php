@@ -84,10 +84,10 @@ function ec_users_frontend_edit_url() {
 		// TODO #680: deep-link to Compose once Studio supports editing this post.
 		return get_home_url( ec_get_blog_id( 'studio' ), '/' );
 	}
-	if ( 'artist_profile' === $post->post_type && function_exists( 'ec_get_site_url' ) ) {
+	if ( 'artist_profile' === $post->post_type ) {
 		return ec_get_site_url( 'artist' ) . '/manage-artist';
 	}
-	if ( function_exists( 'ec_link_page_post_type' ) && ec_link_page_post_type() === $post->post_type && function_exists( 'ec_link_page_public_base_url' ) && function_exists( 'ec_get_link_page_edit_endpoints' ) ) {
+	if ( ec_link_page_post_type() === $post->post_type ) {
 		$base = ec_link_page_public_base_url();
 		if ( $base && ec_get_link_page_edit_endpoints()['configuration_url'] ) {
 			return add_query_arg( 'link_page', $post->ID, $base . 'edit' );

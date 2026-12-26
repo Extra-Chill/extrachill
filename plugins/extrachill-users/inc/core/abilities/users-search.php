@@ -140,9 +140,7 @@ function extrachill_users_ability_search( array $input ): array|WP_Error {
 				'avatar_url'   => get_avatar_url( $user->ID, array( 'size' => 32 ) ),
 			);
 		} else {
-			$profile_url = function_exists( 'extrachill_get_user_profile_url' )
-				? extrachill_get_user_profile_url( $user->ID, $user->user_email )
-				: '';
+			$profile_url = extrachill_get_user_profile_url( $user->ID, $user->user_email );
 
 			$users_data[] = array(
 				'id'          => $user->ID,
@@ -229,9 +227,7 @@ function extrachill_users_ability_search_artist_capable( array $input ): array {
 			continue;
 		}
 
-		$profile_url = function_exists( 'extrachill_get_user_profile_url' )
-			? extrachill_get_user_profile_url( $user->ID, $user->user_email )
-			: '';
+		$profile_url = extrachill_get_user_profile_url( $user->ID, $user->user_email );
 
 		$row = array(
 			'id'           => (int) $user->ID,

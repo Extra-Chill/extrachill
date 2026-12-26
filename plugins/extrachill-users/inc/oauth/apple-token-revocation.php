@@ -27,7 +27,7 @@ const EXTRACHILL_USERS_APPLE_AUDIENCE               = 'https://appleid.apple.com
  * @return bool
  */
 function extrachill_users_apple_revocation_configured(): bool {
-	$configured = function_exists( 'ec_is_apple_server_credentials_configured' ) && ec_is_apple_server_credentials_configured();
+	$configured = ec_is_apple_server_credentials_configured();
 
 	/**
 	 * Filters whether Apple token revocation is configured.

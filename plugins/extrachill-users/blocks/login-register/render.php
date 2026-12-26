@@ -5,13 +5,11 @@
  * @package ExtraChillUsers
  */
 
-if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
-	ec_enqueue_turnstile_script();
-}
+ec_enqueue_turnstile_script();
 
 wp_enqueue_script( 'extrachill-auth-utils' );
 
-$google_oauth_enabled = function_exists( 'ec_is_google_oauth_configured' ) && ec_is_google_oauth_configured();
+$google_oauth_enabled = ec_is_google_oauth_configured();
 
 // Single-origin Google OAuth: GIS is enqueued ONLY on the canonical
 // origin (community.extrachill.com). Non-canonical subsites render a

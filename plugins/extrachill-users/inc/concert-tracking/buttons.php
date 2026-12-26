@@ -362,7 +362,7 @@ function ec_users_guest_attendance_mount_data( int $event_id, int $blog_id ): ar
 		'data-guest-prompt'   => rest_url( 'extrachill/v1/events/' . $event_id . '/guest-attendance/prompt' ),
 	);
 
-	$turnstile = function_exists( 'ec_render_turnstile_widget' ) ? (string) ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) : '';
+	$turnstile = (string) ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) );
 	if ( '' !== $turnstile ) {
 		$data['data-guest-turnstile'] = $turnstile;
 	}
@@ -618,7 +618,7 @@ function ec_users_enqueue_concert_tracking_assets() {
 	}
 
 	// The logged-out inline email step renders a Turnstile widget.
-	if ( ! is_user_logged_in() && function_exists( 'ec_enqueue_turnstile_script' ) ) {
+	if ( ! is_user_logged_in() ) {
 		ec_enqueue_turnstile_script();
 	}
 }

@@ -100,9 +100,7 @@ function extrachill_users_ability_get_user_by_id( array $input ): array|WP_Error
 	$avatar_url = get_avatar_url( $user_id, array( 'size' => 96 ) );
 
 	// Profile URL.
-	$profile_url = function_exists( 'extrachill_get_user_profile_url' )
-		? extrachill_get_user_profile_url( $user_id, $user->user_email )
-		: get_author_posts_url( $user_id );
+	$profile_url = extrachill_get_user_profile_url( $user_id, $user->user_email );
 
 	// Team member status.
 	$is_team_member = function_exists( 'ec_is_team_member' )
