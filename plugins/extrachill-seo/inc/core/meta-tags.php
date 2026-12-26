@@ -283,7 +283,7 @@ function ec_seo_get_default_description() {
 
 	if ( is_author() ) {
 		$author = get_queried_object();
-		$bio    = get_the_author_meta( 'description', $author->ID );
+		$bio    = $author instanceof \WP_User ? get_the_author_meta( 'description', $author->ID ) : '';
 		if ( ! empty( $bio ) ) {
 			return ec_seo_truncate_description( $bio );
 		}
@@ -354,7 +354,8 @@ function ec_seo_get_manual_post_description( $post ) {
 	 * rendered server-side (block templates, the_content filters) rather than
 	 * stored in post_content. Return a non-empty string to use it.
 	 *
-	 * @param string   $manual Description from post meta (may be empty).
+	 * @param mixed    $manual Description from post meta (may be empty). Callbacks may
+	 *                         return any value; non-strings are treated as empty.
 	 * @param \WP_Post $post   The queried post object.
 	 */
 	$manual = apply_filters( 'extrachill_seo_post_meta_description', $manual, $post );

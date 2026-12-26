@@ -88,7 +88,7 @@ function ec_seo_get_open_graph_data() {
 			$data['article:modified_time']  = get_the_modified_date( 'c', $post );
 
 			// Article author
-			$author = get_the_author_meta( 'display_name', $post->post_author );
+			$author = get_the_author_meta( 'display_name', (int) $post->post_author );
 			if ( $author ) {
 				$data['article:author'] = $author;
 			}
@@ -97,9 +97,9 @@ function ec_seo_get_open_graph_data() {
 		// Featured image
 		if ( has_post_thumbnail( $post->ID ) ) {
 			$image_id = get_post_thumbnail_id( $post->ID );
-			$image    = wp_get_attachment_image_src( $image_id, 'large' );
+			$image    = $image_id ? wp_get_attachment_image_src( $image_id, 'large' ) : false;
 
-			if ( $image ) {
+			if ( $image_id && $image ) {
 				$data['og:image']        = $image[0];
 				$data['og:image:width']  = $image[1];
 				$data['og:image:height'] = $image[2];
@@ -205,7 +205,7 @@ function ec_seo_get_canonical_url() {
 	}
 
 	if ( is_singular() ) {
-		return get_permalink();
+		return (string) get_permalink();
 	}
 
 	if ( is_front_page() ) {
@@ -214,9 +214,10 @@ function ec_seo_get_canonical_url() {
 
 	if ( is_home() ) {
 		$page_for_posts = get_option( 'page_for_posts' );
-		if ( $page_for_posts ) {
-			$url = get_permalink( $page_for_posts );
-		} else {
+		$url            = $page_for_posts ? get_permalink( $page_for_posts ) : false;
+
+		// No posts page, or the option names a page that no longer exists.
+		if ( ! $url ) {
 			$url = home_url( '/' );
 		}
 
@@ -231,6 +232,11 @@ function ec_seo_get_canonical_url() {
 
 	if ( is_category() || is_tag() || is_tax() ) {
 		$term = get_queried_object();
+
+		// An archive of several terms may have no single queried term.
+		if ( ! $term instanceof \WP_Term ) {
+			return '';
+		}
 
 		// Check for cross-site canonical authority on custom taxonomies.
 		if ( is_tax() && function_exists( 'ec_get_canonical_authority_url' ) ) {
@@ -258,6 +264,12 @@ function ec_seo_get_canonical_url() {
 
 	if ( is_author() ) {
 		$author = get_queried_object();
+
+		// An archive that excludes authors (?author=-1) has no queried user.
+		if ( ! $author instanceof \WP_User ) {
+			return '';
+		}
+
 		/** @var mixed $url Passes through the `author_link` filter, so it may not be a string. */
 		$url = get_author_posts_url( $author->ID );
 		if ( is_wp_error( $url ) || ! is_string( $url ) || '' === $url ) {
