@@ -160,6 +160,9 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 			return $sync_result;
 		}
 		\ExtraChillArtistPlatform\Artist_Link_Pages::announce_save( $link_page_id );
+	} else {
+		// No page to fill; a page created later seeds its own bio.
+		ArtistDataSyncManager::forget_first_bio( $artist_id );
 	}
 
 	$get_ability = wp_get_ability( 'extrachill/get-artist-data' );
