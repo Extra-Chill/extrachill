@@ -6,23 +6,23 @@ Read the [contributor guidelines](contributor-guidelines.md) first. They cover w
 
 ## Before You Start
 
-Studio is only open to Extra Chill team members and invited contributors. If you need access, contact Chris Huber or Chris Gardner.
+Active and pending Extra Chill contributors and administrators can write in the **Blog** tab. Extra Chill editors and administrators, plus people given submission-review access, can open **Review** to check submissions. Review access alone does not let you write in the **Blog** tab. If you need contributor access, contact Chris Huber or Chris Gardner.
 
 Sign in at [studio.extrachill.com](https://studio.extrachill.com/). If Studio asks you to accept the contributor guidelines, read them and select **I agree**. Then open the **Blog** tab.
 
-Studio also has tabs for transcribing audio, making QR codes, and seeing how Extra Chill's sites are doing. Some team members also see **Socials** for posting to social media.
+Use the **Blog** tab for drafting and submitting stories. Editors use **Review** to check submissions.
 
-Studio Compose is intentionally focused on the story itself. You write the title and body; an editor handles categories, artists, venues, locations, the featured image, SEO details, and publication settings during review.
+The **Blog** tab is for the story itself. You write the title and body. During review, an editor handles categories, artists, venues, locations, the featured image, search details, and publication settings.
 
 ## Start or Continue a Draft
 
 1. Open the **Blog** tab in Studio.
-2. Choose **+ New draft** or select one of your recent drafts from the draft picker.
+2. Choose **+ New draft** or select one of your recent drafts from the draft picker. The picker shows your 20 most recently changed draft posts.
 3. Add the post title.
 4. Write the story in the block editor. Use the block inserter to add paragraphs, headings, images, galleries, lists, quotes, separators, or embeds.
 5. Select **Save Draft** when you want to save explicitly. After the first save, the button reads **Update Draft**.
 
-Studio also autosaves after you make changes. The first meaningful autosave creates your draft on the main Extra Chill site; an empty editor does not create a post. Only your own draft posts appear in the Studio picker.
+Studio saves your changes as you work. The first meaningful autosave creates your draft; an empty editor does not create a post. Only your own draft posts appear in the picker. When you reopen a draft, Studio restores your latest saved changes.
 
 ## Preview Your Post
 
@@ -42,15 +42,15 @@ Studio does not currently provide a submitted-post list, withdrawal button, or r
 
 ## What Editors Do Next
 
-Editors open the **Review** tab in Studio and choose **Submissions** if it isn't already showing. Only people who can review submissions see this list.
+Editors open the **Review** tab in Studio and choose **Submissions** if it isn't already showing. Only people with submission-review access can see this list. That includes Extra Chill editors and administrators, plus people given review access.
 
 An editor selects a title to read the submission, then **Edit / publish on main** to open it in the main Extra Chill editor. The editor reviews the writing, adds the required editorial metadata and featured image, and then publishes or schedules the post through the normal publishing flow.
 
 ## When Your Post Goes Live
 
-You receive an Extra Chill notification when an editor publishes your Studio submission. The notification includes the post title and links to the live article. Depending on your notification preferences, it may also be delivered by email or digest.
+When an editor publishes your submission, you receive an Extra Chill notification with the post title and a link to the live article. You also receive an email right away with a **Read your post** link.
 
-Studio does not currently send a separate notification while a post is waiting, when an editor requests revisions, or when a post is scheduled.
+Studio does not send a separate notification while a post is waiting, when an editor requests revisions, or when a post is scheduled.
 
 ## Quick Checklist
 
