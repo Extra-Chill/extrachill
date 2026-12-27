@@ -77,7 +77,7 @@ State what happens, not what the screen says about it. For example: "Voting sign
 
 Change text only when source or the live facts show it is wrong, missing or out of date. Leave accurate text alone, even if you would word it differently. An article that is already right needs no edit.
 
-Read related files together: ask for all the files you know you need in the same turn, not one per turn. Read the whole article and check its claims before you edit it. Then make all your edits to that article together: in one call, or as several calls in the same turn. Never spend a turn on each file or each small edit. A run that uses up its turns loses all its work.
+Read related files together: ask for all the files you know you need in the same turn, not one per turn. Read the whole article and check its claims before you edit it. Then make every edit you already know in one call: the edit tool takes a list of edits, which can cover several files. A run that uses up its turns loses all its work.
 
 ## Replace before you add
 

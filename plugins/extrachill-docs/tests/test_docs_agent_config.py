@@ -82,7 +82,7 @@ class DocsAgentConfigTest(unittest.TestCase):
         section = rules.split("## Change only what is wrong")[1].split("\n## ")[0]
         self.assertIn("Read related files together", section)
         self.assertIn("in the same turn, not one per turn", section)
-        self.assertIn("make all your edits to that article together", rules)
+        self.assertIn("make every edit you already know in one call", rules)
         self.assertNotIn("Following an artist", rules)
 
     def test_writing_rules_state_what_happens_not_what_the_form_says(self):
@@ -152,6 +152,12 @@ class DocsAgentConfigTest(unittest.TestCase):
 
     def test_publish_without_a_pr_only_deletes_the_base(self):
         self.assertEqual(self.run_publish("")[1:], ["api -X DELETE repos/o/r/git/refs/heads/frozen"])
+
+    def test_prompts_ask_for_batched_edits(self):
+        for name in config.configured_components(MAP):
+            prompt = config.resolve(name, MAP)["prompt"]
+            self.assertIn("in one workspace_edit call", prompt, name)
+            self.assertNotIn("one topic at a time", prompt, name)
 
     def test_max_turns_defaults_and_bounds(self):
         import tempfile
