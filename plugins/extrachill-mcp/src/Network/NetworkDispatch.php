@@ -208,14 +208,11 @@ final class NetworkDispatch {
 	/**
 	 * Read the abilities another site publishes from its own bootstrap.
 	 *
-	 * MCP may deploy before Network introduces the catalog reader.
-	 *
 	 * @param string $category Optional category filter.
 	 * @return array<int,array<string,mixed>>|\WP_Error
-	 * @removal-condition extrachill-network > 2.62.16 https://github.com/Extra-Chill/extrachill/issues/3238
 	 */
 	public static function list_abilities( string $site_key, string $category = '' ) {
-		$abilities = function_exists( 'ec_get_site_ability_catalog' ) ? ec_get_site_ability_catalog( $site_key ) : null;
+		$abilities = ec_get_site_ability_catalog( $site_key );
 		if ( null === $abilities ) {
 			return new \WP_Error(
 				'ability_catalog_unpublished',
