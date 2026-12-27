@@ -22,4 +22,4 @@ On your Community profile, select the count of blog comments you have left. Your
 
 ## What if I cannot comment?
 
-Sign in first, or register for an account. Google sign-in is also available. The comment form only shows when you're signed in. If you're signed in and there's still no form, or you see **Comments are closed.**, that article isn't taking new comments. See [Join the conversation](commenting.md).
+Sign in first, or register for an account. Google sign-in is always available. If the article is open for comments, the signed-out prompt shows **Login or Register to Comment** with sign-in options. If you're signed in and there's still no form, or you see **Comments are closed.**, that article isn't taking new comments. See [Join the conversation](commenting.md).
