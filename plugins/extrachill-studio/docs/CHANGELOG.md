@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.38.0] - 2026-12-27
+
+### Added
+- add My Articles with status and views
+
 ## [0.37.7] - 2026-12-27
 
 ### Fixed

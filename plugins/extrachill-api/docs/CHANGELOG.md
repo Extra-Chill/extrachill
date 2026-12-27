@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.79.0] - 2026-12-27
+
+### Added
+- add My Articles with status and views
+
 ## [0.78.10] - 2026-12-27
 
 ### Changed
