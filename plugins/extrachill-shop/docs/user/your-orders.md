@@ -54,4 +54,6 @@ If tracking says your package was delivered but you don't have it, check with ne
 
 ## Get Help
 
-Contact the seller first. If you can't reach them or can't sort it out, use the [contact form](https://extrachill.com/contact-us/) and choose **Shop/Store Support**. Include your order number, and we'll help where we can.
+Contact the seller first. Each seller handles its own orders, shipping, returns, refunds, and support. If you can't reach them or can't sort it out, use the [contact form](https://extrachill.com/contact-us/) and choose **Shop/Store Support**. Include your order number, and we'll help where we can.
+
+For ticket refunds, contact the show's venue or promoter. Tickets can be refunded before anyone on the order checks in; after a check-in, Extra Chill cannot refund that order. See [Buying Event Tickets](buying-event-tickets.md#refunds) and the [Shipping & Returns Policy](https://shop.extrachill.com/shipping-and-returns/) for the full ticket rules.

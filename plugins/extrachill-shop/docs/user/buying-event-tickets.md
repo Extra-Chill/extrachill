@@ -19,6 +19,8 @@ If the venue or promoter gave you a code, enter it under **Have a code?** and se
 
 If you see "That code does not work for this show," check the spelling with whoever gave it to you. A code can also run out once enough tickets have been bought with it.
 
+If no price is available for your selected ticket type or quantity, try another type or quantity, or refresh the page. You must have JavaScript enabled to buy tickets.
+
 ## Paying
 
 The payment page stays open for 30 minutes. Your tickets are held for you while it's open. Changed your mind? Use the back link on the payment page to let them go right away. If you just close the page, they stay held until the 30 minutes run out. Nothing is charged if you don't finish, and you can start over from the event page.
