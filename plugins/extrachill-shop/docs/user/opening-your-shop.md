@@ -4,9 +4,11 @@ Open a shop and sell your merch from your own page on Extra Chill. Buyers don't 
 
 ## Who Can Open a Shop
 
-- **Artists:** members with finance access on a published artist profile.
+- **Artists:** artist members with finance access on a published artist profile.
 - **Venues:** venue owners.
-- **Promoters:** organization owners.
+- **Promoters:** promoter organization owners.
+
+The shop is open to everyone to browse and buy. Artists need finance access, venue managers need venue finance access, and promoter shops are managed by promoter organization owners.
 
 **In a band?** You need finance access. If you don't have it, ask a manager who does to turn it on for you under **Profile Managers** on your artist profile.
 
@@ -15,7 +17,7 @@ If you manage more than one artist, venue, or promoter, each one gets its own sh
 ## Set Up in Four Steps
 
 1. **Open the shop manager.** Log in, open your account menu, and select **Create Shop** or **Manage Shop**. You can also go straight to the [shop manager](https://shop.extrachill.com/manage/).
-2. **Get ready to be paid.** On the **Payments** tab, agree to the Seller Agreement and connect your payout account. Nothing goes on sale until this is done. See [Connecting Your Payout Account](connecting-your-payout-account.md).
+2. **Get ready to be paid.** On the **Payments** tab, read the [Seller Agreement](https://extrachill.com/seller-agreement/) and agree to it, then connect your payout account. Nothing goes on sale until this is done. See [Connecting Your Payout Account](connecting-your-payout-account.md).
 3. **Fill in the Shipping tab.** Add the address you ship from, then write your **Shipping times and returns** policy. See [Shipping Your Orders](shipping-your-orders.md).
 4. **Add your first product** on the **Products** tab. Our team reviews it, and we email you when it's live. See [Adding Products](adding-products.md).
 

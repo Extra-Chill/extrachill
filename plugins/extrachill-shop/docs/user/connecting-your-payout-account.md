@@ -4,7 +4,7 @@ Your payout account is where buyers' money lands and how it reaches your bank. Y
 
 Sales are paid straight into your payout account, minus fees. The one part set aside is the buyer's shipping charge. It pays for your label, or comes back to you if you ship the order yourself.
 
-Only people who can manage the shop can do this: artist members with finance access, venue owners, and promoter organization owners. See [Opening Your Shop](opening-your-shop.md#who-can-open-a-shop).
+Only people who manage the seller's finances can connect payouts. Artists need finance access, venue sellers need venue finance access, and promoter sellers need the promoter organization owner. See [Opening Your Shop](opening-your-shop.md#who-can-open-a-shop).
 
 ## Connect Your Account
 

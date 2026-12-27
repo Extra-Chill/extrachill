@@ -12,7 +12,7 @@ Opening a shop and listing products is free. Fees come out when the buyer pays, 
 Two things come out of each merch order:
 
 - **Extra Chill's fee:** 10% of the item price, after any discount. There's no 10% fee on shipping.
-- **Card processing:** about 2.9% plus 30¢ of everything the buyer pays, shipping included.
+- **Card processing:** about 2.9% plus 30¢ of everything the buyer pays, shipping included. Merch sellers pay this fee, and refunds do not return it.
 
 On that $25 shirt, the buyer pays $30. Extra Chill's fee is $2.50 and card processing is about $1.17. The $5 shipping is set aside, which leaves you $21.33.
 
@@ -31,12 +31,14 @@ See [Shipping Your Orders](shipping-your-orders.md).
 
 ## Ticket Fees
 
-You keep the full ticket price. The buyer pays a service fee on top: $1 per ticket for Extra Chill, plus card processing.
+You keep the full ticket price. The buyer pays a service fee on top: $1 per ticket for Extra Chill, plus card processing. The service fee is grossed up to cover processing on the whole payment, so you get the ticket price in full.
 
 | Order | Service fee | Buyer pays | You get |
 | --- | --- | --- | --- |
 | One $20 ticket | $1.94 | $21.94 | $20 |
 | Four $20 tickets | $6.82 | $86.82 | $80 |
+
+For one $20 ticket, the buyer pays $20 plus $1.94 in service fees ($21.94 total), and you get $20. For four $20 tickets, the buyer pays $80 plus $6.82 in service fees ($86.82 total), and you get $80.
 
 ## Your Rates
 
@@ -52,11 +54,11 @@ If fees ever go up, we'll give you at least 30 days' notice. The new rate only a
 
 ## Refunds and Disputes
 
-- **Full merch refund:** Extra Chill's fee comes back to you. So does the $5 shipping, unless it already paid for a label.
-- **Partial merch refund:** you get back the same share of the fee. Refund $10 of a $25 order and $10/$25 of the fee comes back.
-- **Ticket refund:** the buyer gets back everything, service fee included. Extra Chill's share comes back to you.
+- **Full merch refund:** Extra Chill's 10% fee comes back in full. So does the $5 shipping, unless it already paid for a label.
+- **Partial merch refund:** you get back the same share of Extra Chill's 10% fee. Refund $10 of a $25 order and $10/$25 of the fee comes back.
+- **Ticket refund:** the buyer gets back everything, service fee included. Extra Chill's share comes back to you; card processing may not be returned.
 
-Card processing on the original payment doesn't come back on merch refunds, and may not on ticket refunds. If you fully refund the $30 shirt order before buying a label, the buyer gets $30 and you're out the $1.17.
+Merch sellers pay card processing on the whole payment, including shipping. That fee does not come back on merch refunds. Ticket card processing may not come back on a ticket refund. If you fully refund the $30 shirt order before buying a label, the buyer gets $30 and you're out the $1.17.
 
 If a buyer disputes a payment with their bank, the disputed amount and any dispute fee come out of your balance. See [Managing Orders and Refunds](managing-orders-and-refunds.md).
 

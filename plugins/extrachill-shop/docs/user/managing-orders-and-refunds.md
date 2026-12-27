@@ -48,7 +48,7 @@ Select **Back** to return to the list.
 
 Open the order, then buy a label with **Check Label Price** and **Buy Label**, or ship it yourself and select **Mark as Shipped**. Either way, the order moves to **completed** and the buyer gets an email saying their order is complete. See [Shipping Your Orders](shipping-your-orders.md).
 
-The buyer's shipped email includes the carrier and tracking number, so they can follow the package themselves.
+The buyer's shipped email includes the carrier and tracking number, so they can track the package themselves.
 
 ## Refund an Order
 
@@ -59,9 +59,9 @@ The buyer's shipped email includes the carrier and tracking number, so they can 
 
 The money goes back the way the buyer paid. A full refund includes shipping and changes the order to **refunded**. After a partial refund, the order shows **Refunded so far**, and you can refund more later, up to what's left.
 
-Extra Chill's fee is returned to you in proportion. Refund $10 of a $25 order and you get back $10/$25 of the fee. On a full refund the buyer's shipping charge comes back to you too, unless it already paid for an Extra Chill label. In that case the postage was spent, so that part stays with Extra Chill. Card processing on the original payment doesn't come back on any refund. See [Fees, Payouts, and Taxes](fees-payouts-and-taxes.md).
+Extra Chill's 10% fee is returned to you in proportion. Refund $10 of a $25 order and you get back $10/$25 of the fee. On a full refund the buyer's shipping charge comes back to you too, unless it already paid for an Extra Chill label. In that case the postage was spent, so that part stays with Extra Chill. Card processing on the original payment doesn't come back on any refund. See [Fees, Payouts, and Taxes](fees-payouts-and-taxes.md).
 
-Refund from the shop manager when you can. If you refund from your payout dashboard instead, we record the refund on the order, add a note, and return the same share of Extra Chill's fee.
+Refund from the shop manager when you can. If you refund from your payout dashboard instead, we record the refund on the order, add a note, and return the same share of Extra Chill's 10% fee.
 
 You can refund an order before or after you ship it. Under the [Seller Agreement](https://extrachill.com/seller-agreement/), you replace or refund anything that arrives damaged, defective, or very different from your listing.
 
