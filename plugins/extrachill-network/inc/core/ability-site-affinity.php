@@ -159,22 +159,15 @@ function ec_site_ability_publication_schedule( array $schedules ): array {
 }
 add_filter( 'cron_schedules', 'ec_site_ability_publication_schedule' );
 
-/** Seed missing publications and migrate the old daily event in place. */
+/** Seed missing publications on admin visits and ensure a recurring refresh is scheduled. */
 function ec_schedule_site_ability_publication(): void {
 	$site_key = ec_site_ability_publication_site_key();
 	if ( null === $site_key || wp_doing_ajax() ) {
 		return;
 	}
 
-	$hook  = 'ec_publish_site_abilities';
-	$event = wp_get_scheduled_event( $hook );
-	if ( $event && 'ec_every_fifteen_minutes' !== $event->schedule ) {
-		if ( false === wp_clear_scheduled_hook( $hook ) ) {
-			return;
-		}
-		$event = false;
-	}
-	if ( ! $event ) {
+	$hook = 'ec_publish_site_abilities';
+	if ( ! wp_next_scheduled( $hook ) ) {
 		wp_schedule_event( time(), 'ec_every_fifteen_minutes', $hook );
 	}
 	if ( ! wp_doing_cron() && ( false === get_site_option( 'ec_site_abilities_' . $site_key ) || false === get_site_option( 'ec_site_ability_catalog_hash_' . $site_key ) ) ) {

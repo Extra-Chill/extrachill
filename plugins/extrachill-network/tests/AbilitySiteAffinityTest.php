@@ -206,14 +206,16 @@ final class AbilitySiteAffinityTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'type' => 'string' ), $catalog['external/local']['input_schema'] );
 	}
 
-	public function test_cron_bootstrap_replaces_the_daily_event_without_duplicates(): void {
+	public function test_two_cron_bootstraps_schedule_one_fifteen_minute_event(): void {
 		$hook = 'ec_publish_site_abilities';
-		wp_schedule_event( time() + DAY_IN_SECONDS, 'daily', $hook );
 		add_filter( 'wp_doing_cron', '__return_true' );
 		$this->run_hooked( 'wp_loaded', 'ec_schedule_site_ability_publication_on_cron' );
+		$schedule_attempts = did_filter( 'pre_schedule_event' );
 		$this->run_hooked( 'wp_loaded', 'ec_schedule_site_ability_publication_on_cron' );
+		$this->assertSame( $schedule_attempts, did_filter( 'pre_schedule_event' ), 'The second bootstrap does not try to schedule another event.' );
 
 		$event = wp_get_scheduled_event( $hook );
+		$this->assertNotFalse( $event );
 		$this->assertSame( 'ec_every_fifteen_minutes', $event->schedule );
 		$this->assertSame( 15 * MINUTE_IN_SECONDS, $event->interval );
 		$this->assertSame( 1, wp_clear_scheduled_hook( $hook ) );
