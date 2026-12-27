@@ -1096,7 +1096,7 @@ Registration: [`PendingEventSubmissionsAbility.php`](../inc/Abilities/PendingEve
 - **Output:** `array of pending submission review rows, sorted by event proximity then waiting time`.
 - **Permission:** `current_user_can('edit_others_posts')`.
 - **Exposure:** `show_in_rest: false`; API/CLI: none found.
-- **Events Bot:** submissions are first reviewed by the events-bot agent in an ephemeral Data Machine workflow (job source `events_bot_review`), which records its decision through `extrachill/events-bot-review-decision`. The daily digest also lists the bot's approvals/rejections from the last day, read from Data Machine pending-action records. See [Public event submission review](event-submission-review.md#events-bot-review).
+- **Events Bot:** submissions are first reviewed by the events-bot agent in an ephemeral Data Machine workflow (job source `events_bot_review`), which records its decision through `extrachill/events-bot-review-decision`. The daily digest lists pending submissions only. See [Public event submission review](event-submission-review.md#events-bot-review).
 
 ### `extrachill/events-bot-review-decision`
 
