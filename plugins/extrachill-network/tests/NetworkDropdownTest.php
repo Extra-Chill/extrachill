@@ -84,6 +84,16 @@ class NetworkDropdownTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_fallback_links_to_the_site_home_only_when_given(): void {
+		add_filter( 'extrachill_network_dropdown_sites', '__return_empty_array' );
+
+		$this->assertSame(
+			'<a href="https://community.extrachill.com/?a=1&#038;b=2">Community &amp; Friends</a>',
+			extrachill_network_dropdown( 'Community & Friends', 'https://community.extrachill.com/?a=1&b=2' )
+		);
+		$this->assertSame( '<span>Community &amp; Friends</span>', extrachill_network_dropdown( 'Community & Friends' ) );
+	}
+
 	public function test_inside_page_swaps_its_site_crumb_for_the_dropdown(): void {
 		switch_to_blog( (int) ec_get_blog_id( 'community' ) );
 		$prefix = '<a href="https://extrachill.com">Extra Chill</a>';

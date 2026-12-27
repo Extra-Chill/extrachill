@@ -171,6 +171,9 @@ function extrachill_network_dropdown( $current_label, $home_url = '' ) {
 
 	// The dropdown renderer (and its Interactivity store) ships with the theme.
 	if ( empty( $other_sites ) || ! function_exists( 'extrachill_ui_dropdown' ) ) {
+		if ( '' !== $home_url ) {
+			return '<a href="' . esc_url( $home_url ) . '">' . esc_html( $current_label ) . '</a>';
+		}
 		return '<span>' . esc_html( $current_label ) . '</span>';
 	}
 
