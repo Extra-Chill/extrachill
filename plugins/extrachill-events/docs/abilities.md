@@ -589,6 +589,18 @@ Registration: [`events-by-artist.php`](../inc/Abilities/events-by-artist.php).
 - **Permission:** Always allowed by the callback (no authentication check).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
+## Tonight
+
+Registration: [`events-tonight.php`](../inc/Abilities/events-tonight.php).
+
+### `extrachill-events/events-tonight`
+
+- **Purpose:** List tonight's shows that have not started, one per city. Shows need a named artist, one venue and a known start time; small rooms lead within a city, and the busiest cities take turns leading each day.
+- **Input:** None.
+- **Output:** `object {schema_version: string, items: array<object>}`. Items hold `title`, `canonical_url`, `timestamp` (venue-local ISO 8601), `venue`, `city` and `city_slug`.
+- **Permission:** Always allowed by the callback (no authentication check).
+- **Exposure:** `show_in_rest: true`; the homepage reads it through the `events-tonight` owner projection.
+
 ## Upcoming Shows for Owner
 
 Registration: [`upcoming-shows-for-owner.php`](../inc/Abilities/upcoming-shows-for-owner.php).

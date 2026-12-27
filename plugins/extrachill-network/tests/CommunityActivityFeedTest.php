@@ -1,7 +1,7 @@
 <?php
 /**
- * Community activity adapter: the sidebar widget and the blog homepage card read
- * the community-owned projection in-process (#1653, #1835).
+ * Community activity adapter: the sidebar widget reads the
+ * community-owned projection in-process (#1653, #1835).
  *
  * @package ExtraChillNetwork
  */
@@ -199,27 +199,5 @@ final class CommunityActivityFeedTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'replied to <a href="https://community.example.test/topic/twenty/#post-30" id="topic-1">', $html );
 		$this->assertStringContainsString( 'posted <a href="https://community.example.test/topic/twenty/" id="topic-3">', $html );
 		$this->assertStringContainsString( '<a href="https://community.example.test/u/8">User 8</a> commented on <a href="https://example.test/a-review/#comment-77" id="topic-4">A Review</a>', $html );
-	}
-
-	public function test_the_blog_homepage_card_renders_every_item_type(): void {
-		require_once WP_PLUGIN_DIR . '/extrachill-blog/inc/home/homepage-hooks.php';
-		// Only the unnarrowed limit-3 projection exists, so a narrowed read would miss.
-		$this->store_projection( array( 'limit' => 3 ), $this->feed() );
-
-		$html = $this->render(
-			static function (): void {
-				require WP_PLUGIN_DIR . '/extrachill-blog/inc/home/templates/section-community.php';
-			}
-		);
-
-		$this->assertSame( array(), $this->queued_drains() );
-		$this->assertSame( 4, substr_count( $html, '<span class="home-community-activity-title">' ) );
-		$bridged = static fn ( string $url, string $site_key ): string => 'class="home-community-activity-item ec-cross-site-link" href="' . esc_url( extrachill_network_bridge_tag_url( $url, $site_key, 'homepage' ) ) . '"';
-		$this->assertStringContainsString( $bridged( 'https://events.example.test/e/amanda/#comment-501', 'events' ), $html );
-		$this->assertStringContainsString( $bridged( 'https://community.example.test/topic/twenty/#post-30', 'community' ), $html );
-		$this->assertStringContainsString( 'Amanda Russell at The Royal', $html );
-		$this->assertStringContainsString( 'Guest · Comment', $html );
-		$this->assertStringContainsString( '<a class="home-community-activity-item" href="https://example.test/a-review/#comment-77">', $html, 'Article comments link within the main site, unbridged.' );
-		$this->assertStringContainsString( 'User 8 · Comment', $html );
 	}
 }

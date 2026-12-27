@@ -459,7 +459,7 @@ extrachill_render_community_activity( array(
 ### Implementation Locations
 
 - **Sidebar Widget**: `/inc/sidebar/community-activity.php` - Calls shared helper with sidebar styling
-- **Homepage 3x3 Grid**: `/inc/home/templates/section-3x3-grid.php` - Calls shared helper with grid styling
+- **Homepage Community card**: extrachill-blog's `inc/home/templates/router.php` - Reads `extrachill_get_community_activity_items()` and prints its own rows
 - **Legacy Wrapper**: `/inc/home/templates/community-activity.php` - Deprecated wrapper (v1.1.1+)
 
 ### Output Format

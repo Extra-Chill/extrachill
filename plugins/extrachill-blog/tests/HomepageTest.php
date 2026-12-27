@@ -138,6 +138,41 @@ final class HomepageTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'Local', 'One', 'Two' ), array_column( extrachill_blog_get_shows_tonight(), 'title' ) );
 	}
 
+	public function test_the_community_card_links_forum_posts_and_article_comments(): void {
+		$activity = static fn ( string $title, string $kind, string $url ): array => array(
+			'canonical_url' => $url,
+			'title'         => 'Comment on ' . $title,
+			'timestamp'     => '2026-08-02T12:00:00+00:00',
+			'activity_type' => 'comment',
+			'actor'         => array(
+				'user_id'      => 0,
+				'display_name' => 'Guest',
+				'profile_url'  => null,
+			),
+			'relationships' => array(
+				'post' => array(
+					'name'          => $title,
+					'kind'          => $kind,
+					'canonical_url' => strtok( $url, '#' ),
+				),
+			),
+		);
+		$event_url = 'https://events.extrachill.com/events/amanda/#comment-501';
+		$feed      = array(
+			'schema_version' => '1',
+			'items'          => array(
+				$activity( 'Amanda Russell', 'event', $event_url ),
+				$activity( 'A Review', 'article', 'https://extrachill.com/a-review/#comment-77' ),
+			),
+		);
+		$this->on_site( 'community', static fn () => set_transient( ec_owner_projection_key( 'community-recent-activity', array( 'limit' => 3 ) ), $feed, HOUR_IN_SECONDS ) );
+
+		$html = $this->render_router();
+		$this->assertStringContainsString( 'class="home-row ec-cross-site-link" href="' . esc_url( extrachill_network_bridge_tag_url( $event_url, 'events', 'homepage' ) ) . '"', $html );
+		$this->assertStringContainsString( 'class="home-row" href="https://extrachill.com/a-review/#comment-77"', $html, 'Article comments stay on the main site, unbridged.' );
+		$this->assertStringContainsString( 'Guest · Comment', $html );
+	}
+
 	public function test_stories_are_the_latest_illustrated_interviews_and_reviews(): void {
 		$this->create_story( 'Oldest', 'interviews', '2026-01-01 12:00:00' );
 		$this->create_story( 'Interview', 'interviews', '2026-01-02 12:00:00' );
