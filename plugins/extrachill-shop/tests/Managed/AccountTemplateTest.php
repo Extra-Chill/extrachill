@@ -40,6 +40,7 @@ final class AccountTemplateTest extends WP_UnitTestCase {
 		require_once $theme . '/inc/core/icons.php';
 		require_once $theme . '/inc/core/site-title.php';
 		require_once $theme . '/inc/components/ui.php';
+		require_once $theme . '/inc/components/ui-title-menu.php';
 		require_once $theme . '/inc/components/ui-header.php';
 		add_filter( 'template_directory', static fn() => $theme );
 		add_filter( 'stylesheet_directory', static fn() => $theme );
