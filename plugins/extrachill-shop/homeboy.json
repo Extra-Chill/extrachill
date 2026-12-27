@@ -114,6 +114,7 @@
       "exclude": [
         ".vscode/**",
         "src/**",
+        "tools/**",
         "webpack.config.js"
       ]
     }
