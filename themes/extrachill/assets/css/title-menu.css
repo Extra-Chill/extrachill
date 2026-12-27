@@ -20,9 +20,9 @@
 	position: absolute;
 	top: 50%;
 	left: calc(100% + var(--spacing-xs));
-	width: 13px;
-	height: 13px;
-	margin-top: -5px;
+	width: var(--font-size-sm);
+	height: var(--font-size-sm);
+	margin-top: calc(var(--font-size-sm) / -2);
 	fill: currentColor;
 	transition: transform var(--transition-fast);
 }
@@ -49,70 +49,43 @@
 .title-menu-grid {
 	display: grid;
 	grid-template-columns: repeat(8, minmax(0, 1fr));
-	gap: 6px;
+	gap: var(--spacing-xs);
 	box-sizing: border-box;
 	max-width: var(--container-width);
 	margin: 0 auto;
-	padding: 6px max(var(--spacing-lg), env(safe-area-inset-right)) 10px max(var(--spacing-lg), env(safe-area-inset-left));
+	padding: var(--spacing-sm) max(var(--spacing-lg), env(safe-area-inset-right)) var(--spacing-sm) max(var(--spacing-lg), env(safe-area-inset-left));
 }
 
-.title-menu-link {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: 48px;
-	border-radius: var(--border-radius-sm);
-	/* The header is black in both color schemes, so greys mix from its own colors. */
-	background: color-mix(in srgb, var(--header-text-color) 29%, var(--header-background));
-	color: var(--header-text-color);
-	font-size: 15px;
-	font-weight: var(--font-weight-semibold);
-	text-decoration: none;
+/*
+ * The buttons are the shared button classes (style.css), so changes there show
+ * up here. The menu only fits them to the grid.
+ */
+.title-menu-grid > a {
+	padding: var(--spacing-md) 0;
 	white-space: nowrap;
 }
 
-.title-menu-link:hover,
-.title-menu-link:focus-visible,
-.title-menu-link[aria-current] {
+.title-menu-grid > [aria-current] {
 	outline: 2px solid var(--header-text-color);
 	outline-offset: 1px;
 }
 
-.title-menu-blog {
-	background: var(--accent-2);
+/* Site colors the shared variants don't have. */
+.title-menu-grid > .title-menu-blog:not(:hover) {
+	background-color: var(--accent-2);
 	color: var(--background-color);
 }
 
-.title-menu-events {
-	background: var(--accent-3);
-	color: var(--button-primary-text-color);
-}
-
-.title-menu-community {
-	background: var(--accent);
-	color: var(--button-on-bright-text-color);
-}
-
-.title-menu-artist {
-	background: var(--badge-palette-0-bg);
+.title-menu-grid > .title-menu-artist:not(:hover) {
+	background-color: var(--badge-palette-0-bg);
 	color: var(--badge-palette-0-text);
-}
-
-.title-menu-shop {
-	background: color-mix(in srgb, var(--header-text-color) 91%, var(--header-background));
-	color: var(--header-background);
 }
 
 @media (max-width: 767px) {
 	.title-menu-grid {
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		padding-right: max(12px, env(safe-area-inset-right));
-		padding-left: max(12px, env(safe-area-inset-left));
-	}
-
-	.title-menu-link {
-		/* "Community" must fit a quarter of a 320px screen. */
-		font-size: min(var(--font-size-sm), 3.9vw);
+		padding-right: max(var(--spacing-md), env(safe-area-inset-right));
+		padding-left: max(var(--spacing-md), env(safe-area-inset-left));
 	}
 }
 

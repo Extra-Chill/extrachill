@@ -19,8 +19,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Items for the title menu on the current page.
  *
- * @return array[] Items with 'label' and 'url', plus optional 'color' (a
- *                 `title-menu-<color>` modifier in title-menu.css) and 'current'.
+ * @return array[] Items with 'label' and 'url', plus optional 'class' (button
+ *                 classes from the design system, default 'button-tertiary') and 'current'.
  */
 function extrachill_title_menu_items() {
 	/**
@@ -83,7 +83,7 @@ function extrachill_ui_title_menu( array $items ) {
 		$links .= sprintf(
 			'<a href="%1$s" class="%2$s" data-ec-track="title-menu-link"%3$s>%4$s</a>',
 			esc_url( $item['url'] ),
-			esc_attr( trim( 'title-menu-link ' . ( empty( $item['color'] ) ? '' : 'title-menu-' . sanitize_html_class( $item['color'] ) ) ) ),
+			esc_attr( ( empty( $item['class'] ) ? 'button-tertiary' : $item['class'] ) . ' button-small button-block' ),
 			empty( $item['current'] ) ? '' : ' aria-current="true"',
 			esc_html( $item['label'] )
 		);

@@ -84,7 +84,7 @@ final class UiChromeTest extends WP_UnitTestCase {
 				array(
 					'label'   => 'Shop & More',
 					'url'     => 'https://shop.example.com',
-					'color'   => 'shop',
+					'class'   => 'button-primary',
 					'current' => true,
 				),
 				array( 'label' => 'No URL' ),
@@ -101,10 +101,11 @@ final class UiChromeTest extends WP_UnitTestCase {
 			$this->tag( $link, 'title-menu-toggle' )
 		);
 		$this->assertMatchesRegularExpression( '/<nav id="title-menu"[^>]*\shidden[\s>]/', $panel );
-		$this->assert_contains_all( array( 'data-ec-track="title-menu-link"', 'aria-current="true"', 'title-menu-shop' ), $this->tag( $panel, 'https://shop.example.com' ) );
+		$this->assert_contains_all( array( 'data-ec-track="title-menu-link"', 'aria-current="true"', 'class="button-primary button-small button-block"' ), $this->tag( $panel, 'https://shop.example.com' ) );
 		$this->assertStringContainsString( '>Shop &amp; More</a>', $panel );
 		$this->assertSame( array( 'extrachill/ui/title-menu' ), wp_script_modules()->get_queue() );
-		$this->assert_classes_styled( array_diff( $this->classes( $link . $panel ), array( 'ec-icon', 'ec-icon-chevron-down' ) ), '/assets/css/title-menu.css' );
+		$this->assert_classes_styled( array( 'title-menu', 'title-menu-grid', 'title-menu-toggle' ), '/assets/css/title-menu.css' );
+		$this->assert_theme_classes( $panel, array( 'title-menu', 'title-menu-grid' ) );
 	}
 
 	public function test_a_dropdown_needs_a_toggle_and_items(): void {

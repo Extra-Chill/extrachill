@@ -26,7 +26,7 @@ function extrachill_network_title_menu_items( $items ) {
 		return $items;
 	}
 
-	$labels = array(
+	$labels  = array(
 		'main'       => 'Blog',
 		'events'     => 'Calendar',
 		'community'  => 'Community',
@@ -36,11 +36,17 @@ function extrachill_network_title_menu_items( $items ) {
 		'newsletter' => 'Newsletter',
 		'docs'       => 'Docs',
 	);
+	$classes = array(
+		'main'      => 'button-tertiary title-menu-blog',
+		'events'    => 'button-primary',
+		'community' => 'button-secondary',
+		'artist'    => 'button-tertiary title-menu-artist',
+	);
 	foreach ( $labels as $site => $label ) {
 		$items[] = array(
 			'label'   => $label,
 			'url'     => ec_get_site_url( $site ) . ( 'main' === $site ? '/blog' : '' ),
-			'color'   => 'main' === $site ? 'blog' : $site,
+			'class'   => $classes[ $site ] ?? 'button-tertiary',
 			'current' => (int) ec_get_blog_id( $site ) === $current,
 		);
 	}
