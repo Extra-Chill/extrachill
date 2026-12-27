@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.38.1] - 2026-12-27
+
+### Fixed
+- load the Network sessions chart for the team
+
 ## [0.38.0] - 2026-12-27
 
 ### Added

@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.63.0] - 2026-12-27
+
+### Added
+- show the network dropdown on inside pages
+
+### Fixed
+- load the Network sessions chart for the team
+
 ## [2.62.18] - 2026-12-27
 
 ### Changed

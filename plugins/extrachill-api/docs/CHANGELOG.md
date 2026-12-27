@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.79.1] - 2026-12-27
+
+### Fixed
+- load the Network sessions chart for the team
+
 ## [0.79.0] - 2026-12-27
 
 ### Added
