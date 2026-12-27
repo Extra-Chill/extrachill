@@ -6,7 +6,7 @@ Playing the show? Skip to **For Bands: Add Your Guests** below.
 
 ## For Hosts: Invite a Band
 
-Venue owners can invite bands. Owners of the show's promoter organization can too, if it has promoter tools. Submitting a show doesn't give you access. If you aren't on the venue's team, ask the venue owner to invite the band, or [contact Extra Chill](https://extrachill.com/contact-us/).
+Venue owners can invite bands. Promoter-side invitations are available only to Extra Chill staff today. Submitting a show doesn't give you access. If you aren't on the venue's team, ask the venue owner to invite the band, or [contact Extra Chill](https://extrachill.com/contact-us/).
 
 The guest list must be on and set to **Host list** or **Password**, not **Going**. See [Hosting a Guest List](hosting-a-guest-list.md).
 

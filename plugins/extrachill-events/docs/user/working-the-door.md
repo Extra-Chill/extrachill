@@ -2,14 +2,14 @@
 
 Check guests in fast from your phone. Scan a pass, or find the name on the list and tap once.
 
-Anyone on the venue's team can work the door. An artist selling the show's tickets can too, if they have finance access. So can members of the show's promoter organization, if it has promoter tools. Promoter tools are open to a small number of organizations right now.
+Venue team members can work the door. An artist selling the show's tickets can also work the door if they have finance access. Promoter-side door access is limited to Extra Chill staff today.
 
 Submitting a show doesn't give you access to its door. If you don't see **Guest / Attendee Check-In** on your show, ask the venue owner to add you to the team, or [contact Extra Chill](https://extrachill.com/contact-us/).
 
 ## Before Doors
 
 1. Log in on your phone with the account that's on the venue's team.
-2. Open [Venue settings](https://events.extrachill.com/venue-settings). The **Door** tab opens first and lists shows from today through the next two weeks. Door staff see only this tab.
+2. Open [Venue settings](https://events.extrachill.com/venue-settings). The **Door** tab opens first and lists shows from today through the next two weeks. Venue team members who aren't owners see only this tab, unless they are Extra Chill staff.
 3. Tap **Check in** on tonight's show.
 
 Not on the venue's team? Open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap **Guest / Attendee Check-In** instead. Only people who can check guests in see that button.

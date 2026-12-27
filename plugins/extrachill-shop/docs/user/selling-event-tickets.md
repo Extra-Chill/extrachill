@@ -21,7 +21,7 @@ You also need a payout account that can receive payments. See [Connecting Your P
 7. Choose the **Seller**: the artist, venue, or promoter that gets paid.
 8. Tap **Save tickets**.
 
-**Artists:** if you see **Set up tickets** on the show's page, tap it and start at step 4.
+**Artists:** if you see **Set up tickets** on the show's page, tap it and start at step 4. Submitting a show does not give you door or guest list access. Once your artist is the ticket seller, members with finance access can work the door for that show, but they don't get guest list setup. If you need access and aren't on the venue's team, ask the venue owner or [contact Extra Chill](https://extrachill.com/contact-us/).
 
 If you're told to finish payment setup, tap **Set up payouts**. Once tickets are on sale, the show's page has a **Buy tickets** button in place of any outside ticket link.
 
@@ -52,7 +52,9 @@ A code can't make a ticket free. To let someone in for nothing, [put them on the
 
 Each ticket is emailed to the buyer as its own pass, and buyers show up on your door list. They count toward your guest list spots. Scan their passes like any guest list pass. See [Working the Door](https://docs.extrachill.com/events-calendar/working-the-door).
 
-- **Sell to walk-ups:** in **Setup**, open **Share link & QR** and show the **Buy tickets** QR code. People scan it and buy on their phones.
+Only people who can open **Setup**, such as venue owners, can use the options below. Venue team members who aren't owners only get the **Door** tab unless they're Extra Chill staff.
+
+- **Sell to walk-ups:** in **Setup**, open **Share link & QR** and show the **Buy tickets** code. People scan it and buy on their phones.
 - **Bad signal at the venue?** Save the door list first. In **Setup**, open **Sales report and door list download** and tap **Download printable door list**. Tap **Download spreadsheet** if you'd rather have a spreadsheet.
 
 ## See Your Sales
@@ -61,7 +63,7 @@ Each ticket is emailed to the buyer as its own pass, and buyers show up on your 
 
 Each show lists how many tickets sold, how many people checked in, what buyers paid, and what you keep. Each order shows the buyer, number of tickets, when they bought, and whether it's **Paid**, **Checked in**, or **Refunded**. Tap **Ticket settings** to change a show's tickets.
 
-**One show:** in **Setup**, open **Sales report and door list download**. It shows tickets sold, refunded, and checked in, with counts for each ticket type. If you manage the seller's payouts, you also see:
+**One show:** if you can open **Setup**, select **Sales report and door list download**. It shows tickets sold, refunded, and checked in, plus how many of each ticket type sold. If you manage the seller's payouts, you also see:
 
 - **Money:** what buyers paid, refunds, Extra Chill fees, and what you keep.
 - **By code:** tickets bought with each code and the discount given.
