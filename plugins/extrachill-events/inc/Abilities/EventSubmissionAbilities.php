@@ -84,14 +84,56 @@ class EventSubmissionAbilities {
 		'HU' => 'HUF',
 	);
 
-	/** Country names needed by the currency map but not in DME's alias table. */
+	/**
+	 * Country names submitters type that are not in DME's alias table.
+	 *
+	 * Georgia is left out on purpose: as a city suffix it names the US state.
+	 */
 	private const ADDITIONAL_COUNTRY_NAMES = array(
-		'austria'        => 'AT',
-		'finland'        => 'FI',
-		'switzerland'    => 'CH',
-		'czech republic' => 'CZ',
-		'czechia'        => 'CZ',
-		'hungary'        => 'HU',
+		'argentina'              => 'AR',
+		'austria'                => 'AT',
+		'bosnia and herzegovina' => 'BA',
+		'bulgaria'               => 'BG',
+		'chile'                  => 'CL',
+		'china'                  => 'CN',
+		'colombia'               => 'CO',
+		'costa rica'             => 'CR',
+		'croatia'                => 'HR',
+		'cyprus'                 => 'CY',
+		'czech republic'         => 'CZ',
+		'czechia'                => 'CZ',
+		'estonia'                => 'EE',
+		'finland'                => 'FI',
+		'greece'                 => 'GR',
+		'hungary'                => 'HU',
+		'iceland'                => 'IS',
+		'india'                  => 'IN',
+		'indonesia'              => 'ID',
+		'israel'                 => 'IL',
+		'latvia'                 => 'LV',
+		'lithuania'              => 'LT',
+		'luxembourg'             => 'LU',
+		'malaysia'               => 'MY',
+		'malta'                  => 'MT',
+		'montenegro'             => 'ME',
+		'north macedonia'        => 'MK',
+		'peru'                   => 'PE',
+		'philippines'            => 'PH',
+		'poland'                 => 'PL',
+		'romania'                => 'RO',
+		'serbia'                 => 'RS',
+		'singapore'              => 'SG',
+		'slovakia'               => 'SK',
+		'slovenia'               => 'SI',
+		'south africa'           => 'ZA',
+		'south korea'            => 'KR',
+		'switzerland'            => 'CH',
+		'taiwan'                 => 'TW',
+		'thailand'               => 'TH',
+		'turkey'                 => 'TR',
+		'ukraine'                => 'UA',
+		'uruguay'                => 'UY',
+		'vietnam'                => 'VN',
 	);
 
 	public function __construct() {
@@ -336,7 +378,7 @@ class EventSubmissionAbilities {
 		}
 
 		$city             = trim( (string) ( $submission['event_city'] ?? '' ) );
-		$country_location = $this->splitCountryQualifiedCity( $submission, $city );
+		$country_location = self::splitCountryQualifiedCity( $submission, $city );
 		if ( null !== $country_location ) {
 			$submission = $country_location;
 		} elseif ( '' !== $city ) {
@@ -397,11 +439,43 @@ class EventSubmissionAbilities {
 	}
 
 	/**
+	 * Parse a city that may carry a country or state suffix, for comparison.
+	 *
+	 * "Athens, Greece" gives the country GR; "Los Angeles, CA" gives the state
+	 * CA. A state already in its own field wins over a state suffix.
+	 *
+	 * @return array{city:string,state:string,country:string} Country is an ISO code, or '' when unknown.
+	 */
+	public static function parseCityLocation( string $city, string $state = '', string $country = '' ): array {
+		$city     = trim( $city );
+		$location = array(
+			'event_city'    => $city,
+			'venue_state'   => trim( $state ),
+			'venue_country' => trim( $country ),
+		);
+		$split    = self::splitCountryQualifiedCity( $location, $city );
+		$comma    = strrpos( $city, ',' );
+		if ( null !== $split ) {
+			$location = $split;
+		} elseif ( false !== $comma ) {
+			$location['event_city'] = trim( substr( $city, 0, $comma ) );
+			if ( '' === $location['venue_state'] ) {
+				$location['venue_state'] = trim( substr( $city, $comma + 1 ) );
+			}
+		}
+		return array(
+			'city'    => $location['event_city'],
+			'state'   => $location['venue_state'],
+			'country' => self::normalizeVenueCountry( $location['venue_country'] ),
+		);
+	}
+
+	/**
 	 * Split an explicitly country-qualified city without guessing its region.
 	 *
 	 * @return array|null Updated submission, or null when there is no country tail.
 	 */
-	private function splitCountryQualifiedCity( array $submission, string $city ): ?array {
+	private static function splitCountryQualifiedCity( array $submission, string $city ): ?array {
 		$parts = array_map( 'trim', explode( ',', $city ) );
 		if ( count( $parts ) < 2 ) {
 			return null;
@@ -1048,7 +1122,8 @@ class EventSubmissionAbilities {
 		$default_prompt = 'You are processing an event submission. '
 			. 'Use the upsert_event tool to create the event with the details provided. '
 			. 'Do NOT ask for more information — use exactly what is given. '
-			. 'Do not guess a state or coordinates from a city name alone.';
+			. 'Do not guess a state or coordinates from a city name alone. '
+			. 'Put only the city name in venueCity; a country named with it goes in venueCountry.';
 
 		$user_message = "Create this event using the upsert_event tool:\n\n";
 		if ( '' === (string) $submission['event_title'] || '' === (string) $submission['event_date'] ) {

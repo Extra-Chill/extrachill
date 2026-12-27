@@ -430,6 +430,30 @@ final class EventSubmissionChosenVenueTest extends WP_UnitTestCase {
 		$this->assertSame( 'AUD', $initial_data['priceCurrency'] );
 	}
 
+	/** Issue #3163: these countries were not recognized, so "Athens, Greece" became the venue's city. */
+	public function test_new_venue_term_stores_bare_city_and_country(): void {
+		add_filter( 'query', array( $this, 'hide_test_transaction' ) );
+		foreach ( array(
+			array( 'Athens, Greece', '', 'Athens', 'GR' ),
+			array( 'Wrocław, Poland', 'dolnośląskie', 'Wrocław', 'PL' ),
+			array( 'Warsaw, Poland', '', 'Warsaw', 'PL' ),
+		) as $index => list( $typed, $state, $city, $country ) ) {
+			$name   = 'Issue 3163 Club ' . $index;
+			$call   = $this->submit_typed( $this->submission( array( 'venue_name' => $name, 'event_city' => $typed, 'venue_state' => $state ) ) );
+			$engine = $call['initial_data'];
+			$this->assertStringContainsString( "City: {$city}\n", self::ai_message( $call ) );
+
+			$event_id = self::factory()->post->create( array( 'post_type' => 'data_machine_events' ) );
+			$assigner = ( new ReflectionClass( EventTaxonomyAssigner::class ) )->newInstanceWithoutConstructor();
+			$result   = $assigner->assignVenueTaxonomy( $event_id, array( 'venue' => $name ), array(), new EngineData( $engine ) );
+
+			$this->assertTrue( $result['success'] );
+			$this->assertSame( $city, get_term_meta( $result['term_id'], '_venue_city', true ) );
+			$this->assertSame( $state, get_term_meta( $result['term_id'], '_venue_state', true ) );
+			$this->assertSame( $country, get_term_meta( $result['term_id'], '_venue_country', true ) );
+		}
+	}
+
 	public function test_country_without_mapped_currency_does_not_seed_a_default(): void {
 		$call = $this->submit_typed( $this->submission( array( 'event_city' => 'Reykjavik', 'venue_country' => 'IS' ) ) );
 
