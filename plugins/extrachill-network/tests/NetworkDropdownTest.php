@@ -101,6 +101,17 @@ class NetworkDropdownTest extends WP_UnitTestCase {
 		$this->assertSame( '', $this->render_after_root(), 'The dropdown is printed once.' );
 	}
 
+	public function test_blog_crumb_becomes_the_dropdown_on_the_main_site(): void {
+		add_filter( 'extrachill_network_dropdown_sites', static fn( $sites ) => array_merge( array( array( 'label' => 'Blog', 'url' => home_url( '/blog' ) ) ), array_slice( $sites, 1 ) ) );
+		$prefix = '<a href="' . esc_url( home_url() ) . '">Extra Chill</a>';
+
+		$this->assertSame( $prefix, $this->render_root( $prefix . ' › <a href="' . esc_url( home_url( '/blog' ) ) . '">Blog</a>' ) );
+		preg_match_all( '/<a\b[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/', $this->render_after_root(), $links );
+		$this->assertSame( 'Blog', $links[2][0] );
+		$this->assertSame( esc_url( home_url( '/blog' ) ), $links[1][0] );
+		$this->assertSame( 1, count( array_keys( $links[2], 'Blog', true ) ) );
+	}
+
 	public function test_roots_without_a_site_crumb_are_unchanged(): void {
 		$root = '<a href="' . esc_url( home_url() ) . '">Extra Chill</a>';
 		$this->assertSame( $root, $this->render_root( $root ) );
@@ -114,9 +125,9 @@ class NetworkDropdownTest extends WP_UnitTestCase {
 		$entity = ' &rsaquo; <a href="https://community.extrachill.com/">Community</a>';
 		$lone   = '<a href="https://community.extrachill.com">Community</a>';
 
-		$this->assertSame( array( $prefix, $crumb ), extrachill_network_dropdown_split_root( $prefix . $crumb ) );
-		$this->assertSame( array( $prefix, $entity ), extrachill_network_dropdown_split_root( $prefix . $entity ) );
-		$this->assertSame( array( $lone, '' ), extrachill_network_dropdown_split_root( $lone ) );
+		$this->assertSame( array( $prefix, $crumb, 'https://community.extrachill.com' ), extrachill_network_dropdown_split_root( $prefix . $crumb ) );
+		$this->assertSame( array( $prefix, $entity, 'https://community.extrachill.com' ), extrachill_network_dropdown_split_root( $prefix . $entity ) );
+		$this->assertSame( array( $lone, '', '' ), extrachill_network_dropdown_split_root( $lone ) );
 	}
 
 	/**

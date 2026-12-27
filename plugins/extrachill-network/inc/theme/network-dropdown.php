@@ -27,21 +27,28 @@ function extrachill_network_breadcrumb_dropdown( $trail ) {
  *
  * Site plugins commonly render `Extra Chill › <a href="{home_url}">Site</a>`.
  * The trailing link is the site crumb only when it points at this site's home
- * URL, so no plugin is special-cased by name. Roots without one (main site)
- * return an empty site crumb.
+ * URL or at this site's own dropdown entry (the blog lives at /blog), so no
+ * plugin is special-cased by name. Roots without one return an empty crumb.
  *
  * @param string $root Filtered root breadcrumb HTML.
- * @return array{0:string,1:string} Prefix HTML and site crumb HTML (separator included).
+ * @return array{0:string,1:string,2:string} Prefix HTML, site crumb HTML (separator included) and site crumb URL.
  */
 function extrachill_network_dropdown_split_root( $root ) {
 	if ( ! preg_match( '/^(.*?)(\s*(?:›|&rsaquo;|&#8250;)\s*<a\s[^>]*\bhref=(["\'])([^"\']*)\3[^>]*>(?:(?!<\/a>).)*<\/a>\s*)$/su', $root, $matches ) ) {
-		return array( $root, '' );
+		return array( $root, '', '' );
 	}
 	$href = untrailingslashit( html_entity_decode( $matches[4], ENT_QUOTES ) );
-	if ( '' === trim( $matches[1] ) || untrailingslashit( home_url() ) !== $href ) {
-		return array( $root, '' );
+	$home = untrailingslashit( home_url() );
+	$own  = array( $home );
+	foreach ( extrachill_get_dropdown_network_sites() as $site ) {
+		if ( 0 === strpos( (string) $site['url'], $home . '/' ) ) {
+			$own[] = untrailingslashit( $site['url'] );
+		}
 	}
-	return array( $matches[1], $matches[2] );
+	if ( '' === trim( $matches[1] ) || ! in_array( $href, $own, true ) ) {
+		return array( $root, '', '' );
+	}
+	return array( $matches[1], $matches[2], $href );
 }
 
 /**
@@ -49,17 +56,17 @@ function extrachill_network_dropdown_split_root( $root ) {
  *
  * Hooked late on `extrachill_breadcrumbs_root` so site plugin roots are final.
  * Roots without a site crumb (homepages, whose trail already is the dropdown,
- * and main-site pages) are left alone. The dropdown goes out through the
+ * and standalone main-site pages) are left alone. The dropdown goes out through the
  * after-root hook because sanitizing the root strips buttons and SVG.
  *
  * @param string $root Filtered root breadcrumb HTML.
  * @return string Root without its site crumb when the dropdown replaces it.
  */
 function extrachill_network_dropdown_root( $root ) {
-	list( $prefix, $site_crumb ) = extrachill_network_dropdown_split_root( $root );
+	list( $prefix, $site_crumb, $site_url ) = extrachill_network_dropdown_split_root( $root );
 
 	extrachill_network_dropdown_pending(
-		'' === $site_crumb ? '' : ' › ' . extrachill_network_dropdown( trim( wp_strip_all_tags( $site_crumb ), " \t\n\r›" ), home_url() )
+		'' === $site_crumb ? '' : ' › ' . extrachill_network_dropdown( trim( wp_strip_all_tags( $site_crumb ), " \t\n\r›" ), $site_url )
 	);
 	return $prefix;
 }
@@ -149,7 +156,7 @@ function extrachill_get_dropdown_network_sites() {
  * Render the network dropdown.
  *
  * @param string $current_label Current site label, shown on the toggle.
- * @param string $home_url      Current site's home URL, listed first on inside pages.
+ * @param string $home_url      Current site's landing URL, listed first on inside pages.
  * @return string Dropdown HTML.
  */
 function extrachill_network_dropdown( $current_label, $home_url = '' ) {
