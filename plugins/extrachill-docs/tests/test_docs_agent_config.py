@@ -153,6 +153,12 @@ class DocsAgentConfigTest(unittest.TestCase):
     def test_publish_without_a_pr_only_deletes_the_base(self):
         self.assertEqual(self.run_publish("")[1:], ["api -X DELETE repos/o/r/git/refs/heads/frozen"])
 
+    def test_prompts_ask_for_batched_edits(self):
+        for name in config.configured_components(MAP):
+            prompt = config.resolve(name, MAP)["prompt"]
+            self.assertIn("in one workspace_edit call", prompt, name)
+            self.assertNotIn("one topic at a time", prompt, name)
+
     def test_max_turns_defaults_and_bounds(self):
         import tempfile
 

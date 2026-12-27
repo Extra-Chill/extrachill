@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 
 # --- Settings -----------------------------------------------------------------
-# The one model setting. Keep it stronger than the writer (`model` in platform-map.yml).
+# The one model setting. Keep it at least as strong as every writer (`model` in platform-map.yml).
 MODEL = "gpt-6.2-sol"
 REASONING_EFFORT = "high"
 MAX_TURNS = 40  # Per article.
