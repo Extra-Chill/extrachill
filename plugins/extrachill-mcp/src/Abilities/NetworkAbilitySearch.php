@@ -24,19 +24,9 @@ defined( 'ABSPATH' ) || exit;
  * multisite (Extra-Chill/extrachill-mcp#7) — with a fan-out across every
  * known network site. The local registry is matched without a pre-ranking
  * limit, excluding entries the MCP may not invoke (see Exposure).
- * Every other known site is listed through core's
- * `GET /wp-abilities/v1/abilities` collection via
- * `NetworkDispatch::list_abilities()` (`ec_cross_site_rest_request()`
- * underneath, forced onto the HTTP-loopback transport so the target's own
- * registry answers — Extra-Chill/extrachill-mcp#22) and matched locally
- * with the substrate's query syntax. Results are merged and each entry is
- * tagged with the site key that owns it.
- *
- * Core's collection returns exactly the target's `show_in_rest` abilities
- * and needs only the `read` capability, which is the same set a cross-site
- * ability-call can reach through the run route. Remote search therefore
- * works for every MCP user without a host permission filter being active on
- * the target site (Extra-Chill/extrachill-mcp#25).
+ * Other sites' published REST-visible catalogs are read via
+ * `NetworkDispatch::list_abilities()` and matched locally with the
+ * substrate's query syntax. Results are merged and tagged by site.
  *
  * Presence in a result is discovery, not authorization: the abilities
  * listed for a remote site are the ones it exposes over REST. This class does not

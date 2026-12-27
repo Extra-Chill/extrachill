@@ -37,10 +37,6 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 
 		RemoteSites::install();
 
-		// Remote schemas come from the cached REST ability listing; never let
-		// one test's listing leak into another.
-		add_filter( 'extrachill_mcp_ability_list_ttl', '__return_zero' );
-
 		$this->call = new NetworkAbilityCall( new \ExtraChillMcp\Access() );
 	}
 
@@ -515,25 +511,24 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Route `intelligence/wiki-create` to `studio` and answer the listing with
-	 * the given input schema; records whether the run route was reached.
+	 * Publish `intelligence/wiki-create` on `studio` and record whether the run route was reached.
 	 *
 	 * @param array<string,mixed> $input_schema
 	 */
 	private function stub_remote_wiki_create( array $input_schema, bool &$ran ): void {
 		RemoteSites::publish( 'intelligence/wiki-create', 'studio' );
 
-		RemoteSites::$handler = static function ( string $site_key, string $method, string $path ) use ( $input_schema, &$ran ) {
-			if ( 'GET' === $method && '/wp-abilities/v1/abilities' === $path ) {
-				return array(
-					array(
-						'name'         => 'intelligence/wiki-create',
-						'label'        => 'Create wiki article',
-						'input_schema' => $input_schema,
-					),
-				);
-			}
-
+		RemoteSites::publish_catalog(
+			'studio',
+			array(
+				array(
+					'name'         => 'intelligence/wiki-create',
+					'label'        => 'Create wiki article',
+					'input_schema' => $input_schema,
+				),
+			)
+		);
+		RemoteSites::$handler = static function () use ( &$ran ) {
 			$ran = true;
 
 			return array( 'post_id' => 5 );
@@ -613,7 +608,6 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 
 	public function test_remote_schema_without_properties_dispatches(): void {
 		$ran = false;
-		// What today's listing returns: only `input_schema.required`.
 		$this->stub_remote_wiki_create( array( 'required' => array( 'title' ) ), $ran );
 
 		$result = $this->call->execute(

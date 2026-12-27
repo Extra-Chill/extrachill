@@ -309,11 +309,10 @@ final class NetworkAbilityCall {
 	 * with the wrong effect (Extra-Chill/extrachill#2202). This gate only
 	 * acts when the schema declares `properties` and does not opt into
 	 * `additionalProperties` (true or a sub-schema); an absent schema, or one
-	 * without `properties` (e.g. a remote listing that did not include them),
-	 * passes through unchanged.
+	 * without `properties`, passes through unchanged.
 	 *
 	 * The schema is resolved lazily so a call without parameters never
-	 * triggers a remote ability listing request.
+	 * loads a remote site's catalog.
 	 *
 	 * @param array<string,mixed>                  $parameters      Caller parameters.
 	 * @param callable():(array<string,mixed>|null) $schema_resolver Returns the target input schema, if known.

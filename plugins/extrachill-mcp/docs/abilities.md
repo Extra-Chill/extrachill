@@ -30,12 +30,12 @@ See the [README](../README.md) for the authorization model and OAuth setup.
   - `errors` maps a site key to a message for each site that could not be queried.
 - **How it searches:**
   - **Local site:** reads the in-process registry. Only abilities with `show_in_rest: true` or `meta.mcp.public: true` are included (`Abilities\Exposure`).
-  - **Other sites:** each remote site is listed through core `GET /wp-abilities/v1/abilities` over a forced HTTP loopback (`NetworkDispatch::list_abilities()`).
+  - **Other sites:** `NetworkDispatch::list_abilities()` reads each site's [published REST-visible catalog](../../extrachill-network/docs/site-contracts.md#site-ability-publication). An unpublished site appears in `errors`; other sites still return results.
   - **Ranking:** a name match outscores a label match, which outscores a description match. Abilities present on every site are down-weighted, and an exact name match wins.
   - Appearing in the results is discovery only. It does not mean the caller can run the ability.
 - **Permission:** `Access::permission_callback()` (see above).
 - **Exposure:** `show_in_rest` true (annotations: readonly, idempotent). MCP tool on the Extra Chill MCP server. No `extrachill-api` route or `wp extrachill` command found.
-- **Side effects:** cross-site HTTP loopback requests to every other network site. It records nothing.
+- **Side effects:** none. Search does not make HTTP requests or switch blogs.
 
 ### `extrachill/ability-call`
 
@@ -58,6 +58,7 @@ See the [README](../README.md) for the authorization model and OAuth setup.
   - Remote errors keep the upstream code, with a readable message and `site` added.
 - **How it routes:**
   - The owner is resolved with `NetworkDispatch::resolve_owner()` (`ec_get_ability_site_affinity()`).
+  - When a remote call has parameters, MCP checks their names against the owner's published input schema if available. An unpublished catalog leaves the input shape unknown; the target still validates the call.
   - When the owner is remote, the call goes to that site's `/wp-abilities/v1/abilities/{name}/run` through `ec_cross_site_rest_request()`. The acting user is preserved, and an explicit `site` forces the HTTP loopback transport.
   - When the owner is local or unknown, the call goes through the substrate's `agents/ability-call`.
 - **Permission:** `Access::permission_callback()` (see above). The target ability's own `permission_callback` then runs on the target site as the acting user. `Access` also widens the substrate's `agents_ability_call_permission` to the same audience, for exposed abilities only.

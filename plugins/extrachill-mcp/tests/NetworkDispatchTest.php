@@ -154,42 +154,16 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $attempts );
 	}
 
-	public function test_list_abilities_reads_cores_collection_route_over_http_loopback_and_paginates(): void {
-		$calls = array();
+	public function test_list_abilities_reads_the_whole_catalog_and_filters_by_category(): void {
+		$records = array();
+		for ( $i = 0; $i < 103; $i++ ) {
+			$records[] = array( 'name' => "ns/ability-$i", 'category' => $i < 100 ? 'events' : 'venues' );
+		}
+		RemoteSites::publish_catalog( 'events', $records );
 
-		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$calls ) {
-			$calls[] = array( $method, $path, $args['query'] ?? array(), apply_filters( 'ec_cross_site_use_http_loopback', false, $site_key, $method, $path, $args ) );
-			$page    = (int) ( $args['query']['page'] ?? 1 );
-			$count   = 1 === $page ? 100 : 3;
-			$records = array();
-			for ( $i = 0; $i < $count; $i++ ) {
-				$records[] = array( 'name' => "ns/ability-$page-$i" );
-			}
-			return $records;
-		};
-
-		add_filter( 'extrachill_mcp_ability_list_ttl', '__return_zero' );
-		$result = NetworkDispatch::list_abilities( 'events', 'venues' );
-		remove_filter( 'extrachill_mcp_ability_list_ttl', '__return_zero' );
-
-		$this->assertIsArray( $result );
-		$this->assertCount( 103, $result );
-		$this->assertCount( 2, $calls );
-		$this->assertSame(
-			array(
-				'GET',
-				'/wp-abilities/v1/abilities',
-				array(
-					'per_page' => '100',
-					'page'     => '1',
-					'_fields'  => 'name,label,description,category,input_schema',
-					'category' => 'venues',
-				),
-				true,
-			),
-			$calls[0]
-		);
-		$this->assertFalse( apply_filters( 'ec_cross_site_use_http_loopback', false ), 'The loopback override must not leak past the call.' );
+		$this->assertSame( $records, NetworkDispatch::list_abilities( 'events' ) );
+		$this->assertSame( array_slice( $records, 100 ), NetworkDispatch::list_abilities( 'events', 'venues' ) );
+		$this->assertSame( array(), NetworkDispatch::list_abilities( 'events', 'unknown' ) );
 	}
 
 	public function test_run_ability_still_sends_non_empty_input_as_an_array_on_the_get_retry(): void {
@@ -271,22 +245,20 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'POST' ), $attempts );
 	}
 
-	public function test_list_abilities_caches_a_sites_list_and_does_not_cache_errors(): void {
-		$calls = 0;
-		$fail  = true;
+	public function test_list_abilities_observes_publication_and_updates_without_a_cache(): void {
+		delete_site_option( 'ec_site_ability_catalog_events' );
+		$result = NetworkDispatch::list_abilities( 'events' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'ability_catalog_unpublished', $result->get_error_code() );
+		$this->assertNull( NetworkDispatch::remote_input_schema( 'events', 'ns/a' ) );
 
-		RemoteSites::$handler = static function () use ( &$calls, &$fail ) {
-			++$calls;
-			return $fail ? new WP_Error( 'http_request_failed', 'timeout' ) : array( array( 'name' => 'ns/a' ) );
-		};
+		RemoteSites::publish_catalog( 'events', array() );
+		$this->assertSame( array(), NetworkDispatch::list_abilities( 'events' ), 'An empty catalog is not an error.' );
 
-		$this->assertWPError( NetworkDispatch::list_abilities( 'events' ) );
-
-		$fail = false;
-		$this->assertSame( array( array( 'name' => 'ns/a' ) ), NetworkDispatch::list_abilities( 'events' ) );
-		$this->assertSame( array( array( 'name' => 'ns/a' ) ), NetworkDispatch::list_abilities( 'events' ) );
-		$this->assertSame( 2, $calls, 'The error must not be cached; the success must be.' );
-
-		delete_site_transient( 'extrachill_mcp_abilities_' . md5( 'events|' ) );
+		$records = array( array( 'name' => 'ns/a', 'input_schema' => array( 'type' => 'string' ) ) );
+		RemoteSites::publish_catalog( 'events', $records );
+		$this->assertSame( $records, NetworkDispatch::list_abilities( 'events' ) );
+		$this->assertSame( $records[0]['input_schema'], NetworkDispatch::remote_input_schema( 'events', 'ns/a' ) );
+		$this->assertNull( NetworkDispatch::remote_input_schema( 'events', 'ns/missing' ) );
 	}
 }
