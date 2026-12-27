@@ -61,12 +61,50 @@ final class UiChromeTest extends WP_UnitTestCase {
 			'share'       => array( 'share' ),
 			'nav'         => array( 'nav' ),
 			'back to top' => array( 'back-to-top' ),
+			'title menu'  => array( 'title-menu' ),
 		);
 	}
 
 	public function test_unknown_pieces_enqueue_nothing(): void {
 		$this->assertSame( '', extrachill_ui_enqueue_piece( 'missing' ) );
 		$this->assertSame( array(), wp_script_modules()->get_queue() );
+	}
+
+	public function test_the_title_is_a_plain_home_link_without_menu_items(): void {
+		$this->assertSame( array(), extrachill_title_menu_items() );
+		$this->assertSame( '<a href="' . esc_url( home_url( '/' ) ) . '" rel="home">' . esc_html( extrachill_get_site_title() ) . '</a>', extrachill_ui_site_title() );
+		$this->assertSame( '', extrachill_ui_title_menu( array() ) );
+		$this->assertSame( array(), wp_script_modules()->get_queue() );
+	}
+
+	public function test_the_title_menu_starts_closed_and_keeps_the_home_link(): void {
+		add_filter(
+			'extrachill_title_menu_items',
+			static fn() => array(
+				array(
+					'label'   => 'Shop & More',
+					'url'     => 'https://shop.example.com',
+					'color'   => 'shop',
+					'current' => true,
+				),
+				array( 'label' => 'No URL' ),
+			)
+		);
+		$items = extrachill_title_menu_items();
+		$this->assertCount( 1, $items );
+
+		$link  = extrachill_ui_site_title( $items );
+		$panel = extrachill_ui_title_menu( $items );
+
+		$this->assert_contains_all(
+			array( 'href="' . esc_url( home_url( '/' ) ) . '"', 'rel="home"', 'aria-expanded="false"', 'aria-controls="title-menu"', 'data-ec-track="title-menu-open"' ),
+			$this->tag( $link, 'title-menu-toggle' )
+		);
+		$this->assertMatchesRegularExpression( '/<nav id="title-menu"[^>]*\shidden[\s>]/', $panel );
+		$this->assert_contains_all( array( 'data-ec-track="title-menu-link"', 'aria-current="true"', 'title-menu-shop' ), $this->tag( $panel, 'https://shop.example.com' ) );
+		$this->assertStringContainsString( '>Shop &amp; More</a>', $panel );
+		$this->assertSame( array( 'extrachill/ui/title-menu' ), wp_script_modules()->get_queue() );
+		$this->assert_classes_styled( array_diff( $this->classes( $link . $panel ), array( 'ec-icon', 'ec-icon-chevron-down' ) ), '/assets/css/title-menu.css' );
 	}
 
 	public function test_a_dropdown_needs_a_toggle_and_items(): void {

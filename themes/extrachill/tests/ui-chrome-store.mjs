@@ -9,6 +9,7 @@ const { actions: dropdown } = await loadPiece( 'dropdown' );
 const nav = await loadPiece( 'nav' );
 const backToTop = await loadPiece( 'back-to-top' );
 const header = await loadPiece( 'header' );
+const titleMenu = await loadPiece( 'title-menu' );
 assert.ok( globalThis.__ecStores[ 'extrachill/ui' ], 'Pieces register under extrachill/ui' );
 
 /**
@@ -35,6 +36,39 @@ function element( props = {} ) {
 }
 
 globalThis.document = { activeElement: null };
+
+// Title menu: plain click toggles, modified clicks stay links, outside click and Escape close.
+{
+	const { state, actions } = titleMenu;
+	const pick = element();
+	const panel = element( { children: [ pick ] } );
+	const ownerDocument = { activeElement: null, getElementById: ( id ) => ( id === 'title-menu' ? panel : null ) };
+	const title = element( { ownerDocument, getAttribute: () => 'title-menu' } );
+	const scope = { context: {}, element: title };
+
+	assert.equal( actions.toggleTitleMenu.sync, true, 'preventDefault() needs the synchronous event' );
+	const newTab = event( { target: title, ctrlKey: true } );
+	await run( scope, actions.toggleTitleMenu, newTab );
+	assert.equal( newTab.defaultPrevented, false, 'Open in a new tab still goes home' );
+	assert.equal( state.titleMenuOpen, false );
+
+	const click = event( { target: title } );
+	await run( scope, actions.toggleTitleMenu, click );
+	await run( scope, actions.closeTitleMenuOnOutsideClick, click );
+	assert.equal( click.defaultPrevented, true );
+	assert.equal( state.titleMenuOpen, true, 'The same click does not close the menu again' );
+
+	await run( scope, actions.closeTitleMenuOnOutsideClick, event( { target: pick } ) );
+	assert.equal( state.titleMenuOpen, false, 'A pick closes the menu' );
+
+	state.titleMenuOpen = true;
+	ownerDocument.activeElement = pick;
+	await run( scope, actions.closeTitleMenuOnEscape, event( { key: 'a' } ) );
+	assert.equal( state.titleMenuOpen, true );
+	await run( scope, actions.closeTitleMenuOnEscape, event( { key: 'Escape' } ) );
+	assert.equal( state.titleMenuOpen, false );
+	assert.equal( title.focused, 1, 'Escape returns focus to the title' );
+}
 
 // Dropdown: toggle, outside click, Escape.
 {

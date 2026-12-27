@@ -1,0 +1,121 @@
+/**
+ * Site title menu: a panel of buttons that opens under the masthead.
+ *
+ * Loaded only where the title has menu items (inc/components/ui-title-menu.php).
+ *
+ * @package ExtraChill
+ */
+
+/* The panel hangs from the masthead. Never transform it: the search overlay is fixed inside. */
+#masthead {
+	position: relative;
+}
+
+.title-menu-toggle {
+	position: relative;
+}
+
+/* Out of flow, so the logo keeps its place and stays centered on phones. */
+.title-menu-toggle .ec-icon {
+	position: absolute;
+	top: 50%;
+	left: calc(100% + var(--spacing-xs));
+	width: 13px;
+	height: 13px;
+	margin-top: -5px;
+	fill: currentColor;
+	transition: transform var(--transition-fast);
+}
+
+.title-menu-toggle[aria-expanded="true"] .ec-icon {
+	transform: rotate(180deg);
+}
+
+.title-menu {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	background: var(--header-background);
+	border-bottom: 1px solid var(--border-color);
+	box-shadow: var(--card-hover-shadow);
+}
+
+/* style.css gives nav elements a display, which would beat the hidden attribute. */
+.title-menu[hidden] {
+	display: none;
+}
+
+.title-menu-grid {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	gap: 6px;
+	box-sizing: border-box;
+	max-width: var(--container-width);
+	margin: 0 auto;
+	padding: 6px max(var(--spacing-lg), env(safe-area-inset-right)) 10px max(var(--spacing-lg), env(safe-area-inset-left));
+}
+
+.title-menu-link {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 48px;
+	border-radius: var(--border-radius-sm);
+	background: var(--notice-border);
+	color: var(--button-text-color);
+	font-size: 15px;
+	font-weight: var(--font-weight-semibold);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.title-menu-link:hover,
+.title-menu-link:focus-visible,
+.title-menu-link[aria-current] {
+	outline: 2px solid var(--header-text-color);
+	outline-offset: -2px;
+}
+
+.title-menu-blog {
+	background: var(--accent-2);
+	color: var(--button-on-bright-text-color);
+}
+
+.title-menu-events {
+	background: var(--accent-3);
+}
+
+.title-menu-community {
+	background: var(--accent);
+	color: var(--button-on-bright-text-color);
+}
+
+.title-menu-artist {
+	background: var(--badge-palette-0-bg);
+	color: var(--badge-palette-0-text);
+}
+
+.title-menu-shop {
+	background: var(--text-color);
+	color: var(--button-on-bright-text-color);
+}
+
+@media (max-width: 767px) {
+	.title-menu-grid {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		padding-right: max(12px, env(safe-area-inset-right));
+		padding-left: max(12px, env(safe-area-inset-left));
+	}
+
+	.title-menu-link {
+		/* "Community" must fit a quarter of a 320px screen. */
+		font-size: min(var(--font-size-sm), 3.9vw);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.title-menu-toggle .ec-icon {
+		transition: none;
+	}
+}

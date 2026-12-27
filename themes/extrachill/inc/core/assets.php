@@ -591,6 +591,21 @@ function extrachill_enqueue_network_dropdown_assets() {
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_network_dropdown_assets', 10 );
 
+/** Styles for the site title menu, only where it has items. */
+function extrachill_enqueue_title_menu_styles() {
+	$css_path = get_template_directory() . '/assets/css/title-menu.css';
+	if ( ! extrachill_title_menu_items() || ! file_exists( $css_path ) ) {
+		return;
+	}
+	wp_enqueue_style(
+		'extrachill-title-menu',
+		get_template_directory_uri() . '/assets/css/title-menu.css',
+		array( 'extrachill-root', 'extrachill-style' ),
+		(string) filemtime( $css_path )
+	);
+}
+add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_title_menu_styles', 20 );
+
 /**
  * Output custom CSS variables via filter.
  *
