@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.11.2] - 2026-12-27
+
+### Fixed
+- keep the site home link when the breadcrumb dropdown can't render
+
 ## [0.11.1] - 2026-12-26
 
 ### Changed

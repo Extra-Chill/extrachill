@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.39.0] - 2026-12-27
+
+### Added
+- explain Socials access to team members who don't have it
+
 ## [0.38.1] - 2026-12-27
 
 ### Fixed
