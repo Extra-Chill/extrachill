@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.38.0] - 2026-12-27
+
+### Added
+- open a network menu from the site title on the events site
+
 ## [2.37.0] - 2026-12-27
 
 ### Added

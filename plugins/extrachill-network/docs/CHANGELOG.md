@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.64.0] - 2026-12-27
+
+### Added
+- open a network menu from the site title on the events site
+
 ## [2.63.1] - 2026-12-27
 
 ### Fixed
