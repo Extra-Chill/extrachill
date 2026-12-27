@@ -6,11 +6,11 @@ Read the [contributor guidelines](contributor-guidelines.md) first. They cover w
 
 ## Before You Start
 
-Studio is only open to Extra Chill team members and invited contributors. If you need access, contact Chris Huber or Chris Gardner.
+Studio's **Blog** tab is open to Extra Chill team members and invited contributors. If you need access, contact Chris Huber or Chris Gardner.
 
 Sign in at [studio.extrachill.com](https://studio.extrachill.com/). If Studio asks you to accept the contributor guidelines, read them and select **I agree**. Then open the **Blog** tab.
 
-Studio also has tabs for transcribing audio, making QR codes, and seeing how Extra Chill's sites are doing. The Socials tab is for posting to Extra Chill's social accounts; ask Chris Huber or Chris Gardner for access.
+Studio also has tabs for transcribing audio, making QR codes, and seeing how Extra Chill's sites are doing. Some team members also see **Socials** for posting to social media.
 
 Studio Compose is intentionally focused on the story itself. You write the title and body; an editor handles categories, artists, venues, locations, the featured image, SEO details, and publication settings during review.
 
@@ -30,6 +30,8 @@ Select **Preview in New Tab** to see the latest title and body on the Extra Chil
 
 Allow popups for Studio if the preview tab does not open.
 
+If you see a message that your post was not saved, reload the **Blog** tab and try again. If it keeps happening, contact an Extra Chill administrator.
+
 ## Submit for Editorial Review
 
 1. Make sure the post has both a title and body content.
@@ -42,15 +44,15 @@ Open [**My Articles**](https://studio.extrachill.com/?tab=my-articles) to find t
 
 ## What Editors Do Next
 
-Editors open the **Review** tab in Studio and choose **Submissions** if it isn't already showing. Only people who can review submissions see this list.
+People with submission-review access on the main Extra Chill site can open **Review** and choose **Submissions** if it isn't already showing. This access is separate from access to write in Blog. Editors and administrators on the main site can review submissions; other people need a personal review grant. Reviewers without editing access can read submissions but do not see **Edit / publish on main**.
 
-An editor selects a title to read the submission, then **Edit / publish on main** to open it in the main Extra Chill editor. The editor reviews the writing, adds the required editorial metadata and featured image, and then publishes or schedules the post through the normal publishing flow.
+A reviewer selects a title to read the submission. A main-site editor or administrator selects **Edit / publish on main** to open it in the main Extra Chill editor. The editor reviews the writing, adds the required editorial metadata and featured image, and then publishes or schedules the post through the normal publishing flow.
 
 ## When Your Post Goes Live
 
-You receive an Extra Chill notification when an editor publishes your Studio submission. The notification includes the post title and links to the live article. Depending on your notification preferences, it may also be delivered by email or digest.
+When an editor publishes your submission, you receive an Extra Chill notification with the post title and a link to the live article. You also receive an email about the publication.
 
-Studio does not currently send a separate notification while a post is waiting, when an editor requests revisions, or when a post is scheduled.
+Studio does not send a separate notification while a post is waiting, when an editor requests revisions, or when a post is scheduled.
 
 ## Quick Checklist
 

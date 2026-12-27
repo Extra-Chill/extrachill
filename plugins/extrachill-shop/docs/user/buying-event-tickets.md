@@ -25,6 +25,8 @@ The payment page stays open for 30 minutes. Your tickets are held for you while 
 
 You don't need an Extra Chill account to buy tickets.
 
+If checkout asks you to complete a security check, do that before you continue. If the page says the check is unavailable, you can't go to the payment page. Try again later. If it keeps happening, use the [contact form](https://extrachill.com/contact-us/) and include the show's name.
+
 ## Get Your Passes
 
 When your payment goes through, you come back to the event page and see "Your tickets are on the way." You get one email for each ticket, and each one has its own pass.
@@ -60,5 +62,6 @@ A refund gives you back everything you paid, service fee included. Refunds go ba
 ## Sold Out or No Button?
 
 - **Sold out:** there are no tickets left.
+- **No price for your selection:** try a different ticket type or quantity, or reload the event page.
 - **"All remaining tickets are being held in checkout. Check back in a few minutes."** Other fans are paying for the last tickets. If one of them doesn't finish, those tickets go back on sale.
 - **No Buy tickets button:** the show is over, or it isn't selling tickets on Extra Chill. It may link to another ticket seller instead.

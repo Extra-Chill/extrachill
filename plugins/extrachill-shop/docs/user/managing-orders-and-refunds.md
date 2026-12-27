@@ -2,6 +2,8 @@
 
 Every order lands in one place, with the buyer's address, what they bought, and what you'll be paid. Ship it, refund it, or check on it from the **Orders** tab of the shop manager.
 
+Only people who can manage the seller's shop can ship or refund its orders. See [who can open a shop](opening-your-shop.md#who-can-open-a-shop).
+
 ## When an Order Comes In
 
 As soon as a buyer pays, we email the people who can manage the seller's finances. For an artist, that means artist members with finance access. For a venue or promoter, that means its finance owners. The email shows:
@@ -48,7 +50,7 @@ Select **Back** to return to the list.
 
 Open the order, then buy a label with **Check Label Price** and **Buy Label**, or ship it yourself and select **Mark as Shipped**. Either way, the order moves to **completed** and the buyer gets an email saying their order is complete. See [Shipping Your Orders](shipping-your-orders.md).
 
-The buyer's shipped email includes the carrier and tracking number, so they can follow the package themselves.
+If the order has tracking, the buyer's shipping email includes the tracking number and, when available, the carrier and a link to track the package.
 
 ## Refund an Order
 

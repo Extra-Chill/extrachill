@@ -36,7 +36,7 @@ Invitations last 7 days. If yours runs out, ask the person who invited you to se
 
 Everyone on a venue's team is either a member or an owner.
 
-- **Members** get the **Door** tab and can check people in at your shows. They don't see the other tabs.
+- **Members** get the **Door** tab and can check people in at your shows. They don't see the other tabs unless they are Extra Chill staff.
 - **Owners** can do everything: the venue's page, calendar, graphics, Link Page, bookings, tickets, and team.
 
 See only the **Door** tab but need more? Ask a venue owner to make you an owner.
@@ -123,7 +123,7 @@ The seller must finish payment setup before tickets can go on sale. For payouts,
 
 ## Guest Lists for Your Venue
 
-- [Hosting a Guest List](hosting-a-guest-list.md): set up the list for one show. Venue owners can do this, and so can owners of the show's promoter organization if it has promoter tools. Submitted a show but aren't on the venue's team? Ask the venue owner, or [contact Extra Chill](https://extrachill.com/contact-us/).
+- [Hosting a Guest List](hosting-a-guest-list.md): set up the list for one show. Venue owners can do this. Only Extra Chill staff can set up promoter guest lists today. Submitted a show but aren't on the venue's team? Ask the venue owner, or [contact Extra Chill](https://extrachill.com/contact-us/).
 - [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md): keep a list of people who get into every show. Owners only.
 - [Working the Door](working-the-door.md): check people in. Everyone on your team can do this.
 

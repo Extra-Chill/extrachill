@@ -5,8 +5,8 @@ Open a shop and sell your merch from your own page on Extra Chill. Buyers don't 
 ## Who Can Open a Shop
 
 - **Artists:** members with finance access on a published artist profile.
-- **Venues:** venue owners.
-- **Promoters:** organization owners.
+- **Venues:** venue owners. Working the door as a venue team member does not give you access to the shop manager.
+- **Promoters:** organization owners. Promoter workspaces are currently open only to Extra Chill staff.
 
 **In a band?** You need finance access. If you don't have it, ask a manager who does to turn it on for you under **Profile Managers** on your artist profile.
 

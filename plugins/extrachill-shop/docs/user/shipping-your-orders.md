@@ -1,10 +1,12 @@
 # Shipping Your Orders
 
-You can print a paid shipping label for any order right from the shop manager, and the buyer's shipping charge pays for it. Or ship it your own way and keep the shipping money. Either way, buyers know what they're paying before they check out.
+You can print a shipping label right from the shop manager when the buyer's shipping charge covers it. Or ship it your own way and keep the shipping money. Either way, buyers know what they're paying before they check out.
+
+Only people who can manage the seller's shop can buy labels or mark orders shipped. See [who can open a shop](opening-your-shop.md#who-can-open-a-shop).
 
 ## What Buyers Pay for Shipping
 
-- Every order pays a flat **$5** for shipping. One order is always from one shop, so it ships as one package.
+- Shipping costs a flat **$5** per order, not per item. Each order comes from one shop.
 - If every item in the order is marked **Ships free**, the buyer pays nothing for shipping.
 - The shop only ships to addresses in the United States.
 
@@ -71,7 +73,7 @@ Tell buyers how soon you ship and what you accept back:
 
 It shows on your storefront under **Shipping & returns** and on each of your product pages in a **Shipping & Returns** tab. Leave it empty to hide it. You can save it before or after your ship-from address.
 
-Ship within the time you tell buyers, or within 7 days if you haven't said. Add tracking where you can. The buyer's order becomes **Completed** when you buy a label or mark it shipped. Buyers can see the carrier and tracking number in their shipping email and, if they were logged in, their order details in My account, with a link to track the package when available.
+Ship within the time you tell buyers, or within 7 days if you haven't said. Add tracking where you can. The buyer's order becomes **Completed** when you buy a label or mark it shipped. When you add tracking, buyers can see the tracking number in their shipping email and, if they were logged in, their order details in My account. They also see the carrier and a tracking link when available.
 
 ## Disputed Orders
 

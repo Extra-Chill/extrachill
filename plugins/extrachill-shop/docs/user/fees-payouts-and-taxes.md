@@ -31,7 +31,7 @@ See [Shipping Your Orders](shipping-your-orders.md).
 
 ## Ticket Fees
 
-You keep the full ticket price. The buyer pays a service fee on top: $1 per ticket for Extra Chill, plus card processing.
+At the standard rate, you pay no ticket fee and keep the full ticket price. The buyer pays a **Service fee** on top: $1 per ticket for Extra Chill, plus enough to cover card processing on the whole payment, including the fee.
 
 | Order | Service fee | Buyer pays | You get |
 | --- | --- | --- | --- |
