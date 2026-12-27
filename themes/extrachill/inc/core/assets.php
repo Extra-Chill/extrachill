@@ -574,8 +574,8 @@ function extrachill_enqueue_sidebar_styles() {
 add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_sidebar_styles', 20 );
 
 function extrachill_enqueue_network_dropdown_assets() {
-	// Only load where network dropdown is rendered (subsite homepages, main blog archive)
-	if ( ! is_front_page() && ! get_query_var( 'extrachill_blog_archive' ) ) {
+	// The network dropdown is in the breadcrumb everywhere except the main site's homepage, which has no breadcrumb.
+	if ( is_main_site() && is_front_page() && ! get_query_var( 'extrachill_blog_archive' ) ) {
 		return;
 	}
 

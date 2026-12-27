@@ -24,7 +24,7 @@
 	color: var(--link-color);
 }
 
-.network-dropdown-toggle:focus {
+.network-dropdown-toggle:focus:not(:focus-visible) {
 	outline: none;
 }
 

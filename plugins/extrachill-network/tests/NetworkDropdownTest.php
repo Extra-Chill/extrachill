@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for the breadcrumb network dropdown, its tracking and its experiment.
+ * Tests for the breadcrumb network dropdown, and its tracking.
  *
  * @package ExtraChillNetwork
  */
@@ -19,8 +19,6 @@ class NetworkDropdownTest extends WP_UnitTestCase {
 	use NetworkSiteFixtures {
 		set_up as private set_up_network_sites;
 	}
-
-	private const EXPERIMENT = 'network-dropdown-everywhere';
 
 	/**
 	 * Script module registry in place before the test.
@@ -43,16 +41,12 @@ class NetworkDropdownTest extends WP_UnitTestCase {
 
 		$this->original_modules = wp_script_modules();
 		$this->reset_script_modules();
-		extrachill_network_register_dropdown_experiment_script();
-		extrachill_network_dropdown_experiment_pending( '' );
+		extrachill_network_dropdown_pending( '' );
 	}
 
 	public function tear_down() {
 		$GLOBALS['wp_script_modules'] = $this->original_modules;
-		$GLOBALS['current_screen']    = null;
-		extrachill_network_dropdown_experiment_pending( '' );
-		wp_dequeue_script( 'extrachill-network-dropdown-experiment' );
-		wp_deregister_script( 'extrachill-network-dropdown-experiment' );
+		extrachill_network_dropdown_pending( '' );
 		parent::tear_down();
 	}
 
@@ -90,70 +84,38 @@ class NetworkDropdownTest extends WP_UnitTestCase {
 		);
 	}
 
-	public function test_experiment_ships_inactive(): void {
-		$definition = extrachill_normalize_experiment_definition( extrachill_network_register_dropdown_experiment( array() )[ self::EXPERIMENT ], self::EXPERIMENT );
-		$this->assertIsArray( $definition );
-		$this->assertSame( 3, $definition['definition_version'] );
-		$this->assertSame(
-			array(
-				'control'   => 50,
-				'treatment' => 50,
-			),
-			$definition['variants']
-		);
-
-		$listed = array_column( extrachill_list_experiments()['items'], 'state', 'key' );
-		$this->assertSame( 'inactive', $listed[ self::EXPERIMENT ] );
-		$this->assertSame( 'ROOT', $this->render_root( 'ROOT' ) );
-		$this->assertSame( '', extrachill_network_dropdown_experiment_pending() );
-	}
-
-	public function test_main_site_wraps_the_root_and_prepares_a_blog_dropdown(): void {
-		$this->activate_experiment();
-		$root      = '<a href="https://extrachill.com">Extra Chill</a>';
-		$html      = $this->render_root( $root );
-		$treatment = extrachill_network_dropdown_experiment_pending();
-
-		$this->assertStringStartsWith( '<span class="ec-network-dropdown-experiment" data-ec-experiment-key', $html );
-		$this->assertStringEndsWith( '>' . $root . '</span>', $html );
-		$this->assertStringNotContainsString( 'ec-network-dropdown-experiment-control', $html );
-		$this->assertStringNotContainsString( 'hidden', $html, 'The measured wrapper is visible for both arms.' );
-		$this->assertStringNotContainsString( 'inert', $html );
-		$this->assertStringContainsString( 'data-ec-experiment-key="' . self::EXPERIMENT . '"', $html );
-		$this->assertStringContainsString( 'data-ec-experiment-variant="control"', $html );
-
-		$this->assertStringStartsWith( '<span class="ec-network-dropdown-experiment-treatment" hidden inert aria-hidden="true"> › ', $treatment );
-		$this->assertStringNotContainsString( 'data-ec-experiment', $treatment );
-		$this->assertStringContainsString( 'data-ec-track="network-dropdown-open"', $treatment );
-		$this->assertStringContainsString( 'data-ec-track="network-dropdown-link"', $treatment );
-		$this->assertStringContainsString( '>Community</a>', $treatment );
-		$this->assertMatchesRegularExpression( '/<button[^>]*>\s*Blog/', $treatment );
-		$this->assertSame( 'Blog', extrachill_network_dropdown_current_label() );
-
-		$this->assertSame( $treatment, $this->render_after_root() );
-		$this->assertSame( '', $this->render_after_root(), 'The treatment is emitted once.' );
-	}
-
-	public function test_subsite_swaps_its_crumb_instead_of_repeating_it(): void {
-		$this->activate_experiment();
+	public function test_inside_page_swaps_its_site_crumb_for_the_dropdown(): void {
 		switch_to_blog( (int) ec_get_blog_id( 'community' ) );
-		$root      = '<a href="https://extrachill.com">Extra Chill</a> › <a href="https://community.extrachill.com">Community</a>';
-		$html      = $this->render_root( $root );
-		$treatment = extrachill_network_dropdown_experiment_pending();
+		$prefix = '<a href="https://extrachill.com">Extra Chill</a>';
 
-		$this->assertSame( 'Community', extrachill_network_dropdown_current_label() );
-		$this->assertStringStartsWith( '<span class="ec-network-dropdown-experiment" ', $html );
-		$this->assertStringContainsString( '><a href="https://extrachill.com">Extra Chill</a></span>', $html );
-		$this->assertStringEndsWith( '<span class="ec-network-dropdown-experiment-control"> › <a href="https://community.extrachill.com">Community</a></span>', $html );
-		$this->assertSame( wp_strip_all_tags( $root ), wp_strip_all_tags( $html ) );
-		$this->assertMatchesRegularExpression( '/<button[^>]*>\s*Community/', $treatment );
-		$this->assertStringNotContainsString( '>Community</a>', $treatment );
-		$text = wp_strip_all_tags( '<a>Extra Chill</a>' . preg_replace( '/<ul.*<\/ul>/s', '', $treatment ) );
-		$this->assertSame( 'Extra Chill › Community', preg_replace( '/\s+/', ' ', $text ) );
+		$this->assertSame( $prefix, $this->render_root( $prefix . ' › <a href="' . esc_url( home_url() ) . '">Community</a>' ) );
+		$html = $this->render_after_root();
 
-		$other = $this->render_root( '<a href="https://extrachill.com">Extra Chill</a> › <a href="https://elsewhere.example.com">Elsewhere</a>' );
-		$this->assertStringContainsString( 'ec-network-dropdown-experiment', $other );
-		$this->assertStringNotContainsString( 'ec-network-dropdown-experiment-control', $other );
+		$this->assertStringStartsWith( ' › <span', $html );
+		$this->assertMatchesRegularExpression( '/<button[^>]*data-ec-track="network-dropdown-open"[^>]*>\s*Community/', $html );
+		preg_match_all( '/<a\b[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/', $html, $links );
+		$this->assertSame( 'Community', $links[2][0], 'The site home stays reachable, listed first.' );
+		$this->assertSame( esc_url( home_url() ), $links[1][0] );
+		$this->assertSame( 1, count( array_keys( $links[2], 'Community', true ) ) );
+		$this->assertContains( 'Blog', $links[2] );
+		$this->assertSame( '', $this->render_after_root(), 'The dropdown is printed once.' );
+	}
+
+	public function test_blog_crumb_becomes_the_dropdown_on_the_main_site(): void {
+		add_filter( 'extrachill_network_dropdown_sites', static fn( $sites ) => array_merge( array( array( 'label' => 'Blog', 'url' => home_url( '/blog' ) ) ), array_slice( $sites, 1 ) ) );
+		$prefix = '<a href="' . esc_url( home_url() ) . '">Extra Chill</a>';
+
+		$this->assertSame( $prefix, $this->render_root( $prefix . ' › <a href="' . esc_url( home_url( '/blog' ) ) . '">Blog</a>' ) );
+		preg_match_all( '/<a\b[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/', $this->render_after_root(), $links );
+		$this->assertSame( 'Blog', $links[2][0] );
+		$this->assertSame( esc_url( home_url( '/blog' ) ), $links[1][0] );
+		$this->assertSame( 1, count( array_keys( $links[2], 'Blog', true ) ) );
+	}
+
+	public function test_roots_without_a_site_crumb_are_unchanged(): void {
+		$root = '<a href="' . esc_url( home_url() ) . '">Extra Chill</a>';
+		$this->assertSame( $root, $this->render_root( $root ) );
+		$this->assertSame( '', $this->render_after_root() );
 	}
 
 	public function test_split_root_finds_only_the_current_site_crumb(): void {
@@ -163,32 +125,9 @@ class NetworkDropdownTest extends WP_UnitTestCase {
 		$entity = ' &rsaquo; <a href="https://community.extrachill.com/">Community</a>';
 		$lone   = '<a href="https://community.extrachill.com">Community</a>';
 
-		$this->assertSame( array( $prefix, $crumb ), extrachill_network_dropdown_split_root( $prefix . $crumb ) );
-		$this->assertSame( array( $prefix, $entity ), extrachill_network_dropdown_split_root( $prefix . $entity ) );
-		$this->assertSame( array( $lone, '' ), extrachill_network_dropdown_split_root( $lone ) );
-	}
-
-	public function test_existing_dropdown_and_admin_requests_are_excluded(): void {
-		$this->activate_experiment();
-		$this->assertNotSame( 'ROOT', $this->render_root( 'ROOT' ) );
-
-		$existing = static fn() => '<span class="network-dropdown-target">Community</span>';
-		add_filter( 'extrachill_breadcrumbs_override_trail', $existing );
-		$this->assertSame( 'ROOT', $this->render_root( 'ROOT' ) );
-		$this->assertSame( '', extrachill_network_dropdown_experiment_pending() );
-		remove_filter( 'extrachill_breadcrumbs_override_trail', $existing );
-
-		set_current_screen( 'dashboard' );
-		$this->assertSame( 'ROOT', $this->render_root( 'ROOT' ) );
-		$GLOBALS['current_screen'] = null;
-
-		$context = array(
-			'blog_id'           => 1,
-			'existing_dropdown' => '0',
-		);
-		$this->assertTrue( extrachill_network_dropdown_experiment_eligible( $context, 'breadcrumb-network-dropdown' ) );
-		$context['existing_dropdown'] = '1';
-		$this->assertFalse( extrachill_network_dropdown_experiment_eligible( $context, 'breadcrumb-network-dropdown' ) );
+		$this->assertSame( array( $prefix, $crumb, 'https://community.extrachill.com' ), extrachill_network_dropdown_split_root( $prefix . $crumb ) );
+		$this->assertSame( array( $prefix, $entity, 'https://community.extrachill.com' ), extrachill_network_dropdown_split_root( $prefix . $entity ) );
+		$this->assertSame( array( $lone, '', '' ), extrachill_network_dropdown_split_root( $lone ) );
 	}
 
 	/**
@@ -207,19 +146,6 @@ class NetworkDropdownTest extends WP_UnitTestCase {
 		ob_start();
 		do_action( 'extrachill_breadcrumbs_after_root' );
 		return (string) ob_get_clean();
-	}
-
-	/**
-	 * Default the code-owned definition to active.
-	 */
-	private function activate_experiment(): void {
-		add_filter(
-			'extrachill_experiment_definitions',
-			static function ( $definitions ) {
-				$definitions[ self::EXPERIMENT ]['default_state'] = 'active';
-				return $definitions;
-			}
-		);
 	}
 
 	/**

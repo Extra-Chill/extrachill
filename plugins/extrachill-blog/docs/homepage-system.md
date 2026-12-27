@@ -136,12 +136,11 @@ The plugin overrides archive templates using WordPress's native `template_includ
 
 Breadcrumbs display navigation hierarchy:
 - **Homepage**: Root breadcrumb
-- **Category Page**: Home > Category Name
-- **Single Post**: Home > Category > Post Title
-- **Date Archive**: Home > Year > Month > Day
-- **Author Archive**: Home > By Author > Author Name
+- **Articles**: `Extra Chill › Blog ▾ › Category › Tag › Post Title`
+- **Article archives** (category, tag, author, artist, festival, location): `Extra Chill › Blog ▾ › …`
+- **Standalone pages** (About, Contact): `Extra Chill › Page Title`, with no Blog crumb
 
-Breadcrumbs integrate with multisite network dropdown (when extrachill-search plugin active).
+"Blog" is the network dropdown, rendered by the extrachill-network plugin.
 
 ## Archive Filter Bar
 
