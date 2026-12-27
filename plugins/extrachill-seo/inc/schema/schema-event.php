@@ -534,15 +534,20 @@ function ec_seo_build_event_schema( \WP_Post $post, array $attrs ): ?array {
 	}
 
 	// location: Place + PostalAddress.
-	$venue_name = isset( $attrs['venue'] ) ? (string) $attrs['venue'] : '';
-	if ( ! $venue_name && $venue_term instanceof \WP_Term ) {
-		$venue_name = $venue_term->name;
-	}
-	if ( '' !== $venue_name ) {
+	$venue_name = $venue_term instanceof \WP_Term ? $venue_term->name : (string) ( $attrs['venue'] ?? '' );
+	$room       = trim( (string) get_post_meta( $post->ID, '_event_room', true ) );
+	if ( '' !== $venue_name || '' !== $room ) {
 		$place = array(
 			'@type' => 'Place',
-			'name'  => $venue_name,
+			'name'  => '' !== $room ? $room : $venue_name,
 		);
+
+		if ( '' !== $room && '' !== $venue_name ) {
+			$place['containedInPlace'] = array(
+				'@type' => 'Place',
+				'name'  => $venue_name,
+			);
+		}
 
 		// Prefer venue term meta for structured address; block attr `address`
 		// is the street fallback when no venue term exists.

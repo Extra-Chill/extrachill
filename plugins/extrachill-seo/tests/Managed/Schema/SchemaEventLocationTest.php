@@ -1,6 +1,6 @@
 <?php
 /**
- * Event location entity: address, URL and coordinates from the venue term.
+ * Event location entity: venue name, room, address, URL and coordinates.
  *
  * @package ExtraChill\SEO\Tests
  */
@@ -17,17 +17,61 @@ require_once dirname( __DIR__, 2 ) . '/Support/SchemaTestCase.php';
 
 final class SchemaEventLocationTest extends SchemaTestCase {
 
-	private function build_with_venue( array $meta ): array {
+	private function build_with_venue( array $meta, string $room = '' ): array {
 		$post = $this->event(
 			array(
 				'startDate' => '2026-10-21',
-				'venue'     => 'Lo-Fi Brewing',
+				'venue'     => 'Old Venue Name',
 			)
 		);
 		$this->assign( $post, 'venue', array( 'Lo-Fi Brewing' => $meta + array( '_venue_city' => 'Charleston' ) ) );
+		if ( '' !== $room ) {
+			update_post_meta( $post->ID, '_event_room', $room );
+		}
 		$schema = $this->build( $post );
 		$this->assertSame( 'Charleston', $schema['location']['address']['addressLocality'] );
 		return $schema;
+	}
+
+	public function test_location_prefers_venue_term_to_block_name_when_room_is_not_set(): void {
+		$location = $this->build_with_venue( array() )['location'];
+
+		$this->assertSame( 'Lo-Fi Brewing', $location['name'] );
+		$this->assertArrayNotHasKey( 'containedInPlace', $location );
+	}
+
+	public function test_location_places_room_inside_assigned_venue(): void {
+		$location = $this->build_with_venue( array(), 'Listening Room' )['location'];
+
+		$this->assertSame( 'Place', $location['@type'] );
+		$this->assertSame( 'Listening Room', $location['name'] );
+		$this->assertSame(
+			array(
+				'@type' => 'Place',
+				'name'  => 'Lo-Fi Brewing',
+			),
+			$location['containedInPlace']
+		);
+	}
+
+	public function test_room_uses_block_venue_when_no_term_is_assigned(): void {
+		$post = $this->event( array( 'startDate' => '2026-10-21', 'venue' => 'Some Hall' ) );
+		update_post_meta( $post->ID, '_event_room', 'Upstairs' );
+
+		$location = $this->build( $post )['location'];
+
+		$this->assertSame( 'Upstairs', $location['name'] );
+		$this->assertSame( 'Some Hall', $location['containedInPlace']['name'] );
+	}
+
+	public function test_room_without_a_venue_has_no_containing_place(): void {
+		$post = $this->event();
+		update_post_meta( $post->ID, '_event_room', 'Upstairs' );
+
+		$location = $this->build( $post )['location'];
+
+		$this->assertSame( 'Upstairs', $location['name'] );
+		$this->assertArrayNotHasKey( 'containedInPlace', $location );
 	}
 
 	public function test_location_carries_venue_url_and_geo(): void {
