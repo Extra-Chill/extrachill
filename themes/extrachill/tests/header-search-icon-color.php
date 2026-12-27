@@ -51,6 +51,9 @@ require_search_icon_declaration( $css, '.search-icon.menu-open svg', 'transform'
  */
 require_search_icon_declaration( $css, '.ec-icon', 'fill', 'currentColor' );
 require_search_icon_declaration( $css, '.header-search-panel .search-wrap button svg', 'fill', 'currentColor' );
+
+// A delayed visibility would leave the field hidden when it is focused, and browsers ignore that focus.
+require_search_icon_declaration( $css, '.header-search-panel.is-visible', 'transition', 'opacity 0.3s ease' );
 require_search_icon_declaration( $css, '.error-404 .search-wrap button svg', 'fill', 'currentColor' );
 require_search_icon_declaration( $css, 'button.button-primary', 'color', 'var(--button-primary-text-color)' );
 
