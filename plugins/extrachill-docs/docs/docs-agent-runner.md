@@ -188,7 +188,7 @@ Any contradicted claim holds the PR, and so does an unconfirmed claim in added t
 - **When it fails:** a missing result means wait. An error, a timeout, or output with the wrong shape is a hold with the reason. It never merges unchecked.
 - **What Python verifies without the model:** the diff is complete, every changed article has claims, every changed line with text is accounted for, and every cited line exists. Files in a plugin's `docs/` directory are not accepted as evidence.
 - **Safety:** code runs from `main` only, and the PR reaches the checker as a JSON file. The agent can only list, search and read files inside the checkout. Its job holds the model key and no GitHub token beyond the read-only one used for checkout, which is not kept. A separate job records the result and merges.
-- **Settings:** the model, turn limit and time limits are at the top of the script. Keep `MODEL` at least as strong as every writer's `model` in `platform-map.yml`. Shop and events use the stronger writer because their access and ticket rules span several plugins.
+- **Settings:** the model, turn limit and time limits are at the top of the script. Keep `MODEL` stronger than the writer's `model` in `platform-map.yml`.
 
 What to do with a hold:
 

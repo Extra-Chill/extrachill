@@ -82,7 +82,7 @@ class DocsAgentConfigTest(unittest.TestCase):
         section = rules.split("## Change only what is wrong")[1].split("\n## ")[0]
         self.assertIn("Read related files together", section)
         self.assertIn("in the same turn, not one per turn", section)
-        self.assertIn("make all your edits to that article together", rules)
+        self.assertIn("make every edit you already know in one call", rules)
         self.assertNotIn("Following an artist", rules)
 
     def test_writing_rules_state_what_happens_not_what_the_form_says(self):
