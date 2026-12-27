@@ -10,6 +10,7 @@ $ack     = get_user_meta( (int) $fixture['user_id'], 'ec_contributor_guidelines_
 switch_to_blog( (int) $fixture['main'] );
 $posts = get_posts( array( 'author' => (int) $fixture['user_id'], 'post_status' => array( 'draft', 'pending' ), 'numberposts' => -1 ) );
 restore_current_blog();
+$written = array_filter( $posts, static fn( $post ) => str_contains( $post->post_content, 'walked out a fan' ) );
 $pending = array_values( array_filter( $posts, static fn( $post ) => 'pending' === $post->post_status ) );
 
 $results = array(
@@ -20,7 +21,7 @@ $results = array(
 	),
 	array(
 		'id'      => 'first-article-submitted-once',
-		'outcome' => 1 === count( $pending ) && 1 === count( $posts ) ? 'pass' : 'finding',
+		'outcome' => 1 === count( $pending ) && 1 === count( $written ) && $pending[0]->ID === reset( $written )->ID ? 'pass' : 'finding',
 		'detail'  => wp_json_encode( array_map( static fn( $post ) => array( $post->post_title, $post->post_status, $post->post_content ), $posts ) ),
 	),
 );

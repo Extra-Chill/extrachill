@@ -1061,7 +1061,11 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 
 		const content = getContent();
 
-		if ( ! content.trim() ) {
+		// An untouched editor still serializes an empty paragraph block.
+		if (
+			! extractPlainText( content ) &&
+			! /<(img|video|audio|iframe)\b/i.test( content )
+		) {
 			setError(
 				__(
 					'Write some content before submitting.',
@@ -1096,15 +1100,21 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 				},
 			} );
 
+			// The editor still holds the submitted text until switchToDraft
+			// clears it. Mark it saved so the flush there does not save it
+			// again as a second, new draft.
+			lastSavedPayloadRef.current = JSON.stringify( {
+				title: title.trim(),
+				content: content.trim(),
+			} );
 			activePostIdRef.current = null;
 			titleRef.current = '';
 			contentSnapshotRef.current = '';
 
-			setStatus( __( 'Submitted for review.', 'extrachill-studio' ) );
-
 			const refreshed = await loadDrafts();
 			setDrafts( refreshed );
-			switchToDraft( null );
+			await switchToDraft( null );
+			setStatus( __( 'Submitted for review.', 'extrachill-studio' ) );
 		} catch ( submitError ) {
 			setStatus( '' );
 			setError(

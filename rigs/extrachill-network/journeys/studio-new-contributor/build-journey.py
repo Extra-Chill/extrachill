@@ -5,7 +5,9 @@ from pathlib import Path
 S = 'http://studio.extrachill.com/'
 TAB = '.ec-tabs__tab:has-text("%s")'
 MOUNTED = '[data-ec-studio-root][data-ec-studio-mounted="true"]'
-BODY = '.ec-studio-compose-editor [contenteditable="true"]:not(h1)'
+# The editor canvas is an iframe.
+CANVAS = 'iframe[name="editor-canvas"] >> internal:control=enter-frame >> '
+BODY = CANVAS + '.block-editor-default-block-appender__content, [data-type="core/paragraph"]'
 
 
 def nav(url=S): return {'kind': 'navigate', 'url': url, 'waitFor': 'networkidle'}
@@ -30,15 +32,13 @@ def step(name, steps, user=731, viewport='1280x900'):
             'metadata': {'kind': 'journey-browser-step', 'step': name}, 'args': args}
 
 
-OPEN_BODY = {'kind': 'evaluate', 'expression': "(()=>{const a=document.querySelector('.ec-studio-compose-editor .block-editor-default-block-appender__content, .ec-studio-compose-editor .block-editor-button-block-appender');a?.focus();a?.click();return !!a})()"}
 first = [nav(), wait(MOUNTED), pause(1000), shot('d01-first-open'), text(),
          click('button:has-text("I agree")'), wait(TAB % 'Blog'), pause(5000), shot('d02-blog-empty'), text(),
+         # Submit straight after typing, before autosave has made a draft.
+         click(BODY + ' >> nth=0'),
+         {'kind': 'type', 'selector': CANVAS + '[data-type="core/paragraph"] >> nth=0', 'value': 'I walked in not knowing the opener and walked out a fan.'},
          {'kind': 'fill', 'selector': '#ec-studio-compose-title', 'value': 'My First Show at the Pour House'},
-         click('button:has-text("Submit for Review")'), pause(800), shot('d03-submit-without-body'), text(),
-         OPEN_BODY, pause(800), click(BODY + ' >> nth=0'),
-         {'kind': 'type', 'selector': BODY + ' >> nth=0', 'value': 'I walked in not knowing the opener and walked out a fan.'},
-         pause(6000), shot('d04-written'), text(),
-         click('button:has-text("Submit for Review")'), pause(6000), shot('d05-submitted'), text(),
+         shot('d04-written'), click('button:has-text("Submit for Review")'), pause(8000), shot('d05-submitted'), text(),
          nav(), wait(TAB % 'Blog'), pause(5000), shot('d06-came-back-looking-for-it'), text()]
 tabs = [nav(), wait(MOUNTED)]
 tabs += [{'kind': 'evaluate', 'expression': "(()=>{[...document.querySelectorAll('button')].find(b=>/I agree/.test(b.textContent))?.click();return true})()"}, wait(TAB % 'Transcribe')]
@@ -48,6 +48,9 @@ for i, t in enumerate(['Growth', 'Retention', 'Conversion'], 10):
     tabs += [click(TAB % t), pause(4000), shot(f'd{i}-network-{t.lower()}'), text()]
 tabs += [{'kind': 'select', 'selector': 'select:has(option[value="mine"])', 'value': 'mine'}, pause(4000),
          shot('d13-my-posts'), text()]
+blank = [nav(), wait(TAB % 'Blog'), pause(4000),
+         {'kind': 'fill', 'selector': '#ec-studio-compose-title', 'value': 'A Title and Nothing Else'},
+         click('button:has-text("Submit for Review")'), pause(5000), shot('d03-submit-without-body'), text()]
 review = [nav(S + '?tab=review'), wait(MOUNTED), pause(4000), shot('d14-review'), text(),
           nav(S + '?tab=socials'), wait(MOUNTED), pause(4000), shot('d15-socials-link'), text()]
 phone = [nav(), wait(MOUNTED), pause(4000), shot('m01-open'), text(),
@@ -61,6 +64,7 @@ journey = {
     'grade': {'codeFile': 'grade.php', 'timeoutMs': 120000},
     'steps': [step('signed-out', [nav(), pause(1500), shot('d00-signed-out'), text()], None),
               step('first-article', first), step('tabs-and-stats', tabs), step('review-and-socials', review),
+              step('blank-article', blank),
               step('phone', phone, viewport='390x844')],
 }
 Path(__file__).with_name('journey.json').write_text(json.dumps(journey, indent=2) + '\n')
