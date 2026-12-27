@@ -25,6 +25,8 @@ class OwnerScopedRoutesTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '/events/booking-workspace-access', $paths );
 		$this->assertStringNotContainsString( '/ai-adventure', $paths );
 		$this->assertStringNotContainsString( '/studio/compose/', $paths );
+		$this->assertStringNotContainsString( '/studio/my-articles', $paths );
+		$this->assertStringNotContainsString( '/blog/studio-my-articles', $paths );
 		$this->assertStringNotContainsString( '/transcribe/', $paths );
 	}
 }

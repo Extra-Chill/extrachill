@@ -32,14 +32,19 @@ def step(name, steps, user=731, viewport='1280x900'):
             'metadata': {'kind': 'journey-browser-step', 'step': name}, 'args': args}
 
 
+ARTICLES = '.ec-studio-my-articles'
+SUBMITTED = ARTICLES + ' tr:has-text("My First Show at the Pour House"):has(td:text-is("In review"))'
+PUBLISHED = ARTICLES + ' tr:has(a:text-is("Dog Days Turned the Royal American Into a Sweatbox")):has(td:text-is("Published")):has(td:text-is("37"))'
+
 first = [nav(), wait(MOUNTED), pause(1000), shot('d01-first-open'), text(),
          click('button:has-text("I agree")'), wait(TAB % 'Blog'), pause(5000), shot('d02-blog-empty'), text(),
          # Submit straight after typing, before autosave has made a draft.
          click(BODY + ' >> nth=0'),
          {'kind': 'type', 'selector': CANVAS + '[data-type="core/paragraph"] >> nth=0', 'value': 'I walked in not knowing the opener and walked out a fan.'},
          {'kind': 'fill', 'selector': '#ec-studio-compose-title', 'value': 'My First Show at the Pour House'},
-         shot('d04-written'), click('button:has-text("Submit for Review")'), pause(8000), shot('d05-submitted'), text(),
-         nav(), wait(TAB % 'Blog'), pause(5000), shot('d06-came-back-looking-for-it'), text()]
+         shot('d04-written'), click('button:has-text("Submit for Review")'),
+         wait('text=Submitted for review. You can find it in My Articles.'), shot('d05-submitted'), text(),
+         click(TAB % 'My Articles'), wait(SUBMITTED), wait(PUBLISHED), shot('d06-my-articles'), text()]
 tabs = [nav(), wait(MOUNTED)]
 tabs += [{'kind': 'evaluate', 'expression': "(()=>{[...document.querySelectorAll('button')].find(b=>/I agree/.test(b.textContent))?.click();return true})()"}, wait(TAB % 'Transcribe')]
 for i, t in enumerate(['Transcribe', 'QR Codes', 'Network'], 7):
@@ -53,12 +58,12 @@ blank = [nav(), wait(TAB % 'Blog'), pause(4000),
          click('button:has-text("Submit for Review")'), pause(5000), shot('d03-submit-without-body'), text()]
 review = [nav(S + '?tab=review'), wait(MOUNTED), pause(4000), shot('d14-review'), text(),
           nav(S + '?tab=socials'), wait(MOUNTED), pause(4000), shot('d15-socials-link'), text()]
-phone = [nav(), wait(MOUNTED), pause(4000), shot('m01-open'), text(),
-         {'kind': 'evaluate', 'expression': "JSON.stringify({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,height:document.documentElement.scrollHeight,tabs:[...document.querySelectorAll('[class*=ec-tabs],[class*=accordion]')].map(e=>e.className).slice(0,12)})"}]
+phone = [nav(S + '?tab=my-articles'), wait(SUBMITTED), wait(PUBLISHED), shot('m01-my-articles'), text(),
+         {'kind': 'evaluate', 'assert': True, 'expression': "document.documentElement.scrollWidth <= document.documentElement.clientWidth"}]
 journey = {
     'schema': 'extrachill-network/journey/v1', 'id': 'studio-new-contributor',
     'title': 'A first-day contributor who has never used WordPress works in Studio',
-    'description': 'Signed out, then as a new team member with no extra grants: agree to the guidelines, write and submit a first article, return to find it, open every tab, look for stats on their own article, and open Studio on a phone.',
+    'description': 'Signed out, then as a new team member with no extra grants: agree to the guidelines, write and submit a first article, find it in My Articles alongside the view count for a published article, explore the other tabs, and open My Articles on a phone.',
     'sites': ['studio.extrachill.com', 'extrachill.com'], 'runtimeEnv': {'WP_AGENT_RUNTIME': '1'},
     'seed': {'codeFile': 'seed.php', 'timeoutMs': 180000},
     'grade': {'codeFile': 'grade.php', 'timeoutMs': 120000},

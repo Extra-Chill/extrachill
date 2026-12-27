@@ -28,6 +28,7 @@ define( 'EXTRACHILL_BLOG_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'contract.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/studio-review-rest.php';
+require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/studio-my-articles-rest.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/nav.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/co-authors.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/admin-customizations.php';

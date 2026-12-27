@@ -7,6 +7,13 @@ import { getFocusClaimId, getInitialStudioTab, getStudioTabs } from './tabs';
 const ids = ( tabs ) => tabs.map( ( tab ) => tab.id );
 
 describe( 'Studio tabs', () => {
+	it( 'shows My Articles right after Blog without any extra permissions and honors its deep link', () => {
+		const tabs = getStudioTabs( { canBrandSocials: false } );
+		expect( ids( tabs ).slice( 0, 2 ) ).toEqual( [ 'compose', 'my-articles' ] );
+		expect( tabs[ 1 ].label ).toBe( 'My Articles' );
+		expect( getInitialStudioTab( tabs, '?tab=my-articles' ) ).toBe( 'my-articles' );
+	} );
+
 	it( 'shows Review when either review permission is granted', () => {
 		expect( ids( getStudioTabs() ) ).not.toContain( 'review' );
 		expect( ids( getStudioTabs( { canReviewSubmissions: true } ) ) ).toContain( 'review' );

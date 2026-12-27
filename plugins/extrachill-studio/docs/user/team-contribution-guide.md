@@ -38,7 +38,7 @@ Allow popups for Studio if the preview tab does not open.
 
 Submission changes the post from a draft to a pending post on the main Extra Chill site. The editor clears, and the post disappears from your Studio draft picker because that picker only shows active drafts.
 
-Studio does not currently provide a submitted-post list, withdrawal button, or revision conversation. Contact an editor if you need to change something after submission.
+Open [**My Articles**](https://studio.extrachill.com/?tab=my-articles) to find the piece marked **In review**. This list also shows your drafts, scheduled posts with their dates, and published posts with their all-time views and live links. The list is read-only. To resume a recent draft, use the draft picker in **Blog**. Contact an editor if you need to change something after submission.
 
 ## What Editors Do Next
 
