@@ -224,4 +224,23 @@ final class LocationTermCreationTest extends WP_UnitTestCase {
 			'hide_empty' => false,
 		) ) );
 	}
+
+	/**
+	 * A venue region ("Attica") has no matching tier when the city sits directly
+	 * under its country, so the read-only audit reported these as ambiguous.
+	 */
+	public function test_region_does_not_reject_a_city_directly_under_its_country(): void {
+		$greek = extrachill_events_resolve_location_term_for_venue_city( 'Athens', 'Attica', '', 'Greece', true );
+		$this->assertInstanceOf( \WP_Term::class, $greek );
+		$american = extrachill_events_resolve_location_term_for_venue_city( 'Athens', 'GA', '', 'US', true );
+		$this->assertInstanceOf( \WP_Term::class, $american );
+		$this->assertNotSame( (int) $greek->term_id, (int) $american->term_id );
+
+		foreach ( array( 'Attica', 'Greece', '' ) as $state ) {
+			$again = extrachill_events_resolve_location_term_for_venue_city( 'Athens', $state, '', 'GR' );
+			$this->assertInstanceOf( \WP_Term::class, $again, "Region '{$state}' must resolve without creating a term." );
+			$this->assertSame( (int) $greek->term_id, (int) $again->term_id );
+		}
+		$this->assertSame( (int) $american->term_id, (int) extrachill_events_resolve_location_term_for_venue_city( 'Athens', 'GA', '', 'US' )->term_id );
+	}
 }
