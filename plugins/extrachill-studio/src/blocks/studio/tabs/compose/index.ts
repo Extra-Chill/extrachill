@@ -1061,7 +1061,11 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 
 		const content = getContent();
 
-		if ( ! content.trim() ) {
+		// An untouched editor still serializes an empty paragraph block.
+		if (
+			! extractPlainText( content ) &&
+			! /<(img|video|audio|iframe)\b/i.test( content )
+		) {
 			setError(
 				__(
 					'Write some content before submitting.',
@@ -1082,8 +1086,11 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 		setStatus( __( 'Submitting for review…', 'extrachill-studio' ) );
 
 		try {
-			const path = activePostId
-				? `/wp/v2/posts/${ activePostId }`
+			// A first autosave may still be creating the draft; submit that one.
+			await inFlightPromiseRef.current;
+			const postId = activePostIdRef.current;
+			const path = postId
+				? `/wp/v2/posts/${ postId }`
 				: '/wp/v2/posts';
 
 			await composeApiFetch< WpPost >( {
@@ -1096,15 +1103,18 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 				},
 			} );
 
-			activePostIdRef.current = null;
-			titleRef.current = '';
-			contentSnapshotRef.current = '';
-
-			setStatus( __( 'Submitted for review.', 'extrachill-studio' ) );
+			// The editor still holds the submitted text until switchToDraft
+			// clears it. Mark it saved so the flush there does not save it
+			// again as a second, new draft.
+			lastSavedPayloadRef.current = JSON.stringify( {
+				title: title.trim(),
+				content: content.trim(),
+			} );
 
 			const refreshed = await loadDrafts();
 			setDrafts( refreshed );
-			switchToDraft( null );
+			await switchToDraft( null );
+			setStatus( __( 'Submitted for review.', 'extrachill-studio' ) );
 		} catch ( submitError ) {
 			setStatus( '' );
 			setError(
