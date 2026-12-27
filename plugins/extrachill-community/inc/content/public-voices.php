@@ -67,48 +67,26 @@ function extrachill_community_get_managed_artist_voices( $user_id ) {
 }
 
 /**
- * Fetch the Events-owned self-scoped venue projection.
+ * Read the venues a user represents from the Events contract, in-process.
  *
- * No body or user override is sent. The Events ability binds authority to the
- * authenticated execution identity and restores its own multisite context.
+ * The caller must have authenticated the user. A failed or malformed read is an
+ * error, so it is never mistaken for a revoked venue.
  *
- * @return bool Whether to force an HTTP loopback request.
+ * @param int $user_id Authenticated network user ID.
+ * @return array<string,array<string,mixed>>|WP_Error Voices keyed by canonical reference.
  */
-function extrachill_community_venue_voices_use_http_loopback( bool $use_http, string $site_key, string $method, string $path, array $args ): bool {
-	unset( $args );
-
-	if ( $use_http || 'events' !== $site_key || 'GET' !== $method || '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run' !== $path ) {
-		return $use_http;
-	}
-
-	$events_blog_id = (int) ec_get_blog_id( 'events' );
-	return 0 >= $events_blog_id || ! function_exists( 'get_current_blog_id' ) || (int) get_current_blog_id() !== $events_blog_id;
-}
-add_filter( 'ec_cross_site_use_http_loopback', 'extrachill_community_venue_voices_use_http_loopback', 10, 5 );
-
-function extrachill_community_get_managed_venue_voices() {
-	$response = ec_cross_site_rest_request(
-		'events',
-		'GET',
-		'/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run'
-	);
-
-	if ( is_wp_error( $response ) || ! isset( $response['voices'] ) || ! is_array( $response['voices'] ) ) {
-		return is_wp_error( $response )
-			? $response
-			: new WP_Error( 'managed_venue_voices_invalid', __( 'Managed venues returned an invalid response.', 'extra-chill-community' ) );
+function extrachill_community_get_managed_venue_voices( int $user_id ) {
+	$managed = extrachill_events_managed_venue_voices( $user_id );
+	if ( is_wp_error( $managed ) ) {
+		return $managed;
 	}
 
 	$voices = array();
-	foreach ( $response['voices'] as $voice ) {
-		if ( ! is_array( $voice ) ) {
-			return new WP_Error( 'managed_venue_voices_invalid', __( 'Managed venues returned an invalid voice.', 'extra-chill-community' ) );
-		}
-
-		$term_id   = absint( $voice['term_id'] ?? 0 );
-		$reference = sanitize_text_field( (string) ( $voice['reference'] ?? '' ) );
-		$name      = sanitize_text_field( (string) ( $voice['name'] ?? '' ) );
-		$url       = esc_url_raw( (string) ( $voice['url'] ?? '' ) );
+	foreach ( $managed as $voice ) {
+		$term_id   = absint( $voice['term_id'] );
+		$reference = sanitize_text_field( $voice['reference'] );
+		$name      = sanitize_text_field( $voice['name'] );
+		$url       = esc_url_raw( $voice['url'] );
 		if ( ! $term_id || 'venue:' . $term_id !== $reference || '' === $name || '' === $url ) {
 			return new WP_Error( 'managed_venue_voices_invalid', __( 'Managed venues returned an invalid voice.', 'extra-chill-community' ) );
 		}
@@ -149,7 +127,7 @@ function extrachill_community_authorize_public_voice( $reference, $user_id ) {
 		if ( (int) get_current_user_id() !== $user_id ) {
 			return new WP_Error( 'public_voice_author_mismatch', __( 'A venue voice can only be changed by its accountable author.', 'extra-chill-community' ) );
 		}
-		$voices = extrachill_community_get_managed_venue_voices();
+		$voices = extrachill_community_get_managed_venue_voices( $user_id );
 		if ( is_wp_error( $voices ) ) {
 			return $voices;
 		}
@@ -468,7 +446,7 @@ function extrachill_community_render_public_voice_selector( $type ) {
 	}
 
 	$artists             = extrachill_community_get_managed_artist_voices( $user_id );
-	$venues              = extrachill_community_get_managed_venue_voices();
+	$venues              = extrachill_community_get_managed_venue_voices( $user_id );
 	$preserve_unverified = $post_id && 0 === strpos( $current, 'venue:' ) && is_wp_error( $venues );
 	$current_identity    = $preserve_unverified ? extrachill_community_resolve_public_voice( $current ) : null;
 	?>

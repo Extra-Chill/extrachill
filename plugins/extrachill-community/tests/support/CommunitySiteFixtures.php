@@ -17,9 +17,14 @@ trait CommunitySiteFixtures {
 	 */
 	private static $fixture_sites = array();
 
-	/** Every created site by its canonical key; override to add more. */
+	/**
+	 * Every created site by its canonical key; override to add more.
+	 *
+	 * Topic and reply forms read a member's venues from Events, and SQLite
+	 * abandons the test's transaction when a query names a missing table.
+	 */
 	protected static function fixture_site_keys(): array {
-		return array( 'main', 'community' );
+		return array( 'main', 'community', 'events' );
 	}
 
 	/** Create the canonical sites the class needs, once. */

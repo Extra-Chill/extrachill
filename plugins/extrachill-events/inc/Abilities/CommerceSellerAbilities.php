@@ -10,9 +10,6 @@
 
 namespace ExtraChillEvents\Abilities;
 
-use ExtraChillEvents\Core\PromoterAuthorityRepository;
-use ExtraChillEvents\Core\VenueMembershipRepository;
-
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -21,23 +18,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class CommerceSellerAbilities {
 
 	/**
-	 * Promoter authority reader, or null when promoter schema is unavailable.
-	 *
-	 * @var PromoterAuthorityRepository|null
-	 */
-	private $promoters;
-
-	/**
 	 * Construct the ability registrar.
 	 *
-	 * @param PromoterAuthorityRepository|null $promoters Optional promoter reader.
-	 * @param bool                             $register  Hook registration (false in tests).
+	 * @param bool $register Hook registration (false to only resolve sellers).
 	 */
-	public function __construct( ?PromoterAuthorityRepository $promoters = null, bool $register = true ) {
-		$this->promoters = $promoters;
-		if ( ! $this->promoters ) {
-			$this->promoters = new PromoterAuthorityRepository();
-		}
+	public function __construct( bool $register = true ) {
 		if ( $register ) {
 			add_action( 'wp_abilities_api_init', array( $this, 'register' ) );
 		}
@@ -199,7 +184,7 @@ class CommerceSellerAbilities {
 	}
 
 	/**
-	 * List the current user's finance-authorized sellers on the Events site.
+	 * List the current user's finance-authorized sellers.
 	 *
 	 * @return array|\WP_Error
 	 */
@@ -209,47 +194,11 @@ class CommerceSellerAbilities {
 			return $allowed;
 		}
 
-		$events_blog_id = absint( ec_get_blog_id( 'events' ) );
-		if ( $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id ) {
-			$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/list-commerce-sellers/run', array( 'target_runtime' => true ) );
-			if ( is_string( $result ) ) {
-				return new \WP_Error( 'events_runtime_invalid_response', __( 'The Events site returned an invalid response.', 'extrachill-events' ), array( 'status' => 502 ) );
-			}
-			return $result;
+		$sellers = extrachill_events_managed_sellers( get_current_user_id() );
+		if ( is_wp_error( $sellers ) ) {
+			return $sellers;
 		}
-
-		$user_id   = get_current_user_id();
-		$venue_ids = ( new VenueMembershipRepository() )->list_active_venue_ids_for_user( $user_id );
-		if ( is_wp_error( $venue_ids ) ) {
-			return $venue_ids;
-		}
-		$memberships = $this->promoters ? $this->promoters->list_active_memberships_for_user( $user_id ) : array();
-		if ( is_wp_error( $memberships ) ) {
-			return $memberships;
-		}
-		$candidates = array(
-			'venue'    => $venue_ids,
-			'promoter' => array_column( $memberships, 'promoter_term_id' ),
-		);
-		$sellers    = array();
-		foreach ( $candidates as $type => $ids ) {
-			foreach ( array_unique( $ids ) as $id ) {
-				$seller = $this->resolve( $type, (int) $id, $user_id );
-				if ( is_wp_error( $seller ) ) {
-					if ( 'commerce_seller_not_found' === $seller->get_error_code() ) {
-						continue;
-					}
-					return $seller;
-				}
-				if ( $seller['can_manage_finances'] ) {
-					$sellers[] = $seller;
-				}
-			}
-		}
-		usort( $sellers, static function ( array $a, array $b ): int {
-			return array( strtolower( $a['name'] ), $a['type'], $a['id'] ) <=> array( strtolower( $b['name'] ), $b['type'], $b['id'] );
-		} );
-		return array( 'sellers' => $sellers );
+		return array( 'sellers' => extrachill_events_contract_run( fn(): array => array_map( array( $this, 'with_url' ), $sellers ) ) );
 	}
 
 	/**
@@ -309,38 +258,26 @@ class CommerceSellerAbilities {
 	 * @return array|\WP_Error
 	 */
 	private function resolve( string $type, int $id, int $user_id ) {
-		$not_found = new \WP_Error( 'commerce_seller_not_found', __( 'Seller not found.', 'extrachill-events' ), array( 'status' => 404 ) );
+		require_once dirname( __DIR__ ) . '/core/contract-managed-teams.php';
+		$seller = extrachill_events_read_seller( $type, $id, $user_id );
+		return is_wp_error( $seller ) ? $seller : $this->with_url( $seller );
+	}
 
-		$term = get_term( $id, $type );
-		if ( ! $term || is_wp_error( $term ) || $type !== $term->taxonomy ) {
-			return $not_found;
-		}
-
-		if ( 'venue' === $type ) {
-			$can = $user_id > 0 && user_can( $user_id, 'ec_manage_venue_finances', $id ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
-		} else {
-			if ( ! $this->promoters ) {
-				return $not_found;
-			}
-			$can = $this->promoters->is_active_organization_owner( $id, $user_id );
-			if ( is_wp_error( $can ) ) {
-				return $can;
-			}
-			if ( null === $can ) {
-				return $not_found;
-			}
-		}
-
-		$url = get_term_link( $term );
-
+	/**
+	 * Add the seller's public URL, which needs the Events rewrite rules.
+	 *
+	 * @param array $seller Seller row from the Events contract.
+	 */
+	private function with_url( array $seller ): array {
+		$url = get_term_link( $seller['id'], $seller['type'] );
 		return array(
-			'type'                => $type,
-			'id'                  => (int) $term->term_id,
-			'name'                => sanitize_text_field( (string) $term->name ),
-			'slug'                => (string) $term->slug,
+			'type'                => $seller['type'],
+			'id'                  => $seller['id'],
+			'name'                => $seller['name'],
+			'slug'                => $seller['slug'],
 			'url'                 => is_wp_error( $url ) ? '' : esc_url_raw( $url ),
-			'manage_url'          => esc_url_raw( self::settings_url( $type, (int) $term->term_id ) ),
-			'can_manage_finances' => (bool) $can,
+			'manage_url'          => $seller['manage_url'],
+			'can_manage_finances' => $seller['can_manage_finances'],
 		);
 	}
 }

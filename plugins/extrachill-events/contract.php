@@ -532,6 +532,27 @@ if ( ! function_exists( 'extrachill_events_concert_stats' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_events_contract_venue_url' ) ) {
+	/**
+	 * A venue's archive URL, built on the Events blog.
+	 *
+	 * The venue permastruct uses the front of the Events permalink structure.
+	 * After a blog switch the global rewrite object still belongs to the caller,
+	 * so get_term_link() would answer for the wrong site.
+	 *
+	 * @param string $slug Venue term slug.
+	 */
+	function extrachill_events_contract_venue_url( string $slug ): string {
+		$structure = (string) get_option( 'permalink_structure' );
+		if ( '' === $structure ) {
+			return home_url( '/?venue=' . $slug );
+		}
+		$front = substr( $structure, 0, (int) strpos( $structure, '%' ) );
+		$path  = rtrim( $front, '/' ) . '/venue/' . $slug;
+		return home_url( $path . ( str_ends_with( $structure, '/' ) ? '/' : '' ) );
+	}
+}
+
 if ( ! function_exists( 'extrachill_events_public_venue' ) ) {
 	/**
 	 * Read the public identity fields Community consumed from wp/v2/venue.
@@ -552,21 +573,10 @@ if ( ! function_exists( 'extrachill_events_public_venue' ) ) {
 					return null;
 				}
 
-				// The venue permastruct uses the front of the Events permalink
-				// structure. The global rewrite object still belongs to the caller.
-				$structure = (string) get_option( 'permalink_structure' );
-				if ( '' === $structure ) {
-					$link = home_url( '/?venue=' . $term->slug );
-				} else {
-					$front = substr( $structure, 0, (int) strpos( $structure, '%' ) );
-					$path  = rtrim( $front, '/' ) . '/venue/' . $term->slug;
-					$link  = home_url( $path . ( str_ends_with( $structure, '/' ) ? '/' : '' ) );
-				}
-
 				return array(
 					'id'         => (int) $term->term_id,
 					'name'       => (string) $term->name,
-					'link'       => $link,
+					'link'       => extrachill_events_contract_venue_url( (string) $term->slug ),
 					// Core and the Events venue taxonomy expose no avatar_url field.
 					'avatar_url' => '',
 				);
@@ -1202,6 +1212,56 @@ if ( ! function_exists( 'extrachill_events_can_manage_seller_finances' ) ) {
 			static function () use ( $type, $id, $user_id ): bool {
 				require_once __DIR__ . '/inc/core/contract-seller-finances.php';
 				return extrachill_events_read_seller_finance_authority( $type, $id, $user_id );
+			}
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_managed_venue_voices' ) ) {
+	/**
+	 * Public identities of the venues a user actively represents.
+	 *
+	 * The caller must have authenticated the user: this answers for whichever
+	 * user ID it is given. A failed read is an error, never an empty list, so
+	 * callers do not mistake an outage for a revoked membership.
+	 *
+	 * @param int $user_id Authenticated network user ID.
+	 * @return list<array{reference:string,term_id:int,name:string,slug:string,url:string,description:string}>|WP_Error
+	 */
+	function extrachill_events_managed_venue_voices( int $user_id ) {
+		if ( $user_id < 1 ) {
+			return new WP_Error( 'managed_venue_voice_authentication_required', __( 'Authentication is required.', 'extrachill-events' ), array( 'status' => 401 ) );
+		}
+		if ( extrachill_events_contract_blog_id() < 1 ) {
+			return new WP_Error( 'events_site_unresolved', __( 'Could not resolve the Events site.', 'extrachill-events' ), array( 'status' => 500 ) );
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $user_id ) {
+				require_once __DIR__ . '/inc/core/contract-managed-teams.php';
+				return extrachill_events_read_managed_venue_voices( $user_id );
+			}
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_managed_sellers' ) ) {
+	/**
+	 * Venues and promoters whose finances a user may manage, sorted by name.
+	 *
+	 * Discovery only: anything that moves money still asks the Events site.
+	 * The caller must have authenticated the user.
+	 *
+	 * @param int $user_id Authenticated network user ID.
+	 * @return list<array{type:string,id:int,name:string,slug:string,manage_url:string,can_manage_finances:bool}>|WP_Error
+	 */
+	function extrachill_events_managed_sellers( int $user_id ) {
+		if ( $user_id < 1 || ! get_userdata( $user_id ) ) {
+			return new WP_Error( 'commerce_seller_authentication_required', __( 'Authentication is required.', 'extrachill-events' ), array( 'status' => 401 ) );
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $user_id ) {
+				require_once __DIR__ . '/inc/core/contract-managed-teams.php';
+				return extrachill_events_read_managed_sellers( $user_id );
 			}
 		);
 	}

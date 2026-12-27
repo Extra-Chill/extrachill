@@ -741,6 +741,7 @@ Registration: [`CommerceSellerAbilities.php`](../inc/Abilities/CommerceSellerAbi
 - **Input:** No fields.
 - **Output:** `object {sellers: array<object {type: string, id: integer, name: string, slug: string, url: string, manage_url: string, can_manage_finances: boolean}>}`.
 - **Permission:** Current user ID must be positive.
+- **Other sites:** call the contract function `extrachill_events_managed_sellers( $user_id )` for the same rows without `url`. It runs in-process and trusts the user ID it is given, so authenticate the user first. Discovery only: money-moving code still asks the Events site.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
 ## Event Perk
@@ -786,6 +787,7 @@ Registration: [`ManagedVenueVoicesAbilities.php`](../inc/Abilities/ManagedVenueV
 - **Input:** No fields.
 - **Output:** `object {voices: array<object {reference: string, term_id: integer, name: string, slug: string, url: string, description: string}>}`.
 - **Permission:** Authenticated current user; rejects any input identity claims.
+- **Other sites:** call the contract function `extrachill_events_managed_venue_voices( $user_id )` for the same rows in-process. It trusts the user ID it is given, so authenticate the user first. A failed read is a `WP_Error`, never an empty list.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
 ## Venue Profile

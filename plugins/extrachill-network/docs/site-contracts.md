@@ -176,6 +176,8 @@ Owner: `extrachill-events`, registered as `events`.
 | `extrachill_events_concert_stats( int $user_id )` | The network-active Users stats payload for the current viewer, or `null` if unavailable or denied |
 | `extrachill_events_public_venue( int $venue_id )` | Public venue identity as `array{id, name, link, avatar_url}`, or `null` if missing |
 | `extrachill_events_can_manage_seller_finances( string $type, int $id, int $user_id )` | Whether the user may manage a venue's or promoter's finances, by the same policy as `extrachill/get-commerce-seller`; `false` for unknown sellers |
+| `extrachill_events_managed_sellers( int $user_id )` | Venues and promoters whose finances the user may manage, sorted by name. Discovery only: code that moves money still asks the Events site. Authenticate the user first. `WP_Error` on a failed read |
+| `extrachill_events_managed_venue_voices( int $user_id )` | Public identities of the venues the user actively represents. Authenticate the user first. `WP_Error` on a failed read, so an outage never looks like a revoked venue |
 | `extrachill_events_contract_artist_term( int $id )`, `extrachill_events_contract_artist_slug_matches( string $slug )` | One Events artist term as a plain array or `null`; at most two exact-slug matches. `WP_Error` on a failed read |
 | `extrachill_events_contract_site_artist_term( int $id, int $blog_id )`, `extrachill_events_contract_site_artist_slug_matches( string $slug, int $blog_id )` | The same reads on an explicit site, for canonical main-site artists. `$blog_id` has no Events default |
 | `extrachill_events_contract_acquire_artist_mapping_lock( int $events_term_id )`, `extrachill_events_contract_release_artist_mapping_lock( string $lock_name )` | Take and release the network-wide lock on one Events artist mapping. `WP_Error` on failure |
@@ -242,6 +244,7 @@ Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_bl
 |---|---|---|
 | `community` | `extrachill_community_artist_discussions()` | Artist archive URL, artist name and up to four topic cards, or `null` when the destination is unavailable |
 | `community` | `extrachill_community_has_composer_term()` | Whether the exact destination entity term exists |
+| `community` | `extrachill_community_stats()` | The five totals `extrachill/community-get-stats` returns, or `WP_Error` when a read fails |
 | `wire` | `extrachill_wire_legacy_post_target()` | Published slug and post type for a legacy redirect, or `null` when it cannot resolve |
 ## The Community contract: `extrachill-community/contract.php`
 

@@ -92,7 +92,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<?php
 		$feedback        = extrachill_events_ticket_setup_feedback( $event_id );
 		$ticket_settings = ( $feedback['input'] ?? array() ) + \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id );
-		$seller_resolver = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
+		$seller_resolver = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( false );
 		$seller_types    = extrachill_events_user_can_set_up_event( get_current_user_id(), $event_id ) ? array( 'venue', 'promoter' ) : array();
 		$selected_seller = $ticket_settings['ticket_seller']['type'] . ':' . $ticket_settings['ticket_seller']['id'];
 		?>
