@@ -1194,6 +1194,8 @@ body.admin-bar.sticky-header .site-header-sticky {
 .header-search-panel.is-visible {
     opacity: 1;
     visibility: visible;
+    /* Visible at once: browsers ignore focus() on a field that is still hidden. */
+    transition: opacity 0.3s ease;
 }
 
 .header-search-panel__inner {
