@@ -527,11 +527,17 @@ function extrachill_events_filter_locations_by_hierarchy( array $matches, string
 			continue;
 		}
 
-		if ( '' !== $venue_state && ! in_array( extrachill_events_location_identity_key( $parent->name ), $state_names, true ) ) {
+		// International cities usually sit directly under their country, with no
+		// state tier to compare a venue's region against ("Attica", "śląskie").
+		// The country then identifies the city. The US always has a state tier.
+		$sits_under_country = '' !== $country && 'united states' !== $country_key
+			&& extrachill_events_location_country_match_key( $parent->name ) === $country_key;
+
+		if ( '' !== $venue_state && ! $sits_under_country && ! in_array( extrachill_events_location_identity_key( $parent->name ), $state_names, true ) ) {
 			continue;
 		}
 
-		if ( '' !== $country ) {
+		if ( '' !== $country && ! $sits_under_country ) {
 			// The country sits at a different depth depending on whether the
 			// branch has a state tier: City > State > Country (US, Canada)
 			// versus City > Country (Continent) as created by
