@@ -1,0 +1,126 @@
+{
+  "schema": "extrachill-network/journey/v1",
+  "id": "studio-new-contributor",
+  "title": "A first-day contributor who has never used WordPress works in Studio",
+  "description": "Signed out, then as a new team member with no extra grants: agree to the guidelines, write and submit a first article, return to find it, open every tab, look for stats on their own article, and open Studio on a phone.",
+  "sites": [
+    "studio.extrachill.com",
+    "extrachill.com"
+  ],
+  "runtimeEnv": {
+    "WP_AGENT_RUNTIME": "1"
+  },
+  "seed": {
+    "codeFile": "seed.php",
+    "timeoutMs": 180000
+  },
+  "grade": {
+    "codeFile": "grade.php",
+    "timeoutMs": 120000
+  },
+  "steps": [
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "signed-out"
+      },
+      "args": [
+        "url=http://studio.extrachill.com/",
+        "route-host=studio.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "allow-host=studio.extrachill.com,extrachill.com",
+        "viewport=1280x900",
+        "step-timeout=60s",
+        "timeout=400s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://studio.extrachill.com/\", \"waitFor\": \"networkidle\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),1500))\"}, {\"kind\": \"screenshot\", \"name\": \"d00-signed-out\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "first-article"
+      },
+      "args": [
+        "url=http://studio.extrachill.com/",
+        "route-host=studio.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "allow-host=studio.extrachill.com,extrachill.com",
+        "viewport=1280x900",
+        "step-timeout=60s",
+        "timeout=400s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "auth=wordpress-admin",
+        "auth-user-id=731",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://studio.extrachill.com/\", \"waitFor\": \"networkidle\"}, {\"kind\": \"waitFor\", \"selector\": \"[data-ec-studio-root][data-ec-studio-mounted=\\\"true\\\"]\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),1000))\"}, {\"kind\": \"screenshot\", \"name\": \"d01-first-open\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"click\", \"selector\": \"button:has-text(\\\"I agree\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-tabs__tab:has-text(\\\"Blog\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),5000))\"}, {\"kind\": \"screenshot\", \"name\": \"d02-blog-empty\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"fill\", \"selector\": \"#ec-studio-compose-title\", \"value\": \"My First Show at the Pour House\"}, {\"kind\": \"click\", \"selector\": \"button:has-text(\\\"Submit for Review\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),800))\"}, {\"kind\": \"screenshot\", \"name\": \"d03-submit-without-body\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"evaluate\", \"expression\": \"(()=>{const a=document.querySelector('.ec-studio-compose-editor .block-editor-default-block-appender__content, .ec-studio-compose-editor .block-editor-button-block-appender');a?.focus();a?.click();return !!a})()\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),800))\"}, {\"kind\": \"click\", \"selector\": \".ec-studio-compose-editor [contenteditable=\\\"true\\\"]:not(h1) >> nth=0\"}, {\"kind\": \"type\", \"selector\": \".ec-studio-compose-editor [contenteditable=\\\"true\\\"]:not(h1) >> nth=0\", \"value\": \"I walked in not knowing the opener and walked out a fan.\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),6000))\"}, {\"kind\": \"screenshot\", \"name\": \"d04-written\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"click\", \"selector\": \"button:has-text(\\\"Submit for Review\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),6000))\"}, {\"kind\": \"screenshot\", \"name\": \"d05-submitted\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"navigate\", \"url\": \"http://studio.extrachill.com/\", \"waitFor\": \"networkidle\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-tabs__tab:has-text(\\\"Blog\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),5000))\"}, {\"kind\": \"screenshot\", \"name\": \"d06-came-back-looking-for-it\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "tabs-and-stats"
+      },
+      "args": [
+        "url=http://studio.extrachill.com/",
+        "route-host=studio.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "allow-host=studio.extrachill.com,extrachill.com",
+        "viewport=1280x900",
+        "step-timeout=60s",
+        "timeout=400s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "auth=wordpress-admin",
+        "auth-user-id=731",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://studio.extrachill.com/\", \"waitFor\": \"networkidle\"}, {\"kind\": \"waitFor\", \"selector\": \"[data-ec-studio-root][data-ec-studio-mounted=\\\"true\\\"]\"}, {\"kind\": \"evaluate\", \"expression\": \"(()=>{[...document.querySelectorAll('button')].find(b=>/I agree/.test(b.textContent))?.click();return true})()\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-tabs__tab:has-text(\\\"Transcribe\\\")\"}, {\"kind\": \"click\", \"selector\": \".ec-tabs__tab:has-text(\\\"Transcribe\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),5000))\"}, {\"kind\": \"screenshot\", \"name\": \"d07-transcribe\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"click\", \"selector\": \".ec-tabs__tab:has-text(\\\"QR Codes\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),5000))\"}, {\"kind\": \"screenshot\", \"name\": \"d08-qr-codes\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"click\", \"selector\": \".ec-tabs__tab:has-text(\\\"Network\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),5000))\"}, {\"kind\": \"screenshot\", \"name\": \"d09-network\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"click\", \"selector\": \".ec-tabs__tab:has-text(\\\"Growth\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),4000))\"}, {\"kind\": \"screenshot\", \"name\": \"d10-network-growth\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"click\", \"selector\": \".ec-tabs__tab:has-text(\\\"Retention\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),4000))\"}, {\"kind\": \"screenshot\", \"name\": \"d11-network-retention\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"click\", \"selector\": \".ec-tabs__tab:has-text(\\\"Conversion\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),4000))\"}, {\"kind\": \"screenshot\", \"name\": \"d12-network-conversion\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"select\", \"selector\": \"select:has(option[value=\\\"mine\\\"])\", \"value\": \"mine\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),4000))\"}, {\"kind\": \"screenshot\", \"name\": \"d13-my-posts\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "review-and-socials"
+      },
+      "args": [
+        "url=http://studio.extrachill.com/",
+        "route-host=studio.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "allow-host=studio.extrachill.com,extrachill.com",
+        "viewport=1280x900",
+        "step-timeout=60s",
+        "timeout=400s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "auth=wordpress-admin",
+        "auth-user-id=731",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://studio.extrachill.com/?tab=review\", \"waitFor\": \"networkidle\"}, {\"kind\": \"waitFor\", \"selector\": \"[data-ec-studio-root][data-ec-studio-mounted=\\\"true\\\"]\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),4000))\"}, {\"kind\": \"screenshot\", \"name\": \"d14-review\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"navigate\", \"url\": \"http://studio.extrachill.com/?tab=socials\", \"waitFor\": \"networkidle\"}, {\"kind\": \"waitFor\", \"selector\": \"[data-ec-studio-root][data-ec-studio-mounted=\\\"true\\\"]\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),4000))\"}, {\"kind\": \"screenshot\", \"name\": \"d15-socials-link\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "phone"
+      },
+      "args": [
+        "url=http://studio.extrachill.com/",
+        "route-host=studio.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "allow-host=studio.extrachill.com,extrachill.com",
+        "viewport=390x844",
+        "step-timeout=60s",
+        "timeout=400s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "auth=wordpress-admin",
+        "auth-user-id=731",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://studio.extrachill.com/\", \"waitFor\": \"networkidle\"}, {\"kind\": \"waitFor\", \"selector\": \"[data-ec-studio-root][data-ec-studio-mounted=\\\"true\\\"]\"}, {\"kind\": \"evaluate\", \"expression\": \"new Promise(r=>setTimeout(()=>r(true),4000))\"}, {\"kind\": \"screenshot\", \"name\": \"m01-open\"}, {\"kind\": \"evaluate\", \"expression\": \"(document.querySelector(\\\"main, #main, body\\\")?.innerText||\\\"\\\").slice(0,4000)\"}, {\"kind\": \"evaluate\", \"expression\": \"JSON.stringify({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,height:document.documentElement.scrollHeight,tabs:[...document.querySelectorAll('[class*=ec-tabs],[class*=accordion]')].map(e=>e.className).slice(0,12)})\"}]"
+      ]
+    }
+  ]
+}

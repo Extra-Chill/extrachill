@@ -1,0 +1,66 @@
+"""Generate the new-contributor Studio journey (run from any cwd)."""
+import json
+from pathlib import Path
+
+S = 'http://studio.extrachill.com/'
+TAB = '.ec-tabs__tab:has-text("%s")'
+MOUNTED = '[data-ec-studio-root][data-ec-studio-mounted="true"]'
+BODY = '.ec-studio-compose-editor [contenteditable="true"]:not(h1)'
+
+
+def nav(url=S): return {'kind': 'navigate', 'url': url, 'waitFor': 'networkidle'}
+def wait(sel): return {'kind': 'waitFor', 'selector': sel}
+def click(sel): return {'kind': 'click', 'selector': sel}
+def shot(name): return {'kind': 'screenshot', 'name': name}
+def pause(ms): return {'kind': 'evaluate', 'expression': f'new Promise(r=>setTimeout(()=>r(true),{ms}))'}
+
+
+def text(sel='main, #main, body'):
+    return {'kind': 'evaluate', 'expression': f'(document.querySelector({json.dumps(sel)})?.innerText||"").slice(0,4000)'}
+
+
+def step(name, steps, user=731, viewport='1280x900'):
+    args = [f'url={S}', 'route-host=studio.extrachill.com,extrachill.com', 'network-policy=block',
+            'allow-host=studio.extrachill.com,extrachill.com', f'viewport={viewport}', 'step-timeout=60s',
+            'timeout=400s', 'capture=steps,console,errors,network,screenshot,dom-snapshot']
+    if user:
+        args += ['auth=wordpress-admin', f'auth-user-id={user}']
+    args.append('steps-json=' + json.dumps(steps))
+    return {'command': 'wordpress.browser-actions', 'allowFailure': True,
+            'metadata': {'kind': 'journey-browser-step', 'step': name}, 'args': args}
+
+
+OPEN_BODY = {'kind': 'evaluate', 'expression': "(()=>{const a=document.querySelector('.ec-studio-compose-editor .block-editor-default-block-appender__content, .ec-studio-compose-editor .block-editor-button-block-appender');a?.focus();a?.click();return !!a})()"}
+first = [nav(), wait(MOUNTED), pause(1000), shot('d01-first-open'), text(),
+         click('button:has-text("I agree")'), wait(TAB % 'Blog'), pause(5000), shot('d02-blog-empty'), text(),
+         {'kind': 'fill', 'selector': '#ec-studio-compose-title', 'value': 'My First Show at the Pour House'},
+         click('button:has-text("Submit for Review")'), pause(800), shot('d03-submit-without-body'), text(),
+         OPEN_BODY, pause(800), click(BODY + ' >> nth=0'),
+         {'kind': 'type', 'selector': BODY + ' >> nth=0', 'value': 'I walked in not knowing the opener and walked out a fan.'},
+         pause(6000), shot('d04-written'), text(),
+         click('button:has-text("Submit for Review")'), pause(6000), shot('d05-submitted'), text(),
+         nav(), wait(TAB % 'Blog'), pause(5000), shot('d06-came-back-looking-for-it'), text()]
+tabs = [nav(), wait(MOUNTED)]
+tabs += [{'kind': 'evaluate', 'expression': "(()=>{[...document.querySelectorAll('button')].find(b=>/I agree/.test(b.textContent))?.click();return true})()"}, wait(TAB % 'Transcribe')]
+for i, t in enumerate(['Transcribe', 'QR Codes', 'Network'], 7):
+    tabs += [click(TAB % t), pause(5000), shot(f'd{i:02d}-{t.lower().replace(" ", "-")}'), text()]
+for i, t in enumerate(['Growth', 'Retention', 'Conversion'], 10):
+    tabs += [click(TAB % t), pause(4000), shot(f'd{i}-network-{t.lower()}'), text()]
+tabs += [{'kind': 'select', 'selector': 'select:has(option[value="mine"])', 'value': 'mine'}, pause(4000),
+         shot('d13-my-posts'), text()]
+review = [nav(S + '?tab=review'), wait(MOUNTED), pause(4000), shot('d14-review'), text(),
+          nav(S + '?tab=socials'), wait(MOUNTED), pause(4000), shot('d15-socials-link'), text()]
+phone = [nav(), wait(MOUNTED), pause(4000), shot('m01-open'), text(),
+         {'kind': 'evaluate', 'expression': "JSON.stringify({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,height:document.documentElement.scrollHeight,tabs:[...document.querySelectorAll('[class*=ec-tabs],[class*=accordion]')].map(e=>e.className).slice(0,12)})"}]
+journey = {
+    'schema': 'extrachill-network/journey/v1', 'id': 'studio-new-contributor',
+    'title': 'A first-day contributor who has never used WordPress works in Studio',
+    'description': 'Signed out, then as a new team member with no extra grants: agree to the guidelines, write and submit a first article, return to find it, open every tab, look for stats on their own article, and open Studio on a phone.',
+    'sites': ['studio.extrachill.com', 'extrachill.com'], 'runtimeEnv': {'WP_AGENT_RUNTIME': '1'},
+    'seed': {'codeFile': 'seed.php', 'timeoutMs': 180000},
+    'grade': {'codeFile': 'grade.php', 'timeoutMs': 120000},
+    'steps': [step('signed-out', [nav(), pause(1500), shot('d00-signed-out'), text()], None),
+              step('first-article', first), step('tabs-and-stats', tabs), step('review-and-socials', review),
+              step('phone', phone, viewport='390x844')],
+}
+Path(__file__).with_name('journey.json').write_text(json.dumps(journey, indent=2) + '\n')
