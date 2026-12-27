@@ -60,8 +60,9 @@ Your client can help with the same things you can do when signed in:
 - Mark shows you are attending and import your concert history.
 - Submit event sources, venue claims, and booking inquiries.
 - Request artist access.
+- Delete your own account. This is permanent. Your comments on articles and events can stay public, as can some artist profiles or events you added.
 
-Artists can also manage the artist profiles and link pages they own. Venue operators and promoters can run guest lists and door check-in for their own events, and use the booking, settlement, and reporting features they have been granted access to. Extra Chill team members can reach their team tools.
+Artists can also manage the artist profiles and link pages they own. Venue owners can use the venue tools they have access to. Venue team members who are not owners can use only the Door tab, unless they are Extra Chill staff. Promoter workspaces are available only to Extra Chill staff. Extra Chill team members can reach their team tools.
 
 One connection covers every Extra Chill site.
 
@@ -70,6 +71,8 @@ One connection covers every Extra Chill site.
 Your AI client acts **as your account**, with your access and no more. It can't manage another person's artist profile or a venue you don't have access to.
 
 You approve access to your whole account, not a list of separate permissions. Read each request carefully, especially when your client asks to delete or replace something. The changes are real.
+
+Deleting your account is permanent, and staff accounts cannot be deleted this way. Your comments on articles and events can stay public. Some artist profiles or events you added may also stay public, while others are deleted. If you want those removed or need to hand over an artist profile, venue, or shop, contact the Extra Chill team before deleting your account.
 
 ## Revoking access
 
