@@ -1086,8 +1086,11 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 		setStatus( __( 'Submitting for review…', 'extrachill-studio' ) );
 
 		try {
-			const path = activePostId
-				? `/wp/v2/posts/${ activePostId }`
+			// A first autosave may still be creating the draft; submit that one.
+			await inFlightPromiseRef.current;
+			const postId = activePostIdRef.current;
+			const path = postId
+				? `/wp/v2/posts/${ postId }`
 				: '/wp/v2/posts';
 
 			await composeApiFetch< WpPost >( {
@@ -1107,9 +1110,6 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 				title: title.trim(),
 				content: content.trim(),
 			} );
-			activePostIdRef.current = null;
-			titleRef.current = '';
-			contentSnapshotRef.current = '';
 
 			const refreshed = await loadDrafts();
 			setDrafts( refreshed );
