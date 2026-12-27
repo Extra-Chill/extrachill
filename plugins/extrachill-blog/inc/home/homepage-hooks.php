@@ -2,8 +2,8 @@
 /**
  * Homepage Hook Registration
  *
- * Registers all homepage content sections for extrachill.com (Blog ID 1).
- * Hooks into the theme's extrachill_homepage_content action.
+ * Renders the extrachill.com (Blog ID 1) homepage: a router to every part of
+ * the network. Hooks into the theme's extrachill_homepage_content action.
  *
  * @package ExtraChillBlog
  * @since 0.1.0
@@ -26,55 +26,27 @@ function extrachill_blog_bridge_url( $url, $site_key, $source = 'homepage' ) {
 }
 
 /**
- * Schedule the Recently Shipped warmer without performing a frontend fetch.
- */
-function extrachill_blog_schedule_recently_shipped_refresh() {
-	if ( wp_next_scheduled( 'extrachill_blog_refresh_recently_shipped' ) ) {
-		return;
-	}
-
-	wp_schedule_event( time() + MINUTE_IN_SECONDS, 'hourly', 'extrachill_blog_refresh_recently_shipped' );
-}
-add_action( 'init', 'extrachill_blog_schedule_recently_shipped_refresh' );
-
-/**
- * Refresh the last-good Recently Shipped payload from the scheduled event.
- */
-function extrachill_blog_refresh_recently_shipped() {
-	require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/homepage-queries.php';
-
-	$payload = extrachill_blog_fetch_recently_shipped();
-	if ( empty( $payload ) ) {
-		return;
-	}
-
-	update_option( 'extrachill_blog_recently_shipped_last_good', $payload, false );
-}
-add_action( 'extrachill_blog_refresh_recently_shipped', 'extrachill_blog_refresh_recently_shipped' );
-
-/**
  * Render the complete homepage content for extrachill.com
  */
 function extrachill_blog_render_homepage() {
 	require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/homepage-queries.php';
 
-	include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/hero.php';
-	include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/section-3x3-grid.php';
-	include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/section-search.php';
-	?>
-	<div class="home-network-grid">
-		<?php
-		include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/section-community.php';
-		include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/section-artist-platform.php';
-		include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/section-events.php';
-		include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/section-docs.php';
-		include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/section-about.php';
-		include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/section-recently-shipped.php';
-		?>
-	</div>
-	<?php
+	include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/router.php';
 }
 add_action( 'extrachill_homepage_content', 'extrachill_blog_render_homepage', 10 );
+
+/**
+ * Describe the homepage by what people can do here.
+ *
+ * @param string $description Default meta description.
+ * @return string
+ */
+function extrachill_blog_homepage_description( $description ) {
+	return is_front_page()
+		? __( 'Find live music near you, talk with other fans, and get free tools for artists and venues.', 'extrachill-blog' )
+		: $description;
+}
+add_filter( 'extrachill_seo_meta_description', 'extrachill_blog_homepage_description' );
 
 /**
  * Enqueue homepage styles on front page
