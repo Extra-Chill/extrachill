@@ -1,8 +1,8 @@
 # Analytics reports
 
-Paths are relative to `/wp-json/extrachill/v1`. Sources: matching files in `inc/routes/analytics/`. All four GET routes use `extrachill_api_analytics_reports_permission_check`: any of `manage_network_options`, `manage_options` or `access_studio` grants admission. These are team-readable reports, not anonymous reads or exclusively network-admin endpoints.
+Paths are relative to `/wp-json/extrachill/v1`. Sources: matching files in `inc/routes/analytics/`. All reports use `extrachill_api_analytics_reports_permission_check`: network admins, site admins, and active team members can read them. These are team-readable reports, not anonymous reads or exclusively network-admin endpoints.
 
-Owner: `extrachill-analytics`. Results are returned unchanged (200); missing ability returns `ability_not_found` (500), and ability errors propagate. Optional date strings are forwarded only when non-null; date-window semantics/validation belong to the ability.
+Missing abilities return `ability_not_found` (500), and ability `WP_Error` results propagate. The reports owned by `extrachill-analytics` return results unchanged (200) and leave validation of optional dates to the ability.
 
 ## GET /analytics/summary
 
@@ -27,3 +27,9 @@ Owner: `extrachill-analytics`. Results are returned unchanged (200); missing abi
 **Parameters:** optional `weeks` integer (4), `start_date`, `end_date` strings.
 
 **Ability:** `extrachill/get-surface-growth`. **Response:** normalized supply/inventory and organic-session demand growth report per live surface, including fastest-growing ranking.
+
+## GET /analytics/sessions
+
+**Parameters:** required calendar dates `start_date` and `end_date` (`YYYY-MM-DD`); optional `hostname` from the network domain map or an active site's home URL. Omit `hostname` to query the full GA4 property.
+
+**Ability:** `datamachine/google-analytics` (Data Machine Business), with `action` set to `date_stats`. **Response:** `success` and daily `results` (`date` and `sessions`). A structured ability failure returns `success: false`, empty `results`, and the ability's `error` text if present.

@@ -454,7 +454,7 @@ foreach ( $routes as $route => $owner ) {
 		$mismatches[] = $route;
 	}
 }
-ec_sc_check( 186 === count( $routes ) && ! $mismatches, 'All 186 production routes retain their affinity. Mismatches: ' . implode( ', ', $mismatches ) );
+ec_sc_check( 187 === count( $routes ) && ! $mismatches, 'All 187 production routes retain their affinity. Mismatches: ' . implode( ', ', $mismatches ) );
 
 // ---- Double load is a no-op.
 ec_sc_check( $expected === ec_load_site_contracts(), 'Running the loader again is a no-op.' );

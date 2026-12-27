@@ -7,7 +7,7 @@
     "/extrachill/v1/admin/team-members": null, "/extrachill/v1/admin/team-members/(?P<user_id>\\d+)": null, "/extrachill/v1/admin/team-members/sync": null, "/extrachill/v1/ai-adventure": null,
     "/extrachill/v1/analytics/click": null, "/extrachill/v1/analytics/conversion-map": null, "/extrachill/v1/analytics/events": null, "/extrachill/v1/analytics/events/summary": null,
     "/extrachill/v1/analytics/impression": null, "/extrachill/v1/analytics/link-page": null, "/extrachill/v1/analytics/meta": null, "/extrachill/v1/analytics/retention": null,
-    "/extrachill/v1/analytics/summary": null, "/extrachill/v1/analytics/surface-growth": null, "/extrachill/v1/artist-claims": null, "/extrachill/v1/artists": null,
+    "/extrachill/v1/analytics/sessions": null, "/extrachill/v1/analytics/summary": null, "/extrachill/v1/analytics/surface-growth": null, "/extrachill/v1/artist-claims": null, "/extrachill/v1/artists": null,
     "/extrachill/v1/artists/(?P<id>\\d+)": "artist", "/extrachill/v1/artists/(?P<id>\\d+)/analytics": "artist", "/extrachill/v1/artists/(?P<id>\\d+)/links": "artist", "/extrachill/v1/artists/(?P<id>\\d+)/permissions": "artist",
     "/extrachill/v1/artists/(?P<id>\\d+)/roster": "artist", "/extrachill/v1/artists/(?P<id>\\d+)/roster/(?P<user_id>\\d+)": "artist", "/extrachill/v1/artists/(?P<id>\\d+)/roster/invites/(?P<invite_id>[A-Za-z0-9_-]+)": "artist", "/extrachill/v1/artists/(?P<id>\\d+)/socials": "artist",
     "/extrachill/v1/artists/(?P<id>\\d+)/subscribe": "artist", "/extrachill/v1/artists/(?P<id>\\d+)/subscribers": "artist", "/extrachill/v1/artists/(?P<id>\\d+)/subscribers/export": "artist", "/extrachill/v1/artists/me/subscriptions": "artist",

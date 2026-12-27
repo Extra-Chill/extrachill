@@ -199,17 +199,10 @@ export interface ConversionMapResponse {
 	note: string;
 }
 
-/* ── POST /datamachine/v1/analytics/ga (action: date_stats) ── */
+/* ── GET /extrachill/v1/analytics/sessions ── */
 
-export interface GaDateStatsRow {
-	date?: string;
-	sessions?: number;
-	[ key: string ]: unknown;
-}
-
-export interface GaDateStatsResponse {
+export interface SessionsResponse {
 	success: boolean;
-	results?: GaDateStatsRow[];
+	results: { date: string; sessions: number }[];
 	error?: string;
-	[ key: string ]: unknown;
 }
