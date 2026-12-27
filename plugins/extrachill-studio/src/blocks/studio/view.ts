@@ -22,6 +22,7 @@ import { getFocusClaimId, getInitialStudioTab, getStudioTabs } from './app/tabs'
 import GuidelinesGate from './app/guidelines-gate';
 import type { StudioContext, StudioPaneProps } from './types/studio';
 import ComposePane from './tabs/compose';
+import MyArticlesPane from './tabs/my-articles';
 import NetworkPane from './tabs/network';
 import ReviewPane from './tabs/review';
 import QrCodesPane from './tabs/qr-codes';
@@ -32,6 +33,7 @@ const ROOT_SELECTOR = '[data-ec-studio-root]';
 
 const STUDIO_PANES: Record< string, ComponentType< StudioPaneProps > > = {
 	compose: ComposePane,
+	'my-articles': MyArticlesPane,
 	network: NetworkPane,
 	review: ReviewPane,
 	'qr-codes': QrCodesPane,
@@ -45,8 +47,7 @@ const StudioApp = ( { context }: { context: StudioContext } ): ReactElement => {
 		canReviewSubmissions: context.canReviewSubmissions,
 		canReviewClaims: context.canReviewClaims,
 	} );
-	// `?tab=review&claim=<id>` deep links (claim notification emails) open
-	// the requested tab when the user can see it.
+	// Open the requested tab from a deep link when the user can see it.
 	const [ activeTab, setActiveTab ] = useState( () =>
 		getInitialStudioTab( tabs, window.location.search )
 	);

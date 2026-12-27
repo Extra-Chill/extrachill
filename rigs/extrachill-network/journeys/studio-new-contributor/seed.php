@@ -50,6 +50,7 @@ $article = wp_insert_post(
 if ( is_wp_error( $article ) ) {
 	throw new RuntimeException( esc_html( $article->get_error_message() ) );
 }
+update_post_meta( $article, 'ec_post_views', 37 );
 $url = get_permalink( $article );
 restore_current_blog();
 

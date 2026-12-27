@@ -40,6 +40,7 @@ Paths in this reference use the `/wp-json/extrachill/v1` namespace. Route-level 
 
 - [Studio review article](blog/studio-review.md)
 - [Studio Compose](studio/compose.md)
+- [Studio My Articles](studio/my-articles.md)
 - [Studio transcription results](studio/transcription.md)
 - [AI Adventure gameplay](ai-adventure/gameplay.md)
 - [Content-block generators and image voting](content-blocks/generators-and-image-voting.md)

@@ -1114,7 +1114,7 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 			const refreshed = await loadDrafts();
 			setDrafts( refreshed );
 			await switchToDraft( null );
-			setStatus( __( 'Submitted for review.', 'extrachill-studio' ) );
+			setStatus( __( 'Submitted for review. You can find it in My Articles.', 'extrachill-studio' ) );
 		} catch ( submitError ) {
 			setStatus( '' );
 			setError(

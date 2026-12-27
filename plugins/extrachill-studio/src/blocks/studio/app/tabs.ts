@@ -67,6 +67,12 @@ export const getStudioTabs = (
 			),
 		},
 		{
+			id: 'my-articles',
+			pane: 'my-articles',
+			label: __( 'My Articles', 'extrachill-studio' ),
+			preview: __( 'Check article status and views.', 'extrachill-studio' ),
+		},
+		{
 			id: 'socials',
 			pane: 'socials',
 			label: __( 'Socials', 'extrachill-studio' ),

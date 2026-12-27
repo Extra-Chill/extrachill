@@ -49,6 +49,7 @@ class Test_Studio_Routes extends WP_UnitTestCase {
 			self::COMPOSE . '/posts/(?P<id>\d+)/autosaves' => array( 'GET', 'POST' ),
 			self::COMPOSE . '/media'                         => array( 'GET', 'POST' ),
 			self::COMPOSE . '/media/(?P<id>\d+)'           => array( 'GET' ),
+			'/extrachill/v1/studio/my-articles'             => array( 'GET' ),
 			'/extrachill/v1/transcribe/callback'             => array( 'POST' ),
 			self::DRAFT                                      => array( 'POST' ),
 		);
@@ -189,6 +190,45 @@ class Test_Studio_Routes extends WP_UnitTestCase {
 			),
 			$calls
 		);
+	}
+
+	public function test_my_articles_forwards_only_page_under_studio_users_identity(): void {
+		$route   = '/extrachill/v1/studio/my-articles';
+		$studio  = self::factory()->blog->create();
+		$user_id = $this->sign_in();
+		add_user_to_blog( $studio, $user_id, 'subscriber' );
+
+		$transport = function ( $preempt, $args, $url ) use ( $user_id ) {
+			$this->assertSame( 'GET', $args['method'] );
+			$this->assertSame( (string) $user_id, $args['headers']['X-EC-Internal-User'] );
+			$this->assertStringEndsWith( '/wp-json/extrachill/v1/blog/studio-my-articles?page=2', $url );
+			return array(
+				'response' => array( 'code' => 200 ),
+				'body'     => '{"articles":[],"has_more":false}',
+			);
+		};
+		add_filter( 'pre_http_request', $transport, 10, 3 );
+		try {
+			ec_with_blog(
+				$studio,
+				function () use ( $route, $user_id ) {
+					wp_set_current_user( 0 );
+					$this->assert_denied( 401, 'rest_forbidden', $this->request( 'GET', $route ) );
+					wp_set_current_user( $user_id );
+					$this->assert_denied( 403, 'rest_forbidden', $this->request( 'GET', $route ) );
+					// A claims-only reviewer can open Studio, but not Compose.
+					get_user_by( 'id', $user_id )->add_cap( 'review_team_claims' );
+					wp_set_current_user( 0 );
+					wp_set_current_user( $user_id );
+					$this->assertWPError( ec_studio_compose_permission_check() );
+					$read = $this->request( 'GET', $route, array(), array( 'page' => 2, 'author' => 1 ) );
+					$this->assertSame( 200, $read->get_status() );
+					$this->assertSame( array( 'articles' => array(), 'has_more' => false ), $read->get_data() );
+				}
+			);
+		} finally {
+			remove_filter( 'pre_http_request', $transport, 10 );
+		}
 	}
 
 	public function test_a_team_member_reads_media(): void {

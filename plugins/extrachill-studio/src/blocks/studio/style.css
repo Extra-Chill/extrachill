@@ -36,6 +36,24 @@
 	min-width: 0;
 }
 
+.ec-studio-my-articles .ec-data-table {
+	width: 100%;
+	table-layout: fixed;
+}
+
+.ec-studio-my-articles .ec-data-table th,
+.ec-studio-my-articles .ec-data-table td {
+	padding: var(--spacing-xs);
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+
+@media (max-width: 480px) {
+	.ec-studio-my-articles .ec-data-table {
+		font-size: var(--font-size-sm);
+	}
+}
+
 .ec-studio-panel h3,
 .ec-studio-panel h4 {
 	margin: 0 0 var(--spacing-xs);
