@@ -91,6 +91,8 @@ final class StudioMyArticlesRouteTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->read()->get_status() );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$this->assertSame( 404, rest_do_request( new WP_REST_Request( 'POST', self::ROUTE ) )->get_status() );
-		$this->assertSame( 403, $this->on_site( 'studio', fn () => $this->read()->get_status() ) );
+		// Route affinity forwards a REST call made on Studio, so ask the permission check itself.
+		$this->assertTrue( ec_blog_can_read_studio_my_articles() );
+		$this->assertFalse( $this->on_site( 'studio', 'ec_blog_can_read_studio_my_articles' ) );
 	}
 }

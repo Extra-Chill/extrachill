@@ -9,21 +9,12 @@ defined( 'ABSPATH' ) || exit;
 
 /** Allow the same audience as the Studio homepage, on the main site only. */
 function ec_blog_can_read_studio_my_articles(): bool {
-	$studio_id = (int) ec_get_blog_id( 'studio' );
-	if ( ! is_user_logged_in() || (int) get_current_blog_id() !== (int) ec_get_blog_id( 'main' ) ) {
-		return false;
-	}
-
-	return ec_can_review_submissions() || (
-		get_site( $studio_id ) && ec_with_blog(
-			$studio_id,
-			static function (): bool {
-				return current_user_can( 'manage_options' )
-					|| current_user_can( 'access_studio' ) // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Studio access granted by extrachill-users.
-					|| ec_users_can_review_team_claims();
-			}
-		)
-	);
+	return (int) get_current_blog_id() === (int) ec_get_blog_id( 'main' )
+		&& is_user_logged_in()
+		&& (
+			ec_can_review_submissions()
+			|| ec_site_current_user_can_any( (int) ec_get_blog_id( 'studio' ), array( 'manage_options', 'access_studio', 'review_team_claims' ) )
+		);
 }
 
 /**
