@@ -9,6 +9,19 @@
  * @since 1.0.0
  */
 
+// PHP resolves __DIR__ to the release that loaded this file, even if the live symlink moves.
+$extrachill_pin_directory = static function ( $directory, $theme ) {
+	return 'extrachill' === $theme ? __DIR__ : $directory;
+};
+add_filter( 'template_directory', $extrachill_pin_directory, 10, 2 );
+add_filter( 'stylesheet_directory', $extrachill_pin_directory, 10, 2 );
+unset( $extrachill_pin_directory );
+
+// Core initializes the paths used by locate_template() before loading functions.php.
+if ( function_exists( 'wp_set_template_globals' ) ) {
+	wp_set_template_globals();
+}
+
 add_theme_support( 'responsive-embeds' );
 add_theme_support( 'wp-block-styles' );
 add_theme_support( 'align-wide' );
