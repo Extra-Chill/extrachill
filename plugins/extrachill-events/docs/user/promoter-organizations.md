@@ -1,45 +1,20 @@
 # Promoter Organizations
 
-Put on shows around town? A promoter organization gives your crew a shared Link Page and guest lists for every show you put on.
+A promoter organization can have a shared page for its links and help organize shows. Today, only Extra Chill staff can open the promoter management screens. Contact [Extra Chill](https://extrachill.com/contact-us/) for help with your organization or a show.
 
-Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
+## Get Help With Your Organization
 
-## What You Can Do Today
+- **Setting up an organization:** Extra Chill verifies each one by hand. Contact us and tell us who should be the first owner.
+- **Working with a venue:** submitting a show does not give you door or guest list access. Ask the venue owner to add you to the venue's team, or contact Extra Chill. Venue team members can check people in.
+- **Show check-in and guest lists:** promoter organizers can't manage these today. Contact Extra Chill if you need help. See [Working the Door](working-the-door.md) for venue team access.
+- **Ticket sales:** promoter organizers can't manage ticket sales today. Contact Extra Chill for help. See [Selling Event Tickets](https://docs.extrachill.com/shop/selling-event-tickets/) for general ticket information.
 
-- **Ask us to set up your organization.** We verify every one by hand. [Contact Extra Chill](https://extrachill.com/contact-us/) and tell us who should be the first owner.
-- **Work with the venue.** Anyone on the venue's team can check people in at that venue's shows. Submitting a show doesn't give you access to its door or guest list. If you aren't on the team, ask the venue owner to add you, or [contact Extra Chill](https://extrachill.com/contact-us/).
+## Promoter Management (Extra Chill staff only)
 
-The rest of this article is for organizations that have promoter tools.
-
-## Open Your Promoter Workspace
-
-1. Log in and open [Venue settings](https://events.extrachill.com/venue-settings).
-2. Under **Active identity**, pick your organization from **Promoter organizations**.
-
-You can edit your organization's Link Page here. It's one simple page for all your links that you can share anywhere.
-
-## Your Promoter Team
-
-- **Members** can work in your promoter workspace and check people in at your shows.
-- **Organization owners** can also set up guest lists and manage ticket sales and refunds.
-
-To add or remove someone, [contact Extra Chill](https://extrachill.com/contact-us/). Every organization keeps at least one owner, so the last owner can't leave until someone else takes over.
-
-## Run the Door at Your Shows
-
-The show's page on the [Events Calendar](https://events.extrachill.com/) must list your organization as its promoter.
-
-1. Log in and open the show's page.
-2. Tap **Guest / Attendee Check-In**.
-
-See [Working the Door](working-the-door.md) and [Hosting a Guest List](hosting-a-guest-list.md). To keep a list of people who get into every one of your shows, see [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md).
+Extra Chill staff can select an organization under **Active identity** in [Venue settings](https://events.extrachill.com/venue-settings) and edit its shared page of links. You can share this page anywhere.
 
 ## Working With Venues
 
-A venue can let your organization help with certain things at that venue. Right now, the one thing a venue can share with you is organizing local support for their shows.
+A venue can share some work with a promoter organization. Today, this means organizing local support for the venue's shows. The venue keeps control of its own settings, booking inquiries, team, and money.
 
-The venue stays in charge of its own settings, booking inquiries, team, and money. Your organization can't see or change those.
-
-## Ticket Sales
-
-Organization owners with promoter tools can sell tickets for their shows. See [Selling Event Tickets](https://docs.extrachill.com/shop/selling-event-tickets/).
+Promoter organizers can't manage team access today. Contact Extra Chill for help with team access.
