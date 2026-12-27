@@ -62,8 +62,9 @@
 	justify-content: center;
 	height: 48px;
 	border-radius: var(--border-radius-sm);
-	background: var(--notice-border);
-	color: var(--button-text-color);
+	/* The header is black in both color schemes, so greys mix from its own colors. */
+	background: color-mix(in srgb, var(--header-text-color) 29%, var(--header-background));
+	color: var(--header-text-color);
 	font-size: 15px;
 	font-weight: var(--font-weight-semibold);
 	text-decoration: none;
@@ -74,16 +75,17 @@
 .title-menu-link:focus-visible,
 .title-menu-link[aria-current] {
 	outline: 2px solid var(--header-text-color);
-	outline-offset: -2px;
+	outline-offset: 1px;
 }
 
 .title-menu-blog {
 	background: var(--accent-2);
-	color: var(--button-on-bright-text-color);
+	color: var(--background-color);
 }
 
 .title-menu-events {
 	background: var(--accent-3);
+	color: var(--button-primary-text-color);
 }
 
 .title-menu-community {
@@ -97,8 +99,8 @@
 }
 
 .title-menu-shop {
-	background: var(--text-color);
-	color: var(--button-on-bright-text-color);
+	background: color-mix(in srgb, var(--header-text-color) 91%, var(--header-background));
+	color: var(--header-background);
 }
 
 @media (max-width: 767px) {
