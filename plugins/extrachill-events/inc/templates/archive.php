@@ -26,14 +26,6 @@ extrachill_breadcrumbs();
 		?>
 		<header class="taxonomy-archive-header venue-archive-header">
 			<h1 class="page-title"><?php single_term_title(); ?> Live Music Calendar</h1>
-			<?php
-			do_action( 'extrachill_events_venue_archive_actions', $queried_term );
-			?>
-			
-			<?php if ( ! empty( $queried_term->description ) ) : ?>
-				<div class="taxonomy-description"><?php echo wp_kses_post( wpautop( $queried_term->description ) ); ?></div>
-			<?php endif; ?>
-
 			<?php extrachill_events_render_term_calendar_stats( 'venue', (int) $queried_term->term_id ); ?>
 
 			<?php if ( $formatted_address || ! empty( $venue_data['website'] ) ) : ?>
@@ -48,6 +40,12 @@ extrachill_breadcrumbs();
 						</a>
 					<?php endif; ?>
 				</div>
+			<?php endif; ?>
+
+			<?php do_action( 'extrachill_events_venue_archive_actions', $queried_term ); ?>
+
+			<?php if ( ! empty( $queried_term->description ) ) : ?>
+				<div class="taxonomy-description"><?php echo wp_kses_post( wpautop( $queried_term->description ) ); ?></div>
 			<?php endif; ?>
 		</header>
 		<?php
@@ -130,7 +128,6 @@ extrachill_breadcrumbs();
 	</div>
 
 	<div class="page-content">
-		<p><a href="<?php echo esc_url( extrachill_events_docs_url( 'using-calendar-filters' ) ); ?>" data-ec-track="docs-help-using-calendar-filters"><?php esc_html_e( 'How does this work?', 'extrachill-events' ); ?></a></p>
 		<?php
 		// Render the in-block scope-preset chips (data-machine-events#374) in
 		// the calendar's filter-bar toolbar on EVERY archive type — venue,
@@ -149,6 +146,7 @@ extrachill_breadcrumbs();
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- do_blocks() renders a hardcoded, trusted block-comment string into safe block markup.
 		echo do_blocks( '<!-- wp:data-machine-events/calendar {"showScopePresets":true} /-->' );
 		?>
+		<p><a href="<?php echo esc_url( extrachill_events_docs_url( 'using-calendar-filters' ) ); ?>" data-ec-track="docs-help-using-calendar-filters"><?php esc_html_e( 'How does this work?', 'extrachill-events' ); ?></a></p>
 	</div>
 
 	<?php

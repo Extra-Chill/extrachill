@@ -54,7 +54,7 @@ final class ArchiveEventsFirstTest extends WP_UnitTestCase {
 		}
 	}
 
-	/** Archive furniture registers below the calendar except for the venue claim CTA. */
+	/** Archive furniture registers below the calendar, the venue claim line included. */
 	public function test_archive_furniture_registers_below_calendar(): void {
 		$base = dirname( __DIR__, 3 ) . '/inc/core/';
 
@@ -69,12 +69,10 @@ final class ArchiveEventsFirstTest extends WP_UnitTestCase {
 			$this->assertFalse( has_action( 'extrachill_archive_below_description', $callback ), $callback );
 		}
 
-		// Deliberate exception: the venue claim CTA stays above the calendar.
-		// VenueBookingInquiryRenderTest checks the rendered order, and
-		// VenueClaimBoxDesignSystemTest covers the box and button styles.
+		// VenueBookingInquiryRenderTest checks the rendered order.
 		$workspace = file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/Core/booking-console.php' );
-		$this->assertStringContainsString( "add_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action', 8 )", $workspace );
-		$this->assertStringNotContainsString( 'extrachill_archive_below_calendar', $workspace );
+		$this->assertStringContainsString( "add_action( 'extrachill_archive_below_calendar', 'ec_events_render_venue_archive_workspace_action', 8 )", $workspace );
+		$this->assertStringNotContainsString( 'extrachill_archive_below_description', $workspace );
 
 		// The standalone digest opt-in no longer renders as its own panel.
 		$digest = file_get_contents( $base . 'local-scene-digest.php' );

@@ -186,25 +186,25 @@ final class BookingConsoleTest extends BookingStateTestCase {
 		return array(
 			'active member' => array( 'member', 'Manage Venue', 'calendar' ),
 			'non-member'    => array( 'non_member', 'Claim or request access', 'calendar' ),
-			'logged out'    => array( 'logged_out', 'Sign in to claim or manage', 'calendar' ),
+			'logged out'    => array( 'logged_out', 'Claim this page', 'calendar' ),
 			'administrator' => array( 'administrator', 'Review venue claims', 'claims' ),
 		);
 	}
 
-	/** Venue archives show the action below the description, and only venue archives do. */
-	public function test_archive_action_is_rendered_below_the_venue_description(): void {
-		$this->assertSame( 8, has_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action' ) );
+	/** Venue archives show the action below the calendar, and only venue archives do. */
+	public function test_archive_action_is_rendered_below_the_calendar(): void {
+		$this->assertSame( 8, has_action( 'extrachill_archive_below_calendar', 'ec_events_render_venue_archive_workspace_action' ) );
 		register_taxonomy( 'venue', 'post', array( 'public' => true ) );
 
 		$this->go_to( add_query_arg( 'venue', get_term( $this->venue_id )->slug, home_url( '/' ) ) );
 		$this->assertTrue( is_tax( 'venue' ) );
-		$html = $this->rendered( 'extrachill_archive_below_description' );
+		$html = $this->rendered( 'extrachill_archive_below_calendar' );
 		$this->assertSame( 1, substr_count( $html, 'data-venue-workspace-action' ) );
 		$this->assertStringContainsString( esc_url( ec_events_get_venue_claim_review_url( $this->venue_id ) ), $html );
 		$this->assertStringContainsString( 'Review venue claims', $html );
 
 		$this->go_to( home_url( '/' ) );
-		$this->assertStringNotContainsString( 'data-venue-workspace-action', $this->rendered( 'extrachill_archive_below_description' ) );
+		$this->assertStringNotContainsString( 'data-venue-workspace-action', $this->rendered( 'extrachill_archive_below_calendar' ) );
 	}
 
 	/** Expired sessions rebuild login continuation with exact venue context. */

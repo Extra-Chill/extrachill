@@ -189,7 +189,7 @@ function ec_events_get_venue_workspace_action_for_state( int $venue_term_id, str
 	if ( 'logged_out' === $state ) {
 		return array(
 			'url'   => wp_login_url( $workspace_url ),
-			'label' => __( 'Sign in to claim or manage', 'extrachill-booking' ),
+			'label' => __( 'Claim this page', 'extrachill-booking' ),
 		);
 	}
 	if ( 'administrator' === $state ) {
@@ -238,10 +238,10 @@ function ec_events_get_venue_archive_workspace_action( int $venue_term_id, int $
 }
 
 /**
- * Render the venue claim and management CTA above the calendar.
+ * Render the venue claim and management line below the calendar.
  *
  * The venue archive is the entry point for operators to claim their venue.
- * Keep the action visible alongside the archive description.
+ * One always-visible line after the listings, so the shows come first.
  */
 function ec_events_render_venue_archive_workspace_action(): void {
 	$term = is_tax( 'venue' ) ? get_queried_object() : null;
@@ -254,12 +254,9 @@ function ec_events_render_venue_archive_workspace_action(): void {
 		return;
 	}
 	?>
-	<div class="notice notice-info" data-venue-workspace-action>
-		<h2><?php esc_html_e( 'Own or manage this venue?', 'extrachill-booking' ); ?></h2>
-		<p><?php esc_html_e( 'Claim your venue page to publish events and manage bookings.', 'extrachill-booking' ); ?></p>
-		<p><?php esc_html_e( 'For venue owners and staff. Playing here? Claim your artist page instead.', 'extrachill-booking' ); ?></p>
-		<a class="button-1 button-large button-block" href="<?php echo esc_url( $action['url'] ); ?>"><?php echo esc_html( $action['label'] ); ?></a>
+	<div class="page-content">
+		<p data-venue-workspace-action><?php esc_html_e( 'Own or manage this venue?', 'extrachill-booking' ); ?> <a href="<?php echo esc_url( $action['url'] ); ?>"><?php echo esc_html( $action['label'] ); ?></a></p>
 	</div>
 	<?php
 }
-add_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action', 8 );
+add_action( 'extrachill_archive_below_calendar', 'ec_events_render_venue_archive_workspace_action', 8 );
