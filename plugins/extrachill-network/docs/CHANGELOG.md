@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.16] - 2026-12-27
+
+### Changed
+- read managed venues, sellers and community totals in-process
+
 ## [2.62.15] - 2026-12-26
 
 ### Changed

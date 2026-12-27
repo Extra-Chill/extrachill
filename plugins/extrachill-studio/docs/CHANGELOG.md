@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.37.7] - 2026-12-27
+
+### Fixed
+- submit an article once, confirm it, and refuse an empty one
+
 ## [0.37.6] - 2026-12-26
 
 ### Changed

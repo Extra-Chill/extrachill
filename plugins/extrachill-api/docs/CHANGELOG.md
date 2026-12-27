@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.10] - 2026-12-27
+
+### Changed
+- read managed venues, sellers and community totals in-process
+
 ## [0.78.9] - 2026-12-26
 
 ### Changed
