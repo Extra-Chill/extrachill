@@ -177,6 +177,11 @@
       "local_path": "plugins/extrachill-shop"
     },
     {
+      "id": "extrachill-socials",
+      "remote_path": "wp-content/plugins/extrachill-socials",
+      "local_path": "plugins/extrachill-socials"
+    },
+    {
       "id": "extrachill-studio",
       "remote_path": "wp-content/plugins/extrachill-studio",
       "local_path": "plugins/extrachill-studio"

@@ -51,6 +51,7 @@ Links use an existing docs index or overview where available; otherwise they ope
 | [extrachill-search](../plugins/extrachill-search/docs/) | Cross-site search; currently changelog only. |
 | [extrachill-seo](../plugins/extrachill-seo/docs/) | Network SEO functionality; currently changelog only. |
 | [extrachill-shop](../plugins/extrachill-shop/docs/) | Shop and ecommerce integration. |
+| [extrachill-socials](../plugins/extrachill-socials/docs/) | Team-owned connected accounts and campaign quotas. |
 | [extrachill-studio](../plugins/extrachill-studio/docs/) | Internal editorial workspace and private user help. |
 | [extrachill-users](../plugins/extrachill-users/docs/README.md) | Shared identity, authentication, profiles, onboarding and notifications. |
 
