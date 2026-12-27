@@ -1,15 +1,8 @@
 /**
  * Network pane — the team-facing platform-analytics dashboard.
  *
- * Renders four charts from the now-live analytics REST routes:
- *   1. Sessions over time (GA4 date_stats)        — admin-only for now, degrades
- *   2. Surface growth     (get-surface-growth)     — first-party, whole team
- *   3. Retention          (get-retention-stats)    — first-party, whole team
- *   4. Top content → platform (get-conversion-map) — first-party, whole team
- *
- * The three first-party (extrachill-analytics) charts work for the entire team
- * today; the GA4 sessions chart gracefully degrades to an "admins / coming soon"
- * placeholder until the read-only analytics cap + Extra Chill team grant land.
+ * Renders four team-readable reports: GA4 sessions, surface growth,
+ * retention, and top content → platform conversion.
  *
  * While this pane is mounted it broadcasts `surface: 'network'` into the shared
  * client-context registry at a higher priority than the tab-level `studio`

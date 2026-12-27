@@ -16,8 +16,8 @@ import type { SocialMediaUploadResponse } from '@extrachill/api-client';
 import type {
 	AnalyticsSummaryResponse,
 	ConversionMapResponse,
-	GaDateStatsResponse,
 	RetentionResponse,
+	SessionsResponse,
 	SurfaceGrowthResponse,
 } from '../types/analytics';
 
@@ -344,35 +344,27 @@ export const studioAnalyticsApi = {
 	},
 
 	/**
-	 * POST /datamachine/v1/analytics/ga (action: date_stats) — daily sessions.
-	 *
-	 * Not yet team-accessible. Callers MUST catch and inspect the error: a 401/
-	 * 403 (and a 404 if the route is absent on this install) is the expected
-	 * "admins only / coming soon" path, not a failure to surface to the user.
+	 * GET /extrachill/v1/analytics/sessions — daily sessions.
 	 * @param params
 	 * @param params.hostname
 	 * @param params.start_date
 	 * @param params.end_date
-	 * @param params.limit
 	 */
-	getGaDateStats( params: {
+	getSessions( params: {
 		hostname?: string;
 		start_date: string;
 		end_date: string;
-		limit?: number;
-	} ): Promise< GaDateStatsResponse > {
+	} ): Promise< SessionsResponse > {
+		const query = new URLSearchParams( {
+			start_date: params.start_date,
+			end_date: params.end_date,
+		} );
+		if ( params.hostname ) {
+			query.set( 'hostname', params.hostname );
+		}
 		return apiFetch( {
-			path: '/datamachine/v1/analytics/ga',
-			method: 'POST',
-			data: {
-				action: 'date_stats',
-				...( params.hostname ? { hostname: params.hostname } : {} ),
-				start_date: params.start_date,
-				end_date: params.end_date,
-				...( params.limit !== undefined
-					? { limit: params.limit }
-					: {} ),
-			},
+			path: `/extrachill/v1/analytics/sessions?${ query.toString() }`,
+			method: 'GET',
 		} );
 	},
 };

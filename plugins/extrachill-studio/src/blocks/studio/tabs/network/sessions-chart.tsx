@@ -1,18 +1,7 @@
 /**
  * Sessions-over-time chart — GA4 daily sessions line.
  *
- * Reads POST /datamachine/v1/analytics/ga (action: date_stats). This is the ONE
- * Network-tab chart backed by Data Machine Business's generic GA4 route, which
- * is NOT team-accessible yet: it depends on a DM read-only analytics cap plus an
- * Extra Chill `user_has_cap` grant still in flight (see the permission-model
- * comment on extrachill-studio#104). Until that lands, the whole team can read
- * the three first-party (ECA) charts, but GA4 is admin-only.
- *
- * So this component GRACEFULLY DEGRADES: a 401/403 (or 404 if the route is
- * absent on this install) renders an "available to admins / coming soon"
- * placeholder rather than an error. Only an unexpected failure surfaces as an
- * error. This keeps the tab fully useful for the team today while the GA4
- * permission wiring catches up.
+ * Reads GET /extrachill/v1/analytics/sessions, the team-readable GA4 report.
  */
 /**
  * WordPress dependencies
@@ -29,7 +18,7 @@ import type { ReactElement } from 'react';
  * Internal dependencies
  */
 import { studioAnalyticsApi } from '../../app/client';
-import type { GaDateStatsResponse } from '../../types/analytics';
+import type { SessionsResponse } from '../../types/analytics';
 import type { AnalyticsDateRange } from '../../types/date-range';
 import { ChartCard, type ChartCardState } from './chart-card';
 import { ChartCanvas } from './chart-canvas';
@@ -41,38 +30,13 @@ interface SessionsChartProps {
 	dateRange: AnalyticsDateRange;
 }
 
-/** Extra state: GA4 not authorized for this user (the expected degrade path). */
-type SessionsState = ChartCardState | 'unauthorized';
-
-/**
- * HTTP statuses that mean "not allowed yet", i.e. degrade rather than error.
- * @param error
- */
-const isUnauthorizedError = ( error: unknown ): boolean => {
-	const status = ( error as { data?: { status?: number } } )?.data?.status;
-	const code = ( error as { code?: string } )?.code;
-	if ( status === 401 || status === 403 || status === 404 ) {
-		return true;
-	}
-	// apiFetch surfaces REST auth failures with these codes; route-absent
-	// installs surface rest_no_route. All are "not available to you yet".
-	return (
-		code === 'rest_forbidden' ||
-		code === 'rest_cookie_invalid_nonce' ||
-		code === 'rest_no_route'
-	);
-};
-
 export const SessionsChart = ( {
 	host = '',
 	dateRange,
 }: SessionsChartProps ): ReactElement => {
-	const [ data, setData ] = useState< GaDateStatsResponse | null >( null );
-	const [ state, setState ] = useState< SessionsState >( 'loading' );
+	const [ data, setData ] = useState< SessionsResponse | null >( null );
+	const [ state, setState ] = useState< ChartCardState >( 'loading' );
 	const [ errorMessage, setErrorMessage ] = useState( '' );
-	const scopeDescription = host
-		? __( 'GA4 daily sessions for the selected site.', 'extrachill-studio' )
-		: __( 'GA4 daily sessions across the network.', 'extrachill-studio' );
 	const rangeDescription = host
 		? __(
 				'GA4 daily sessions for the selected site, over the selected range.',
@@ -89,7 +53,7 @@ export const SessionsChart = ( {
 		setErrorMessage( '' );
 
 		studioAnalyticsApi
-			.getGaDateStats( {
+			.getSessions( {
 				hostname: host,
 				start_date: dateRange.startDate,
 				end_date: dateRange.endDate,
@@ -110,10 +74,6 @@ export const SessionsChart = ( {
 			} )
 			.catch( ( error: unknown ) => {
 				if ( cancelled ) {
-					return;
-				}
-				if ( isUnauthorizedError( error ) ) {
-					setState( 'unauthorized' );
 					return;
 				}
 				setErrorMessage( ( error as Error )?.message || '' );
@@ -161,22 +121,6 @@ export const SessionsChart = ( {
 			},
 		};
 	}, [ data ] );
-
-	// The graceful-degrade placeholder: GA4 is admin-only until the read-only
-	// cap + team grant land. Render an informational note, never an error.
-	if ( state === 'unauthorized' ) {
-		return (
-			<ChartCard
-				title={ __( 'Sessions over time', 'extrachill-studio' ) }
-				description={ scopeDescription }
-				state="notInstrumented"
-				notInstrumentedReason={ __(
-					'Sessions chart is available to admins for now — team access is coming soon once the read-only analytics permission ships.',
-					'extrachill-studio'
-				) }
-			/>
-		);
-	}
 
 	return (
 		<ChartCard
