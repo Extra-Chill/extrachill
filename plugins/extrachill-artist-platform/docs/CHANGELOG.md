@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.50.0] - 2026-12-26
+
+### Added
+- copy an artist's first bio to a link page that has none
+
+## [1.49.8] - 2026-12-26
+
+### Changed
+- delete the finished genre and Local Scene migrations
+- read profile shows from an Events-owned projection
+
 ## [1.49.7] - 2026-12-26
 
 ### Changed

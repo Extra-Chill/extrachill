@@ -12,7 +12,7 @@ Network site options, all empty by default. Each has a filter of the same name.
 | `extrachill_team_dispatch_notify_channel` | Channel that only posts a notice |
 | `extrachill_team_dispatch_recipient` | Destination for notices that do not name their own |
 | `extrachill_team_review_recipient` | Destination for [claim and event submission notices](#claims-and-event-submissions); defaults to `extrachill_team_dispatch_recipient` |
-| `extrachill_team_event_submissions_conversation` | Existing conversation where an agent reviews the [daily submissions digest](#event-submissions-digest) (`extrachill-events`); empty keeps the digest notify-only |
+| `extrachill_team_event_submissions_conversation` | Existing conversation where an agent reviews [event submissions](#event-submissions-conversation) (`extrachill-events`); empty keeps their notices notify-only |
 
 Set them with `wp network meta update 1 <option> <value>`. Without a recipient and at least one channel, notices are emailed.
 
@@ -68,17 +68,17 @@ These notices go to `ec_users_team_review_recipient()`, which reads the `extrach
 | Kind | Source | Agent session |
 |---|---|---|
 | `team-claim` | A new artist or venue claim (`inc/teams/TeamClaimNotifier.php`) | Checks the claim read-only and recommends a decision. A team member decides in Studio |
-| `event-submission` | A public event submission that needs a person (`extrachill-events`) | None |
-| `event-submissions-digest` | The daily list of pending submissions (`extrachill-events`) | None by default; see [below](#event-submissions-digest) |
+| `event-submission` | A public event submission that needs a person (`extrachill-events`) | None by default; see [below](#event-submissions-conversation) |
+| `event-submissions-digest` | The daily list of pending submissions (`extrachill-events`) | None by default; see [below](#event-submissions-conversation) |
 
 Channel messages leave out email addresses and signed approve/reject links. The fallback email has both. If a notice can't be queued, the same email is sent directly.
 
 `inc/core/team-review-notices.php` holds the shared parts: `ec_users_team_review_email()` renders `ec_send_email()` arguments into a notice's `email`, `ec_users_team_review_line()` makes public input safe for one line, and `ec_users_team_review_url()` removes email addresses from a public link.
 
-### Event submissions digest
+### Event submissions conversation
 
-Set `extrachill_team_event_submissions_conversation` to the ID of one standing conversation to have an agent review each daily digest there. Set it only once the agent channel's transport supports `conversation_id`.
+Set `extrachill_team_event_submissions_conversation` to the ID of one standing conversation to have an agent review submissions there: each one that needs a person, and the daily digest of all pending ones. Set it only once the agent channel's transport supports `conversation_id`.
 
 The agent checks each pending submission read-only, posts a recommendation for each and waits. It publishes or rejects only after a team member approves in that conversation, by resolving the submission's pending action with `agents/resolve-pending-action`.
 
-If the agent channel fails, the plain digest goes to the notify-only channel, then email. The digest stays notify-only when the option is empty, or when nothing is pending and it only lists Events Bot decisions.
+If the agent channel fails, the plain notice goes to the notify-only channel, then email. Notices stay notify-only when the option is empty. No digest is sent when nothing is pending.

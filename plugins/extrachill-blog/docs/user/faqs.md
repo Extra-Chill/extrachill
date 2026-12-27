@@ -16,6 +16,10 @@ Not automatically. The Extra Chill team decides what to cover, but the Community
 
 It can show recent forum topics and replies, along with comments on articles and events. Select an item to open that conversation or comment. Choose **Recent Activity** to browse more Community activity. If you're signed out, choose **Join the Conversation** to visit the Community; if you're signed in, **Your Profile** opens your Community profile.
 
+## Where can I read my article comments?
+
+On your Community profile, select the count of blog comments you have left. Your profile shows the count for article comments, while the comments feed includes your approved comments on articles and events. Anyone who visits your profile can open it.
+
 ## What if I cannot comment?
 
-Sign in first. The comment form only shows when you're signed in. If you're signed in and there's still no form, or you see **Comments are closed.**, that article isn't taking new comments. See [Join the conversation](commenting.md).
+Sign in first, or register for an account. Google sign-in is also available. The comment form only shows when you're signed in. If you're signed in and there's still no form, or you see **Comments are closed.**, that article isn't taking new comments. See [Join the conversation](commenting.md).

@@ -489,6 +489,8 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		$this->assertSame( 'event-submission', $notice['kind'] );
 		$this->assertSame( 'review-room', $notice['recipient'] );
 		$this->assert_notify_only_and_private( $notice );
+		$this->assertSame( '', $notice['conversation_id'] );
+		$this->assertSame( array( 'notify', 'email' ), $notice['routes'] );
 		$text = $notice['notice_message'];
 		foreach ( array( 'Event: A & B', 'Date: ' . $this->date . ' 19:00:00', 'Venue: Test Venue', 'Submitter: Fan', 'View event: ' . get_permalink( $this->event_id ), 'Edit event: ' . admin_url( 'post.php?post=' . $this->event_id . '&action=edit' ) ) as $expected ) {
 			$this->assertStringContainsString( $expected, $text );
@@ -502,6 +504,88 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		}
 		$this->assertStringNotContainsString( (string) get_post_meta( $this->event_id, Review::ACTION_META, true ), $text );
 		$this->assertStringNotContainsString( 'Approve', $text );
+	}
+
+	public function test_configured_conversation_wakes_the_agent_for_an_escalation(): void {
+		update_site_option( 'extrachill_team_event_submissions_conversation', 'standing' );
+		update_post_meta( $this->event_id, '_datamachine_submitter_name', 'Fan @everyone fan@example.test' );
+		$action_id = Review::stageAction( $this->event_id );
+		$this->assertNotSame( '', $action_id );
+		$review = array(
+			'rationale' => "Wrong city. Ask fan@example.test. Could not resolve {$action_id}.",
+			'checks'    => $this->checks( 'pass', array( 'venue_city' => array( 'status' => 'fail', 'detail' => 'Venue is in Athens, GA.' ) ) ),
+		);
+		Review::notifyReviewer( $this->event_id, $review );
+		Review::notifyReviewer( $this->event_id, $review );
+
+		$notices = array_values( $this->team_notices() );
+		$this->assertCount( 1, $notices );
+		$this->assertSame( 'event-submission', $notices[0]['kind'] );
+		$this->assertSame( 'standing', $notices[0]['conversation_id'] );
+		$this->assertSame( array( 'agent', 'notify', 'email' ), $notices[0]['routes'] );
+
+		$prompt = $notices[0]['agent_message'];
+		$this->assertSame( 1, preg_match( '/^(.*)--- BEGIN SUBMISSIONS (\w+) ---\n(.*)\n--- END SUBMISSIONS \2 ---$/s', $prompt, $parts ) );
+		list( , $trusted, , $public ) = $parts;
+		$this->assertStringContainsString( "- #{$this->event_id}: event date {$this->date} 19:00:00. Edit: " . admin_url( "post.php?post={$this->event_id}&action=edit" ), $trusted );
+		foreach ( array( 'A & B', 'Test Venue', 'Fan', 'Wrong city.', 'Athens, GA' ) as $text ) {
+			$this->assertStringContainsString( $text, $public );
+			$this->assertStringNotContainsString( $text, $trusted, 'Public input stays in the untrusted block.' );
+		}
+		$this->assertStringNotContainsString( '@everyone', $prompt );
+		$this->assertDoesNotMatchRegularExpression( '/[\w.+-]+@[\w-]+\.\w+/', $prompt, 'No email address reaches the agent.' );
+		$this->assertStringNotContainsString( $action_id, $prompt );
+		$this->assertSame( 2, preg_match_all( '/href="([^"]+)"[^>]*>(?:Approve|Reject)</', $notices[0]['email']['message'], $signed ) );
+		foreach ( $signed[1] as $link ) {
+			$this->assertStringNotContainsString( html_entity_decode( $link ), $prompt );
+		}
+
+		// The digest gives the agent the same rules.
+		( new \ExtraChillEvents\Abilities\PendingEventSubmissionsAbility() )->sendDigest();
+		$digest = array_values( $this->team_notices() )[1]['agent_message'];
+		$rules  = '/^\d\. .+$/m';
+		$this->assertSame( 6, preg_match_all( $rules, $trusted, $escalation_rules ) );
+		preg_match_all( $rules, $digest, $digest_rules );
+		$this->assertSame( $escalation_rules, $digest_rules );
+	}
+
+	/** @dataProvider failing_routes */
+	public function test_agent_notice_falls_back_to_the_channel_then_email( array $working, array $tried, int $emails ): void {
+		update_site_option( 'extrachill_team_event_submissions_conversation', 'standing' );
+		update_site_option( 'extrachill_team_dispatch_channel', 'agent-channel' );
+		update_site_option( 'extrachill_team_dispatch_notify_channel', 'notify-channel' );
+		update_site_option( 'extrachill_team_dispatch_recipient', 'team' );
+		Review::notifyReviewer( $this->event_id );
+		$notices = $this->team_notices();
+		$this->assertCount( 1, $notices );
+		$dispatcher = new class( $working ) {
+			public array $sent = array();
+			public function __construct( private array $working ) {}
+			public function execute( array $input ): array {
+				$this->sent[] = $input;
+				return array( 'sent' => in_array( $input['connector'], $this->working, true ) );
+			}
+		};
+
+		$job_id = (string) array_key_first( $notices );
+		$this->assertSame( 'delivered', ec_with_blog( (int) ec_get_blog_id( 'main' ), static fn() => ec_users_team_dispatch_deliver( $job_id, $dispatcher ) ) );
+
+		$this->assertSame( $tried, array_column( $dispatcher->sent, 'connector' ) );
+		$this->assertSame( 'standing', $dispatcher->sent[0]['conversation_id'] );
+		$this->assertSame( $notices[ $job_id ]['agent_message'], $dispatcher->sent[0]['message'] );
+		if ( isset( $dispatcher->sent[1] ) ) {
+			$this->assertArrayNotHasKey( 'conversation_id', $dispatcher->sent[1] );
+			$this->assertStringContainsString( '**Event submission ready for review**', $dispatcher->sent[1]['message'] );
+		}
+		$this->assertCount( $emails, $this->emails );
+	}
+
+	public static function failing_routes(): array {
+		return array(
+			'agent works' => array( array( 'agent-channel' ), array( 'agent-channel' ), 0 ),
+			'agent fails' => array( array( 'notify-channel' ), array( 'agent-channel', 'notify-channel' ), 0 ),
+			'both fail'   => array( array(), array( 'agent-channel', 'notify-channel' ), 1 ),
+		);
 	}
 
 	public function test_submission_is_emailed_when_the_notice_cannot_be_queued(): void {

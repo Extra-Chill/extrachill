@@ -151,7 +151,7 @@ A green run means the agent finished, its edits applied, and the drift checks pa
 3. For each component separately, deleted lines are no more than added lines, and no more than 10. The thresholds (`MAX_DELETIONS`, `REQUIRED_CHECKS`) sit at the top of the script.
 4. `homeboy / Components`, `Site infrastructure` and `User docs voice` are green on the head commit.
 5. It does not conflict with `main`.
-6. A second agent found every changed claim supported. See [Claim check](#claim-check).
+6. A second agent found no changed claim contradicted, and none unconfirmed in added text. See [Claim check](#claim-check).
 
 The partner guides are outside `docs/user/`, so a nightly PR that changes them is always held, along with the other components in it. Review it by hand.
 
@@ -176,11 +176,13 @@ The other gates cannot tell whether an article is true. `scripts/docs-agent-clai
 
 | Verdict | Added text | Removed text |
 | --- | --- | --- |
-| supported | Source or a live fact shows it is true. | It was wrong or out of date, or the new text still says it. |
-| contradicted | Source or a live fact shows it is false. | It is still true and was dropped. |
+| supported | Source or a live fact shows it is true in ordinary use. | It was wrong or out of date, the article still says it, or no reader needs it. |
+| contradicted | A reader following it would take a wrong step, miss a needed one, or be wrong about cost, access, privacy, data loss or an API contract. | It is still true, the article no longer says it, and a reader needs it to finish a task or make a decision. |
 | unconfirmed | No proof either way. | Unclear whether it is still true. |
 
-Any contradicted or unconfirmed claim holds the PR. The hold comment lists each one with the article file and line, the claim and the evidence, contradicted claims first. Removed text uses the old file's line number.
+Claims are judged by what a reader would do or expect in ordinary use. A rare failure or unusual setup alone, such as a mail provider outage, is not a contradiction: the claim is supported and the explanation notes the exception. General advice and opinion, such as "check your spam folder", are not factual claims and get no verdict.
+
+Any contradicted claim holds the PR, and so does an unconfirmed claim in added text. An unconfirmed claim in removed text does not: it is listed as `not holding` in the `Docs claims` check run and the workflow log. The hold comment lists each holding claim with the article file and line, the claim and the evidence, contradicted claims first. Removed text uses the old file's line number.
 
 - **When it runs:** only on a PR that passes gates 1–5, so a PR that is already held costs nothing. The result is a `Docs claims` check run on the head commit. Each commit is checked once, and a new push needs a new check.
 - **When it fails:** a missing result means wait. An error, a timeout, or output with the wrong shape is a hold with the reason. It never merges unchecked.
@@ -191,7 +193,7 @@ Any contradicted or unconfirmed claim holds the PR. The hold comment lists each 
 What to do with a hold:
 
 - **Contradicted:** open the cited line. If the claim is wrong, fix the article on the PR branch, or restore the removed text. If the evidence is a live fact that is out of date, correct `live-facts.md` on `main` and check again.
-- **Unconfirmed:** find the proof yourself. If only the live site shows it, add a dated line to `live-facts.md` on `main` and check again. If you cannot prove it, remove the claim.
+- **Unconfirmed (added text):** find the proof yourself. If only the live site shows it, add a dated line to `live-facts.md` on `main` and check again. If you cannot prove it, remove the claim.
 - **Check failed:** read the reason and the workflow log, then check again.
 - **The checker is wrong:** merge by hand after the review above.
 

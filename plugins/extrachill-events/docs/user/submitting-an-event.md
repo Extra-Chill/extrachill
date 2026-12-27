@@ -16,7 +16,7 @@ Get your show in front of fans on the Events Calendar. It's free, and a flyer ca
 
 **No performers billed?** Leave **Lineup / Headliners** blank and add a link that shows who is presenting the event.
 
-If the security check doesn't finish, try sending again. If no check appears, reload the page.
+If the security check doesn't finish, try sending again. If no check appears and the page says **Security challenge unavailable. Please contact support.**, contact support before submitting. If no check appears and no notice is shown, reload the page.
 
 Have a page that lists all your dates? See [Add Your Tour or Venue Calendar](add-your-tour.md).
 
@@ -24,7 +24,7 @@ Have a page that lists all your dates? See [Add Your Tour or Venue Calendar](add
 
 We review your first show before it goes live. After you've had one published, shows you send while signed in go live right away, so check the details before you send. Please don't send the same show twice.
 
-When your show goes live, we email you its link. The email may also offer **Sell tickets for this show on Extra Chill** if the show doesn't already have tickets. We don't email you if a show is turned down. To ask about one, post in [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
+When your show goes live, we email you its link. The email may also offer **Sell tickets for this show on Extra Chill** if the show has no ticket link and isn't already selling on Extra Chill. That's optional, and your show stays listed either way. We don't email you if a show is turned down. To ask about one, post in [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
 
 ## Fix a Mistake
 

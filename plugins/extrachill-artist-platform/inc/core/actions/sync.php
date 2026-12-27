@@ -3,7 +3,8 @@
  * Artist identity push to the owned Link Page.
  *
  * Seed the page's display title and profile image at creation. Subsequent
- * artist changes only sync the schema entity type and URL.
+ * artist changes only sync the schema entity type and URL, except that the
+ * artist's first bio fills a page that has none.
  *
  * @package ExtraChillArtistPlatform
  */
@@ -70,6 +71,8 @@ function ec_artist_push_link_page_identity( $artist_id, $seed = false, $composed
 	}
 	$link_page_id = (int) ec_get_link_page_for_artist( $artist_id );
 	if ( ! $link_page_id ) {
+		// A page created later seeds its own bio.
+		ArtistDataSyncManager::forget_first_bio( $artist_id );
 		return true;
 	}
 
@@ -129,6 +132,9 @@ function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id, $s
 			$changes['profile_image_id'] = $local_image;
 		}
 	}
+	if ( ArtistDataSyncManager::has_first_bio( $artist_id ) && '' === trim( (string) $current['bio'] ) ) {
+		$changes['bio'] = wp_slash( ec_artist_link_page_seed_bio( get_post( $artist_id ) ) );
+	}
 	// Schema entity fields exist from Link Pages 0.6; older runtimes omit
 	// them from persistence, so only push when the runtime reports them.
 	if ( isset( $current['schema_entity'] ) && is_array( $current['schema_entity'] ) ) {
@@ -140,6 +146,7 @@ function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id, $s
 		}
 	}
 	if ( ! $changes ) {
+		ArtistDataSyncManager::forget_first_bio( $artist_id );
 		return true;
 	}
 
@@ -156,6 +163,7 @@ function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id, $s
 	if ( is_wp_error( $saved ) ) {
 		return $saved;
 	}
+	ArtistDataSyncManager::forget_first_bio( $artist_id );
 
 	/**
 	 * Fires after an artist's identity was pushed to its Link Page.
@@ -246,6 +254,23 @@ function ec_handle_sync_action( $artist_id, $composed = false ) {
 	ec_artist_report_link_page_identity_push( $artist_id, $result, 'sync_action' );
 }
 add_action( 'ec_artist_platform_sync', 'ec_handle_sync_action', 10, 2 );
+
+/**
+ * Notice when an artist writes a bio for the first time.
+ *
+ * WordPress fires `post_updated` before the save hooks, so the identity push
+ * for the same save can copy the bio to a Link Page that has none.
+ *
+ * @param int     $post_id Post ID.
+ * @param WP_Post $after   Post after the update.
+ * @param WP_Post $before  Post before the update.
+ */
+function ec_artist_notice_first_bio( $post_id, $after, $before ) {
+	if ( 'artist_profile' === $after->post_type && '' === ec_artist_link_page_seed_bio( $before ) && '' !== ec_artist_link_page_seed_bio( $after ) ) {
+		ArtistDataSyncManager::record_first_bio( (int) $post_id );
+	}
+}
+add_action( 'post_updated', 'ec_artist_notice_first_bio', 10, 3 );
 
 /**
  * Push identity when the artist profile is saved (name changes).

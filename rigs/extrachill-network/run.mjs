@@ -1630,7 +1630,7 @@ function journeyPhpErrorLogStep(mode, journeyId) {
   };
 }
 
-/** Files the deploy gate mounts: the PHP error log, its scanner, and offline avatars. */
+/** Files the deploy gate mounts: the PHP error log and its scanner. */
 export function gateMounts() {
   return [
     phpErrorLogMount(),
@@ -1640,13 +1640,6 @@ export function gateMounts() {
       target: GATE_PHP_ERROR_SCAN_TARGET,
       mode: 'readonly',
       metadata: { kind: 'extrachill-network-gate-php-error-scan' },
-    },
-    {
-      type: 'file',
-      source: path.join(packageRoot, 'gate/offline-avatars.php'),
-      target: '/wordpress/wp-content/mu-plugins/ec-rig-gate-offline-avatars.php',
-      mode: 'readonly',
-      metadata: { kind: 'extrachill-network-gate-offline-avatars' },
     },
   ];
 }

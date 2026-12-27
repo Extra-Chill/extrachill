@@ -6,7 +6,7 @@ Artists, venues, and promoters can sell tickets right on a show's page on the [E
 
 - **Artists:** members with finance access who submitted the show. If you don't have finance access, ask a manager who does to turn it on for you under **Profile Managers** on your artist profile.
 - **Venues:** venue owners.
-- **Promoters:** organization owners.
+- **Promoters:** organization owners. Promoter workspaces are currently open only to Extra Chill staff.
 
 You also need a payout account that can receive payments. See [Connecting Your Payout Account](connecting-your-payout-account.md).
 

@@ -14,6 +14,12 @@ To see everything again, select **Reset filters**.
 
 You can use one filter or both, change the order, and search for a word in the stories. Only festivals and locations that have news show up in the lists. If your selected filters or search find no stories, use **Reset filters** or try a different festival, location, or word.
 
+## Browse by Topic
+
+For music news beyond festivals, browse the [Releases](https://wire.extrachill.com/news/topic/releases/), [Tours](https://wire.extrachill.com/news/topic/tours/), [Industry](https://wire.extrachill.com/news/topic/industry/), or [Scene](https://wire.extrachill.com/news/topic/scene/) topic. The [Festivals topic](https://wire.extrachill.com/news/topic/festivals/) collects festival stories.
+
+These topics cover different kinds of news; the festival and location filters on the News Wire archive help narrow stories by place or festival.
+
 ## Festival Pages
 
 Every festival has its own page with all of its news in one place. Open it by selecting the festival's name on a story. For example, here's the [Bonnaroo page](https://wire.extrachill.com/festival/bonnaroo/).

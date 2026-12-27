@@ -671,6 +671,52 @@ if (isMainThread) {
   assert.ok(webIds.indexOf('seller-cancels') < webIds.indexOf('cancelled-event') && webIds.indexOf('cancelled-machine') < webIds.indexOf('stripe-after-cancel'));
   assert.equal(ticketWeb.inputs.mounts.filter((mount) => mount.source === path.join(packageRoot, 'journeys/ticket-night/stripe.php')).length, 1, 'shared Stripe fake is mounted exactly once');
 
+  // extrachill#3219: the rig has no cron, so both journeys that read an artist
+  // profile's Shows section mount one fixture that runs the queued drain.
+  const drainFixture = path.join(packageRoot, 'journeys/ticket-night/owner-projections.php');
+  for (const ids of [['ticket-web'], ['artist-sells-own-show'], ['ticket-web', 'artist-sells-own-show']]) {
+    const { inputs } = await buildRecipe({ extrachill_journeys: ids }, packageRoot);
+    assert.equal(inputs.mounts.filter((mount) => mount.source === drainFixture && mount.target.includes('/mu-plugins/')).length, 1, `${ids.join(' + ')} mounts the projection drain once`);
+  }
+  // Run its shutdown callback against stand-ins for WordPress: blog 7 is Events.
+  const drain = ({ blog = 7, nested = false, seeded = true, due = true, taken = false }) => {
+    const run = spawnSync('php', ['-r', `
+$c = json_decode( $argv[1], true ); $log = array(); $user = 5; $hooks = array(); $blogs = array( $c['blog'] );
+define( 'ABSPATH', '/' ); define( 'EC_OWNER_PROJECTION_DRAIN_HOOK', 'ec_drain_owner_projections' );
+if ( $c['nested'] ) { define( 'EC_RIG_LOOPBACK_DEPTH', 1 ); }
+function add_action( $hook, $callback, $priority = 10 ) { $GLOBALS['hooks'][ $hook ] = $callback; }
+function get_site_option( $name ) { return $GLOBALS['c']['seeded'] && 'ticket_web_fixture' === $name; }
+function ec_get_blog_id( $key ) { return 'events' === $key ? 7 : 0; }
+function get_current_blog_id() { return end( $GLOBALS['blogs'] ); }
+function switch_to_blog( $id ) { $GLOBALS['blogs'][] = $id; }
+function restore_current_blog() { array_pop( $GLOBALS['blogs'] ); }
+function wp_cache_flush_runtime() {}
+function wp_next_scheduled( $hook ) { return 7 !== get_current_blog_id() ? false : time() + ( $GLOBALS['c']['due'] ? 0 : 60 ); }
+function wp_unschedule_event( $time, $hook ) { $GLOBALS['log'][] = "clear $hook"; return ! $GLOBALS['c']['taken']; }
+function get_current_user_id() { return $GLOBALS['user']; }
+function wp_set_current_user( $id ) { $GLOBALS['user'] = $id; }
+function do_action( $hook ) { $GLOBALS['log'][] = "fire $hook on " . get_current_blog_id() . ' as ' . get_current_user_id(); }
+function get_site( $id ) { return (object) array( 'domain' => "blog-$id" ); }
+function wp_remote_get( $url, $args ) { $GLOBALS['log'][] = "$url at " . $args['headers']['Host']; return 200; }
+function wp_remote_retrieve_response_code( $response ) { return $response; }
+require $argv[2];
+$hooks['shutdown']();
+echo json_encode( array( 'log' => $log, 'user' => $user, 'blogs' => $blogs ) );`, '--', JSON.stringify({ blog, nested, seeded, due, taken }), drainFixture], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const { log, user, blogs } = JSON.parse(run.stdout);
+    assert.equal(user, 5, 'the browser user is restored');
+    assert.deepEqual(blogs, [blog], 'the site is restored');
+    return log;
+  };
+  const fired = ['clear ec_drain_owner_projections', 'fire ec_drain_owner_projections on 7 as 0'];
+  assert.deepEqual(drain({}), fired, 'an Events request clears the event, then fires its hook anonymously');
+  assert.deepEqual(drain({ nested: true }), fired, 'so does a nested Events request, such as a sale from Shop');
+  assert.deepEqual(drain({ blog: 4 }), ['http://127.0.0.1/wp-json/ec-rig/v1/owner-projections at blog-7'], 'another site hands the event to an Events request');
+  assert.deepEqual(drain({ blog: 4, nested: true }), [], 'a nested request elsewhere leaves it to the request waiting on it');
+  assert.deepEqual(drain({ taken: true }), fired.slice(0, 1), 'an event another request took is not run twice');
+  assert.deepEqual(drain({ due: false }), []);
+  assert.deepEqual(drain({ seeded: false }), [], 'nothing runs without a journey fixture');
+
   const fan = await buildRecipe({ extrachill_journeys: ['ticket-night', 'fan-buys-tickets'] }, packageRoot);
   const fanSteps = fan.workflow.steps.filter((step) => step.metadata?.journey === 'fan-buys-tickets');
   assert.equal(fanSteps.filter((step) => step.metadata.kind === 'journey-seed').length, 1);

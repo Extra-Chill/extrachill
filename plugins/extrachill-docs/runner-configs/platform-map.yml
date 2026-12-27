@@ -22,6 +22,8 @@ plugins:
       audience: "technical"
       run_kind: "maintenance"
       base_ref: "main"
+      # Run 51957971496 used 34 of the 40 default turns.
+      max_turns: 80
       writable_paths: "plugins/extrachill-api/docs/partner/**"
       context_repositories: []
       source_delta: [{"id": "api-product-surface", "source_refs": ["plugins/extrachill-api/inc/routes/partner/**", "plugins/extrachill-api/inc/routes/events/calendar.php", "plugins/extrachill-events/inc/core/PartnerVenueEvents.php", "plugins/extrachill-events/inc/core/VenuePartnerKey.php", "plugins/extrachill-events/inc/Abilities/PartnerVenueEventsAbilities.php", "plugins/extrachill-events/inc/Abilities/VenuePartnerKeyAbilities.php", "plugins/extrachill-events/inc/Abilities/events-calendar.php", "plugins/extrachill-booking/inc/Core/VenueBookingEmbed.php"], "requires_documentation_change": false}]
@@ -225,6 +227,8 @@ plugins:
       audience: "user"
       run_kind: "maintenance"
       base_ref: "main"
+      # Run 51957971496 used 34 of the 40 default turns.
+      max_turns: 80
       writable_paths: "plugins/extrachill-studio/docs/user/**"
       context_repositories: []
       source_delta: [{"id": "studio-product-surface", "source_refs": ["plugins/extrachill-studio/inc/compose/**", "plugins/extrachill-studio/inc/compose-editor.php", "plugins/extrachill-studio/inc/review-submissions/**", "plugins/extrachill-studio/src/blocks/studio/app/**", "plugins/extrachill-studio/src/blocks/studio/tabs/compose/**", "plugins/extrachill-studio/src/blocks/studio/tabs/review/**", "plugins/extrachill-users/inc/team-members.php", "plugins/extrachill-users/inc/review-submissions-permissions.php", "plugins/extrachill-users/inc/notifications/publish-notify.php"], "requires_documentation_change": false}]

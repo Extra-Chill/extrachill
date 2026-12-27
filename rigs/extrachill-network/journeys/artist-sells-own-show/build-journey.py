@@ -288,7 +288,7 @@ steps.append(step('bandmate-joins', ARTIST, login(ARTIST, *BANDMATE) + [
 journey = dict(schema='extrachill-network/journey/v1', id='artist-sells-own-show', title='Artist sells their own show',
                description='A new artist creates a Link Page, connects payouts, submits a show at an independent venue, and after editorial review sells it: ticket setup, discovery, a phone sale, sales and door, and a bandmate without finances.',
                sites=SITES, runtimeEnv={'WP_AGENT_RUNTIME': '1'},
-               fixtureMuPlugins=['../ticket-night/loopback.php', '../ticket-night/stripe.php', 'browser.php'],
+               fixtureMuPlugins=['../ticket-night/loopback.php', '../ticket-night/stripe.php', '../ticket-night/owner-projections.php', 'browser.php'],
                seed=dict(codeFile='seed.php', timeoutMs=120000), steps=steps,
                grade=dict(codeFile='grade.php', timeoutMs=120000))
 Path(__file__).with_name('journey.json').write_text(json.dumps(journey, indent=2) + '\n')

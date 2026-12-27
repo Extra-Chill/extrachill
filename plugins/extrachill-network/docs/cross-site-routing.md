@@ -1,6 +1,23 @@
 # Cross-Site Routing
 
-The Extra Chill network is one WordPress multisite install with ten active sites (see the table below). Any REST route or ability registered on one site can, in principle, be reached from any other — but "reached" means five different things depending on what's being resolved and what already knows where to send it. This document is the map between them.
+The Extra Chill network is one WordPress multisite install with eleven sites (see the table below). Code on one site often needs something another site owns. This document says how to get it.
+
+## Choosing how to reach another site
+
+`switch_to_blog()` changes tables, not code: a plugin active on one site is not loaded anywhere else. Take the first row that fits.
+
+| You need | Use | Runs |
+|---|---|---|
+| A value the owner can read with a few queries | A function from the owner's [site contract](site-contracts.md), called directly | In this process |
+| A value that needs the owner's plugins or is slow to build, shown on a page | An [owner projection](owner-projections.md): `ec_get_owner_projection()` | A stored copy, built in the owner's cron |
+| An action on another site, or an answer that must come from its running code | `ec_cross_site_rest_request()` | In this process when the route is loaded here, otherwise as an HTTP request to the owner |
+
+HTTP to another site starts a second PHP worker while the first one waits, so page rendering does not use it for reads. It stays for work that is only correct when the owner's own hooks run:
+
+- **Money.** Events and Shop use `ec_cross_site_rest_request_http()` for checkout, refunds, payouts and seller authority, so the owner checks authority itself.
+- **Writing content on another site.** Studio saves posts and media to the main site with `target_runtime`, so the main site's editorial and media hooks run.
+- **Running any ability by name.** The MCP server and the REST route-affinity middleware send a request to whichever site owns it.
+- **Rare or cached reads**, such as a link page's shows for a venue. Move one to a contract or projection when it starts showing up in the access log.
 
 ## The site-key vocabulary
 
@@ -18,15 +35,16 @@ Every mechanism below speaks the same site keys, defined once in `inc/core/blog-
 | `wire` | wire.extrachill.com | 11 |
 | `studio` | studio.extrachill.com | 12 |
 | `link_pages` | extrachill.link | 13 |
+| `auth` | auth.extrachill.com | 14 |
 
 See `docs/blog-id-helpers.md` for the full helper reference (`ec_get_blog_id()`, `ec_get_site_url()`, `ec_get_blog_slug_by_id()`). One additional helper matters specifically for routing: `ec_get_all_site_ids()` returns every active blog ID from `get_sites()` dynamically, not just the ones with a known site key — useful for "touch every site" operations, but note that a site without an entry in `ec_get_blog_ids()` has no site key to route to or attribute ownership to.
 
-## The five mechanisms
+## Finding the owner and sending the request
 
 | Mechanism | Answers | Input | Cost |
 |---|---|---|---|
-| `ec_get_route_site_affinity()` | Which site owns this REST route? | A route path prefix | In-memory, hand-maintained map |
-| `ec_get_ability_site_affinity()` / `ec_get_network_abilities()` | Which site owns this ability? | An ability name | Cached network-wide index, built by touching every site once per day |
+| `ec_get_route_site_affinity()` | Which site owns this REST route? | A route path prefix | In-memory map from site contracts |
+| `ec_get_ability_site_affinity()` / `ec_get_network_abilities()` | Which site owns this ability? | An ability name | One stored list per site, published from that site's own bootstrap |
 | `ExtraChillNetwork\Editor\BlogResolver::resolve()` | Which blog does *this specific ability call* target? | Caller-supplied `blog_id` in ability input | Free — trusts the caller |
 | `ec_cross_site_rest_request()` | How do I actually get there? | A resolved site key | In-process (cheap) or HTTP loopback (an extra FPM worker) |
 | The site-key registry (`ec_get_blog_ids()`, `ec_get_site_url()`, `ec_get_all_site_ids()`, `ec_get_blog_slug_by_id()`) | What blog ID / URL / slug corresponds to a site key? | A site key or blog ID | Free — static map or one `get_sites()` call |
@@ -109,18 +127,14 @@ Loopback is selected:
 
 Studio's media relay sends validated upload bytes through `raw_body` with `Content-Type` and `Content-Disposition` headers. `rest_response` opts into a success envelope containing `data`, `status`, and `headers` instead of just the response body. Over HTTP only REST pagination and resource location headers are kept. Errors still return `WP_Error`.
 
-Loopback costs an extra FPM worker per call (see issue #11) — the deciding question for a consumer choosing whether to force it is always "does this handler's *correctness*, not just its existence, depend on the target's own bootstrap."
-
-### Site contracts: plain helpers without a hop
-
-When the caller only needs a value (an event's city, its timing, the Events `/submit` URL) and not a route or ability, neither transport is the right tool. A per-site plugin can publish a **site contract**: a small file of pure helpers that extrachill-network requires on every blog at `muplugins_loaded`. The helpers switch to the owner blog internally and return plain values, so callers on any site just call them, with no `function_exists()` guard and no HTTP hop. See [`docs/site-contracts.md`](site-contracts.md) for the registry, the rules a contract must follow, and the Events contract.
+Loopback costs an extra FPM worker per call. Force it only when the handler's *correctness*, not just its existence, depends on the target's own bootstrap.
 
 ## Identity preservation
 
 Both transports exist specifically so that **per-user permission scoping keeps working across a cross-site hop** — a request forwarded from `community` to `events` still runs as the same user, with the same capabilities, on the target site.
 
 - **In-process**: `ec_cross_site_rest_request_in_process()` captures `get_current_user_id()` *before* calling `switch_to_blog()`, calls `wp_set_current_user()` for the desired user inside the target blog context (capability checks need the user record loaded against the target site's roles), dispatches, then restores the original user *and* blog in a `finally` block — regardless of whether the dispatched request errored.
-- **HTTP loopback**: there is no shared PHP state to carry across a real HTTP hop, so the caller instead signs an `X-EC-Internal-User` header (plus timestamp and HMAC signature, using the network-shared `AUTH_SALT`) via `ec_cross_site_build_auth_headers()`. The target verifies the signature and localhost origin in `ec_cross_site_authenticate_internal_request()` (hooked on `rest_authentication_errors`) and calls `wp_set_current_user()` if valid.
+- **HTTP loopback**: the caller signs the user ID into `X-EC-Internal-*` headers with `ec_cross_site_build_auth_headers()`. The target accepts them once, from localhost only, in `ec_cross_site_authenticate_internal_request()`. See [internal loopback user authentication](internal-loopback-auth.md).
 
 Either way, the target site's permission callbacks see the real calling user, not an anonymous or service identity — which is what makes it safe for a route or ability to apply its normal `current_user_can()` checks regardless of which site the request originated on. (Service assertions, documented separately in `docs/service-assertions.md`, are the deliberate exception: they authorize one exact machine-to-machine operation *without* a user identity, for cases where impersonating a user would be wrong.)
 

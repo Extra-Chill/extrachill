@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.62.15] - 2026-12-26
+
+### Changed
+- read profile shows from an Events-owned projection
+
+### Fixed
+- keep pages with an unbuilt panel out of the page cache
+
 ## [2.62.14] - 2026-12-26
 
 ### Changed

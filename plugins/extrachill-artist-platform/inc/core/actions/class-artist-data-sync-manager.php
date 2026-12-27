@@ -21,6 +21,24 @@ class ArtistDataSyncManager {
 	/** @var array<int, true> Artist saves that own their final identity push. */
 	private static $managed_saves = array();
 
+	/** @var array<int, true> Artists whose first bio was written in this request. */
+	private static $first_bios = array();
+
+	/** Remember that this artist's profile just got its first bio. */
+	public static function record_first_bio( int $artist_id ): void {
+		self::$first_bios[ $artist_id ] = true;
+	}
+
+	/** Whether the artist's first bio awaits its Link Page. */
+	public static function has_first_bio( int $artist_id ): bool {
+		return isset( self::$first_bios[ $artist_id ] );
+	}
+
+	/** Forget the first bio once its Link Page has been handled. */
+	public static function forget_first_bio( int $artist_id ): void {
+		unset( self::$first_bios[ $artist_id ] );
+	}
+
 	/**
 	 * Suppress intermediate post and thumbnail pushes during a managed save.
 	 *
