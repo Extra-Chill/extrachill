@@ -32,5 +32,6 @@ class TitleMenuTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'Blog', 'Calendar', 'Community', 'Artists', 'Shop', 'News Wire', 'Newsletter', 'Docs' ), wp_list_pluck( $items, 'label' ) );
 		$this->assertSame( ec_get_site_url( 'main' ) . '/blog', $items[0]['url'] );
 		$this->assertSame( array( 'Calendar' ), array_values( wp_list_pluck( wp_list_filter( $items, array( 'current' => true ) ), 'label' ) ) );
+		$this->assertCount( 8, array_unique( wp_list_pluck( $items, 'class' ) ), 'Every site has its own button color.' );
 	}
 }

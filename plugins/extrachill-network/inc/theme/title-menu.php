@@ -37,16 +37,20 @@ function extrachill_network_title_menu_items( $items ) {
 		'docs'       => 'Docs',
 	);
 	$classes = array(
-		'main'      => 'button-tertiary title-menu-blog',
-		'events'    => 'button-primary',
-		'community' => 'button-secondary',
-		'artist'    => 'button-tertiary title-menu-artist',
+		'main'       => 'button-tertiary title-menu-blog',
+		'events'     => 'button-primary',
+		'community'  => 'button-secondary',
+		'artist'     => 'button-tertiary title-menu-artist',
+		'shop'       => 'button-tertiary title-menu-shop',
+		'wire'       => 'button-tertiary title-menu-wire',
+		'newsletter' => 'button-tertiary title-menu-newsletter',
+		'docs'       => 'button-tertiary title-menu-docs',
 	);
 	foreach ( $labels as $site => $label ) {
 		$items[] = array(
 			'label'   => $label,
 			'url'     => ec_get_site_url( $site ) . ( 'main' === $site ? '/blog' : '' ),
-			'class'   => $classes[ $site ] ?? 'button-tertiary',
+			'class'   => $classes[ $site ],
 			'current' => (int) ec_get_blog_id( $site ) === $current,
 		);
 	}

@@ -61,6 +61,7 @@
  * up here. The menu only fits them to the grid.
  */
 .title-menu-grid > a {
+	border: 1px solid transparent;
 	padding: var(--spacing-md) 0;
 	white-space: nowrap;
 }
@@ -70,15 +71,42 @@
 	outline-offset: 1px;
 }
 
-/* Site colors the shared variants don't have. */
-.title-menu-grid > .title-menu-blog:not(:hover) {
+/*
+ * One color per site, from the shared tokens. Calendar and Community use their
+ * button variants as they are.
+ */
+.title-menu-grid > .title-menu-blog {
 	background-color: var(--accent-2);
 	color: var(--background-color);
 }
 
-.title-menu-grid > .title-menu-artist:not(:hover) {
+.title-menu-grid > .title-menu-artist {
 	background-color: var(--badge-palette-0-bg);
 	color: var(--badge-palette-0-text);
+}
+
+.title-menu-grid > .title-menu-shop {
+	background-color: var(--badge-palette-5-bg);
+	color: var(--badge-palette-5-text);
+}
+
+.title-menu-grid > .title-menu-wire {
+	background-color: var(--badge-palette-9-bg);
+	color: var(--badge-palette-9-text);
+}
+
+.title-menu-grid > .title-menu-newsletter {
+	background-color: var(--badge-palette-2-bg);
+	color: var(--badge-palette-2-text);
+}
+
+.title-menu-grid > .title-menu-docs {
+	background-color: var(--badge-palette-7-bg);
+	color: var(--badge-palette-7-text);
+}
+
+.title-menu-grid > [class*="title-menu-"]:hover {
+	filter: brightness(1.15);
 }
 
 @media (max-width: 767px) {
