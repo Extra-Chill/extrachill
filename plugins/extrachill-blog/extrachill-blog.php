@@ -83,15 +83,5 @@ function extrachill_blog_activate() {
 	if ( function_exists( 'extrachill_blog_create_power_page' ) ) {
 		extrachill_blog_create_power_page();
 	}
-
-	extrachill_blog_schedule_recently_shipped_refresh();
 }
 register_activation_hook( __FILE__, 'extrachill_blog_activate' );
-
-/**
- * Remove the Recently Shipped scheduled event when the plugin is deactivated.
- */
-function extrachill_blog_deactivate() {
-	wp_clear_scheduled_hook( 'extrachill_blog_refresh_recently_shipped' );
-}
-register_deactivation_hook( __FILE__, 'extrachill_blog_deactivate' );

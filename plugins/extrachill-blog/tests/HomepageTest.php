@@ -1,6 +1,6 @@
 <?php
 /**
- * Homepage event markets, network bridge URLs, and the Power network explorer.
+ * The homepage router, network bridge URLs, and the Power network explorer.
  *
  * @package ExtraChillBlog
  */
@@ -12,35 +12,58 @@ final class HomepageTest extends WP_UnitTestCase {
 	use BlogSiteFixtures;
 
 	protected static function network_site_keys(): array {
-		return array( 'events' );
+		return array( 'events', 'community', 'wire', 'artist' );
 	}
 
-	/** Market rows as the Events warmer stores them, busiest first. */
-	private function markets( int $total = 8 ): array {
-		return array_map(
-			static fn ( int $index ): array => array(
-				'term_id' => 100 + $index,
-				'name'    => 'Market ' . $index,
-				'slug'    => 'market-' . $index,
-				'count'   => 50 - $index,
-				'url'     => 'https://events.extrachill.com/location/market-' . $index . '/',
-			),
-			range( 1, $total )
+	/** Store tonight's shows where the Events site stores its projection. */
+	private function store_shows( array $shows ): void {
+		$envelope = array(
+			'schema_version' => '1',
+			'items'          => $shows,
+		);
+		$this->on_site( 'events', static fn () => set_transient( ec_owner_projection_key( 'events-tonight', array() ), $envelope, HOUR_IN_SECONDS ) );
+	}
+
+	/** One show as the Events site projects it. */
+	private function show( string $title, string $city_slug = 'boston', string $start = '+2 hours' ): array {
+		return array(
+			'title'         => $title,
+			'canonical_url' => 'https://events.extrachill.com/events/' . sanitize_title( $title ),
+			'timestamp'     => ( new DateTimeImmutable( $start ) )->format( DATE_ATOM ),
+			'venue'         => $title . ' Hall',
+			'city'          => ucwords( str_replace( '-', ' ', $city_slug ) ),
+			'city_slug'     => $city_slug,
 		);
 	}
 
-	/** Store the bulk list as the Events warmer does. */
-	private function warm_markets( array $markets ): void {
-		$this->on_site( 'events', static fn () => set_transient( 'ec_upcoming_counts_location', $markets, 6 * HOUR_IN_SECONDS ) );
+	private function render_router(): string {
+		$this->load_homepage_queries();
+		$html = $this->render(
+			static function (): void {
+				include EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/templates/router.php';
+			}
+		);
+		$this->assertSame( array(), $this->requests, 'The homepage makes no HTTP request.' );
+		$this->assertFalse( ms_is_switched() );
+		return $html;
 	}
 
-	/** Read the homepage's markets, without HTTP and leaving the main blog current. */
-	private function read_markets(): array {
-		$this->requests = array();
-		$rows           = extrachill_blog_get_location_event_counts();
-		$this->assertSame( array(), $this->requests );
-		$this->assertFalse( ms_is_switched() );
-		return $rows;
+	/** Create a story in a category, with a photo unless told otherwise. */
+	private function create_story( string $title, string $category, string $date, bool $has_photo = true ): void {
+		$term    = term_exists( $category, 'category' );
+		$term_id = $term ? (int) $term['term_id'] : self::factory()->category->create( array( 'slug' => $category ) );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_title'    => $title,
+				'post_date'     => $date,
+				'post_category' => array( $term_id ),
+			)
+		);
+		if ( $has_photo ) {
+			$image_id = self::factory()->attachment->create( array( 'post_mime_type' => 'image/jpeg' ) );
+			update_attached_file( $image_id, sanitize_title( $title ) . '.jpg' );
+			set_post_thumbnail( $post_id, $image_id );
+		}
 	}
 
 	/** Sign in a member whose saved scene is New York City. */
@@ -71,63 +94,106 @@ final class HomepageTest extends WP_UnitTestCase {
 		);
 	}
 
-	public function test_a_preferred_market_leads_eight_rows_without_duplicates(): void {
+	public function test_a_cold_network_still_routes_to_every_part_of_the_platform(): void {
+		$html = $this->render_router();
+
+		foreach ( array( 'Shows tonight', 'Community', 'Free tools', 'News' ) as $heading ) {
+			$this->assertStringContainsString( $heading, $html );
+		}
+		$this->assertStringContainsString( 'See what’s coming up on the calendar.', $html );
+		$this->assertStringNotContainsString( 'home-stories', $html, 'A site with no illustrated stories shows no empty card.' );
+		$paths = array( 'events.extrachill.com/near-me?', 'events.extrachill.com/my-shows?', 'events.extrachill.com/submit?', 'community.extrachill.com/recent?', 'extrachill.link/join?', 'artist.extrachill.com/artists?', 'shop.extrachill.com', 'newsletter.extrachill.com', 'docs.extrachill.com', 'extrachill.com/about/' );
+		foreach ( $paths as $path ) {
+			$this->assertStringContainsString( $path, $html );
+		}
+		$this->assertSame( substr_count( $html, '<a ' ), substr_count( $html, 'data-ec-track="home-' ), 'Every link is tracked.' );
+		$this->assertSame( substr_count( $html, '<a ' ), substr_count( $html, 'data-ec-track-placement="homepage"' ) );
+	}
+
+	public function test_tonight_lists_three_shows_that_have_not_started(): void {
 		$this->load_homepage_queries();
-		$markets = $this->markets();
+		$late              = $this->show( 'Late', 'chicago' );
+		$late['timestamp'] = gmdate( 'Y-m-d', strtotime( '+1 day' ) ) . 'T19:30:00-06:00';
+		$hour              = $this->show( 'On The Hour', 'austin' );
+		$hour['timestamp'] = gmdate( 'Y-m-d', strtotime( '+1 day' ) ) . 'T20:00:00-06:00';
+		$this->store_shows( array( $this->show( 'Started', 'miami', '-5 minutes' ), $late, $hour, $this->show( 'Third' ), $this->show( 'Fourth', 'denver' ) ) );
 
-		$result = extrachill_blog_prioritize_event_market( $markets, $markets[2] );
-		$this->assertSame( array( 3, 1, 2, 4, 5, 6, 7, 8 ), array_map( static fn ( $row ) => (int) substr( $row['slug'], 7 ), $result ) );
+		$shows = extrachill_blog_get_shows_tonight();
+		$this->assertSame( array( 'Late', 'On The Hour', 'Third' ), array_column( $shows, 'title' ) );
+		$this->assertSame( array( '7:30 PM', '8 PM' ), array_slice( array_column( $shows, 'time' ), 0, 2 ), 'Times are the venue\'s own.' );
 
-		$outside = array(
-			'slug'  => 'preferred-market',
-			'name'  => 'Preferred Market',
-			'count' => 2,
+		$html = $this->render_router();
+		$this->assertStringContainsString( '7:30 PM · Late Hall', $html );
+		$this->assertStringContainsString( 'taxonomy-badge location-badge location-chicago', $html );
+	}
+
+	public function test_a_members_city_leads_when_it_has_a_show(): void {
+		$this->load_homepage_queries();
+		$this->sign_in_new_yorker();
+		$shows = array( $this->show( 'One' ), $this->show( 'Two', 'austin' ), $this->show( 'Three', 'denver' ) );
+		$this->store_shows( $shows );
+		$this->assertSame( array( 'One', 'Two', 'Three' ), array_column( extrachill_blog_get_shows_tonight(), 'title' ) );
+
+		$this->store_shows( array_merge( $shows, array( $this->show( 'Local', 'new-york-city' ) ) ) );
+		$this->assertSame( array( 'Local', 'One', 'Two' ), array_column( extrachill_blog_get_shows_tonight(), 'title' ) );
+	}
+
+	public function test_the_community_card_links_forum_posts_and_article_comments(): void {
+		$activity = static fn ( string $title, string $kind, string $url ): array => array(
+			'canonical_url' => $url,
+			'title'         => 'Comment on ' . $title,
+			'timestamp'     => '2026-08-02T12:00:00+00:00',
+			'activity_type' => 'comment',
+			'actor'         => array(
+				'user_id'      => 0,
+				'display_name' => 'Guest',
+				'profile_url'  => null,
+			),
+			'relationships' => array(
+				'post' => array(
+					'name'          => $title,
+					'kind'          => $kind,
+					'canonical_url' => strtok( $url, '#' ),
+				),
+			),
 		);
-		$this->assertSame( array_merge( array( $outside ), array_slice( $markets, 0, 7 ) ), extrachill_blog_prioritize_event_market( $markets, $outside ), 'It replaces the eighth row.' );
-		$this->assertSame( $markets, extrachill_blog_prioritize_event_market( $markets, array() ), 'No preference.' );
+		$event_url = 'https://events.extrachill.com/events/amanda/#comment-501';
+		$feed      = array(
+			'schema_version' => '1',
+			'items'          => array(
+				$activity( 'Amanda Russell', 'event', $event_url ),
+				$activity( 'A Review', 'article', 'https://extrachill.com/a-review/#comment-77' ),
+			),
+		);
+		$this->on_site( 'community', static fn () => set_transient( ec_owner_projection_key( 'community-recent-activity', array( 'limit' => 3 ) ), $feed, HOUR_IN_SECONDS ) );
+
+		$html = $this->render_router();
+		$this->assertStringContainsString( 'class="home-row ec-cross-site-link" href="' . esc_url( extrachill_network_bridge_tag_url( $event_url, 'events', 'homepage' ) ) . '"', $html );
+		$this->assertStringContainsString( 'class="home-row" href="https://extrachill.com/a-review/#comment-77"', $html, 'Article comments stay on the main site, unbridged.' );
+		$this->assertStringContainsString( 'Guest · Comment', $html );
 	}
 
-	public function test_the_top_eight_warm_markets_are_read_in_order(): void {
+	public function test_stories_are_the_latest_illustrated_interviews_and_reviews(): void {
+		$this->create_story( 'Oldest', 'interviews', '2026-01-01 12:00:00' );
+		$this->create_story( 'Interview', 'interviews', '2026-01-02 12:00:00' );
+		$this->create_story( 'Review', 'live-music-reviews', '2026-01-03 12:00:00' );
+		$this->create_story( 'No Photo', 'live-music-reviews', '2026-01-05 12:00:00', false );
+		$this->create_story( 'Song Meaning', 'song-meanings', '2026-01-06 12:00:00' );
+		$this->create_story( 'Newest', 'interviews', '2026-01-04 12:00:00' );
 		$this->load_homepage_queries();
-		$markets = $this->markets( 12 );
-		$this->warm_markets( $markets );
 
-		$this->assertSame( array_slice( $markets, 0, 8 ), $this->read_markets() );
-
-		$this->warm_markets( array_reverse( $markets ) );
-		$this->assertSame( 'market-12', $this->read_markets()[0]['slug'], 'Blog keeps no copy of its own.' );
+		$this->assertSame( array( 'Newest', 'Review', 'Interview' ), wp_list_pluck( extrachill_blog_get_home_stories(), 'post_title' ) );
+		$this->assertSame( 3, substr_count( $this->render_router(), '<img ' ) );
 	}
 
-	public function test_a_preferred_market_inside_the_top_eight_moves_to_the_front(): void {
-		$this->load_homepage_queries();
-		$this->sign_in_new_yorker();
-		$markets            = $this->markets( 12 );
-		$markets[4]['slug'] = 'new-york-city';
-		$this->warm_markets( $markets );
+	public function test_the_homepage_hides_the_story_links_bar_and_describes_the_platform(): void {
+		$this->go_to( home_url( '/' ) );
+		$this->assertSame( array(), extrachill_blog_secondary_header_items( array() ) );
+		$this->assertStringContainsString( 'Find live music near you', apply_filters( 'extrachill_seo_meta_description', 'Default' ) );
 
-		$expected = array_merge( array( $markets[4] ), array_slice( $markets, 0, 4 ), array_slice( $markets, 5, 3 ) );
-		$this->assertSame( $expected, $this->read_markets() );
-	}
-
-	public function test_a_preferred_market_outside_the_top_eight_replaces_the_eighth(): void {
-		$this->load_homepage_queries();
-		$this->sign_in_new_yorker();
-		$markets = $this->markets( 12 );
-		$this->warm_markets( $markets );
-		$this->assertSame( array_slice( $markets, 0, 8 ), $this->read_markets(), 'A scene with no upcoming events changes nothing.' );
-
-		$markets[10]['slug'] = 'new-york-city';
-		$this->warm_markets( $markets );
-		$this->assertSame( array_merge( array( $markets[10] ), array_slice( $markets, 0, 7 ) ), $this->read_markets() );
-	}
-
-	public function test_cold_or_empty_market_counts_return_no_rows(): void {
-		$this->load_homepage_queries();
-		$this->sign_in_new_yorker();
-		$this->assertSame( array(), $this->read_markets(), 'Cold.' );
-
-		$this->warm_markets( array() );
-		$this->assertSame( array(), $this->read_markets(), 'Warm, with no upcoming events.' );
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$this->assertCount( 3, extrachill_blog_secondary_header_items( array() ) );
+		$this->assertSame( 'Default', apply_filters( 'extrachill_seo_meta_description', 'Default' ) );
 	}
 
 	public function test_local_scene_is_the_members_own_canonical_scene(): void {
@@ -190,29 +256,17 @@ final class HomepageTest extends WP_UnitTestCase {
 		);
 	}
 
-	public function test_member_cards_follow_the_members_profile_and_artist_access(): void {
+	public function test_the_artist_tool_follows_the_members_access(): void {
 		$this->load_homepage_queries();
-		$user_id = self::factory()->user->create( array( 'user_nicename' => 'scene-regular' ) );
-		wp_set_current_user( $user_id );
-		$cards = fn (): string => $this->render(
-			static function (): void {
-				foreach ( array( 'hero', 'section-community', 'section-artist-platform' ) as $template ) {
-					include EXTRACHILL_BLOG_PLUGIN_DIR . "inc/home/templates/{$template}.php";
-				}
-			}
-		);
+		$tool = static fn (): string => extrachill_blog_get_home_tools()[1]['url'];
+		$this->assertSame( 'https://extrachill.link/join', $tool(), 'Signed out.' );
 
-		$profile = esc_url( extrachill_blog_bridge_url( extrachill_get_user_profile_url( $user_id ), 'community' ) );
-		$html    = $cards();
-		$this->assertStringContainsString( 'scene-regular', $profile );
-		$this->assertStringContainsString( '<a class="hero-profile-link ec-cross-site-link" href="' . $profile . '">scene-regular</a>', $html );
-		$this->assertStringContainsString( '<a href="' . $profile . '" class="button-secondary button-medium ec-cross-site-link">Your Profile</a>', $html );
-		$this->assertStringContainsString( 'Join the Platform', $html );
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$this->assertSame( 'https://extrachill.link/join', $tool(), 'No artist access.' );
 
 		update_user_meta( $user_id, 'user_is_artist', '1' );
-		$html = $cards();
-		$this->assertStringContainsString( 'Create Artist Profile', $html );
-		$this->assertStringNotContainsString( 'Join the Platform', $html );
+		$this->assertStringEndsWith( '/create-artist', $tool() );
 	}
 
 	public function test_power_page_is_a_concise_tracked_network_map(): void {

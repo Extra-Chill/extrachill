@@ -84,7 +84,7 @@
         "step-timeout=60s",
         "timeout=150s",
         "capture=steps,console,errors,screenshot,dom-snapshot",
-        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.com/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\".home-3x3-col-newsletter\"},{\"kind\":\"evaluate\",\"expression\":\"Array.from(document.querySelectorAll('.home-city-badges .location-badge')).map(b=>b.innerText.trim())\"},{\"kind\":\"evaluate\",\"expression\":\"(document.querySelector('.home-city-badges .location-badge')||{className:''}).className.includes('location-charleston')\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"main-site-local-scene-card\"}]"
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.com/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\".home-shows\"},{\"kind\":\"evaluate\",\"expression\":\"Array.from(document.querySelectorAll('.home-shows .location-badge')).map(b=>b.innerText.trim())\"},{\"kind\":\"screenshot\",\"name\":\"main-site-local-scene-card\"}]"
       ]
     },
     {

@@ -26,6 +26,7 @@
 			<file>tests/Unit/Providers/LifecycleProviderSchemaLockTest.php</file>
 			<file>tests/Unit/Abilities/ArtistCoverageAbilitiesTest.php</file>
 			<file>tests/Unit/Abilities/EventsByArtistAbilityTest.php</file>
+			<file>tests/Unit/Abilities/EventsTonightAbilityTest.php</file>
 			<file>tests/Unit/Abilities/ArtistUrlImportConfigurationContractTest.php</file>
 			<file>tests/Integration/PersistedQualificationContextTest.php</file>
 			<file>tests/ArtistSeoTest.php</file>

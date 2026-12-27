@@ -18,6 +18,8 @@
  *   `extrachill-events/events-by-artist` result for one canonical main-site
  *   artist term (`scope=all`, `limit=12`), stored whole as the envelope's only
  *   item. An artist without an Events term has no items.
+ * - `events-tonight` (owner: events). The `extrachill-events/events-tonight`
+ *   result: one show later tonight per city, for the blog homepage.
  * - `community-recent-activity` (owner: community). The
  *   `extrachill/community-recent-public-activity` result, artist-scoped
  *   (`artist_slug`, `limit=4`) or the unscoped feed (`limit=5`, `limit=3`, or
@@ -122,6 +124,15 @@ function ec_owner_projection_definitions() {
 			'seeds'     => 'ec_owner_projection_artist_shows_seeds',
 			'register'  => false,
 			'changed'   => 'ec_owner_projection_purge_artist_profile',
+		),
+		'events-tonight'            => array(
+			'site_key'  => 'events',
+			'ability'   => 'extrachill-events/events-tonight',
+			'normalize' => static fn() => array(),
+			'envelope'  => 'ec_owner_projection_own_envelope',
+			'seeds'     => array( array() ),
+			'register'  => false,
+			'changed'   => 'ec_owner_projection_purge_homepage',
 		),
 		'community-recent-activity' => array(
 			'site_key'  => 'community',
@@ -343,6 +354,17 @@ function ec_owner_projection_purge_artist_profile( array $input ) {
 	}
 
 	extrachill_cache_delete_url( $identity['permalink'], (int) ec_get_blog_id( 'artist' ) );
+}
+
+/**
+ * Purge the cached main-site homepage after tonight's shows change.
+ *
+ * A cached page can live for a day, which would leave last night's shows up.
+ *
+ * @return void
+ */
+function ec_owner_projection_purge_homepage() {
+	extrachill_cache_delete_url( ec_get_site_url( 'main' ) . '/', (int) ec_get_blog_id( 'main' ) );
 }
 
 /**

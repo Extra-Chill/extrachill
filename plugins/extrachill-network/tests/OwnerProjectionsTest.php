@@ -20,6 +20,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 
 	private const EVENTS_ABILITY    = 'data-machine-events/events-by-term';
 	private const SHOWS_ABILITY     = 'extrachill-events/events-by-artist';
+	private const TONIGHT_ABILITY   = 'extrachill-events/events-tonight';
 	private const COMMUNITY_ABILITY = 'extrachill/community-recent-public-activity';
 	private const WIRE_ABILITY      = 'extrachill-news-wire/get-recent-activity';
 	private const EVENTS_INPUT      = array(
@@ -48,6 +49,12 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 		'past'      => array( array( 'title' => 'Last show' ) ),
 	);
 
+	/** What the tonight ability returns. */
+	private $tonight_result = array(
+		'schema_version' => '1',
+		'items'          => array( array( 'title' => 'Tonight' ) ),
+	);
+
 	/** What the Wire ability returns. */
 	private $wire_result;
 
@@ -70,6 +77,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 		);
 		$this->register_owner_ability( self::EVENTS_ABILITY, fn () => $this->events_result );
 		$this->register_owner_ability( self::SHOWS_ABILITY, fn () => $this->shows_result );
+		$this->register_owner_ability( self::TONIGHT_ABILITY, fn () => $this->tonight_result );
 		$this->register_owner_ability(
 			self::COMMUNITY_ABILITY,
 			static fn ( $input ) => array(
@@ -96,6 +104,7 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 	public function tear_down() {
 		wp_unregister_ability( self::EVENTS_ABILITY );
 		wp_unregister_ability( self::SHOWS_ABILITY );
+		wp_unregister_ability( self::TONIGHT_ABILITY );
 		wp_unregister_ability( self::COMMUNITY_ABILITY );
 		wp_unregister_ability( self::WIRE_ABILITY );
 		$this->tear_down_network_sites();
@@ -528,15 +537,34 @@ final class OwnerProjectionsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'hourly' ), $recurrence( 'wire' ) );
 	}
 
-	public function test_the_events_backstop_rebuilds_active_artists_only(): void {
+	public function test_the_events_backstop_rebuilds_active_artists_and_tonight(): void {
 		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
 		foreach ( array( 'test-artist', 'broken' ) as $slug ) {
 			ec_build_owner_projection( 'events-artist-activity', array( 'term_slug' => $slug ) );
 		}
 		$this->executions = array();
 
-		$this->assertSame( 2, ec_owner_projection_backstop() );
-		$this->assertSame( array( self::EVENTS_ABILITY ), array_values( array_unique( array_column( $this->executions, 1 ) ) ) );
+		$this->assertSame( 3, ec_owner_projection_backstop(), 'Both artists and tonight\'s shows.' );
+		$this->assertEqualsCanonicalizing( array( self::EVENTS_ABILITY, self::EVENTS_ABILITY, self::TONIGHT_ABILITY ), array_column( $this->executions, 1 ) );
+	}
+
+	public function test_tonights_shows_purge_the_homepage_only_when_they_change(): void {
+		require_once WP_PLUGIN_DIR . '/extrachill-cache/inc/cache-store.php';
+		$main_id = (int) ec_get_blog_id( 'main' );
+		$page    = extrachill_cache_file_path( extrachill_cache_key( extrachill_cache_normalize_url_identity( ec_get_site_url( 'main' ) . '/' ), 'mobile' ), $main_id );
+		wp_mkdir_p( dirname( $page ) );
+		$rebuild = function () use ( $page ): bool {
+			file_put_contents( $page, 'cached' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Disposable cache entry.
+			$this->on_site( 'events', static fn () => ec_build_owner_projection( 'events-tonight', array() ) );
+			clearstatcache();
+			return is_file( $page );
+		};
+
+		$this->assertFalse( $rebuild(), 'First build.' );
+		$this->assertSame( $this->tonight_result, ec_get_owner_projection( 'events-tonight', array() ) );
+		$this->assertTrue( $rebuild(), 'Unchanged.' );
+		$this->tonight_result['items'] = array( array( 'title' => 'Later' ) );
+		$this->assertFalse( $rebuild(), 'Changed.' );
 	}
 
 	public function test_the_registry_keeps_the_most_recent_keys(): void {

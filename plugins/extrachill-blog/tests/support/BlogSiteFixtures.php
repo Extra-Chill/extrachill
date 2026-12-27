@@ -143,11 +143,9 @@ trait BlogSiteFixtures {
 		return ec_with_blog( (int) ec_get_blog_id( $site_key ), $callback );
 	}
 
-	/** Load the homepage queries as production does, through the hourly refresh, which finds no releases. */
+	/** Load the homepage queries, which production loads only while rendering the homepage. */
 	private function load_homepage_queries(): void {
-		do_action( 'extrachill_blog_refresh_recently_shipped' );
-		$this->assertTrue( function_exists( 'extrachill_blog_get_wire_latest' ) );
-		$this->requests = array();
+		require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/homepage-queries.php';
 	}
 
 	/** Return what a callback prints. */

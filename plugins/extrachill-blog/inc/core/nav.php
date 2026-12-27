@@ -13,13 +13,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Add category quick links to secondary header
+ * Add category quick links to secondary header, except on the homepage
  *
  * @hook extrachill_secondary_header_items
  * @param array $items Current secondary header items.
  * @return array Items with blog category links added
  */
 function extrachill_blog_secondary_header_items( $items ) {
+	// The homepage links to every section itself.
+	if ( is_front_page() ) {
+		return $items;
+	}
+
 	$items[] = array(
 		'url'      => home_url( '/blog/' ),
 		'label'    => __( 'Latest', 'extrachill-blog' ),
