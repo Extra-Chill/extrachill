@@ -3,9 +3,8 @@
  * Tests for `extrachill/ability-search`'s network fan-out.
  *
  * Local discovery reads the exposed registry directly, without requiring
- * agents/ability-search. Remote fan-out across `NetworkDispatch::remote_sites()`
- * runs extrachill-network's real dispatcher; `RemoteSites` answers for the
- * other sites.
+ * agents/ability-search. Remote discovery reads Network's published catalogs
+ * through the real reader.
  *
  * @package ExtraChillMcp\Tests
  */
@@ -37,22 +36,14 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 		$this->search = new NetworkAbilitySearch( new \ExtraChillMcp\Access() );
 	}
 
-	public function test_fan_out_merges_a_remote_sites_results_and_tags_them_by_site(): void {
-		$forced = null;
-
-		// Simulates an ability registered ONLY on the remote site: the forced
-		// HTTP loopback is what lets the target site's own registry answer,
-		// instead of the in-process transport re-listing this site's registry
-		// (Extra-Chill/extrachill-mcp#22).
-		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$forced ) {
-			if ( 'events' !== $site_key ) {
-				return array();
-			}
-
-			$forced = apply_filters( 'ec_cross_site_use_http_loopback', false, $site_key, $method, $path, $args );
-
-			// Core's GET /wp-abilities/v1/abilities collection on the target.
-			return array(
+	public function test_cold_search_merges_remote_results_without_http(): void {
+		add_filter( 'pre_http_request', fn () => $this->fail( 'Search must not make any HTTP requests.' ), 1 );
+		foreach ( RemoteSites::keys() as $site_key ) {
+			RemoteSites::publish_catalog( $site_key, array() );
+		}
+		RemoteSites::publish_catalog(
+			'events',
+			array(
 				array(
 					'name'         => 'extrachill/get-venue',
 					'label'        => 'Get Venue',
@@ -69,8 +60,8 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 					'description' => 'List community forums.',
 					'category'    => 'extrachill-community',
 				),
-			);
-		};
+			)
+		);
 
 		// `+get` leaves out this plugin's own ability-search, which mentions venues.
 		$result = $this->search->execute( array( 'query' => 'venue +get' ) );
@@ -82,34 +73,36 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 		$this->assertSame( 'Get a venue.', $result['abilities'][0]['summary'] );
 		$this->assertSame( array( 'venue_id' ), $result['abilities'][0]['required_fields'] );
 		$this->assertSame( 1, $result['count'] );
-		$this->assertTrue( $forced, 'The remote search hop must force the target site\'s own bootstrap over HTTP loopback.' );
-
-		$this->assertArrayNotHasKey( 'main', $result['errors'] );
+		$this->assertSame( array(), $result['errors'] );
 	}
 
-	public function test_fan_out_records_a_remote_site_error_without_failing_the_whole_search(): void {
-		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) {
-			return 'events' === $site_key ? new WP_Error( 'http_request_failed', 'timeout' ) : array();
-		};
+	public function test_unpublished_site_is_reported_without_losing_other_results(): void {
+		$published = array_values( array_diff( RemoteSites::keys(), array( 'events' ) ) );
+		delete_site_option( 'ec_site_ability_catalog_events' );
+		foreach ( $published as $site_key ) {
+			RemoteSites::publish_catalog( $site_key, array( array( 'name' => "$site_key/zzqxfixture" ) ) );
+		}
 
-		$result = $this->search->execute( array( 'query' => 'zzqxfixture' ) );
+		$result = $this->search->execute( array( 'query' => 'zzqxfixture', 'limit' => 50 ) );
 
-		$this->assertSame( array_merge( array( 'main' ), array_values( array_diff( RemoteSites::keys(), array( 'events' ) ) ) ), $result['sites_queried'] );
-		$this->assertSame( array(), $result['abilities'] );
-		$this->assertSame( 0, $result['count'] );
+		$this->assertSame( array_merge( array( 'main' ), $published ), $result['sites_queried'] );
+		$this->assertEqualsCanonicalizing( $published, array_column( $result['abilities'], 'site' ) );
 		$this->assertSame( array( 'events' ), array_keys( $result['errors'] ) );
-		$this->assertStringContainsString( 'timed out after 30 seconds', $result['errors']['events'] );
-		$this->assertStringContainsString( '(cross_site_timeout)', $result['errors']['events'] );
+		$this->assertStringContainsString( 'has not published an ability catalog yet', $result['errors']['events'] );
 	}
 
 	public function test_fan_out_queries_every_remote_site_with_the_same_search_input(): void {
 		$queried_sites = array();
 
-		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) use ( &$queried_sites ) {
-			$queried_sites[] = $site_key;
-
-			return array();
-		};
+		foreach ( RemoteSites::keys() as $site_key ) {
+			add_filter(
+				'pre_site_option_ec_site_ability_catalog_' . $site_key,
+				static function () use ( $site_key, &$queried_sites ): string {
+					$queried_sites[] = $site_key;
+					return '[]';
+				}
+			);
+		}
 
 		$this->search->execute( array( 'query' => 'venue', 'limit' => 5 ) );
 
@@ -134,9 +127,7 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 
 	public function test_remote_best_match_after_position_100_is_ranked_first(): void {
 		$records = self::late_best_records();
-		RemoteSites::$handler = static function ( string $site, string $method, string $path, array $args ) use ( $records ) {
-			return 'events' !== $site ? array() : array_slice( $records, ( ( $args['query']['page'] ?? 1 ) - 1 ) * 100, 100 );
-		};
+		RemoteSites::publish_catalog( 'events', $records );
 
 		$this->assertCount( 151, NetworkAbilitySearch::match_records( $records, 'event' ) );
 		$result = $this->search->execute( array( 'query' => 'event', 'limit' => 1 ) );
@@ -183,7 +174,6 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 		add_action( 'wp_abilities_api_init', $register );
 		try {
 			do_action( 'wp_abilities_api_init' );
-			RemoteSites::$handler = static fn() => array();
 			$result = $this->search->execute( array( 'query' => 'event', 'limit' => 1 ) );
 			$this->assertSame( 1, $result['count'] );
 			$this->assertSame( 'data-machine-events/update-event', $result['abilities'][0]['name'] );
@@ -245,11 +235,8 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 	}
 
 	public function test_limit_is_global_and_top_hits_carry_a_compact_schema(): void {
-		RemoteSites::$handler = static function ( string $site_key ) {
+		foreach ( array( 'artist', 'events' ) as $site_key ) {
 			$records = array();
-			if ( ! in_array( $site_key, array( 'artist', 'events' ), true ) ) {
-				return $records;
-			}
 			for ( $i = 1; $i <= 6; $i++ ) {
 				$records[] = array(
 					'name'         => "{$site_key}/venue-tool-{$i}",
@@ -266,8 +253,8 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 					),
 				);
 			}
-			return $records;
-		};
+			RemoteSites::publish_catalog( $site_key, $records );
+		}
 
 		$result = $this->search->execute( array( 'query' => 'venue', 'limit' => 4 ) );
 
@@ -291,29 +278,26 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 	}
 
 	public function test_select_of_a_remote_ability_includes_its_optional_properties(): void {
-		RemoteSites::$handler = static function ( string $site_key, string $method, string $path, array $args ) {
-			if ( 'studio' !== $site_key ) {
-				return array();
-			}
-
-			$record = array(
-				'name'         => 'intelligence/wiki-create',
-				'label'        => 'Create wiki article',
-				'description'  => 'Create a wiki article.',
-				'category'     => 'intelligence',
-				'input_schema' => array(
-					'type'       => 'object',
-					'required'   => array( 'title' ),
-					'properties' => array(
-						'title'  => array( 'type' => 'string', 'description' => 'Article title.' ),
-						'parent' => array( 'type' => 'integer', 'description' => 'Parent article ID.' ),
-						'status' => array( 'type' => 'string', 'enum' => array( 'draft', 'publish' ), 'default' => 'draft' ),
+		RemoteSites::publish_catalog(
+			'studio',
+			array(
+				array(
+					'name'         => 'intelligence/wiki-create',
+					'label'        => 'Create wiki article',
+					'description'  => 'Create a wiki article.',
+					'category'     => 'intelligence',
+					'input_schema' => array(
+						'type'       => 'object',
+						'required'   => array( 'title' ),
+						'properties' => array(
+							'title'  => array( 'type' => 'string', 'description' => 'Article title.' ),
+							'parent' => array( 'type' => 'integer', 'description' => 'Parent article ID.' ),
+							'status' => array( 'type' => 'string', 'enum' => array( 'draft', 'publish' ), 'default' => 'draft' ),
+						),
 					),
 				),
-			);
-
-			return array( self::apply_rest_fields( $record, (string) ( $args['query']['_fields'] ?? '' ) ) );
-		};
+			)
+		);
 
 		$result = $this->search->execute( array( 'query' => 'select:intelligence/wiki-create' ) );
 
@@ -324,46 +308,6 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'type' => 'integer', 'description' => 'Parent article ID.' ), $schema['properties']['parent'] );
 		$this->assertSame( array( 'draft', 'publish' ), $schema['properties']['status']['enum'] );
 		$this->assertSame( 'draft', $schema['properties']['status']['default'] );
-	}
-
-	/**
-	 * Mimic core REST `_fields` filtering (top-level keys and dotted nested paths).
-	 *
-	 * @param array<string,mixed> $record
-	 * @return array<string,mixed>
-	 */
-	private static function apply_rest_fields( array $record, string $fields ): array {
-		if ( '' === $fields ) {
-			return $record;
-		}
-
-		$out = array();
-		foreach ( explode( ',', $fields ) as $field ) {
-			$parts = explode( '.', trim( $field ) );
-			$src   = $record;
-			$found = true;
-			foreach ( $parts as $part ) {
-				if ( ! is_array( $src ) || ! array_key_exists( $part, $src ) ) {
-					$found = false;
-					break;
-				}
-				$src = $src[ $part ];
-			}
-			if ( ! $found ) {
-				continue;
-			}
-			$ref = &$out;
-			foreach ( $parts as $part ) {
-				if ( ! isset( $ref[ $part ] ) || ! is_array( $ref[ $part ] ) ) {
-					$ref[ $part ] = array();
-				}
-				$ref = &$ref[ $part ];
-			}
-			$ref = $src;
-			unset( $ref );
-		}
-
-		return $out;
 	}
 
 	public function test_compact_schema_trims_long_descriptions(): void {

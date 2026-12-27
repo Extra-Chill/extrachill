@@ -20,8 +20,7 @@ defined( 'ABSPATH' ) || exit;
  * HTTP loopback when the local registry lacks the ability — see
  * extrachill-network's `docs/cross-site-routing.md`). extrachill-network is
  * network-active and loads both on `plugins_loaded`. Nothing here runs until
- * an ability or MCP request does, after that hook, so every method calls them
- * directly.
+ * an ability or MCP request does, after that hook.
  */
 final class NetworkDispatch {
 
@@ -45,23 +44,6 @@ final class NetworkDispatch {
 	 * run_ability() retries such a hop once without `input` at all.
 	 */
 	private const EMPTY_INPUT_QUERY_VALUE = '';
-
-	/**
-	 * Seconds a remote site's REST ability list stays cached (list_abilities()).
-	 */
-	private const LIST_CACHE_TTL = 600;
-
-	/**
-	 * Fields requested from a remote site's ability collection.
-	 *
-	 * The full `input_schema` is requested (not just `required`) so remote
-	 * abilities carry their optional properties — type, description, enum,
-	 * default — exactly like local ones. ability-search compacts it for
-	 * display and ability-call relies on it to validate argument keys. The
-	 * value is part of the list cache key so a field change invalidates
-	 * lists cached under the old shape.
-	 */
-	public const LIST_FIELDS = 'name,label,description,category,input_schema';
 
 	/**
 	 * The current site's own key in extrachill-network's site-key vocabulary
@@ -224,97 +206,34 @@ final class NetworkDispatch {
 	}
 
 	/**
-	 * List the abilities another site exposes over REST.
+	 * Read the abilities another site publishes from its own bootstrap.
 	 *
-	 * Uses core's `GET /wp-abilities/v1/abilities` collection on the target
-	 * site, which returns exactly the abilities registered with
-	 * `show_in_rest: true` (the forced meta filter cannot be overridden by a
-	 * caller) and only requires the `read` capability. That is the same set
-	 * a cross-site ability-call can reach through the run route, so remote
-	 * search never depends on a host-specific permission filter being
-	 * registered on the target (Extra-Chill/extrachill-mcp#25).
-	 *
-	 * Forces the HTTP-loopback transport so the target answers from its own
-	 * plugin bootstrap and registry (see run_ability()).
-	 *
-	 * The collection does not vary by caller (it needs only `read`), so each
-	 * site's slimmed list is cached in a network transient for
-	 * LIST_CACHE_TTL seconds (filterable via `extrachill_mcp_ability_list_ttl`,
-	 * 0 disables). A full network listing is ~50 loopback requests; without
-	 * the cache every search would pay for all of them. Errors are not cached.
+	 * MCP may deploy before Network introduces the catalog reader.
 	 *
 	 * @param string $category Optional category filter.
-	 * @param int    $max_pages Safety cap on collection pages fetched.
 	 * @return array<int,array<string,mixed>>|\WP_Error
+	 * @removal-condition extrachill-network > 2.62.16 https://github.com/Extra-Chill/extrachill/issues/3238
 	 */
-	public static function list_abilities( string $site_key, string $category = '', int $max_pages = 10 ) {
-		$ttl       = (int) apply_filters( 'extrachill_mcp_ability_list_ttl', self::LIST_CACHE_TTL, $site_key );
-		$cache_key = 'extrachill_mcp_abilities_' . md5( self::LIST_FIELDS . '|' . $site_key . '|' . $category );
-		if ( $ttl > 0 ) {
-			$cached = get_site_transient( $cache_key );
-			if ( is_array( $cached ) ) {
-				return $cached;
-			}
+	public static function list_abilities( string $site_key, string $category = '' ) {
+		$abilities = function_exists( 'ec_get_site_ability_catalog' ) ? ec_get_site_ability_catalog( $site_key ) : null;
+		if ( null === $abilities ) {
+			return new \WP_Error(
+				'ability_catalog_unpublished',
+				sprintf(
+					/* translators: %s: network site key. */
+					__( 'Site "%s" has not published an ability catalog yet.', 'extrachill-mcp' ),
+					$site_key
+				)
+			);
 		}
 
-		$force = static function (): bool {
-			return true;
-		};
-		add_filter( 'ec_cross_site_use_http_loopback', $force, 10, 0 );
-
-		$abilities = array();
-
-		try {
-			for ( $page = 1; $page <= $max_pages; $page++ ) {
-				$query = array(
-					'per_page' => 100,
-					'page'     => $page,
-					'_fields'  => self::LIST_FIELDS,
-				);
-				if ( '' !== $category ) {
-					$query['category'] = $category;
-				}
-
-				$response = ec_cross_site_rest_request( $site_key, 'GET', '/wp-abilities/v1/abilities', array( 'query' => $query ) );
-
-				if ( is_wp_error( $response ) ) {
-					return $response;
-				}
-
-				if ( ! is_array( $response ) ) {
-					break;
-				}
-
-				foreach ( $response as $record ) {
-					if ( is_array( $record ) && is_string( $record['name'] ?? null ) ) {
-						$abilities[] = $record;
-					}
-				}
-
-				if ( count( $response ) < 100 ) {
-					break;
-				}
-			}
-		} finally {
-			remove_filter( 'ec_cross_site_use_http_loopback', $force, 10 );
-		}
-
-		if ( $ttl > 0 ) {
-			set_site_transient( $cache_key, $abilities, $ttl );
-		}
-
-		return $abilities;
+		return '' === $category ? $abilities : array_values( array_filter( $abilities, static fn ( array $record ): bool => ( $record['category'] ?? null ) === $category ) );
 	}
 
 	/**
-	 * The input schema a remote site's REST ability listing reports for one
-	 * ability, or null when the listing is unavailable or does not include
-	 * the ability.
-	 *
-	 * Reads through list_abilities() (and so its cache). The schema is only
-	 * as complete as the listing's `_fields` selection: a schema without
-	 * `properties` is returned as-is and callers must treat it as "unknown
-	 * shape", not "accepts nothing".
+	 * The published input schema for an ability, or null when the catalog
+	 * or ability is unavailable. A schema without `properties` is returned
+	 * as-is and callers treat it as "unknown shape", not "accepts nothing".
 	 *
 	 * @return array<string,mixed>|null
 	 */

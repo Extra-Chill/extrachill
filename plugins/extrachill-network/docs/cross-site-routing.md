@@ -16,7 +16,7 @@ HTTP to another site starts a second PHP worker while the first one waits, so pa
 
 - **Money.** Events and Shop use `ec_cross_site_rest_request_http()` for checkout, refunds, payouts and seller authority, so the owner checks authority itself.
 - **Writing content on another site.** Studio saves posts and media to the main site with `target_runtime`, so the main site's editorial and media hooks run.
-- **Running any ability by name.** The MCP server and the REST route-affinity middleware send a request to whichever site owns it.
+- **Running any ability by name.** The MCP server and the REST route-affinity middleware send a request to whichever site owns it. MCP search and remote input-schema lookup read [published site catalogs](site-contracts.md#site-ability-publication) instead.
 - **Rare or cached reads**, such as a link page's shows for a venue. Move one to a contract or projection when it starts showing up in the access log.
 
 ## The site-key vocabulary

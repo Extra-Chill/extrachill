@@ -238,6 +238,12 @@ final class Always_Loaded_Guards_Ratchet {
 			$checks[ $component ] ??= array();
 			$found                  = self::parse( $source );
 			foreach ( $found['checks'] as $check ) {
+				// MCP deploys before the Network release that introduces this reader.
+				if ( 'plugins/extrachill-mcp/src/Network/NetworkDispatch.php' === $path
+					&& 'function_exists' === $check['kind'] && 'ec_get_site_ability_catalog' === $check['name']
+					&& str_contains( $source, '@removal-condition extrachill-network > 2.62.16 https://github.com/Extra-Chill/extrachill/issues/3238' ) ) {
+					continue;
+				}
 				$checks[ $component ][] = array( 'path' => $path ) + $check;
 			}
 

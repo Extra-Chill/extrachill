@@ -52,6 +52,11 @@ final class RemoteSites {
 		}
 	}
 
+	/** Seed a remote catalog as stored by the real Network publisher. */
+	public static function publish_catalog( string $site_key, array $records ): void {
+		update_site_option( 'ec_site_ability_catalog_' . $site_key, wp_json_encode( $records ) );
+	}
+
 	/**
 	 * @return int[]
 	 */
