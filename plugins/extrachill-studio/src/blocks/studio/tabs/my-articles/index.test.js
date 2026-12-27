@@ -1,8 +1,19 @@
 /* global describe, it, expect, jest, beforeEach, afterEach */
 
+/**
+ * External dependencies
+ */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+
+/**
+ * WordPress dependencies
+ */
 import apiFetch from '@wordpress/api-fetch';
+
+/**
+ * Internal dependencies
+ */
 import MyArticlesPane from './index';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
