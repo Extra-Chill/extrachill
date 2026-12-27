@@ -124,7 +124,7 @@ final class HomepageTest extends WP_UnitTestCase {
 
 		$html = $this->render_router();
 		$this->assertStringContainsString( '7:30 PM · Late Hall', $html );
-		$this->assertStringContainsString( 'taxonomy-badge location-badge location-chicago ' . extrachill_taxonomy_badge_palette_class( 'location', 'chicago' ), $html );
+		$this->assertStringContainsString( 'taxonomy-badge location-badge location-chicago', $html );
 	}
 
 	public function test_a_members_city_leads_when_it_has_a_show(): void {

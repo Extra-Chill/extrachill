@@ -41,12 +41,13 @@ $home_more_links    = array(
 		);
 		?>
 		<?php foreach ( $home_shows as $home_show ) : ?>
+			<?php $home_palette = function_exists( 'extrachill_taxonomy_badge_palette_class' ) ? ' ' . extrachill_taxonomy_badge_palette_class( 'location', $home_show['city_slug'] ) : ''; ?>
 			<a <?php extrachill_blog_home_link_attributes( $home_show['url'], 'events', 'home-show', 'home-row home-show' ); ?>>
 				<span class="home-row-text">
 					<span class="home-row-title"><?php echo esc_html( $home_show['title'] ); ?></span>
 					<span class="home-row-meta"><?php echo esc_html( $home_show['time'] . ' · ' . $home_show['venue'] ); ?></span>
 				</span>
-				<span class="<?php echo esc_attr( 'taxonomy-badge location-badge location-' . $home_show['city_slug'] . ' ' . extrachill_taxonomy_badge_palette_class( 'location', $home_show['city_slug'] ) ); ?>"><?php echo esc_html( $home_show['city'] ); ?></span>
+				<span class="<?php echo esc_attr( 'taxonomy-badge location-badge location-' . $home_show['city_slug'] . $home_palette ); ?>"><?php echo esc_html( $home_show['city'] ); ?></span>
 			</a>
 		<?php endforeach; ?>
 		<?php if ( ! $home_shows ) : ?>
@@ -107,7 +108,7 @@ $home_more_links    = array(
 						?>
 						<span class="home-row-text">
 							<span class="home-row-title"><?php echo esc_html( html_entity_decode( get_the_title( $home_story ), ENT_QUOTES, 'UTF-8' ) ); ?></span>
-							<span class="home-row-meta"><?php echo esc_html( get_the_date( '', $home_story ) ); ?></span>
+							<span class="home-row-meta"><?php echo esc_html( (string) get_the_date( '', $home_story ) ); ?></span>
 						</span>
 					</a>
 				<?php endforeach; ?>
