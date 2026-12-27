@@ -52,7 +52,31 @@ const VIEW_REGISTRY: Record<string, ComponentType<any>> = {
 	giveaway: GiveawayView,
 };
 
-const SocialsPane = ({ context }: StudioPaneProps): ReactElement | null => {
+const SocialsPane = ( props: StudioPaneProps ): ReactElement => {
+	if ( props.context.canBrandSocials ) {
+		return h( SocialsToolsPane, props );
+	}
+
+	return h(
+		'div',
+		{ className: 'ec-studio-pane ec-studio-pane--socials' },
+		h(
+			PanelView,
+			{ className: 'ec-studio-panel', compact: true },
+			h( PanelHeader, {
+				title: h( 'h2', null, __( 'Socials', 'extrachill-studio' ) ),
+				description: __(
+					"Socials is where we post to Extra Chill's social media accounts. Access is given person by person. To ask for it, contact Chris Huber or Chris Gardner.",
+					'extrachill-studio'
+				),
+			} )
+		)
+	);
+};
+
+const SocialsToolsPane = ( {
+	context,
+}: StudioPaneProps ): ReactElement | null => {
 	const allowedSlugs = context.socialPlatforms;
 	const [platforms, setPlatforms] = useState<ComposerPlatformConfig[]>([]);
 	const [error, setError] = useState('');

@@ -43,7 +43,6 @@ const STUDIO_PANES: Record< string, ComponentType< StudioPaneProps > > = {
 
 const StudioApp = ( { context }: { context: StudioContext } ): ReactElement => {
 	const tabs = getStudioTabs( {
-		canBrandSocials: context.canBrandSocials,
 		canReviewSubmissions: context.canReviewSubmissions,
 		canReviewClaims: context.canReviewClaims,
 	} );

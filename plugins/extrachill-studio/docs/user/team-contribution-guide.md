@@ -10,7 +10,7 @@ Studio is only open to Extra Chill team members and invited contributors. If you
 
 Sign in at [studio.extrachill.com](https://studio.extrachill.com/). If Studio asks you to accept the contributor guidelines, read them and select **I agree**. Then open the **Blog** tab.
 
-Studio also has tabs for transcribing audio, making QR codes, and seeing how Extra Chill's sites are doing. Some team members also see **Socials** for posting to social media.
+Studio also has tabs for transcribing audio, making QR codes, and seeing how Extra Chill's sites are doing. The Socials tab is for posting to Extra Chill's social accounts; ask Chris Huber or Chris Gardner for access.
 
 Studio Compose is intentionally focused on the story itself. You write the title and body; an editor handles categories, artists, venues, locations, the featured image, SEO details, and publication settings during review.
 

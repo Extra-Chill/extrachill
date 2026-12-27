@@ -8,10 +8,21 @@ const ids = ( tabs ) => tabs.map( ( tab ) => tab.id );
 
 describe( 'Studio tabs', () => {
 	it( 'shows My Articles right after Blog without any extra permissions and honors its deep link', () => {
-		const tabs = getStudioTabs( { canBrandSocials: false } );
+		const tabs = getStudioTabs();
 		expect( ids( tabs ).slice( 0, 2 ) ).toEqual( [ 'compose', 'my-articles' ] );
 		expect( tabs[ 1 ].label ).toBe( 'My Articles' );
 		expect( getInitialStudioTab( tabs, '?tab=my-articles' ) ).toBe( 'my-articles' );
+	} );
+
+	it( 'lists Socials for everyone and honors its deep link', () => {
+		const tabs = getStudioTabs();
+		expect( ids( tabs ).slice( 0, 3 ) ).toEqual( [
+			'compose',
+			'my-articles',
+			'socials',
+		] );
+		expect( tabs[ 2 ].label ).toBe( 'Socials' );
+		expect( getInitialStudioTab( tabs, '?tab=socials' ) ).toBe( 'socials' );
 	} );
 
 	it( 'shows Review when either review permission is granted', () => {

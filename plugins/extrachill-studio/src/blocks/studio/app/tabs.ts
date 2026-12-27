@@ -11,12 +11,6 @@ import type { StudioTab } from '../types/studio';
  * Options controlling which Studio tabs are available to the current user.
  */
 export interface StudioTabOptions {
-	/**
-	 * Whether the user may access the shared brand social accounts. When
-	 * false, the Socials tab is dropped from the tab list. Defaults to true
-	 * so unconfigured callers see the full surface.
-	 */
-	canBrandSocials?: boolean;
 	canReviewSubmissions?: boolean;
 	canReviewClaims?: boolean;
 }
@@ -50,11 +44,7 @@ export const getFocusClaimId = ( search: string ): number => {
 export const getStudioTabs = (
 	options: StudioTabOptions = {}
 ): StudioTab[] => {
-	const {
-		canBrandSocials = true,
-		canReviewSubmissions = false,
-		canReviewClaims = false,
-	} = options;
+	const { canReviewSubmissions = false, canReviewClaims = false } = options;
 
 	const tabs: StudioTab[] = [
 		{
@@ -125,5 +115,5 @@ export const getStudioTabs = (
 		} );
 	}
 
-	return tabs.filter( ( tab ) => tab.id !== 'socials' || canBrandSocials );
+	return tabs;
 };
