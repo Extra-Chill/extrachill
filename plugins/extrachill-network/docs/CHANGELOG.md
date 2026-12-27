@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.18] - 2026-12-27
+
+### Changed
+- delete the temporary ability catalog rollout code
+
 ## [2.62.17] - 2026-12-27
 
 ### Changed

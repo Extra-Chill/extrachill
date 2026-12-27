@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.5.7] - 2026-12-27
+
+### Changed
+- delete the temporary ability catalog rollout code
+
 ## [0.5.6] - 2026-12-27
 
 ### Changed
