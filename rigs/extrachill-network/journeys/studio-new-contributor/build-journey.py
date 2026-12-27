@@ -57,7 +57,9 @@ blank = [nav(), wait(TAB % 'Blog'), pause(4000),
          {'kind': 'fill', 'selector': '#ec-studio-compose-title', 'value': 'A Title and Nothing Else'},
          click('button:has-text("Submit for Review")'), pause(5000), shot('d03-submit-without-body'), text()]
 review = [nav(S + '?tab=review'), wait(MOUNTED), pause(4000), shot('d14-review'), text(),
-          nav(S + '?tab=socials'), wait(MOUNTED), pause(4000), shot('d15-socials-link'), text()]
+          nav(S + '?tab=socials'), wait(MOUNTED),
+          wait('.ec-studio-pane--socials:has-text("To ask for it, contact Chris Huber or Chris Gardner.")'),
+          shot('d15-socials-link'), text()]
 phone = [nav(S + '?tab=my-articles'), wait(SUBMITTED), wait(PUBLISHED), shot('m01-my-articles'), text(),
          {'kind': 'evaluate', 'assert': True, 'expression': "document.documentElement.scrollWidth <= document.documentElement.clientWidth"}]
 journey = {
