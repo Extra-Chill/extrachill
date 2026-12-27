@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.102.8] - 2026-12-27
+
+### Fixed
+- send submissions that need a person to the standing review conversation
+
 ## [0.102.7] - 2026-12-26
 
 ### Changed
