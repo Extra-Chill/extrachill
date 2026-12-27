@@ -1,0 +1,96 @@
+/**
+ * Site title menu: a panel of buttons that opens under the masthead.
+ *
+ * Loaded only where the title has menu items (inc/components/ui-title-menu.php).
+ *
+ * @package ExtraChill
+ */
+
+/* The panel hangs from the masthead. Never transform it: the search overlay is fixed inside. */
+#masthead {
+	position: relative;
+}
+
+.title-menu-toggle {
+	position: relative;
+}
+
+/* Out of flow, so the logo keeps its place and stays centered on phones. */
+.title-menu-toggle .ec-icon {
+	position: absolute;
+	top: 50%;
+	left: calc(100% + var(--spacing-xs));
+	width: var(--font-size-sm);
+	height: var(--font-size-sm);
+	margin-top: calc(var(--font-size-sm) / -2);
+	fill: currentColor;
+	transition: transform var(--transition-fast);
+}
+
+.title-menu-toggle[aria-expanded="true"] .ec-icon {
+	transform: rotate(180deg);
+}
+
+.title-menu {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	background: var(--header-background);
+	border-bottom: 1px solid var(--border-color);
+	box-shadow: var(--card-hover-shadow);
+}
+
+/* style.css gives nav elements a display, which would beat the hidden attribute. */
+.title-menu[hidden] {
+	display: none;
+}
+
+.title-menu-grid {
+	display: grid;
+	grid-template-columns: repeat(8, minmax(0, 1fr));
+	gap: var(--spacing-xs);
+	box-sizing: border-box;
+	max-width: var(--container-width);
+	margin: 0 auto;
+	padding: var(--spacing-sm) max(var(--spacing-lg), env(safe-area-inset-right)) var(--spacing-sm) max(var(--spacing-lg), env(safe-area-inset-left));
+}
+
+/*
+ * The buttons are the shared button classes (style.css), so changes there show
+ * up here. The menu only fits them to the grid.
+ */
+.title-menu-grid > a {
+	padding: var(--spacing-md) 0;
+	white-space: nowrap;
+}
+
+.title-menu-grid > [aria-current] {
+	outline: 2px solid var(--header-text-color);
+	outline-offset: 1px;
+}
+
+/* Site colors the shared variants don't have. */
+.title-menu-grid > .title-menu-blog:not(:hover) {
+	background-color: var(--accent-2);
+	color: var(--background-color);
+}
+
+.title-menu-grid > .title-menu-artist:not(:hover) {
+	background-color: var(--badge-palette-0-bg);
+	color: var(--badge-palette-0-text);
+}
+
+@media (max-width: 767px) {
+	.title-menu-grid {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		padding-right: max(var(--spacing-md), env(safe-area-inset-right));
+		padding-left: max(var(--spacing-md), env(safe-area-inset-left));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.title-menu-toggle .ec-icon {
+		transition: none;
+	}
+}

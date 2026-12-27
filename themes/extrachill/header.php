@@ -38,14 +38,16 @@ if ( function_exists( 'wp_body_open' ) ) {
 <?php do_action( 'extrachill_above_header' ); ?>
 
 <div class="site-header-sticky">
+<?php $title_menu_items = extrachill_title_menu_items(); ?>
 <header id="masthead" class="site-header" role="banner">
 	<div class="site-branding">
 		<?php if ( is_front_page() ) : ?>
-			<h1 class="site-title"><a href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home"><?php echo esc_html( extrachill_get_site_title() ); ?></a></h1>
+			<h1 class="site-title"><?php echo extrachill_ui_site_title( $title_menu_items ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the renderer. ?></h1>
 		<?php else : ?>
-			<p class="site-title"><a href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home"><?php echo esc_html( extrachill_get_site_title() ); ?></a></p>
+			<p class="site-title"><?php echo extrachill_ui_site_title( $title_menu_items ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the renderer. ?></p>
 		<?php endif; ?>
 	</div><!-- .site-branding -->
+	<?php echo extrachill_ui_title_menu( $title_menu_items ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the renderer. ?>
 
 	<?php do_action( 'extrachill_header_top_right' ); ?>
 </header><!-- #masthead -->
