@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.62.17] - 2026-12-27
+
+### Changed
+- search abilities from published site catalogs instead of HTTP
+
 ## [2.62.16] - 2026-12-27
 
 ### Changed

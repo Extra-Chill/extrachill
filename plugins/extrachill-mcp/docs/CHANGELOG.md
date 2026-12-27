@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.5.6] - 2026-12-27
+
+### Changed
+- search abilities from published site catalogs instead of HTTP
+
 ## [0.5.5] - 2026-12-26
 
 ### Changed
