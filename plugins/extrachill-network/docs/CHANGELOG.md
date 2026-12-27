@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.65.0] - 2026-12-27
+
+### Added
+- make the homepage a router to the whole network
+- give every title menu button its own color
+
 ## [2.64.0] - 2026-12-27
 
 ### Added

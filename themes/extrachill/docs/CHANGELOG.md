@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.39.0] - 2026-12-27
+
+### Added
+- make the homepage a router to the whole network
+- give every title menu button its own color
+
+### Fixed
+- focus the header search field when it opens
+
 ## [2.38.0] - 2026-12-27
 
 ### Added
