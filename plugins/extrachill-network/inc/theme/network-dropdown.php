@@ -2,8 +2,8 @@
 /**
  * Network Dropdown Component
  *
- * Renders a dropdown site-switcher for network homepage breadcrumbs.
- * Hooks into theme's extrachill_breadcrumbs_trail_output filter.
+ * Renders a dropdown site-switcher in place of the current site's breadcrumb,
+ * on network homepages and on the pages inside each site.
  *
  * @package ExtraChill\Network
  * @since 1.4.4
@@ -20,89 +20,6 @@ function extrachill_network_breadcrumb_dropdown( $trail ) {
 		return extrachill_network_dropdown( $matches[1] );
 	}
 	return $trail;
-}
-
-/** Register the code-owned, opt-in breadcrumb experiment. */
-function extrachill_network_register_dropdown_experiment( $definitions ) {
-	$definitions['network-dropdown-everywhere'] = array(
-		'key'                  => 'network-dropdown-everywhere',
-		// v2: restart after #1352. v1 exposures stopped at 2026-11-13 00:38 UTC
-		// while treatment never rendered; v1 data must not mix with v2.
-		// v3: restart after #1814. v2 treatment appended a duplicate site crumb
-		// (`Extra Chill › Community › [Community ▾]`) on sites whose root already
-		// names the site, and only treatment was exposed (hidden control had no
-		// box), so v2 arms are neither comparable nor balanced. Never mix v2 data
-		// with v3. Activate v3 only after experiment bot filtering (#1778) lands.
-		'definition_version'   => 3,
-		'assignment_policy'    => 'weighted_random',
-		'default_state'        => 'inactive',
-		'default_variant'      => 'control',
-		'control_variant'      => 'control',
-		'variants'             => array(
-			'control'   => 50,
-			'treatment' => 50,
-		),
-		'surfaces'             => array( 'breadcrumb-network-dropdown' ),
-		'eligibility_callback' => 'extrachill_network_dropdown_experiment_eligible',
-	);
-	return $definitions;
-}
-add_filter( 'extrachill_experiment_definitions', 'extrachill_network_register_dropdown_experiment' );
-
-/** Context travels to the assignment endpoint, where page conditionals are unavailable. */
-function extrachill_network_dropdown_experiment_eligible( $context, $surface ) {
-	return ! is_admin()
-		&& 'breadcrumb-network-dropdown' === $surface
-		&& isset( $context['blog_id'], $context['existing_dropdown'] )
-		&& (string) get_current_blog_id() === (string) $context['blog_id']
-		&& '0' === (string) $context['existing_dropdown'];
-}
-
-/** Match the current site's canonical URL to the filtered dropdown labels. */
-function extrachill_network_dropdown_current_label() {
-	$site_key = ec_get_blog_slug_by_id( get_current_blog_id() );
-	if ( ! $site_key ) {
-		return '';
-	}
-	$current_url = untrailingslashit( ec_get_site_url( $site_key ) );
-	foreach ( extrachill_get_dropdown_network_sites() as $site ) {
-		$url = untrailingslashit( $site['url'] );
-		if ( $current_url === $url || ( ec_get_blog_id( 'main' ) === get_current_blog_id() && ec_get_site_url( 'main' ) . '/blog' === $url ) ) {
-			return $site['label'];
-		}
-	}
-	return '';
-}
-
-/** Register presentation after the shared assignment runtime. */
-function extrachill_network_register_dropdown_experiment_script() {
-	$path = EXTRACHILL_NETWORK_PLUGIN_DIR . 'assets/js/network-dropdown-experiment.js';
-	wp_register_script(
-		'extrachill-network-dropdown-experiment',
-		EXTRACHILL_NETWORK_PLUGIN_URL . 'assets/js/network-dropdown-experiment.js',
-		array( 'extrachill-experiment-assignment' ),
-		(string) filemtime( $path ),
-		array(
-			'strategy'  => 'defer',
-			'in_footer' => true,
-		)
-	);
-}
-add_action( 'wp_enqueue_scripts', 'extrachill_network_register_dropdown_experiment_script', 6 );
-
-/**
- * Treatment markup handed from the root filter to the after-root sibling hook.
- *
- * Pass a string to replace the pending markup; the previous value is returned.
- */
-function extrachill_network_dropdown_experiment_pending( $markup = null ) {
-	static $pending = '';
-
-	$previous = $pending;
-	if ( null !== $markup ) {
-		$pending = (string) $markup;
-	}
-	return $previous;
 }
 
 /**
@@ -128,65 +45,47 @@ function extrachill_network_dropdown_split_root( $root ) {
 }
 
 /**
- * Render both arms around the root crumb without any server-side assignment.
+ * Swap the current-site crumb on inside pages for the network dropdown.
  *
  * Hooked late on `extrachill_breadcrumbs_root` so site plugin roots are final.
- * Markup (cache-neutral; JS swaps arms after assignment):
- * - measured wrapper: the shared prefix (`Extra Chill`), visible in both arms,
- *   carries the experiment attributes so exposure fires under one condition;
- * - control segment: the existing ` › <a>Site</a>` crumb, visible by default;
- * - treatment segment: ` › [Site ▾]`, emitted hidden via the after-root hook
- *   because post-HTML sanitization of the root strips buttons and SVG.
+ * Roots without a site crumb (homepages, whose trail already is the dropdown,
+ * and main-site pages) are left alone. The dropdown goes out through the
+ * after-root hook because sanitizing the root strips buttons and SVG.
+ *
+ * @param string $root Filtered root breadcrumb HTML.
+ * @return string Root without its site crumb when the dropdown replaces it.
  */
-function extrachill_network_dropdown_experiment_root( $root ) {
-	extrachill_network_dropdown_experiment_pending( '' );
-	if ( is_admin() ) {
-		return $root;
-	}
-
-	// Use the same exact trail predicate as the existing dropdown, not a list
-	// of page types: site plugins own their front-page/archive overrides.
-	$trail = apply_filters( 'extrachill_breadcrumbs_override_trail', '' );
-	if ( preg_match( '/^<span class="network-dropdown-target">(.+)<\/span>$/', $trail ) ) {
-		return $root;
-	}
-
-	$label = extrachill_network_dropdown_current_label();
-	if ( '' === $label || ! wp_script_is( 'extrachill-network-dropdown-experiment', 'registered' ) ) {
-		return $root;
-	}
-	$attributes = extrachill_experiment_attributes(
-		'network-dropdown-everywhere',
-		'breadcrumb-network-dropdown',
-		array(
-			'blog_id'           => get_current_blog_id(),
-			'existing_dropdown' => '0',
-		)
-	);
-	if ( '' === $attributes ) {
-		return $root;
-	}
-
+function extrachill_network_dropdown_root( $root ) {
 	list( $prefix, $site_crumb ) = extrachill_network_dropdown_split_root( $root );
 
-	wp_enqueue_script( 'extrachill-network-dropdown-experiment' );
-	extrachill_network_dropdown_experiment_pending(
-		'<span class="ec-network-dropdown-experiment-treatment" hidden inert aria-hidden="true"> › ' . extrachill_network_dropdown( $label ) . '</span>'
+	extrachill_network_dropdown_pending(
+		'' === $site_crumb ? '' : ' › ' . extrachill_network_dropdown( trim( wp_strip_all_tags( $site_crumb ), " \t\n\r›" ), home_url() )
 	);
+	return $prefix;
+}
+add_filter( 'extrachill_breadcrumbs_root', 'extrachill_network_dropdown_root', 1000 );
 
-	$html = '<span class="ec-network-dropdown-experiment" ' . $attributes . '>' . $prefix . '</span>';
-	if ( '' !== $site_crumb ) {
-		$html .= '<span class="ec-network-dropdown-experiment-control">' . $site_crumb . '</span>';
+/**
+ * Dropdown markup handed from the root filter to the after-root hook.
+ *
+ * @param string|null $markup Replacement markup; null only reads.
+ * @return string Previous markup.
+ */
+function extrachill_network_dropdown_pending( $markup = null ) {
+	static $pending = '';
+
+	$previous = $pending;
+	if ( null !== $markup ) {
+		$pending = (string) $markup;
 	}
-	return $html;
+	return $previous;
 }
-add_filter( 'extrachill_breadcrumbs_root', 'extrachill_network_dropdown_experiment_root', 1000 );
 
-/** Output the hidden treatment candidate through the theme's unsanitized sibling hook. */
-function extrachill_network_dropdown_experiment_after_root() {
-	echo extrachill_network_dropdown_experiment_pending( '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Component escapes labels and URLs.
+/** Output the inside-page dropdown through the theme's unsanitized sibling hook. */
+function extrachill_network_dropdown_after_root() {
+	echo extrachill_network_dropdown_pending( '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Component escapes labels and URLs.
 }
-add_action( 'extrachill_breadcrumbs_after_root', 'extrachill_network_dropdown_experiment_after_root' );
+add_action( 'extrachill_breadcrumbs_after_root', 'extrachill_network_dropdown_after_root' );
 
 function extrachill_get_dropdown_network_sites() {
 	$sites = array(
@@ -246,7 +145,14 @@ function extrachill_get_dropdown_network_sites() {
 	return $sites;
 }
 
-function extrachill_network_dropdown( $current_label ) {
+/**
+ * Render the network dropdown.
+ *
+ * @param string $current_label Current site label, shown on the toggle.
+ * @param string $home_url      Current site's home URL, listed first on inside pages.
+ * @return string Dropdown HTML.
+ */
+function extrachill_network_dropdown( $current_label, $home_url = '' ) {
 	$sites = extrachill_get_dropdown_network_sites();
 
 	$other_sites = array_filter(
@@ -259,6 +165,16 @@ function extrachill_network_dropdown( $current_label ) {
 	// The dropdown renderer (and its Interactivity store) ships with the theme.
 	if ( empty( $other_sites ) || ! function_exists( 'extrachill_ui_dropdown' ) ) {
 		return '<span>' . esc_html( $current_label ) . '</span>';
+	}
+
+	if ( '' !== $home_url ) {
+		array_unshift(
+			$other_sites,
+			array(
+				'label' => $current_label,
+				'url'   => $home_url,
+			)
+		);
 	}
 
 	$items = array();
