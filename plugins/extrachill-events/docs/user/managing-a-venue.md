@@ -18,7 +18,7 @@ Once your claim is approved, you become the venue's first owner.
 
 Don't see your venue in the list? Select **Tell us about it** and we'll add it.
 
-You can also start from your venue's page on the [Events Calendar](https://events.extrachill.com/). Under **Own or manage this venue?**, select **Claim or request access**.
+You can also start from your venue's page on the [Events Calendar](https://events.extrachill.com/). Below the shows, next to **Own or manage this venue?**, select the link to claim it.
 
 ### Accept an Invitation
 

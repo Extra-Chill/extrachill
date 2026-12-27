@@ -20,9 +20,9 @@ reproduced `inc/templates/archive.php` and
 `inc/templates/location-venue-badges.php` by hand-copying their markup.
 This journey exercises the **real** templates on a seeded venue (with real
 membership/authorization state per role) and a seeded Charleston location.
-The workspace action renders below the description and is located via
+The workspace action renders below the calendar and is located via
 `[data-venue-workspace-action]`. The desktop and 390px mobile non-member
-steps check that the action button is visible without a click.
+steps check that the action link is visible without a click.
 
 - **Real roles, not stubbed authorization**: `logged_out` is genuinely
   anonymous; `non_member` and `active_member` are real users differing only
@@ -38,7 +38,7 @@ steps check that the action button is visible without a click.
 
 ## Expected behavior
 
-The CTA keeps its role-specific action (`Sign in to claim or manage` →
+The CTA keeps its role-specific action (`Claim this page` →
 `wp-login.php`, `Claim or request access`, `Manage Venue`, `Review venue
 claims` → `#tab-claims`) without a disclosure step. Neither viewport
 should overflow. The location archive's separate venue directory still

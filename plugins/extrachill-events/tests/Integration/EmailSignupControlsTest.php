@@ -153,6 +153,26 @@ final class EmailSignupControlsTest extends WP_UnitTestCase {
 		$this->assertSame( 'extrachill-events/badpiece', extrachill_events_interactivity_module_id( '../Bad_Piece' ), 'A piece name cannot leave the module directory.' );
 	}
 
+	/** The archive control, where the listings come first. */
+	private function archive_control(): string {
+		return $this->capture( fn() => extrachill_events_render_venue_show_updates_control( $this->venue, 'venue_updates_archive' ) );
+	}
+
+	public function test_venue_archive_guest_form_opens_from_one_button(): void {
+		$html = $this->only_match( '#<details>.*</details>#s', $this->archive_control() )[0];
+		$this->assertStringContainsString( '<summary class="button-secondary button-small"', $html );
+		$this->assertStringContainsString( 'id="ec-venue-show-updates"', $html );
+		$this->assertStringContainsString( 'data-digest-scope="venue"', $html );
+	}
+
+	public function test_venue_archive_shows_the_signed_in_toggle_without_a_disclosure(): void {
+		wp_set_current_user( self::factory()->user->create() );
+		$html = $this->archive_control();
+		$this->assertStringNotContainsString( '<details', $html );
+		$this->assertStringContainsString( 'id="ec-venue-show-updates"', $html );
+		$this->assertStringContainsString( 'venue-updates-toggle-venue_updates_archive', $html );
+	}
+
 	public function test_venue_toggle_loads_only_its_own_piece(): void {
 		wp_set_current_user( $this->create_user() );
 		$this->probe_directives( 'Get show updates' );

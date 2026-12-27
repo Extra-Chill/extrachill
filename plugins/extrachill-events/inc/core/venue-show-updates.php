@@ -74,10 +74,15 @@ function extrachill_events_get_event_venue_term( int $post_id ): ?WP_Term {
  * @param string  $placement Analytics placement (venue_updates_archive|venue_updates_event).
  */
 function extrachill_events_render_venue_show_updates_control( WP_Term $venue, string $placement ): void {
+	if ( 'venue_updates_archive' === $placement ) {
+		extrachill_events_render_venue_archive_show_updates_control( $venue, $placement );
+		return;
+	}
+
 	/* translators: %s: Venue name. */
 	$heading = sprintf( __( 'Get show updates from %s', 'extrachill-events' ), $venue->name );
 	?>
-	<aside<?php echo 'venue_updates_archive' === $placement ? ' id="ec-venue-show-updates"' : ''; ?> class="notice notice-info venue-show-updates" data-venue-show-updates data-ec-track-placement="<?php echo esc_attr( $placement ); ?>">
+	<aside class="notice notice-info venue-show-updates" data-venue-show-updates data-ec-track-placement="<?php echo esc_attr( $placement ); ?>">
 		<p class="venue-show-updates__heading"><strong><?php echo esc_html( $heading ); ?></strong></p>
 		<?php if ( is_user_logged_in() ) : ?>
 			<?php echo extrachill_events_render_venue_show_updates_toggle( $venue, $placement ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the toggle helpers. ?>
@@ -86,6 +91,36 @@ function extrachill_events_render_venue_show_updates_control( WP_Term $venue, st
 			<?php extrachill_events_render_guest_digest_form( $venue, $placement, 'venue' ); ?>
 		<?php endif; ?>
 	</aside>
+	<?php
+}
+
+/**
+ * Compact control for venue archives, where the listings come first.
+ *
+ * Signed-out visitors open the email form from one small button. The
+ * `ec-venue-show-updates` anchor sits inside the disclosure so a link to it
+ * (calendar-empty-fallback.php) opens the form.
+ *
+ * @param WP_Term $venue     Venue term.
+ * @param string  $placement Analytics placement.
+ */
+function extrachill_events_render_venue_archive_show_updates_control( WP_Term $venue, string $placement ): void {
+	?>
+	<div class="venue-show-updates venue-show-updates--archive" data-venue-show-updates data-ec-track-placement="<?php echo esc_attr( $placement ); ?>">
+		<?php if ( is_user_logged_in() ) : ?>
+			<div id="ec-venue-show-updates">
+				<?php echo extrachill_events_render_venue_show_updates_toggle( $venue, $placement ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the toggle helpers. ?>
+			</div>
+		<?php else : ?>
+			<details>
+				<summary class="button-secondary button-small" data-ec-track="venue-updates-open"><?php esc_html_e( 'Get show updates', 'extrachill-events' ); ?></summary>
+				<div id="ec-venue-show-updates">
+					<p><?php esc_html_e( 'One email a week when this venue has shows coming up. No ticket needed, unsubscribe any time.', 'extrachill-events' ); ?></p>
+					<?php extrachill_events_render_guest_digest_form( $venue, $placement, 'venue' ); ?>
+				</div>
+			</details>
+		<?php endif; ?>
+	</div>
 	<?php
 }
 

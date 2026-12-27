@@ -29,7 +29,7 @@
         "step-timeout=60s",
         "timeout=150s",
         "capture=steps,console,errors,screenshot,dom-snapshot",
-        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://events.extrachill.com/venue/venue-claim-fixture-room/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\"[data-venue-workspace-action]\"},{\"kind\":\"evaluate\",\"expression\":\"document.querySelector('[data-venue-workspace-action] a').textContent.trim()\",\"assert\":\"Sign in to claim or manage\"},{\"kind\":\"evaluate\",\"expression\":\"(document.querySelector('[data-venue-workspace-action] a')||{}).getAttribute('href').includes('wp-login.php')\",\"assert\":true},{\"kind\":\"evaluate\",\"expression\":\"(document.querySelector('.venue-booking-cta a')||{textContent:''}).textContent.trim()\",\"assert\":\"Submit a booking inquiry\"},{\"kind\":\"screenshot\",\"name\":\"venue-claim-logged-out\"}]"
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://events.extrachill.com/venue/venue-claim-fixture-room/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\"[data-venue-workspace-action]\"},{\"kind\":\"evaluate\",\"expression\":\"document.querySelector('[data-venue-workspace-action] a').textContent.trim()\",\"assert\":\"Claim this page\"},{\"kind\":\"evaluate\",\"expression\":\"(document.querySelector('[data-venue-workspace-action] a')||{}).getAttribute('href').includes('wp-login.php')\",\"assert\":true},{\"kind\":\"evaluate\",\"expression\":\"(document.querySelector('.venue-booking-cta a')||{textContent:''}).textContent.trim()\",\"assert\":\"Submit a booking inquiry\"},{\"kind\":\"screenshot\",\"name\":\"venue-claim-logged-out\"}]"
       ]
     },
     {
@@ -47,7 +47,7 @@
         "step-timeout=60s",
         "timeout=150s",
         "capture=steps,console,errors,screenshot,dom-snapshot",
-        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://events.extrachill.com/venue/venue-claim-fixture-room/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\"[data-venue-workspace-action]\"},{\"kind\":\"evaluate\",\"expression\":\"document.querySelector('[data-venue-workspace-action] a').textContent.trim()\",\"assert\":\"Claim or request access\"},{\"kind\":\"evaluate\",\"expression\":\"!!document.querySelector('.page-title') && !!document.querySelector('.venue-booking-cta') && document.querySelector('[data-venue-workspace-action] a.button-1').getClientRects().length > 0\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"venue-claim-nonmember-desktop\"},{\"kind\":\"evaluate\",\"expression\":\"document.documentElement.scrollWidth <= document.documentElement.clientWidth + 4\",\"assert\":true}]"
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://events.extrachill.com/venue/venue-claim-fixture-room/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\"[data-venue-workspace-action]\"},{\"kind\":\"evaluate\",\"expression\":\"document.querySelector('[data-venue-workspace-action] a').textContent.trim()\",\"assert\":\"Claim or request access\"},{\"kind\":\"evaluate\",\"expression\":\"!!document.querySelector('.page-title') && !!document.querySelector('.venue-booking-cta') && document.querySelector('[data-venue-workspace-action] a').getClientRects().length > 0\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"venue-claim-nonmember-desktop\"},{\"kind\":\"evaluate\",\"expression\":\"document.documentElement.scrollWidth <= document.documentElement.clientWidth + 4\",\"assert\":true}]"
       ]
     },
     {

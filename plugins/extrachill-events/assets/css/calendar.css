@@ -216,6 +216,40 @@
     margin-bottom: var(--spacing-md);
 }
 
+/* Venue headers stay short so the listings start on the first screen. */
+.venue-archive-header .calendar-stats {
+    margin-bottom: var(--spacing-xs);
+}
+
+.venue-archive-header .taxonomy-meta {
+    line-height: var(--line-height-tight);
+}
+
+.venue-show-updates--archive {
+    margin: var(--spacing-md) 0;
+}
+
+/* Jump links land below the sticky header. */
+#ec-venue-show-updates {
+    scroll-margin-top: 10rem;
+}
+
+.venue-show-updates--archive summary {
+    border-radius: var(--border-radius-sm);
+    cursor: pointer;
+    display: inline-block;
+    line-height: 1.4;
+}
+
+.venue-show-updates--archive summary::-webkit-details-marker {
+    display: none;
+}
+
+.venue-show-updates--archive p {
+    font-size: var(--font-size-sm);
+    margin: var(--spacing-sm) 0;
+}
+
 /* Keep venue navigation available without placing the directory ahead of the calendar. */
 .location-archive-venue-directory {
     margin-bottom: var(--spacing-lg);

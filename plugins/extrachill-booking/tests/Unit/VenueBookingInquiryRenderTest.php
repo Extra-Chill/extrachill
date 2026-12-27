@@ -26,7 +26,7 @@ final class VenueBookingInquiryRenderTest extends WP_UnitTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		wp_set_current_user( 0 );
-		add_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action', 8 );
+		add_action( 'extrachill_archive_below_calendar', 'ec_events_render_venue_archive_workspace_action', 8 );
 		switch_to_blog( self::EVENTS_BLOG_ID );
 		$term                       = self::factory()->term->create_and_get(
 			array(
@@ -222,8 +222,8 @@ final class VenueBookingInquiryRenderTest extends WP_UnitTestCase {
 			$this->assertNotFalse( $calendar_position );
 			$this->assertStringContainsString( 'href="' . esc_url( $archive_url . '#booking-inquiry' ) . '"', $output );
 			$this->assertLessThan( $cta_position, $heading_position );
-			$this->assertLessThan( $operator_position, $cta_position );
-			$this->assertLessThan( $calendar_position, $operator_position );
+			$this->assertLessThan( $calendar_position, $cta_position );
+			$this->assertLessThan( $operator_position, $calendar_position );
 			$this->assertSame( 1, substr_count( $output, 'Submit a booking inquiry' ) );
 		} finally {
 			$wp_query     = $previous_query;
