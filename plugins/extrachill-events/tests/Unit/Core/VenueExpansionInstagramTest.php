@@ -7,6 +7,7 @@ use ExtraChillEvents\Abilities\VenueExpansionAbilities;
 use ExtraChillEvents\Core\QualifyVerdict;
 use ExtraChillEvents\Core\VenueExpansionRunner;
 use ExtraChillEvents\Core\VenueInstagramConnector;
+use ExtraChillEvents\Core\VenueNameIdentity;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname( __DIR__, 2 ) . '/fixtures/instagram-handle.php';
@@ -216,9 +217,37 @@ class VenueExpansionInstagramTest extends TestCase {
 	public function parentAccounts(): array {
 		return array(
 			'Cargo uses the term name, not the Places name' => array( 'Cargo : Whitney Peak Hotel', 'whitneypeakhotel', 'Reno', 'NV', 29304, 'Cargo Concert Hall' ),
-			'Nightingale'     => array( 'Nightingale Concert Hall', 'nevadaschoolofmusic', 'Reno', 'NV' ),
-			'Willow Island'   => array( 'Willow Island', 'alliantenergycenter', 'Madison', 'WI' ),
-			'Convention Hall' => array( 'Asbury Park Convention Hall', 'theasburyparkboardwalk', 'Asbury Park', 'NJ' ),
+			'Nightingale'                                   => array( 'Nightingale Concert Hall', 'nevadaschoolofmusic', 'Reno', 'NV' ),
+			'Willow Island'                                 => array( 'Willow Island', 'alliantenergycenter', 'Madison', 'WI' ),
+			'Convention Hall'                               => array( 'Asbury Park Convention Hall', 'theasburyparkboardwalk', 'Asbury Park', 'NJ' ),
+			'short substring'                               => array( 'The Vic', 'victoriaevents', 'Chicago', 'IL' ),
+			'generic prefix with unrelated suffix'          => array( 'The Vic', 'thevicgroup', 'Chicago', 'IL' ),
+			'location alone'                                => array( 'The Tulsa Theater', 'tulsaok', 'Tulsa', 'OK' ),
+		);
+	}
+
+	/** @dataProvider knownVenueNames */
+	public function test_known_venue_name_agreement( string $candidate, string $term, string $city, string $state, bool $agrees ): void {
+		$location = array( 'city' => $city, 'state' => $state );
+		$this->assertSame( $agrees, VenueNameIdentity::namesAgree( $candidate, $term, $location ) );
+	}
+
+	public function knownVenueNames(): array {
+		return array(
+			'generic words with city suffix' => array( 'CLUB SPACE', 'Club Space Miami', 'Miami', 'FL', true ),
+			'short word with city suffix'    => array( 'Fox Theater', 'Fox Theater - Oakland', 'Oakland', 'CA', true ),
+			'article and city in name'       => array( 'The Tulsa Theater', 'Tulsa Theater', 'Tulsa', 'OK', true ),
+			'DC9'                            => array( 'DC9 Nightclub', 'DC9', 'Washington', 'DC', true ),
+			'Vic'                            => array( 'Vic Theatre', 'The Vic', 'Chicago', 'IL', true ),
+			'number with colon'              => array( '9:30 Club', '930 Club', 'Washington', 'DC', true ),
+			'Asbury Park'                    => array( 'Asbury Park Convention Hall', 'North Beach of Asbury Park - Bradley Park', 'Asbury Park', 'NJ', false ),
+			'Judson'                         => array( "Judson's Live", 'Dr Phillips Center for the Performing Arts', 'Orlando', 'FL', false ),
+			'Underground'                    => array( 'The Underground', 'The Fillmore Charlotte', 'Charlotte', 'NC', false ),
+			'Insideout'                      => array( 'Insideout', 'El Rey - NM', 'Albuquerque', 'NM', false ),
+			'Oasis'                          => array( 'Oasis Wynwood', 'Bronco', 'Miami', 'FL', false ),
+			'Cowboy Up'                      => array( 'Cowboy Up', 'The Foundry at Judson Mill', 'Greenville', 'SC', false ),
+			'no name left'                   => array( 'The Tulsa', 'Tulsa', 'Tulsa', 'OK', false ),
+			'not a whole word'               => array( 'The Vic', 'Victoria Theatre', 'Chicago', 'IL', false ),
 		);
 	}
 
@@ -278,6 +307,12 @@ class VenueExpansionInstagramTest extends TestCase {
 			array( "Jack n' Diane's Dueling Pianos", 'jackndianes' ),
 			array( 'Crystal Ballroom Rock Hill', 'crystalballroomrockhill', 'Rock Hill' ),
 			array( 'Stars and Strikes Rock Hill', 'starsandstrikes', 'Rock Hill' ),
+			array( 'DC9', 'dc9club', 'Washington', 'DC' ),
+			array( '9:30 Club', '930club', 'Washington', 'DC' ),
+			array( 'The Vic', 'victheatre', 'Chicago', 'IL' ),
+			array( 'The Vic', 'thevicchicagotheatreil', 'Chicago', 'IL' ),
+			array( 'Club Space', 'clubspacemiami', 'Miami', 'FL' ),
+			array( 'Club Space Miami', 'club.miami.space', 'Miami', 'FL' ),
 		);
 	}
 
