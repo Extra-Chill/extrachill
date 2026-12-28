@@ -54,19 +54,23 @@ add_action(
 			return;
 		}
 
+		$to_url = $rule->to_url;
+		if ( strpos( $to_url, 'http' ) !== 0 ) {
+			$to_url = home_url( $to_url );
+		}
+
+		// A legacy inbound rule may start on the surviving term's path. It
+		// can still redirect from another site, but must never loop here.
+		if ( extrachill_seo_redirect_origin( home_url() ) === extrachill_seo_redirect_origin( $to_url ) && extrachill_seo_normalize_redirect_url( $to_url ) === $request_path ) {
+			return;
+		}
+
 		// Record the hit.
 		extrachill_seo_record_redirect_hit( $rule->id );
 
 		// Capture a first-party conversion-fire event (bot-filtered, ec_vid-stitched)
 		// so what the user does on the destination is measurable, not a black box.
 		extrachill_seo_record_redirect_fire( $rule );
-
-		$to_url = $rule->to_url;
-
-		// If the target is a relative path, build the full URL.
-		if ( strpos( $to_url, 'http' ) !== 0 ) {
-			$to_url = home_url( $to_url );
-		}
 
 		$status_code = in_array( (int) $rule->status_code, array( 301, 302, 307, 308 ), true )
 			? (int) $rule->status_code

@@ -707,6 +707,7 @@ function ec_register_managed_qr_abilities(): void {
 				'category'            => 'site',
 				'input_schema'        => array(
 					'type'       => 'object',
+					'default'    => array(),
 					'properties' => array(
 						'id'           => array(
 							'type'    => 'integer',

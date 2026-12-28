@@ -193,6 +193,23 @@ function ec_load_site_contracts(): array {
 }
 
 /**
+ * Dispatch deletion checks to their owners without booting site-only plugins.
+ *
+ * @param array   $blockers Existing merge blockers.
+ * @param WP_Term $source Term about to be deleted.
+ * @return array Merge blockers.
+ */
+function ec_apply_site_contract_term_merge_blockers( array $blockers, WP_Term $source ): array {
+	if ( function_exists( 'ec_artist_term_merge_blockers' ) ) {
+		$blockers = ec_artist_term_merge_blockers( $blockers, $source );
+	}
+	if ( function_exists( '\\ExtraChillEvents\\Core\\booking_artist_term_merge_blockers' ) ) {
+		$blockers = \ExtraChillEvents\Core\booking_artist_term_merge_blockers( $blockers, $source );
+	}
+	return $blockers;
+}
+
+/**
  * Contracts loaded in this request.
  *
  * @return array<string,string> Site key => real contract path.

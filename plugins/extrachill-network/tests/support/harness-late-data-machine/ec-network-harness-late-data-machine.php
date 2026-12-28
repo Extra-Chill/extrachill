@@ -13,6 +13,12 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// WP_UnitTestCase removes Core's priority-10 category callback. Keep Core's
+// categories available when the suite loads real abilities from sibling plugins.
+if ( function_exists( 'wp_register_core_ability_categories' ) ) {
+	add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories', 11 );
+}
+
 ( static function (): void {
 	$bootstrap = WP_PLUGIN_DIR . '/extrachill-network/inc/commerce/auth/bootstrap.php';
 	if ( ! is_file( $bootstrap ) ) {

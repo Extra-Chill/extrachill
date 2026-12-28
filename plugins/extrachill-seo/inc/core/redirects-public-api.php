@@ -79,9 +79,8 @@ if ( ! function_exists( 'extrachill_seo_filter_redirected_urls' ) ) {
 	/**
 	 * Filter a list of URLs down to those that currently match an active redirect rule.
 	 *
-	 * Uses the same normalization as the redirect matcher and checks both the
-	 * trailing-slash and non-trailing-slash variants of each URL against the
-	 * redirect rules table (active = 1). Performs a single bulk query rather
+	 * Checks site-scoped sources and both trailing-slash variants of legacy
+	 * path-only sources against the active redirect rules. Performs a single bulk query rather
 	 * than N+1 per-URL lookups.
 	 *
 	 * @param array $urls List of raw URLs or paths.
@@ -107,7 +106,11 @@ if ( ! function_exists( 'extrachill_seo_filter_redirected_urls' ) ) {
 				continue;
 			}
 
+			$origin   = \ExtraChill\SEO\Core\extrachill_seo_redirect_origin( str_starts_with( $original, '/' ) ? home_url() : $original );
 			$variants = array( $normalized, $normalized . '/' );
+			if ( '' !== $origin ) {
+				$variants[] = $origin . $normalized;
+			}
 
 			foreach ( $variants as $variant ) {
 				if ( ! isset( $candidate_to_originals[ $variant ] ) ) {

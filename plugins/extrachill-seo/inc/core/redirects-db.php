@@ -93,7 +93,7 @@ function extrachill_seo_add_redirect( $from_url, $to_url, $status_code = 301, $n
 	$from_url = untrailingslashit( $from_url );
 
 	// Check for existing rule.
-	$existing = extrachill_seo_get_redirect_by_url( $from_url );
+	$existing = extrachill_seo_get_redirect_by_url( $from_url, false );
 	if ( $existing ) {
 		return false;
 	}
@@ -129,26 +129,36 @@ function extrachill_seo_delete_redirect( $id ) {
 /**
  * Get a redirect rule by source URL.
  *
- * @param string $from_url Source URL path.
+ * @param string $from_url     Source URL path.
+ * @param bool   $prefer_local Whether to look for a site-scoped rule.
+ * @param bool   $fallback     Whether to look for a network-wide rule.
  * @return \stdClass|null Redirect row or null.
  */
-function extrachill_seo_get_redirect_by_url( $from_url ) {
+function extrachill_seo_get_redirect_by_url( $from_url, $prefer_local = true, $fallback = true ) {
 	global $wpdb;
 
 	$from_url = '/' . ltrim( $from_url, '/' );
 	$from_url = untrailingslashit( $from_url );
 
-	// The table name is an internal, prefix-derived identifier (not user input)
-	// and cannot be bound as a prepare() placeholder; the value is bound via %s.
-	// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared
-	$sql = $wpdb->prepare(
-		'SELECT * FROM ' . extrachill_seo_redirects_table() . ' WHERE from_url = %s AND active = 1',
-		$from_url
-	);
-	// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
+	$local   = $prefer_local ? extrachill_seo_redirect_origin( home_url() ) . $from_url : '';
+	$network = $fallback ? $from_url : '';
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read live rules, including recent merges.
+	return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE from_url IN (%s, %s) AND active = 1 ORDER BY (from_url = %s) DESC LIMIT 1', extrachill_seo_redirects_table(), $local, $network, $local ) );
+}
 
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared
-	return $wpdb->get_row( $sql );
+/**
+ * Normalize an HTTP URL's origin for scoped lookup (HTTP and HTTPS share rules).
+ *
+ * @param string $url Full URL or path.
+ * @return string Origin key or an empty string for a relative URL.
+ */
+function extrachill_seo_redirect_origin( string $url ): string {
+	$parts = wp_parse_url( $url );
+	if ( empty( $parts['host'] ) || ! in_array( $parts['scheme'] ?? '', array( 'http', 'https' ), true ) ) {
+		return '';
+	}
+	$port = $parts['port'] ?? ( 'https' === $parts['scheme'] ? 443 : 80 );
+	return 'https://' . strtolower( $parts['host'] ) . ( in_array( $port, array( 80, 443 ), true ) ? '' : ':' . $port );
 }
 
 /**

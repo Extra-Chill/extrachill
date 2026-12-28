@@ -53,6 +53,9 @@ require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/link-pages/cookie-domain.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/site-contracts.php';
 ec_boot_site_contracts();
 
+// These checks also run where the artist and booking runtimes are not active.
+add_filter( 'datamachine_term_merge_blockers', 'ec_apply_site_contract_term_merge_blockers', 10, 2 );
+
 // Core sets the multisite cookie domain before plugins_loaded.
 if ( is_multisite() && ! defined( 'COOKIE_DOMAIN' ) && ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) ) {
 	define( 'COOKIE_DOMAIN', '' );

@@ -9,6 +9,8 @@ use ExtraChillEvents\Core\VenueBookingConfig;
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/inc/Core/booking-term-merge.php';
+
 if ( ! function_exists( 'ec_booking_public_inquiry' ) ) {
 	/**
 	 * Read the public inquiry configuration from its canonical storage.
