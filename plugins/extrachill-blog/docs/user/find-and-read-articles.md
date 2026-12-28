@@ -3,8 +3,8 @@
 Go to [extrachill.com/blog](https://extrachill.com/blog) to see every story, newest first. Tap a title to read it. You don't need an account.
 
 - **See older stories:** use the page links at the bottom of the list.
-- **Start from the homepage:** find **Latest Stories** and choose **View All**.
-- **Browse timely music news:** find **News Wire** on the homepage and choose **View All** to see more reports, rumors, and announcements.
+- **Start from the homepage:** find **Stories** and choose **All stories**.
+- **Browse timely music news:** find **News** on the homepage and choose **All news** to see more reports, rumors, and announcements.
 
 ## Look for one artist
 
