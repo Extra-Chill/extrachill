@@ -105,7 +105,7 @@ trait RenderedPageFixtures {
 	/** Render full pages in the real theme's header and footer. */
 	private function use_theme_chrome(): void {
 		$theme = WP_PLUGIN_DIR . '/extrachill-theme';
-		foreach ( array( 'core/site-title', 'core/templates/breadcrumbs', 'components/ui', 'components/ui-header' ) as $file ) {
+		foreach ( array( 'core/site-title', 'core/templates/breadcrumbs', 'components/ui', 'components/ui-title-menu', 'components/ui-header' ) as $file ) {
 			require_once $theme . '/inc/' . $file . '.php';
 		}
 		add_filter( 'template_directory', static fn(): string => $theme );
