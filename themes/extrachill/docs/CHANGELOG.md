@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.39.1] - 2026-12-28
+
+### Fixed
+- pin template paths to the loaded release
+
 ## [2.39.0] - 2026-12-27
 
 ### Added
