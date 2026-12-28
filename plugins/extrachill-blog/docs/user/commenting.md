@@ -10,9 +10,9 @@ Have a take on an article? Leave a comment below the story to share it with othe
 
 Comments from signed-in members appear right away, with no wait for review. To answer someone else, choose **Reply** under their comment.
 
-Where **Edit** and **Delete** appear beside your comment, you can change its text or move it to the trash. Choose **Save** to keep an edit, or confirm that you want to move a comment to the trash. You can only change the comment text; you cannot permanently delete it.
+If **Edit** and **Delete** appear beside your comment, you can change its text or move it to the trash. Choose **Save** to keep an edit, or choose **Delete** and confirm to move your comment to the trash. You can only change the comment text; you cannot permanently delete it.
 
-If an article says **Comments are closed.**, you can still read the comments already there, but you cannot add new ones.
+If an article says **Comments are closed.**, you can still read the comments already there, but you cannot add new ones. If a comment shows **Your comment is awaiting moderation.**, it has not appeared publicly yet.
 
 ## Where your comments show up
 
