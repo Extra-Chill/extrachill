@@ -11,6 +11,7 @@
           { "name": "@extrachill/components", "path": "../../packages/components" }
         ],
         "standalone_php_test_paths": ["tests/*.php"],
+        "theme_pins_release_directory": true,
         "validation_dependencies": [
           "../../plugins/extrachill-network",
           "../../plugins/extrachill-users",
