@@ -6,7 +6,7 @@ No. The blog is free to browse without signing in.
 
 ## Can I submit a story or write for the blog?
 
-No. Blog articles are written and edited by the Extra Chill team. If you are a musician, share your own news, releases, and shows by posting in the Community at [community.extrachill.com](https://community.extrachill.com). Artists share their news in the Community forum; only the Extra Chill team writes blog articles.
+No. Blog articles are written and edited by the Extra Chill team. If you are a musician, share your own news, releases, and shows by posting in the Community at [community.extrachill.com](https://community.extrachill.com).
 
 ## Will posting in the Community get my music covered on the blog?
 
@@ -18,8 +18,8 @@ It can show recent forum topics and replies, along with comments on articles and
 
 ## Where can I read my article comments?
 
-On your Community profile, select the count of blog comments you have left. Your profile shows the count for article comments, while the comments feed includes your approved comments on articles and events. Anyone who visits your profile can open it. If you are signed out on the comments feed, log in to see your comments.
+On your Community profile, select the count of blog comments you have left. Your profile shows the count for article comments, while the comments feed includes your approved comments on articles and events. Anyone who visits your profile can open it.
 
 ## What if I cannot comment?
 
-Sign in first, or register for an account. Google sign-in is always available. If the article is open for comments, the signed-out prompt shows **Login or Register to Comment** with sign-in options. If you're signed in and there's still no form, or you see **Comments are closed.**, that article isn't taking new comments. If you see **Your comment is awaiting moderation.**, your comment has not appeared publicly yet. See [Join the conversation](commenting.md).
+Sign in first, or register for an account. Google sign-in is always available. If the article is open for comments, the signed-out prompt shows **Login or Register to Comment** with sign-in options. If you're signed in and there's still no form, or you see **Comments are closed.**, that article isn't taking new comments. See [Join the conversation](commenting.md).

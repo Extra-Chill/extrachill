@@ -8,9 +8,9 @@ Go to [extrachill.com/blog](https://extrachill.com/blog) to see every story, new
 
 ## Look for one artist
 
-Tap the artist's name on a story to open their page. When there is something to show, you'll find the latest items first. The activity list shows up to 12 items and may be empty if there is no recent activity to show:
+Tap the artist's name on a story to open their page. When there is something to show, you'll find:
 
-- **Artist activity:** recent Extra Chill coverage, shows, Community discussions, and comments related to the artist. The list may also show when the artist updated their profile.
+- **Artist activity:** recent Extra Chill coverage, shows, Community discussions, comments, and profile updates related to the artist.
 - **From the publication:** Extra Chill's stories about the artist.
 
 Want to say something about a story? See [Join the conversation](commenting.md).
