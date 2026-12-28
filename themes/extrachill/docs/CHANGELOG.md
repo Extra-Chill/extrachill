@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.40.0] - 2026-12-28
+
+### Added
+- deploy the theme through the versioned release layout
+
 ## [2.39.1] - 2026-12-28
 
 ### Fixed
