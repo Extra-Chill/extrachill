@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.65.1] - 2026-12-28
+
+### Fixed
+- read OG card event IDs once in the daily retention sweep
+
 ## [2.65.0] - 2026-12-27
 
 ### Added
