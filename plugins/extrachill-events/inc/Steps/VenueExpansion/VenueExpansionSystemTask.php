@@ -144,7 +144,10 @@ class VenueExpansionSystemTask extends SystemTask {
 		if ( ! class_exists( TaskScheduler::class ) ) {
 			return 'Data Machine task scheduling is unavailable.';
 		}
-		$job_id = TaskScheduler::schedule( self::TASK_TYPE, $params, $context, $scheduled_at, $operation_key );
+		if ( $scheduled_at > 0 ) {
+			$params['scheduled_at'] = $scheduled_at;
+		}
+		$job_id = TaskScheduler::schedule( self::TASK_TYPE, $params, $context, 0, $operation_key );
 		if ( ! is_int( $job_id ) ) {
 			$error = TaskScheduler::getLastScheduleError();
 			return (string) ( $error['message'] ?? 'TaskScheduler::schedule returned false.' );

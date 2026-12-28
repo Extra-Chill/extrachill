@@ -23,6 +23,8 @@
 			<!-- Pure-PHP test on an ActionScheduler spy that real WordPress replaces;
 			     runs in phpunit-qualify-v2-unit.xml.dist. -->
 			<exclude>tests/Unit/Core/FlowOpsResumeTest.php</exclude>
+			<!-- The continuation scheduler double only runs in the host unit suite. -->
+			<exclude>tests/Unit/Core/VenueExpansionSystemTaskTest.php</exclude>
 			<file>tests/Unit/Providers/LifecycleProviderSchemaLockTest.php</file>
 			<file>tests/Unit/Abilities/ArtistCoverageAbilitiesTest.php</file>
 			<file>tests/Unit/Abilities/EventsByArtistAbilityTest.php</file>
