@@ -51,34 +51,32 @@ class OgCardRetentionTask extends SystemTask {
 		global $wpdb;
 
 		$now     = time();
-		$after   = 0;
 		$expired = 0;
 		if ( function_exists( 'datamachine_get_event_dates' ) ) {
-			do {
-				// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Bounded keyset scan of live card references; results must not be cached.
-				$ids = $wpdb->get_col( $wpdb->prepare(
-					"SELECT DISTINCT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON p.ID = m.post_id WHERE p.post_type = %s AND m.meta_key IN (%s, %s) AND p.ID > %d ORDER BY p.ID LIMIT %d",
-					EVENT_POST_TYPE,
-					OgCardGenerationTask::META_URL,
-					OgCardGenerationTask::META_SIGNATURE,
-					$after,
-					self::BATCH_SIZE
-				) );
-				// phpcs:enable WordPress.DB.DirectDatabaseQuery
-				self::check_query();
-				foreach ( $ids as $id ) {
-					$after = (int) $id;
-					if ( false === event_in_card_window( $after, $now ) ) {
-						OgCardGenerationTask::invalidate( $after );
-						purge_card_page( $after );
+			// Read the IDs once. Paging this join with DISTINCT, ORDER BY and LIMIT
+			// made MariaDB rebuild a temporary table of the remaining cards per page.
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Live card references; results must not be cached.
+			$ids = $wpdb->get_col( $wpdb->prepare(
+				"SELECT DISTINCT m.post_id FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE p.post_type = %s AND m.meta_key IN (%s, %s)",
+				EVENT_POST_TYPE,
+				OgCardGenerationTask::META_URL,
+				OgCardGenerationTask::META_SIGNATURE
+			) );
+			// phpcs:enable WordPress.DB.DirectDatabaseQuery
+			self::check_query();
+			foreach ( array_chunk( $ids, self::BATCH_SIZE ) as $chunk ) {
+				foreach ( $chunk as $id ) {
+					$id = (int) $id;
+					if ( false === event_in_card_window( $id, $now ) ) {
+						OgCardGenerationTask::invalidate( $id );
+						purge_card_page( $id );
 						++$expired;
 					}
 				}
 				if ( wp_cache_supports( 'flush_runtime' ) ) {
 					wp_cache_flush_runtime();
 				}
-				$has_more = count( $ids ) === self::BATCH_SIZE;
-			} while ( $has_more );
+			}
 		}
 
 		$orphans = 0;
