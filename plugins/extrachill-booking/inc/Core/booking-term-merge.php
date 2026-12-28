@@ -17,12 +17,12 @@ defined( 'ABSPATH' ) || exit;
  * @return array Merge blockers.
  */
 function booking_artist_term_merge_blockers( array $blockers, \WP_Term $source ): array {
-	if ( 'artist' !== $source->taxonomy || ! function_exists( 'ec_get_blog_id' ) || get_current_blog_id() !== (int) ec_get_blog_id( 'main' ) ) {
+	if ( 'artist' !== $source->taxonomy || get_current_blog_id() !== (int) ec_get_blog_id( 'main' ) ) {
 		return $blockers;
 	}
 
 	$events = (int) ec_get_blog_id( 'events' );
-	if ( $events < 1 || ! get_site( $events ) || ! function_exists( 'extrachill_events_contract_run' ) ) {
+	if ( $events < 1 || ! get_site( $events ) ) {
 		return $blockers;
 	}
 

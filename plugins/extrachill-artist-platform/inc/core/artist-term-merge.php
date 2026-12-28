@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  * @return array Merge blockers.
  */
 function ec_artist_term_merge_blockers( array $blockers, WP_Term $source ): array {
-	if ( 'artist' !== $source->taxonomy || ! function_exists( 'ec_get_blog_id' ) ) {
+	if ( 'artist' !== $source->taxonomy ) {
 		return $blockers;
 	}
 

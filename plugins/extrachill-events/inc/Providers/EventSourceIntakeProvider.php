@@ -53,7 +53,7 @@ final class EventSourceIntakeProvider {
 	 * @return array Merge blockers.
 	 */
 	public static function artist_merge_blockers( array $blockers, \WP_Term $source ): array {
-		if ( 'artist' === $source->taxonomy && function_exists( 'ec_get_blog_id' ) && get_current_blog_id() === (int) ec_get_blog_id( 'events' ) && \ExtraChillEvents\Core\ArtistUrlSubmissionsTable::has_pending_artist_reference( (int) $source->term_id ) ) {
+		if ( 'artist' === $source->taxonomy && get_current_blog_id() === (int) ec_get_blog_id( 'events' ) && \ExtraChillEvents\Core\ArtistUrlSubmissionsTable::has_pending_artist_reference( (int) $source->term_id ) ) {
 			$blockers[] = array(
 				'code'    => 'artist_url_submission',
 				'message' => __( 'The source artist term is linked to a pending artist URL submission.', 'extrachill-events' ),
