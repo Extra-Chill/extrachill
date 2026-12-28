@@ -70,6 +70,29 @@ final class ArtistInstagramContractTest extends WP_UnitTestCase {
 		$this->assertSame( '', $url );
 	}
 
+	public function test_only_pending_source_artist_references_block_merges(): void {
+		$source = get_term( $this->artist, 'artist' );
+		$target = self::factory()->term->create_and_get( array( 'taxonomy' => 'artist' ) );
+		$this->assertSame( array(), apply_filters( 'datamachine_term_merge_blockers', array(), $source, $target ) );
+		foreach ( array( 'artist_term_id', 'suggested_artist_term_id', 'entity_term_id' ) as $field ) {
+			$url = 'https://example.com/' . $field;
+			$row = ArtistUrlSubmissionsTable::insert(
+				array(
+					'user_id'         => self::factory()->user->create(),
+					'url'             => $url,
+					'url_hash'        => hash( 'sha256', $url ),
+					'entity_taxonomy' => 'artist',
+					$field            => $source->term_id,
+				)
+			);
+			$this->assertIsInt( $row );
+			$this->assertContains( 'artist_url_submission', array_column( apply_filters( 'datamachine_term_merge_blockers', array(), $source, $target ), 'code' ) );
+			$this->assertSame( array(), apply_filters( 'datamachine_term_merge_blockers', array(), $target, $source ) );
+			ArtistUrlSubmissionsTable::update( $row, array( 'status' => ArtistUrlSubmissionsTable::STATUS_APPROVED ) );
+			$this->assertSame( array(), apply_filters( 'datamachine_term_merge_blockers', array(), $source, $target ) );
+		}
+	}
+
 	/** Store an approved event source submission. */
 	private function submit( int $user_id, string $url ): void {
 		$row = ArtistUrlSubmissionsTable::insert(

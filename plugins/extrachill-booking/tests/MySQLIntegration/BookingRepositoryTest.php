@@ -83,6 +83,49 @@ final class BookingRepositoryTest extends BookingStateTestCase {
 	}
 
 	/** @group host-sibling-plugins-gap */
+	public function test_booking_and_attachment_references_block_only_the_canonical_source(): void {
+		global $wpdb;
+		require_once dirname( __DIR__, 2 ) . '/contract.php';
+		$main = (int) ec_get_blog_id( 'main' );
+		list( $source, $target ) = ec_with_blog(
+			$main,
+			static function (): array {
+				register_taxonomy( 'artist', 'post' );
+				return array( self::factory()->term->create_and_get( array( 'taxonomy' => 'artist' ) ), self::factory()->term->create_and_get( array( 'taxonomy' => 'artist' ) ) );
+			}
+		);
+		$codes = static fn( WP_Term $from, WP_Term $to ) => array_column( apply_filters( 'datamachine_term_merge_blockers', array(), $from, $to ), 'code' );
+		$this->assertSame( array(), ec_with_blog( $main, static fn() => $codes( $source, $target ) ) );
+
+		$booking = $this->booking();
+		$this->set_booking( $booking['id'], array( 'artist_term_id' => $source->term_id ) );
+		$this->assertContains( 'artist_booking', ec_with_blog( $main, static fn() => $codes( $source, $target ) ) );
+
+		$attachment = ( new \ExtraChillEvents\Core\BookingAttachmentRepository() )->create(
+			array(
+				'booking_id'         => $booking['id'],
+				'uploader_type'      => 'user',
+				'uploader_user_id'   => $this->actor_id,
+				'uploader_reference' => 'test',
+				'artist_term_id'     => $source->term_id,
+				'artist_profile_id'  => null,
+				'purpose'            => 'contract',
+				'original_filename'  => 'contract.pdf',
+				'mime_type'          => 'application/pdf',
+				'byte_size'          => 1,
+				'content_hash'       => str_repeat( 'a', 64 ),
+				'storage_reference'  => 'test-object',
+				'idempotency_key'    => 'merge-attachment',
+				'request_hash'       => str_repeat( 'b', 64 ),
+			)
+		);
+		$this->assertIsArray( $attachment );
+		$this->set_booking( $booking['id'], array( 'artist_term_id' => null ) );
+		$this->assertSame( array( 'artist_booking_attachment' ), ec_with_blog( $main, static fn() => $codes( $source, $target ) ) );
+		$this->assertSame( array(), ec_with_blog( $main, static fn() => $codes( $target, $source ) ) );
+	}
+
+	/** @group host-sibling-plugins-gap */
 	public function test_profile_must_be_published_and_bindings_must_be_bidirectional(): void {
 		list( $term_id, $profile_id ) = $this->canonical_artist();
 		$artist_site                  = (int) ec_get_blog_id( 'artist' );

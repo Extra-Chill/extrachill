@@ -26,9 +26,6 @@
 
 defined( 'ABSPATH' ) || exit;
 
-/** Claim anchor type stored in the network claims table. Not a membership team type. */
-const EC_ARTIST_CLAIM_TEAM_TYPE = 'events_artist';
-
 /**
  * User meta: claim ID => {
  *   url: claimant-supplied evidence URL,

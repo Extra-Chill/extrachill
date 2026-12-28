@@ -143,6 +143,22 @@ class ArtistUrlSubmissionsTable {
 	}
 
 	/**
+	 * Check live review-queue references, including the binding proposed at intake.
+	 *
+	 * @param int $term_id Events artist term ID.
+	 * @return bool Whether a pending submission references the term.
+	 */
+	public static function has_pending_artist_reference( int $term_id ): bool {
+		global $wpdb;
+		if ( ! self::table_exists() ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read live references before deletion.
+		return (bool) $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM %i WHERE status = %s AND (artist_term_id = %d OR suggested_artist_term_id = %d OR (entity_taxonomy = %s AND entity_term_id = %d)) LIMIT 1', self::table_name(), self::STATUS_PENDING_REVIEW, $term_id, $term_id, 'artist', $term_id ) );
+	}
+
+	/**
 	 * Normalize a URL for hashing/dedupe.
 	 *
 	 * Lowercases scheme + host, strips fragment, trims trailing slash

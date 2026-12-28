@@ -69,6 +69,11 @@ if ( ! defined( 'EC_ARTIST_IDENTITY_CACHE_GROUP' ) ) {
 	define( 'EC_ARTIST_IDENTITY_CACHE_GROUP', 'ec_artist_identity' );
 }
 
+/** Claim anchor type stored in the network claims table. Not a membership team type. */
+const EC_ARTIST_CLAIM_TEAM_TYPE = 'events_artist';
+
+require_once __DIR__ . '/inc/core/artist-term-merge.php';
+
 if ( ! function_exists( 'extrachill_artist_contract_run' ) ) {
 	/**
 	 * Read from the artist blog and restore the caller's context.

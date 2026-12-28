@@ -40,7 +40,25 @@ final class EventSourceIntakeProvider {
 
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/ArtistUrlSubmissionsTable.php';
 
+		add_filter( 'datamachine_term_merge_blockers', array( self::class, 'artist_merge_blockers' ), 10, 2 );
 		self::$registered = true;
 		return true;
+	}
+
+	/**
+	 * Protect artist references in the Events review queue.
+	 *
+	 * @param array    $blockers Existing merge blockers.
+	 * @param \WP_Term $source Term about to be deleted.
+	 * @return array Merge blockers.
+	 */
+	public static function artist_merge_blockers( array $blockers, \WP_Term $source ): array {
+		if ( 'artist' === $source->taxonomy && get_current_blog_id() === (int) ec_get_blog_id( 'events' ) && \ExtraChillEvents\Core\ArtistUrlSubmissionsTable::has_pending_artist_reference( (int) $source->term_id ) ) {
+			$blockers[] = array(
+				'code'    => 'artist_url_submission',
+				'message' => __( 'The source artist term is linked to a pending artist URL submission.', 'extrachill-events' ),
+			);
+		}
+		return $blockers;
 	}
 }

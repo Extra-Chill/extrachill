@@ -136,6 +136,7 @@ function ec_register_link_page_editor_configuration_ability() {
 			'category'            => 'site',
 			'input_schema'        => array(
 				'type'       => 'object',
+				'default'    => array(),
 				'properties' => array(
 					'link_page_id' => array(
 						'type'    => 'integer',
