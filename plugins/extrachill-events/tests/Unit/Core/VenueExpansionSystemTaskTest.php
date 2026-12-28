@@ -103,6 +103,7 @@ class VenueExpansionSystemTaskTest extends TestCase {
 		$this->assertSame( 900, $scheduled['params']['continuation_root_job_id'] );
 		$this->assertSame( 1, $scheduled['params']['continuation_attempt'] );
 		$this->assertSame( 4, $scheduled['params']['resume']['next_index'] );
+		$this->assertSame( 0, $scheduled['scheduled_at'] );
 		$this->assertArrayNotHasKey( 'scheduled_at', $scheduled['params'] );
 		$this->assertArrayNotHasKey( 'pipeline_job_id', $scheduled['params'] );
 		$this->assertSame(
@@ -119,6 +120,18 @@ class VenueExpansionSystemTaskTest extends TestCase {
 		$this->assertSame( 'continued', $call['data']['venue_expansion_report']['status'] );
 		$this->assertSame( 5001, $call['data']['venue_expansion_report']['continuation_job_id'] );
 		$this->assertArrayNotHasKey( 'resume', $call['data']['venue_expansion_report'] );
+	}
+
+	public function test_rate_limited_continuation_is_scheduled_for_its_cooldown(): void {
+		$GLOBALS['ec_test_systemtask_calls'] = array();
+		$GLOBALS['ec_test_continuations']    = array();
+		$task = self::partialTask( 5001, 2700 );
+		$task->executeTask( 93, array( 'city' => 'Denver, CO' ) );
+
+		$this->assertSame( 2700, $GLOBALS['ec_test_continuations'][0]['scheduled_at'] );
+		$report = $GLOBALS['ec_test_systemtask_calls'][0]['data']['venue_expansion_report'];
+		$this->assertSame( 'continued', $report['status'] );
+		$this->assertSame( 2700, $report['continuation_scheduled_at'] );
 	}
 
 	public function test_continuation_chain_is_capped_with_explicit_failure(): void {
@@ -151,8 +164,9 @@ class VenueExpansionSystemTaskTest extends TestCase {
 	}
 
 	/** Task double whose runner always returns a partial report. */
-	private static function partialTask( $schedule_result ): VenueExpansionSystemTask {
+	private static function partialTask( $schedule_result, int $scheduled_at = 0 ): VenueExpansionSystemTask {
 		$GLOBALS['ec_test_schedule_result'] = $schedule_result;
+		$GLOBALS['ec_test_scheduled_at']    = $scheduled_at;
 		return new class() extends VenueExpansionSystemTask {
 			protected function runCity( array $params ): array {
 				$report                     = VenueExpansionRunner::emptyReport( 'Denver, CO', 15 );
@@ -163,14 +177,18 @@ class VenueExpansionSystemTaskTest extends TestCase {
 					'candidates' => array(),
 					'next_index' => 4,
 				);
+				if ( $GLOBALS['ec_test_scheduled_at'] > 0 ) {
+					$report['continuation_scheduled_at'] = $GLOBALS['ec_test_scheduled_at'];
+				}
 				return $report;
 			}
 
-			protected function scheduleContinuation( array $params, array $context, string $operation_key ) {
+			protected function scheduleContinuation( array $params, array $context, string $operation_key, int $scheduled_at = 0 ) {
 				$GLOBALS['ec_test_continuations'][] = array(
 					'params'        => $params,
 					'context'       => $context,
 					'operation_key' => $operation_key,
+					'scheduled_at'  => $scheduled_at,
 				);
 				return $GLOBALS['ec_test_schedule_result'];
 			}

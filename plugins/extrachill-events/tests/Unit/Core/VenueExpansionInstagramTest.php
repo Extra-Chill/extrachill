@@ -47,6 +47,8 @@ class VenueExpansionInstagramTest extends TestCase {
 
 	private float $qualify_seconds = 1.0;
 
+	private float $preflight_seconds = 0.0;
+
 	private ?array $latest_verdict = null;
 
 	public function test_website_handle_is_saved_submitted_and_reported(): void {
@@ -125,6 +127,104 @@ class VenueExpansionInstagramTest extends TestCase {
 		$this->assertSame( array( 'fetch', 'preflight' ), array_column( $this->calls, 0 ) );
 		$this->assertRejected( $report, 'instagram_unreadable' );
 		$this->assertSame( 'instagram_account_unavailable', $report['venues'][0]['instagram_detail'] );
+		$this->assertSame( 'completed', $report['status'] );
+		$this->assertSame( array(), $report['instagram_waiting'] );
+		$this->assertArrayNotHasKey( 'resume', $report );
+	}
+
+	public function test_rate_limited_venue_connects_after_cooldown_without_requalification(): void {
+		$this->readable = new \WP_Error( 'instagram_rate_limit', 'Retry later.' );
+		$partial        = $this->expand( array(), array( 'qualification_budget' => 1 ) );
+
+		$this->assertSame( 'partial', $partial['status'] );
+		$this->assertSame( 1, $partial['remaining_venues'] );
+		$this->assertSame( 0, $partial['counts']['rejected'] );
+		$this->assertSame( 3701, $partial['continuation_scheduled_at'] );
+		$this->assertSame(
+			array(
+				'name'               => 'SeaWorld Orlando',
+				'url'                => 'https://seaworld.test',
+				'instagram'          => 'seaworldorlando',
+				'reason'             => 'instagram_rate_limited',
+				'instagram_detail'   => 'instagram_rate_limit',
+				'instagram_attempts' => 1,
+				'retry_at'           => 3701,
+			),
+			$partial['instagram_waiting'][0]
+		);
+		$this->assertSame( array( 'fetch', 'preflight' ), array_column( $this->calls, 0 ) );
+
+		$this->calls    = array();
+		$this->readable = array( 'success' => true );
+		$this->now      = 3700.0;
+		$params         = array( 'resume' => $partial['resume'], 'qualification_budget' => 1 );
+		$early          = $this->expand( array(), $params );
+		$this->assertSame( $partial['instagram_waiting'], $early['instagram_waiting'] );
+		$this->assertSame( array(), $this->calls );
+
+		$this->now = 3701.0;
+		$report    = $this->expand( array(), $params );
+		$this->assertSame( array( 'preflight', 'term', 'update', 'submit' ), array_column( $this->calls, 0 ) );
+		$this->assertSame( 'completed', $report['status'] );
+		$this->assertSame( array(), $report['instagram_waiting'] );
+		$this->assertSame( 1, $report['rate']['qualification_used'] );
+		$this->assertSame( 1, $report['counts']['added_instagram'] );
+		$this->assertCount( 1, $report['venues'] );
+		$this->assertSame( 2, $report['venues'][0]['instagram_attempts'] );
+	}
+
+	public function test_deferred_venue_survives_an_immediate_time_budget_continuation(): void {
+		$this->readable          = new \WP_Error( 'instagram_rate_limit', 'Retry later.' );
+		$this->preflight_seconds = 20.0;
+		$params                  = array( 'time_budget_seconds' => 20, 'qualification_budget' => 2 );
+		$other_venues            = array( array( 'name' => 'Second Room', 'website' => 'https://second.test' ) );
+		$first = $this->expand( array(), $params, $other_venues );
+		$this->assertTrue( $first['time_budget']['exhausted'] );
+		$this->assertArrayNotHasKey( 'continuation_scheduled_at', $first );
+		$this->assertSame( 2, $first['remaining_venues'] );
+		$this->assertCount( 1, $first['instagram_waiting'] );
+
+		$this->readable          = array( 'success' => true );
+		$this->preflight_seconds = 0.0;
+		$next                    = $this->expand( array(), $params + array( 'resume' => $first['resume'] ) );
+		$this->assertSame( $first['instagram_waiting'], $next['instagram_waiting'] );
+		$this->assertFalse( $next['time_budget']['exhausted'] );
+		$this->assertSame( 1, $next['counts']['added_instagram'] );
+		$this->assertSame( 'Second Room', $next['venues'][0]['name'] );
+		$this->assertSame( 1, $next['remaining_venues'] );
+	}
+
+	public function test_persistent_rate_limit_stops_after_three_attempts(): void {
+		$this->readable = new \WP_Error( 'instagram_rate_limit', 'Retry later.' );
+		$report         = $this->expand();
+		$this->now      = (float) $report['continuation_scheduled_at'];
+		$report         = $this->expand( array(), array( 'resume' => $report['resume'] ) );
+		$this->assertSame( 2, $report['instagram_waiting'][0]['instagram_attempts'] );
+		$this->assertSame( 9101, $report['continuation_scheduled_at'] );
+
+		$this->now = (float) $report['continuation_scheduled_at'];
+		$report    = $this->expand( array(), array( 'resume' => $report['resume'] ) );
+		$this->assertSame( array( 'fetch', 'preflight', 'preflight', 'preflight' ), array_column( $this->calls, 0 ) );
+		$this->assertSame( 'completed', $report['status'] );
+		$this->assertSame( array(), $report['instagram_waiting'] );
+		$this->assertArrayNotHasKey( 'resume', $report );
+		$this->assertSame( 3, $report['venues'][0]['instagram_attempts'] );
+		$this->assertRejected( $report, 'instagram_rate_limited' );
+	}
+
+	public function test_rate_limit_during_submission_is_also_retried(): void {
+		$success          = $this->submission;
+		$this->submission = new \WP_Error( 'instagram_rate_limit', 'Retry later.' );
+		$partial          = $this->expand();
+		$this->assertSame( 'instagram_rate_limited', $partial['instagram_waiting'][0]['reason'] );
+
+		$this->calls      = array();
+		$this->stored[88] = 'seaworldorlando';
+		$this->submission = $success;
+		$this->now        = (float) $partial['continuation_scheduled_at'];
+		$report           = $this->expand( array(), array( 'resume' => $partial['resume'] ) );
+		$this->assertSame( array( 'preflight', 'submit' ), array_column( $this->calls, 0 ) );
+		$this->assertSame( 1, $report['counts']['added_instagram'] );
 	}
 
 	public function test_submission_waiting_for_review_is_rejected_with_its_reason(): void {
@@ -368,8 +468,8 @@ class VenueExpansionInstagramTest extends TestCase {
 		$this->assertSame( 0, $report['counts']['added_instagram'] );
 	}
 
-	/** Expand a one-venue city whose website qualifies for flyers only. */
-	private function expand( array $venue = array(), array $params = array() ): array {
+	/** Expand a city whose venue websites qualify for flyers only. */
+	private function expand( array $venue = array(), array $params = array(), array $other_venues = array() ): array {
 		$log       = function ( string $name, $input, $result ) {
 			$this->calls[] = array( $name, $input );
 			return $result;
@@ -377,7 +477,7 @@ class VenueExpansionInstagramTest extends TestCase {
 		$venue    += array( 'name' => 'SeaWorld Orlando', 'website' => 'https://seaworld.test', 'city' => 'Orlando', 'state' => 'FL' );
 		$callbacks = array(
 			'extrachill/add-city'                   => static fn() => array( 'pipeline_id' => 9 ),
-			'extrachill/discover-venues'            => static fn() => array( 'venues' => array( $venue ) ),
+			'extrachill/discover-venues'            => static fn() => array( 'venues' => array_merge( array( $venue ), $other_venues ) ),
 			'extrachill/qualify-venue'              => function () {
 				$this->now += $this->qualify_seconds;
 				return array( 'verdict' => QualifyVerdict::QUALIFIED_FOR_FLYER );
@@ -404,7 +504,10 @@ class VenueExpansionInstagramTest extends TestCase {
 			$resolver,
 			fn( int $term_id ): string => $this->stored[ $term_id ] ?? '',
 			fn( string $url ): string => $log( 'fetch', $url, $this->html ),
-			fn( string $handle ) => $log( 'preflight', $handle, $this->readable ),
+			function ( string $handle ) use ( $log ) {
+				$this->now += $this->preflight_seconds;
+				return $log( 'preflight', $handle, $this->readable );
+			},
 			fn( string $name ): int => $log( 'term', $name, 88 )
 		);
 
