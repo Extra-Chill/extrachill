@@ -65,9 +65,10 @@ env:
   RELEASE_PUSH: ${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'release(') || startsWith(github.event.head_commit.message, 'release:')) }}
   # Use the runner's Chrome with the WP Codebox release provisioned by Homeboy.
   WP_CODEBOX_BROWSER_CHANNEL: chrome
-  # Same Homeboy pair as deploy.yml.
-  HOMEBOY_VERSION: '0.571.3'
-  HOMEBOY_EXTENSION_REF: wordpress-v4.5.0
+  # Held behind deploy.yml: newer Homeboy checks the PHP-FPM release layout during dry runs,
+  # which the empty preview target cannot pass. https://github.com/Extra-Chill/homeboy/issues/21395
+  HOMEBOY_VERSION: '0.542.2'
+  HOMEBOY_EXTENSION_REF: wordpress-v4.4.2
   # A failed frontend build or a missing block asset fails the package build
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
