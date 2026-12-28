@@ -24,6 +24,10 @@ class VenueExpansionInstagramTest extends TestCase {
 
 	private string $html = self::FOOTER;
 
+	private string $term_name = 'SeaWorld Orlando';
+
+	private array $enrichment_calls = array();
+
 	/** @var mixed */
 	private $readable = array( 'success' => true );
 
@@ -188,22 +192,134 @@ class VenueExpansionInstagramTest extends TestCase {
 		$this->assertSame( 1, $report['rate']['qualification_used'] );
 	}
 
+	/** @dataProvider parentAccounts */
+	public function test_parent_account_is_reported_without_writes( string $name, string $handle, string $city, string $state, int $term_id = 0, string $term_name = '' ): void {
+		$this->html      = '<footer><a href="https://instagram.com/' . $handle . '/">Instagram</a></footer>';
+		$this->term_name = $term_name;
+		$report          = $this->expand(
+			array(
+				'name'          => $name,
+				'website'       => 'https://' . $handle . '.test/venue',
+				'city'          => $city,
+				'state'         => $state,
+				'is_known'      => $term_id > 0,
+				'known_term_id' => $term_id,
+			)
+		);
+
+		$this->assertRejected( $report, 'instagram_parent_account' );
+		$this->assertSame( $handle, $report['venues'][0]['instagram'] );
+		$this->assertSame( array( 'fetch' ), array_column( $this->calls, 0 ) );
+		$this->assertSame( array(), $this->enrichment_calls );
+	}
+
+	public function parentAccounts(): array {
+		return array(
+			'Cargo uses the term name, not the Places name' => array( 'Cargo : Whitney Peak Hotel', 'whitneypeakhotel', 'Reno', 'NV', 29304, 'Cargo Concert Hall' ),
+			'Nightingale'     => array( 'Nightingale Concert Hall', 'nevadaschoolofmusic', 'Reno', 'NV' ),
+			'Willow Island'   => array( 'Willow Island', 'alliantenergycenter', 'Madison', 'WI' ),
+			'Convention Hall' => array( 'Asbury Park Convention Hall', 'theasburyparkboardwalk', 'Asbury Park', 'NJ' ),
+		);
+	}
+
+	public function test_shared_address_does_not_authorize_enrichment_or_connection(): void {
+		$this->term_name     = 'North Beach of Asbury Park - Bradley Park';
+		$this->stored[81229] = 'theasburyparkboardwalk';
+		$report              = $this->expand(
+			array(
+				'name'          => 'Asbury Park Convention Hall',
+				'website'       => 'https://theasburyparkboardwalk.test/convention-hall',
+				'address'       => '1300 Ocean Ave',
+				'city'          => 'Asbury Park',
+				'state'         => 'NJ',
+				'is_known'      => true,
+				'known_term_id' => 81229,
+			)
+		);
+
+		$this->assertSame( 'known_venue_name_conflict', $report['venues'][0]['rejection_reason'] );
+		$this->assertSame( array( 'known_venue_name_conflict' => 1 ), $report['rejection_reasons'] );
+		$this->assertSame( array(), $this->calls );
+		$this->assertSame( array(), $this->enrichment_calls );
+	}
+
+	/** @dataProvider venueAccounts */
+	public function test_distinctive_name_handle_connects( string $name, string $handle, string $city = '', string $state = '' ): void {
+		$this->html = '<header><a href="https://instagram.com/' . $handle . '/">Instagram</a></header>';
+		$report     = $this->expand(
+			array(
+				'name'  => $name,
+				'city'  => $city,
+				'state' => $state,
+			)
+		);
+
+		$this->assertSame( 'added_instagram', $report['venues'][0]['status'] );
+		$this->assertSame( $handle, $report['venues'][0]['instagram'] );
+	}
+
+	public function venueAccounts(): array {
+		return array(
+			array( 'The Historic El Rey Theater', 'elreyabq', 'Albuquerque', 'NM' ),
+			array( 'El Rey - NM', 'elreyabq', 'Albuquerque', 'NM' ),
+			array( 'Outpost Performance Space', 'outpost_performance_space' ),
+			array( 'The Colony', 'the_colony_tulsa', 'Tulsa' ),
+			array( 'Jewell on Capitol', 'jewellomaha', 'Omaha' ),
+			array( 'The Garden Room', 'gardenroom.omaha', 'Omaha' ),
+			array( 'Preservation Pub', 'preservation_pub' ),
+			array( 'Boyd’s Jig and Reel', 'jigandreel' ),
+			array( 'Laurel Theater', 'laurel_theater' ),
+			array( 'Jackson Terminal', 'jacksonterminalevents' ),
+			array( 'Pet Shop', 'petshopjc', 'Jersey City' ),
+			array( 'NOMA Square', 'nomasquare' ),
+			array( 'Wonder Bar', 'thewonderbarofficial' ),
+			array( "Tim McLoone's Supper Club", 'timmcloonessupperclub' ),
+			array( 'The Warehouse Theatre', 'warehousegvl', 'Greenville' ),
+			array( "Jack n' Diane's Dueling Pianos", 'jackndianes' ),
+			array( 'Crystal Ballroom Rock Hill', 'crystalballroomrockhill', 'Rock Hill' ),
+			array( 'Stars and Strikes Rock Hill', 'starsandstrikes', 'Rock Hill' ),
+		);
+	}
+
+	public function test_domain_only_body_link_is_reported_even_if_places_provides_it(): void {
+		$this->html = '<main><a href="https://instagram.com/whitneypeakhotel/">Instagram</a></main>';
+		$report     = $this->expand(
+			array(
+				'name'      => 'Cargo Concert Hall',
+				'website'   => 'https://www.whitney-peak-hotel.test/cargo',
+				'instagram' => 'whitneypeakhotel',
+			)
+		);
+
+		$this->assertRejected( $report, 'instagram_parent_account' );
+		$this->assertSame( 'whitneypeakhotel', $report['venues'][0]['instagram'] );
+		$this->assertSame( array( 'fetch' ), array_column( $this->calls, 0 ) );
+	}
+
 	/** @dataProvider websites */
-	public function test_website_handle_selection( string $html, string $expected ): void {
-		$this->assertSame( $expected, VenueInstagramConnector::handleFromHtml( $html, 'The Blue Room', 'https://www.blueroomatx.com/' ) );
+	public function test_website_handle_selection( string $html, string $expected, string $review = '' ): void {
+		$this->assertSame(
+			array(
+				'handle' => $expected,
+				'review' => $review,
+			),
+			VenueInstagramConnector::handleFromHtml( $html, 'The Blue Room' )
+		);
 	}
 
 	public function websites(): array {
 		$link = static fn( string $path ): string => '<a href="https://instagram.com/' . $path . '">x</a>';
 		return array(
-			'social block'               => array( '<div class="social-links">' . $link( 'tbr_austin' ) . '</div>', 'tbr_austin' ),
-			'performer links ignored'    => array( '<main>' . $link( 'someband' ) . '</main><footer>' . $link( 'tbr_austin' ) . '</footer>', 'tbr_austin' ),
-			'lone performer in body'     => array( '<main>' . $link( 'someband' ) . '</main>', '' ),
-			'body link resembling venue' => array( '<main>' . $link( 'someband' ) . $link( 'theblueroom.atx' ) . '</main>', 'theblueroom.atx' ),
-			'venue group footer'         => array( '<footer>' . $link( 'redroom' ) . $link( 'theblueroom' ) . '</footer>', 'theblueroom' ),
-			'ambiguous footer'           => array( '<footer>' . $link( 'one' ) . $link( 'two' ) . '</footer>', '' ),
-			'posts and reels'            => array( '<footer>' . $link( 'p/ABC123/' ) . $link( 'reel/XYZ' ) . $link( 'explore' ) . '</footer>', '' ),
-			'empty page'                 => array( '', '' ),
+			'social block'                        => array( '<div class="social-links">' . $link( 'blueroomatx' ) . '</div>', 'blueroomatx' ),
+			'unmatched social block'              => array( '<div class="social-links">' . $link( 'tbr_austin' ) . '</div>', '', 'tbr_austin' ),
+			'performer links ignored'             => array( '<main>' . $link( 'someband' ) . '</main><footer>' . $link( 'blueroomatx' ) . '</footer>', 'blueroomatx' ),
+			'venue body link beats parent footer' => array( '<main>' . $link( 'blueroomatx' ) . '</main><footer>' . $link( 'parent' ) . '</footer>', 'blueroomatx' ),
+			'lone performer in body'              => array( '<main>' . $link( 'someband' ) . '</main>', '' ),
+			'body link resembling venue'          => array( '<main>' . $link( 'someband' ) . $link( 'theblueroom.atx' ) . '</main>', 'theblueroom.atx' ),
+			'venue group footer'                  => array( '<footer>' . $link( 'redroom' ) . $link( 'theblueroom' ) . '</footer>', 'theblueroom' ),
+			'ambiguous footer'                    => array( '<footer>' . $link( 'one' ) . $link( 'two' ) . '</footer>', '' ),
+			'posts and reels'                     => array( '<footer>' . $link( 'p/ABC123/' ) . $link( 'reel/XYZ' ) . $link( 'explore' ) . '</footer>', '' ),
+			'empty page'                          => array( '', '' ),
 		);
 	}
 
@@ -261,9 +377,13 @@ class VenueExpansionInstagramTest extends TestCase {
 			$resolver,
 			fn() => $this->latest_verdict,
 			fn( string $url ) => $this->flows[ $url ] ?? null,
-			static fn() => array( 'updated_fields' => array() ),
+			function ( int $term_id, array $metadata ): array {
+				$this->enrichment_calls[] = array( $term_id, $metadata );
+				return array( 'updated_fields' => array() );
+			},
 			fn(): float => $this->now,
-			$connector
+			$connector,
+			fn(): string => $this->term_name
 		) )->runCity( array( 'city' => 'Orlando, FL' ) + $params );
 	}
 }
