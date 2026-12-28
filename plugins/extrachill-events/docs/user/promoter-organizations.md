@@ -2,14 +2,14 @@
 
 Put on shows around town? A promoter organization gives your crew a shared Link Page and guest lists for every show you put on.
 
-Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
+Promoter workspaces are open only to Extra Chill staff today. If you organize shows and need help with promoter tools, [contact Extra Chill](https://extrachill.com/contact-us/).
 
 ## What You Can Do Today
 
 - **Ask us to set up your organization.** We verify every one by hand. [Contact Extra Chill](https://extrachill.com/contact-us/) and tell us who should be the first owner.
 - **Work with the venue.** Anyone on the venue's team can check people in at that venue's shows. Submitting a show doesn't give you access to its door or guest list. If you aren't on the team, ask the venue owner to add you, or [contact Extra Chill](https://extrachill.com/contact-us/).
 
-The rest of this article is for organizations that have promoter tools.
+The steps below are for Extra Chill staff who can open a promoter workspace.
 
 ## Open Your Promoter Workspace
 
@@ -19,6 +19,8 @@ The rest of this article is for organizations that have promoter tools.
 You can edit your organization's Link Page here. It's one simple page for all your links that you can share anywhere.
 
 ## Your Promoter Team
+
+Only Extra Chill staff can open promoter workspaces today. When a workspace is available to you:
 
 - **Members** can work in your promoter workspace and check people in at your shows.
 - **Organization owners** can also set up guest lists and manage ticket sales and refunds.
