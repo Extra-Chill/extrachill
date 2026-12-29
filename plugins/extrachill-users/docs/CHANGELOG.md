@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.102.11] - 2026-12-29
+
+### Changed
+- remove legacy forum upvotes
+
 ## [0.102.10] - 2026-12-29
 
 ### Fixed

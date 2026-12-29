@@ -1,5 +1,13 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.21.0] - 2026-12-29
+
+### Added
+- open the network menu from the site title on every site
+
+### Changed
+- remove legacy forum upvotes
+
 ## [0.20.3] - 2026-12-26
 
 ### Changed

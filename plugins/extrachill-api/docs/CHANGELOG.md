@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.79.2] - 2026-12-29
+
+### Changed
+- remove legacy forum upvotes
+
 ## [0.79.1] - 2026-12-27
 
 ### Fixed

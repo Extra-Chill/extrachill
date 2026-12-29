@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.41.0] - 2026-12-29
+
+### Added
+- open the network menu from the site title on every site
+
+### Changed
+- remove legacy forum upvotes
+
 ## [2.40.0] - 2026-12-28
 
 ### Added

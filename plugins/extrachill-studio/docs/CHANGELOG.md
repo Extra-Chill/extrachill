@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.40.0] - 2026-12-29
+
+### Added
+- open the network menu from the site title on every site
+
 ## [0.39.0] - 2026-12-27
 
 ### Added
