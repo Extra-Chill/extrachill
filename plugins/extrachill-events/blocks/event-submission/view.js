@@ -51,18 +51,22 @@
 		let pending;
 
 		const finish = ( response ) => {
-			if ( pending ) {
-				const { resolve, timer } = pending;
-				pending = undefined;
-				window.clearTimeout( timer );
-				resolve( response );
+			if ( ! pending ) {
+				return false;
 			}
+			const { resolve, timer } = pending;
+			pending = undefined;
+			window.clearTimeout( timer );
+			resolve( response );
+			return true;
 		};
 
 		const fail = ( reason ) => {
 			token = '';
-			track( reason );
-			finish( '' );
+			// Widget errors only block a submission if it was waiting for a token.
+			if ( finish( '' ) ) {
+				track( reason );
+			}
 		};
 
 		const render = () => {
@@ -228,7 +232,7 @@
 				delete form.dataset.submitting;
 				setStatus(
 					statusEl,
-					'We couldn’t verify the security check. Complete it if prompted, then try submitting again. If the check doesn’t appear, reload the page.',
+					'The security check didn’t finish, but what you entered is still here. Submit again to retry, and complete the check if it appears. If it keeps failing, reload the page or try another browser.',
 					true
 				);
 				turnstile.scrollIntoView();
