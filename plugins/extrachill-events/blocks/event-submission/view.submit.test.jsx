@@ -28,6 +28,8 @@ const setup = ( { nonce, hasContactFields = false, ok = true } = {} ) => {
 			<form class="ec-event-submission__form">
 				<div data-ec-event-turnstile="1" data-sitekey="test-site-key"></div>
 				${ contactFields }
+				<input name="event_title" />
+				<button type="submit">Send Submission</button>
 				<div class="ec-event-submission__status"></div>
 			</form>
 		</div>`;
@@ -155,14 +157,28 @@ describe( 'manual event submission', () => {
 		expect( field.value ).toBe( '' );
 	} );
 
-	it( 'reports a failed refresh with its Turnstile error code and scrolls to the widget', async () => {
+	it( 'ignores widget errors when no submission is waiting', () => {
+		const { options, status, widget } = setup();
+		document.addEventListener( eventName, record );
+		options[ 'error-callback' ]( '600010' );
+		options[ 'error-callback' ]( '600010' );
+
+		expect( record ).not.toHaveBeenCalled();
+		expect( status.textContent ).toBe( '' );
+		expect( widget.scrollIntoView ).not.toHaveBeenCalled();
+		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'reports only the first Turnstile error for a blocked attempt', async () => {
 		const { form, options, status, widget } = setup();
 		document.addEventListener( eventName, record );
 		dispatchSubmit( form );
 		options[ 'error-callback' ]( '110600' );
+		options[ 'error-callback' ]( '300010' );
 		await settle();
+		options[ 'error-callback' ]( '300031' );
 
-		expect( status.textContent ).toMatch( /security check.*try submitting again/i );
+		expect( status.textContent ).toMatch( /security check failed.*submit again to retry/i );
 		expect( status.classList.contains( 'is-error' ) ).toBe( true );
 		expect( record.mock.calls.map( ( [ event ] ) => event.detail ) ).toEqual( [
 			{},
@@ -171,6 +187,35 @@ describe( 'manual event submission', () => {
 		expect( widget.scrollIntoView ).toHaveBeenCalledWith( { block: 'center' } );
 		expect( form.dataset.submitting ).toBeUndefined();
 		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'lets the submitter retry verification without losing their form entries', async () => {
+		const { form, options, status } = setup();
+		document.addEventListener( eventName, record );
+		const title = form.elements.namedItem( 'event_title' );
+		const button = form.querySelector( 'button[type="submit"]' );
+		title.value = 'Test show';
+		button.click();
+		options[ 'error-callback' ]( '110600' );
+		await settle();
+
+		expect( title.value ).toBe( 'Test show' );
+		expect( global.fetch ).not.toHaveBeenCalled();
+		button.click();
+		expect( status.textContent ).toBe( 'Verifying…' );
+		expect( window.turnstile.reset ).toHaveBeenCalledTimes( 2 );
+		options.callback( 'retry-token' );
+		await settle();
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		const [ , request ] = global.fetch.mock.calls[ 0 ];
+		expect( request.body.get( 'turnstile_response' ) ).toBe( 'retry-token' );
+		expect( request.body.get( 'event_title' ) ).toBe( 'Test show' );
+		expect( status.textContent ).toBe( successMessage );
+		expect( record.mock.calls.map( ( [ event ] ) => event.detail ) ).toEqual( [
+			{},
+			{ reason: 'turnstile_error:110600' },
+		] );
 	} );
 
 	it( 'ends the wait if Turnstile never responds without auto-submitting on a late callback', async () => {
