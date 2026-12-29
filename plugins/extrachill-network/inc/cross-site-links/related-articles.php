@@ -33,7 +33,8 @@ function extrachill_network_wire_article_types() {
  * Look up a bounded set of articles, in destination priority and recency order.
  *
  * The primary taxonomy labels a story whenever it matches. Secondary labels
- * are only assigned when the story has at most three terms in that taxonomy.
+ * use only matching terms named in the headline, or fall back to all matching
+ * terms if none is named and the story has at most three terms in that taxonomy.
  * Pass the primary taxonomy even when the source does not have any such terms.
  *
  * @param array $terms_by_taxonomy Ordered taxonomy => source terms. Earlier taxonomies label first.
@@ -56,15 +57,14 @@ function extrachill_network_related_articles( array $terms_by_taxonomy, array $s
 		return array();
 	}
 
-	$articles    = array();
-	$used_labels = array();
+	$candidates = array();
 	foreach ( $sources as $site_key => $types ) {
 		$blog_id = (int) ec_get_blog_id( $site_key );
 		if ( ! $blog_id || ! $types || get_current_blog_id() === $blog_id ) {
 			continue;
 		}
 
-		$candidates = ec_owner_projection_on_blog(
+		$site_candidates = ec_owner_projection_on_blog(
 			$site_key,
 			static function () use ( $terms, $types, $blog_id ) {
 				return extrachill_network_related_article_candidates( $terms, $types, $blog_id );
@@ -72,39 +72,38 @@ function extrachill_network_related_articles( array $terms_by_taxonomy, array $s
 			array()
 		);
 
-		$selected = array();
-		// First spread picks across entities, then fill with repeat labels.
-		foreach ( array( true, false ) as $spread ) {
-			foreach ( $candidates as $index => $candidate ) {
-				if ( count( $articles ) + count( $selected ) >= $limit ) {
-					break 2;
-				}
-				if ( isset( $selected[ $index ] ) ) {
-					continue;
-				}
-				$labels = $candidate['labels'];
-				if ( $spread ) {
-					$labels = array_diff_key( $labels, $used_labels );
-					if ( ! $labels ) {
-						continue;
-					}
-				}
-				$used_labels[ array_key_first( $labels ) ] = true;
-				$selected[ $index ]                        = array(
-					'site_key' => $site_key,
-					'url'      => $candidate['url'],
-					'title'    => $candidate['title'],
-					'label'    => reset( $labels ),
-				);
-			}
-		}
-		ksort( $selected );
-		$articles = array_merge( $articles, array_values( $selected ) );
-		if ( count( $articles ) >= $limit ) {
-			break;
+		foreach ( $site_candidates as $candidate ) {
+			$candidates[] = array( 'site_key' => $site_key ) + $candidate;
 		}
 	}
-	return $articles;
+
+	$selected    = array();
+	$used_labels = array();
+	// Spread picks across all sites before filling any slots with repeat labels.
+	foreach ( array( true, false ) as $spread ) {
+		foreach ( $candidates as $index => $candidate ) {
+			if ( count( $selected ) >= $limit ) {
+				break 2;
+			}
+			if ( isset( $selected[ $index ] ) ) {
+				continue;
+			}
+			$labels = $spread ? array_diff_key( $candidate['labels'], $used_labels ) : $candidate['labels'];
+			if ( ! $labels ) {
+				continue;
+			}
+			$used_labels[ array_key_first( $labels ) ] = true;
+			$selected[ $index ]                        = array(
+				'site_key' => $candidate['site_key'],
+				'url'      => $candidate['url'],
+				'title'    => $candidate['title'],
+				'label'    => reset( $labels ),
+			);
+		}
+	}
+	// Display in destination and recency order, regardless of selection pass.
+	ksort( $selected );
+	return array_values( $selected );
 }
 
 /** Query/cache candidates in the destination blog context. */
@@ -132,7 +131,7 @@ function extrachill_network_related_article_candidates( array $terms, array $typ
 
 	// Cache data, not rendered markup; names are included because the source
 	// site supplies the reader-facing label and can rename it independently.
-	$key    = 'ec_articles_' . md5( (string) wp_json_encode( array( $signature, $terms, array_keys( $matches ) ) ) );
+	$key    = 'ec_articles_v2_' . md5( (string) wp_json_encode( array( $signature, $terms, array_keys( $matches ) ) ) );
 	$cached = get_transient( $key );
 	if ( is_array( $cached ) && $revision === $cached['revision'] ) {
 		return $cached['articles'];
@@ -193,18 +192,26 @@ function extrachill_network_related_article_candidates( array $terms, array $typ
 		$preferred = array_key_first( $terms );
 		foreach ( $posts as $post ) {
 			$labels = array();
-			$broad  = false;
 			foreach ( $terms as $taxonomy => $slugs ) {
 				$assigned = $by_post[ $post->ID ][ $taxonomy ] ?? array();
-				foreach ( array_intersect_key( $slugs, $assigned ) as $slug => $name ) {
+				$shared   = array_intersect_key( $slugs, $assigned );
+				if ( ! $shared ) {
+					continue;
+				}
+				if ( $taxonomy !== $preferred ) {
+					$named = extrachill_network_headline_terms( $post->post_title, $shared );
+					if ( $named ) {
+						$shared = $named;
+					} elseif ( count( $assigned ) > 3 ) {
+						break;
+					}
+				}
+				foreach ( $shared as $slug => $name ) {
 					$labels[ $taxonomy . ':' . $slug ] = $name;
 				}
-				if ( $labels ) {
-					$broad = $taxonomy !== $preferred && count( $assigned ) > 3;
-					break;
-				}
+				break;
 			}
-			if ( ! $labels || $broad || '' === trim( $post->post_title ) ) {
+			if ( ! $labels || '' === trim( $post->post_title ) ) {
 				continue;
 			}
 			$url = extrachill_network_article_permalink( $post, $types[ $post->post_type ], $blog_id );
@@ -226,6 +233,19 @@ function extrachill_network_related_article_candidates( array $terms, array $typ
 		5 * MINUTE_IN_SECONDS
 	);
 	return $articles;
+}
+
+/** Keep only terms whose names occur as whole words in the headline. */
+function extrachill_network_headline_terms( string $headline, array $terms ): array {
+	$normalize = static fn ( string $text ): string => str_replace( array( '‘', '’' ), "'", html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+	$headline  = $normalize( $headline );
+	return array_filter(
+		$terms,
+		static function ( string $name ) use ( $headline, $normalize ): bool {
+			$name = preg_quote( $normalize( $name ), '/' );
+			return '' !== $name && 1 === preg_match( '/(?<![\p{L}\p{M}\p{N}_])' . $name . '(?![\p{L}\p{M}\p{N}_])/iu', $headline );
+		}
+	);
 }
 
 /** Build a permalink without needing destination-owned CPT registration. */

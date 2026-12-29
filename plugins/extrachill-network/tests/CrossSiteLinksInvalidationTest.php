@@ -115,16 +115,60 @@ final class CrossSiteLinksInvalidationTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_headline_names_focus_artist_labels_even_on_broad_stories(): void {
+		$artists = array();
+		foreach ( array( 'War', 'Midnight', 'GWAR', 'Beartooth', 'Reel Big Fish', 'Crowbar', 'Fear Factory', 'Shadows Fall' ) as $name ) {
+			$artists[ $name ] = $this->create_artist_term( sanitize_title( $name ), $name );
+		}
+		$openers = array();
+		for ( $i = 1; $i <= 13; ++$i ) {
+			$openers[] = $this->create_artist_term( 'opener-' . $i, 'Opener ' . $i );
+		}
+		$headlines = array(
+			'Beartooth Dominates Music Farm (Photos + Recap)',
+			"Ringing Ears, Bloody Clothes, and GWAR's Theatrical Takeover",
+			'Reel Big Fish&rsquo;s Night at the Music Farm',
+			'Milwaukee Metal Fest 2027 Unveils Meshuggah, Dying Fetus and Dethklok Headliners',
+			'A Wardrobe Full of Stage Costumes',
+			'Photos: gwar at the Music Farm',
+		);
+		$tags = array(
+			array_merge( array( $artists['Beartooth'] ), array_slice( $openers, 0, 3 ) ),
+			array_merge( array( $artists['War'], $artists['Midnight'], $artists['GWAR'] ), array_slice( $openers, 0, 1 ) ),
+			array_merge( array( $artists['Reel Big Fish'] ), array_slice( $openers, 0, 3 ) ),
+			array_merge( array( $artists['Crowbar'], $artists['Fear Factory'], $artists['Shadows Fall'] ), $openers ),
+			array_merge( array( $artists['War'] ), array_slice( $openers, 0, 3 ) ),
+			array( $artists['Midnight'], $artists['GWAR'], $openers[0] ),
+		);
+		foreach ( $headlines as $index => $headline ) {
+			$post_id = self::factory()->post->create(
+				array(
+					'post_title' => $headline,
+					'post_date'  => '2025-02-0' . ( $index + 1 ) . ' 12:00:00',
+				)
+			);
+			$this->assertNotWPError( wp_set_object_terms( $post_id, $tags[ $index ], 'artist' ) );
+		}
+		$terms    = array(
+			'festival' => array(),
+			'artist'   => array_map( 'get_term', $artists ),
+		);
+		$articles = $this->on_site( 'events', static fn () => extrachill_network_related_articles( $terms, array( 'main' => array( 'post' => null ) ) ) );
+		$this->assertSame( array( $headlines[5], $headlines[2], $headlines[1], $headlines[0] ), array_column( $articles, 'title' ) );
+		$this->assertSame( array( 'GWAR', 'Reel Big Fish', 'GWAR', 'Beartooth' ), array_column( $articles, 'label' ) );
+	}
+
 	public function test_registry_drives_bounded_headline_lookup_and_labels(): void {
 		$this->register_owner_post_type( 'wire_feature', array( 'artist', 'festival' ) );
 		$second   = $this->create_artist_term( 'second-band', 'Second Band' );
+		$third    = $this->create_artist_term( 'blog-band', 'Blog Band' );
 		$festival = self::factory()->term->create(
 			array(
 				'taxonomy' => 'festival',
 				'name'     => 'Bridge Fest',
 			)
 		);
-		$artists  = array( $this->artist_term, $second );
+		$artists  = array( $this->artist_term, $second, $third );
 		for ( $i = 0; $i < 176; ++$i ) {
 			$artists[] = $this->create_artist_term( 'lineup-' . $i, 'Lineup ' . $i );
 		}
@@ -167,8 +211,13 @@ final class CrossSiteLinksInvalidationTest extends WP_UnitTestCase {
 			}
 		);
 		foreach ( range( 1, 3 ) as $i ) {
-			$post_id = self::factory()->post->create( array( 'post_title' => 'Blog ' . $i ) );
-			$this->assertNotWPError( wp_set_object_terms( $post_id, array( $this->artist_term ), 'artist' ) );
+			$post_id = self::factory()->post->create(
+				array(
+					'post_title' => 'Blog ' . $i,
+					'post_date'  => '2025-01-0' . $i . ' 12:00:00',
+				)
+			);
+			$this->assertNotWPError( wp_set_object_terms( $post_id, array( 1 === $i ? $third : $this->artist_term ), 'artist' ) );
 		}
 		$queries = 0;
 		$counter = static function ( WP_Query $query ) use ( &$queries ) {
@@ -178,20 +227,23 @@ final class CrossSiteLinksInvalidationTest extends WP_UnitTestCase {
 		};
 		add_action( 'pre_get_posts', $counter );
 		try {
-			$articles = $this->on_site(
+			$lookup = fn ( int $limit ) => $this->on_site(
 				'events',
 				static fn () => extrachill_network_related_articles(
 					$terms,
 					array(
 						'wire' => extrachill_network_wire_article_types(),
 						'main' => array( 'post' => null ),
-					)
+					),
+					$limit
 				)
 			);
+			$this->assertSame( array( 'Festival announcement', 'Newest first', 'Second', 'Blog 1' ), array_column( $lookup( 4 ), 'title' ), 'A new blog label beats a repeat even when Wire can fill the list.' );
 			$this->assertSame( 2, $queries );
+			$articles = $lookup( 5 );
 			$this->assertSame( array( 'wire', 'wire', 'wire', 'wire', 'main' ), array_column( $articles, 'site_key' ) );
-			$this->assertSame( array( 'Festival announcement', 'Newest first', 'Older first', 'Second' ), array_slice( array_column( $articles, 'title' ), 0, 4 ) );
-			$this->assertSame( array( 'Bridge Fest', 'The Band', 'The Band', 'Second Band', 'The Band' ), array_column( $articles, 'label' ) );
+			$this->assertSame( array( 'Festival announcement', 'Newest first', 'Older first', 'Second', 'Blog 1' ), array_column( $articles, 'title' ) );
+			$this->assertSame( array( 'Bridge Fest', 'The Band', 'The Band', 'Second Band', 'Blog Band' ), array_column( $articles, 'label' ) );
 			$this->assertStringEndsWith( '/features/festival-announcement/', $articles[0]['url'] );
 			$this->assertCount( 5, array_unique( array_column( $articles, 'url' ) ) );
 			$spread = $this->on_site( 'events', static fn () => extrachill_network_related_articles( $terms, array( 'wire' => extrachill_network_wire_article_types() ), 3 ) );
