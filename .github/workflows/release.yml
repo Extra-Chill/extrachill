@@ -107,3 +107,40 @@ jobs:
       - run: |
           echo "::error::${COMPONENT} was not released: ${REASON}"
           exit 1
+
+  # A held component is a green run too, and it stays behind the rest of the
+  # monorepo until someone picks its version (#3301). An alert that cannot be
+  # sent only warns: a failed run here would look like a failed release.
+  alert-held:
+    name: Alert on held releases
+    needs: release
+    if: ${{ !cancelled() && !inputs.dry-run && contains(needs.release.outputs.release-results, 'major-requires-flag') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # Same route as homeboy.yml and journeys.yml.
+      - env:
+          ALERT_URL: ${{ vars.EXTRACHILL_JOURNEYS_ALERT_URL }}
+          ALERT_TOKEN: ${{ secrets.EXTRACHILL_JOURNEYS_ALERT_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RESULTS: ${{ needs.release.outputs.release-results }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          held='' key='held'
+          for id in $(jq -r '[.[] | select(.skipped_reason == "major-requires-flag") | .component] | sort | .[]' <<<"${RESULTS}"); do
+            tag="$(gh api --paginate "repos/${REPO}/git/matching-refs/tags/${id}-v" --jq '.[].ref' | sed 's#^refs/tags/##' | sort -V | tail -n 1)" || tag=''
+            held+="- ${id}: still on ${tag:-an unknown version}"$'\n'
+            key+="-${tag:-${id}}"
+          done
+          # The flow drops a run_id it has already handled. A key made of the
+          # held versions alerts once per hold, not once per release run.
+          payload="$(jq -n --arg failed "${held}" --arg url "${RUN_URL}" --arg run_id "${key}" --arg sha "${SHA}" \
+            '{title: "Release held back a breaking change", failed_journeys: $failed, run_url: $url, run_id: $run_id, sha: $sha}')"
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 --retry 2 \
+            -H "Authorization: Bearer ${ALERT_TOKEN}" -H 'Content-Type: application/json' --data "${payload}" "${ALERT_URL}" ||
+            echo "::warning::The held release alert was not sent: ${held//$'\n'/ }"
