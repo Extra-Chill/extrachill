@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.102.10] - 2026-12-29
+
+### Fixed
+- defer ticket attendance offers until return
+
 ## [0.102.9] - 2026-12-27
 
 ### Changed

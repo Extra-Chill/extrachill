@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.11.3] - 2026-12-29
+
+### Fixed
+- make permanent redirects from 404s cacheable
+
 ## [0.11.2] - 2026-12-27
 
 ### Fixed
