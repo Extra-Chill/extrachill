@@ -21,6 +21,8 @@ Production never builds, packages, or polls. Polls that compare nothing because 
 
 A merge starts [Release](../.github/workflows/release.yml), which waits 60 minutes on the `release-window` environment's timer and then releases main's tip, including merges that landed during the wait. `gh workflow run release.yml` skips the wait, and the deploy follows. The environment and its timer are repository settings; without them every merge releases right away.
 
+Release holds back a component with a breaking change (`major-requires-flag`) until someone picks its version, and posts the hold to #alerts once. Release it with `gh workflow run release.yml -f component=plugins/<component> -f bump=<major|minor>`.
+
 Completion of **Release** on `main` with `success` or `failure`, a registered `repository_dispatch: component-released`, and the off-peak twice-hourly schedule all run the same two-scope poll. A failed Release run counts because it may have published releases before it failed, for example when a commit landed mid-run (#3148); the release train check decides whether they can ship. Cancelled and skipped Release runs never start a deploy. GitHub cron is best-effort; repositories can opt into a prompt trigger with `dispatch-repo: Extra-Chill/extrachill` in their `release.yml@v2` caller (homeboy-action#476). Otherwise, a component repository only needs to cut GitHub Releases.
 
 The workflow holds `deploy-main` through the gate and deploys, with `cancel-in-progress: false`. GitHub keeps only one pending run; whichever unattended run survives the queue picks up changes left behind in either scope.
