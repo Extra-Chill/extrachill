@@ -5,7 +5,8 @@ Mark a show to save it in [My Shows](https://events.extrachill.com/my-shows/) an
 ## Mark a Show from Its Page
 
 1. Open a show on [Extra Chill Events](https://events.extrachill.com/).
-2. Tap the button for that show:
+2. If you came back to the show after buying tickets, you can mark it here too. Buying tickets does not mark the show for you.
+3. Tap the button for that show:
    - **Going** if it's coming up.
    - **Check In** if it's happening now.
    - **I Was There** if it's over.
