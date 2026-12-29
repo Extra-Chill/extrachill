@@ -22,7 +22,11 @@ class NewsWireRedirectsTest extends WP_UnitTestCase {
 		$this->request_uri = $_SERVER['REQUEST_URI'] ?? null;
 		$this->use_permalinks( '/%postname%/' );
 
-		foreach ( array( 'moved-story' => 'publish', 'draft-story' => 'draft' ) as $slug => $status ) {
+		$stories = array(
+			'moved-story' => 'publish',
+			'draft-story' => 'draft',
+		);
+		foreach ( $stories as $slug => $status ) {
 			self::factory()->post->create(
 				array(
 					'post_type'   => 'news_wire',
@@ -129,6 +133,27 @@ class NewsWireRedirectsTest extends WP_UnitTestCase {
 	public function test_legacy_404s_become_cacheable_permanent_redirects(): void {
 		$this->assertSame( array( home_url( '/news/moved-story/' ), 301, self::CACHEABLE ), $this->request( '/festival-wire/moved-story/' ) );
 		$this->assertSame( array( home_url( '/news/' ), 301, self::CACHEABLE ), $this->request( '/festival-wire/' ) );
+	}
+
+	/** @dataProvider redirect_statuses */
+	public function test_404_cache_policy( int $status, bool $cacheable ): void {
+		$expected = $cacheable ? array(
+			'Expires'       => null,
+			'Pragma'        => null,
+			'Cache-Control' => 'public, max-age=600',
+		) : array();
+
+		$this->assertSame( $expected, ec_404_redirect_cache_headers( $status, false ) );
+		$this->assertSame( array(), ec_404_redirect_cache_headers( $status, true ) );
+	}
+
+	public static function redirect_statuses(): array {
+		return array(
+			'moved permanently'  => array( 301, true ),
+			'found'              => array( 302, false ),
+			'temporary redirect' => array( 307, false ),
+			'permanent redirect' => array( 308, true ),
+		);
 	}
 
 	public function test_unknown_legacy_paths_stay_uncached_404s(): void {

@@ -52,12 +52,7 @@ function ec_handle_legacy_path_redirects() {
 		return;
 	}
 
-	if ( is_404() && ! is_user_logged_in() ) {
-		// Replace the 404 cache policy now that the wire destination is known.
-		header_remove( 'Expires' );
-		header_remove( 'Pragma' );
-		header( 'Cache-Control: public, max-age=600' );
-	}
+	ec_send_404_redirect_cache_headers( 301 );
 
 	wp_safe_redirect( $target_url, 301 );
 	exit;

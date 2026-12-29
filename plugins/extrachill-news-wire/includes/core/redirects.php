@@ -93,12 +93,9 @@ function ec_news_wire_legacy_redirect() {
 	$query = wp_parse_url( $request_uri, PHP_URL_QUERY );
 	if ( is_string( $query ) && '' !== $query ) {
 		$target .= ( str_contains( $target, '?' ) ? '&' : '?' ) . $query;
-	} elseif ( is_404() && ! is_user_logged_in() ) {
-		// Replace the 404 cache policy so nginx can refresh a stale legacy page.
+	} else {
 		// Don't cache a query-specific Location under a normalized cache key.
-		header_remove( 'Expires' );
-		header_remove( 'Pragma' );
-		header( 'Cache-Control: public, max-age=600' );
+		ec_send_404_redirect_cache_headers( 301 );
 	}
 
 	wp_safe_redirect( $target, 301 );
