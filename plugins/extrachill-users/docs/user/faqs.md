@@ -43,6 +43,6 @@ Sign in and select your avatar. Choose **Edit Profile** for your picture, title,
 
 A gold-heart Extra Chill Supporter badge, no ads on any Extra Chill site, and unlimited short links with QR codes for your team. See [Lifetime membership](lifetime-membership.md).
 
-## Why did I not receive a digest email?
+## Why did I not receive an email notification digest?
 
-The digest only goes out when you have unread notifications and **Email notifications** is on in **Settings**. Check your spam folder too. See [Notifications and email digests](notifications-and-digests.md).
+An email summary of your notifications is sent only when you have unread notifications and **Email notifications** is on in **Settings**. Check your spam folder too. Weekly Local Scene show picks are a separate choice. See [Notifications and email digests](notifications-and-digests.md).
