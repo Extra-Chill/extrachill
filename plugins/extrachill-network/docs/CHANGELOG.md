@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.68.0] - 2026-12-29
+
+### Added
+- surface lineup headlines from the wire and blog
+
 ## [2.67.0] - 2026-12-29
 
 ### Added

@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.80.0] - 2026-12-29
+
+### Added
+- surface lineup headlines from the wire and blog
+
 ## [0.79.2] - 2026-12-29
 
 ### Changed
