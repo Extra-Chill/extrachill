@@ -39,7 +39,7 @@ extrachill-community/
 ├── inc/                          # Core plugin functionality
 │   ├── core/                     # Assets, bbPress templates, breadcrumb filter, page templates, spam adjustments, sidebar, nav, cache invalidation (8 files)
 │   ├── content/                  # Editor (2), content filters, recent feed, main site comments, subforum button classes (6 files)
-│   ├── social/                   # Upvoting, mentions, badges
+│   ├── social/                   # Mentions, badges, ranks
 │   │   ├── notifications/        # Notification system (7 files)
 │   │   └── rank-system/          # Point calculation, forum rank (2 files)
 │   ├── user-profiles/            # Profiles, verification (2 files)
@@ -91,7 +91,7 @@ The plugin integrates deeply with bbPress for forum functionality, with optional
 
 // Core features (8 files): assets, bbPress templates, breadcrumb filter, page templates, spam adjustments, sidebar, nav, cache invalidation
 // Content features (4 files): content filters, recent feed, main site comments, subforum button classes
-// Social features (11 files): upvoting, badges, rank system (2), notifications (7)
+// Social features: badges, rank system, notifications
 // User profile features (7 files): profiles, verification, settings (2), edit (3)
 // Home features (4 files): latest post, actions, forum display, artist platform buttons
 
@@ -165,7 +165,6 @@ function modular_bbpress_styles() {
 **JavaScript Architecture** (inc/assets/js/):
 ```php
 // Loaded via assets.php:
-// - upvote.js (bbPress and recent page)
 // - bbpress-ui.js (bbPress only)
 // - bbpress-blocks-mentions.js (@mention autocomplete for Blocks Everywhere editor, bbPress only)
 // - content-expand.js (recent page, blog comments feed)
@@ -274,7 +273,7 @@ function my_plugin_avatar_menu_items( $menu_items, $user_id ) {
 function extrachill_community_init() {
     // Core (8): assets, bbpress-templates, breadcrumb-filter, page-templates, bbpress-spam-adjustments, sidebar, nav, cache-invalidation
     // Content (4): content-filters, recent-feed, main-site-comments, subforum-button-classes
-    // Social (11): upvote, badges, rank-system (2), notifications (7)
+    // Social: badges, rank system, notifications
     // User Profiles (7): profile, verification, settings (2), edit (3)
     // Home (4): latest-post, actions, homepage-forum-display, artist-platform-buttons
 
@@ -296,25 +295,19 @@ add_action('wp_enqueue_scripts', 'extrachill_dequeue_bbpress_default_styles', 15
 
 ## REST Endpoints (used by frontend JS)
 
-Certain interactive features use REST routes registered by the network-activated `extrachill-api` plugin.
-
-- `POST /wp-json/extrachill/v1/community/upvote`
-  - Used by `inc/assets/js/upvote.js`
-  - Delegates into `extrachill_process_upvote()` (in this plugin)
-
-(User mention autocomplete is also provided via `extrachill-api`.)
+User mention autocomplete uses a REST route registered by the network-activated `extrachill-api` plugin.
 
 ## Testing
 
 ```bash
 # Testing Areas:
-# 1. Plugin Loading: Verify all 36 files load via explicit require_once in extrachill_community_init()
-# 2. Forum Features: Core (8), content (6), social (11), user-profiles (7), home (4)
+# 1. Plugin Loading: Verify modules load via explicit require_once in extrachill_community_init()
+# 2. Forum Features: Core, content, social, user profiles, homepage
 # 3. Multisite Integration: WordPress authentication
 # 4. bbPress Integration: Custom templates, breadcrumb filter, stylesheet conflicts, functionality
-# 5. JavaScript Components: 3 via assets.php, 2 independent loaders
+# 5. JavaScript Components: assets.php and independent loaders
 # 6. User Management: Profiles, settings, verification, notifications
-# 7. Social Features: Upvoting, badges, rank system (2 files)
+# 7. Social Features: Badges and rank system
 # 8. Notification System: 7 notification files in inc/social/notifications/
 # 9. Hook-Based Components: Homepage and settings page action hooks
 # 10. User Avatar Menu: ec_avatar_menu_items filter provided by extrachill-users plugin

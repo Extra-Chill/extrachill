@@ -14,7 +14,7 @@ Paths are relative to `/wp-json/extrachill/v1`; source files are under `inc/rout
 
 **Source:** `stats.php`. **Permission:** `__return_true`. **Parameters:** none.
 
-**Owner:** Community ability `extrachill/community-get-stats`, executed with an empty input array. **Response:** `{forums, topics, replies, active_users, total_upvotes}` (integer counts), unchanged. Missing ability: `ability_unavailable` (503).
+**Owner:** Community ability `extrachill/community-get-stats`, executed with an empty input array. **Response:** `{forums, topics, replies, active_users}` (integer counts), unchanged. Missing ability: `ability_unavailable` (503).
 
 ## GET /community/taxonomy-counts
 

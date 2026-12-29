@@ -194,16 +194,6 @@ function extrachill_enqueue_scripts() {
 	$stylesheet_dir_uri = EXTRACHILL_COMMUNITY_PLUGIN_URL;
 	$stylesheet_dir     = EXTRACHILL_COMMUNITY_PLUGIN_DIR;
 
-	$upvote_script_version = (string) filemtime( $stylesheet_dir . '/inc/assets/js/upvote.js' );
-
-	if ( is_bbpress() || is_front_page() || is_page('recent') ) {
-		wp_enqueue_script('extrachill-upvote', $stylesheet_dir_uri . '/inc/assets/js/upvote.js', array(), $upvote_script_version, true);
-		wp_localize_script('extrachill-upvote', 'extrachillCommunity', array(
-			'restNonce' => wp_create_nonce('wp_rest'),
-			'restUrl'   => rest_url(),
-		));
-	}
-
 	if ( is_bbpress() ) {
 		// Always load shared bbPress UI
 		$bbpress_ui_version = (string) filemtime( $stylesheet_dir . '/inc/assets/js/bbpress-ui.js' );

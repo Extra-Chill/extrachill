@@ -103,10 +103,6 @@ function extrachill_delete_leaderboard_cache() {
  * rows and previously ran synchronously inside the request that posted/edited
  * a topic or reply, making the cost of a write grow with the author's history.
  *
- * Display falls back to a lazy recompute-on-cache-miss (see
- * extrachill_display_user_points()), and upvote totals are now maintained
- * incrementally, so the eager inline recompute is redundant.
- *
  * @param array $user_ids List of user IDs.
  */
 function extrachill_clear_user_points_cache($user_ids) {

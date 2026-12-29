@@ -305,7 +305,7 @@ final class AbilitySiteAffinityTest extends WP_UnitTestCase {
 	 */
 	public function test_production_snapshot_resolves_to_the_same_owners(): void {
 		$snapshot = json_decode( (string) file_get_contents( __DIR__ . '/fixtures/ability-affinity-snapshot.json' ), true, 512, JSON_THROW_ON_ERROR )['owner'];
-		$this->assertCount( 990, $snapshot );
+		$this->assertCount( 989, $snapshot );
 		$owned = array_filter( $snapshot );
 		foreach ( array_unique( $owned ) as $site_key ) {
 			update_site_option( 'ec_site_abilities_' . $site_key, array( 'names' => array_keys( $owned, $site_key, true ) ) );

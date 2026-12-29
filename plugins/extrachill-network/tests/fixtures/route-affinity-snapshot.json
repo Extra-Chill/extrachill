@@ -18,7 +18,7 @@
     "/extrachill/v1/auth/sessions": null, "/extrachill/v1/auth/sessions/(?P<device_id>[0-9a-fA-F-]{36})": null, "/extrachill/v1/blog/taxonomy-counts": "main", "/extrachill/v1/comments/(?P<id>[\\d]+)/editor": null,
     "/extrachill/v1/community/drafts": "community", "/extrachill/v1/community/forums": "community", "/extrachill/v1/community/notifications": "community", "/extrachill/v1/community/notifications/mark-read": "community",
     "/extrachill/v1/community/replies": "community", "/extrachill/v1/community/replies/(?P<id>[\\d]+)/editor": "community", "/extrachill/v1/community/stats": "community", "/extrachill/v1/community/taxonomy-counts": "community",
-    "/extrachill/v1/community/topics": "community", "/extrachill/v1/community/topics/(?P<id>[\\d]+)": "community", "/extrachill/v1/community/topics/(?P<id>[\\d]+)/editor": "community", "/extrachill/v1/community/upvote": "community",
+    "/extrachill/v1/community/topics": "community", "/extrachill/v1/community/topics/(?P<id>[\\d]+)": "community", "/extrachill/v1/community/topics/(?P<id>[\\d]+)/editor": "community",
     "/extrachill/v1/concert-import/preview": null, "/extrachill/v1/concert-import/sources": null, "/extrachill/v1/concert-import/start": null, "/extrachill/v1/concert-import/status": null,
     "/extrachill/v1/concert-tracking/event/(?P<event_id>\\d+)": null, "/extrachill/v1/concert-tracking/search": null, "/extrachill/v1/concert-tracking/toggle": null, "/extrachill/v1/concert-tracking/user/(?P<user_id>\\d+)/shows": null,
     "/extrachill/v1/concert-tracking/user/(?P<user_id>\\d+)/stats": null, "/extrachill/v1/config/oauth": null, "/extrachill/v1/contact/submit": null, "/extrachill/v1/content-blocks/band-name": null,

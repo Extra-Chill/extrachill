@@ -10,7 +10,7 @@ Paths are relative to `/wp-json/extrachill/v1`. Source: `inc/routes/community/to
 
 **Ability:** `extrachill/community-list-topics`.
 
-**Response:** `{topics: [...], total, pages, page, per_page}`. Topic records contain `topic_id`, `title`, `forum_id`, author ID/name, status, dates, reply/voice counts and URL, with public-voice/upvote data where supplied by the owner. Ability validation, not route declarations, supplies pagination bounds.
+**Response:** `{topics: [...], total, pages, page, per_page}`. Topic records contain `topic_id`, `title`, `forum_id`, author ID/name, status, dates, reply/voice counts and URL, with optional public voice data. Ability validation, not route declarations, supplies pagination bounds.
 
 ## POST /community/topics
 
@@ -34,7 +34,7 @@ Paths are relative to `/wp-json/extrachill/v1`. Source: `inc/routes/community/to
 
 **Parameters:** required `topic_id` integer (`absint`); optional `per_page` integer (30), `page` integer (1).
 
-**Ability:** `extrachill/community-list-replies`. **Response:** paginated reply object from the owner. Reply records contain `reply_id`, `topic_id`, `forum_id`, author ID/name, HTML content, status, date, `reply_to` and URL, plus optional public-voice/upvote data.
+**Ability:** `extrachill/community-list-replies`. **Response:** paginated reply object from the owner. Reply records contain `reply_id`, `topic_id`, `forum_id`, author ID/name, HTML content, status, date, `reply_to` and URL, plus optional public voice data.
 
 ## POST /community/replies
 

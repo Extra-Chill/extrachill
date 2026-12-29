@@ -180,10 +180,15 @@ class ActivityFeedTest extends WP_UnitTestCase {
 		self::load_theme_file( 'core/icons.php' );
 		self::load_theme_file( 'core/templates/pagination.php' );
 		$this->build_feed();
+		update_post_meta( $this->ids['reply'], 'upvote_count', 3 );
 		$html = self::render( static fn() => extrachill_render_recent_feed( extrachill_build_activity_feed( 2, 1 ) ) );
 		$this->assertStringContainsString( '<ul class="forums bbp-replies">', $html );
 		$this->assertMatchesRegularExpression( '/id="post-' . $this->ids['reply'] . '".*id="blog-comment-' . $this->ids['c5'] . '"\s+class="bbp-reply-card blog-comment-card"/s', $html );
 		$this->assertStringContainsString( 'data-reply-id="' . $this->ids['reply'] . '"', $html );
+		$this->assertStringContainsString( 'href="' . esc_url( bbp_get_reply_url( $this->ids['reply'] ) ) . '" class="bbp-reply-post-date"', $html );
+		$this->assertStringContainsString( 'Forum Fan', $html );
+		$this->assertStringContainsString( 'Reply body', $html );
+		$this->assertStringNotContainsString( 'upvote-icon', $html );
 		$this->assertStringContainsString( 'href="' . esc_url( $this->ids['c5_post'] . '#comment-' . $this->ids['c5'] ) . '"', $html );
 		$this->assertStringContainsString( 'href="' . esc_url( $this->ids['c5_post'] ) . '">Band at The Royal</a>', $html );
 		$this->assertMatchesRegularExpression( '#<a href="[^"]+" class="bbp-author-name">\s*Commenter\s*</a>#', $html );

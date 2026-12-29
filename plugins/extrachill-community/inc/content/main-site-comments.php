@@ -46,8 +46,7 @@ function extrachill_community_get_user_network_comments( $user_id, $blog_ids = n
 
 	foreach ( $blog_ids as $blog_id ) {
 		foreach ( ec_site_user_comments( $blog_id, $user_id ) as $comment ) {
-			$comment['upvote_count'] = 0;
-			$comments[]              = $comment;
+			$comments[] = $comment;
 		}
 	}
 

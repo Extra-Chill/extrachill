@@ -44,27 +44,15 @@ Tiers from lowest to highest with point requirements:
 - **Topics Created**: 2 points per topic
 - **Replies Posted**: 2 points per reply
 
-#### Community Engagement
-- **Upvotes Received**: 0.5 points per upvote on your topics/replies
-
 #### Main Site Contributions
 - **Published Posts**: 10 points per post on extrachill.com main site
 
-#### Future Sources
-- **Followers**: Reserved for future implementation (currently 0 points)
-
-### Total Points Formula
-```
-Total Points = (Topics × 2) + (Replies × 2) + (Upvotes × 0.5) + (Main Site Posts × 10)
-```
+The network points engine adds these points to contributions from other registered sources. See [Community ranks and points](../user/understanding-ranks.md) for the full list.
 
 ## Point Updates
 
 ### Recalculation Timing
 Points recalculate hourly via WordPress Cron for bbPress activity changes.
-
-### Real-Time Updates
-Upvote points update immediately when votes are added or removed.
 
 ### Caching Strategy
 Point totals cached for 1 hour in WordPress transients for performance.
@@ -98,7 +86,6 @@ Users sortable by `extrachill_total_points` user meta on leaderboard page.
 
 Rank system encourages:
 - Consistent forum participation through topic and reply creation
-- Quality content creation via upvote rewards
 - Cross-platform engagement between forum and main site
 - Long-term community involvement with clear progression path
 

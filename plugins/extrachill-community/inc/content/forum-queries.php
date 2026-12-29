@@ -13,18 +13,29 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * Resolve the public forum sort, defaulting to Recent for unknown values.
+ *
+ * @return string Selected sort key.
+ */
+function ec_get_forum_sort() {
+	$sort = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only public sort selection.
+
+	return 'popular' === $sort ? 'popular' : 'default';
+}
+
+/**
  * Build the WP_Query argument array for the context-aware topics loop.
  *
  * Resolves base args from the active bbPress topic query (falling back to
- * sane forum defaults), then layers the current sort (default / upvotes /
- * popular) and search selections from the request.
+ * sane forum defaults), then layers the current sort (Recent or Popular)
+ * and search selections from the request.
  *
  * @return array Arguments suitable for bbp_has_topics().
  */
 function ec_get_topics_loop_args() {
 	global $bbp;
 
-	$current_sort   = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : 'default'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only public sort selection.
+	$current_sort   = ec_get_forum_sort();
 	$current_search = isset( $_GET['bbp_search'] ) ? sanitize_text_field( wp_unslash( $_GET['bbp_search'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only public search selection.
 
 	// Determine base args from the active bbPress topic query, or defaults.
@@ -41,11 +52,7 @@ function ec_get_topics_loop_args() {
 	$loop_args['post_status']    = $loop_args['post_status'] ?? 'publish';
 
 	// Apply sorting.
-	if ( 'upvotes' === $current_sort ) {
-		$loop_args['meta_key'] = 'upvote_count'; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-		$loop_args['orderby']  = 'meta_value_num';
-		$loop_args['order']    = 'DESC';
-	} elseif ( 'popular' === $current_sort ) {
+	if ( 'popular' === $current_sort ) {
 		$popular_ids           = ec_get_popular_topic_ids();
 		$loop_args['post__in'] = ! empty( $popular_ids ) ? $popular_ids : array( 0 );
 		$loop_args['orderby']  = 'post__in';

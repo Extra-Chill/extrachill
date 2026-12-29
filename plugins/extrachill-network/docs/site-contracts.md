@@ -248,7 +248,7 @@ Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_bl
 |---|---|---|
 | `community` | `extrachill_community_artist_discussions()` | Artist archive URL, artist name and up to four topic cards, or `null` when the destination is unavailable |
 | `community` | `extrachill_community_has_composer_term()` | Whether the exact destination entity term exists |
-| `community` | `extrachill_community_stats()` | The five totals `extrachill/community-get-stats` returns, or `WP_Error` when a read fails |
+| `community` | `extrachill_community_stats()` | The four totals `extrachill/community-get-stats` returns, or `WP_Error` when a read fails |
 | `wire` | `extrachill_wire_legacy_post_target()` | Published slug and post type for a legacy redirect, or `null` when it cannot resolve |
 ## The Community contract: `extrachill-community/contract.php`
 

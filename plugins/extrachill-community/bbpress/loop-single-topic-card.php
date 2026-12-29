@@ -23,11 +23,6 @@ if ( ! $topic_id ) {
 		<?php do_action( 'bbp_theme_before_topic_title' ); ?>
 		<div class="topic-card-header-area">
 			<div class="bbp-topic-header-inner">
-				<div class="bbp-meta-upvote">
-					<div class="upvote-date">
-						<?php extrachill_community_render_upvote( $topic_id, 'topic' ); ?>
-					</div>
-				</div><!-- .bbp-meta-upvote -->
 				<?php
 				// Optional per-card URL override (e.g. the profile Recent
 				// Conversations feed deep-links to the displayed user's

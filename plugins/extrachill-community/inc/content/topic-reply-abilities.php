@@ -69,10 +69,6 @@ function extrachill_community_register_topic_reply_abilities() {
 			),
 			'content'      => array( 'type' => 'string' ),
 			'public_voice' => $public_voice_schema,
-			'upvote_count' => array(
-				'type'    => 'integer',
-				'minimum' => 1,
-			),
 		),
 		'required'             => array( 'topic_id', 'title', 'forum_id', 'author_id', 'author_name', 'status', 'date', 'modified', 'reply_count', 'voice_count', 'url' ),
 		'additionalProperties' => false,
@@ -115,10 +111,6 @@ function extrachill_community_register_topic_reply_abilities() {
 				'format' => 'uri',
 			),
 			'public_voice' => $public_voice_schema,
-			'upvote_count' => array(
-				'type'    => 'integer',
-				'minimum' => 1,
-			),
 		),
 		'required'             => array( 'reply_id', 'topic_id', 'forum_id', 'author_id', 'author_name', 'content', 'status', 'date', 'reply_to', 'url' ),
 		'additionalProperties' => false,

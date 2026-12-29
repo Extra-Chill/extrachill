@@ -78,11 +78,6 @@ function extrachill_community_format_topic( $post, $include_content = false ) {
 		}
 	}
 
-	$upvote_count = (int) get_post_meta( $post->ID, 'upvote_count', true );
-	if ( $upvote_count > 0 ) {
-		$topic['upvote_count'] = $upvote_count;
-	}
-
 	return $topic;
 }
 
@@ -113,11 +108,6 @@ function extrachill_community_format_reply( $post ) {
 		if ( $public_voice ) {
 			$reply['public_voice'] = $public_voice;
 		}
-	}
-
-	$upvote_count = (int) get_post_meta( $post->ID, 'upvote_count', true );
-	if ( $upvote_count > 0 ) {
-		$reply['upvote_count'] = $upvote_count;
 	}
 
 	return $reply;

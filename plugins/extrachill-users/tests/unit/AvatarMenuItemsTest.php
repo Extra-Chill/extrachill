@@ -178,8 +178,8 @@ class Test_Avatar_Menu_Items extends WP_UnitTestCase {
 				$user_id,
 				array(
 					'actor_id'        => $actor,
-					'type'            => 'upvote',
-					'title'           => 'Upvoted',
+					'type'            => 'test_notice',
+					'title'           => 'Test notice',
 					'link'            => home_url( '/' ),
 					'producer'        => 'tests.avatar-menu',
 					'idempotency_key' => $key,

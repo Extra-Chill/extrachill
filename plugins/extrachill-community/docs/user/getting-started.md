@@ -1,6 +1,6 @@
 # Getting started
 
-Join music fans and artists for conversations, recommendations, and local music news. Anyone can read. You need a free account to post, reply, upvote, or get notifications.
+Join music fans and artists for conversations, recommendations, and local music news. Anyone can read. You need a free account to post, reply, or get notifications.
 
 ## Find your way around
 
@@ -12,9 +12,8 @@ Join music fans and artists for conversations, recommendations, and local music 
    - **The Lab:** practical help with sharing work online and building sites for artists.
    - **The Back Bar:** off-topic conversations.
 3. Open a topic to read it. Reply if you have something to add, or start a new topic.
-4. Upvote a topic or reply you appreciate.
 
-If a writing or voting option is missing, sign in and check whether that forum or topic is open for new posts.
+If you cannot post or reply, sign in and check whether that forum or topic is open for new posts.
 
 ## Make your profile yours
 
@@ -33,5 +32,4 @@ Keep posts respectful and on topic. Share only pictures and music you have permi
 - [Use the forums](using-the-forums.md)
 - [Share music](sharing-music.md)
 - [Set up your profile](setting-up-your-user-profile.md)
-- [Upvote a post](upvoting-system.md)
 - [Understand ranks and points](understanding-ranks.md)

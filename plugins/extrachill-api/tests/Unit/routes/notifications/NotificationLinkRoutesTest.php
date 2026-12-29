@@ -226,8 +226,8 @@ class NotificationLinkRoutesTest extends WP_UnitTestCase {
 				$this->user_id,
 				array(
 					'actor_id'        => $actor,
-					'type'            => 'upvote',
-					'title'           => 'Upvoted',
+					'type'            => 'test_notice',
+					'title'           => 'Test notice',
 					'link'            => home_url( '/' ),
 					'producer'        => 'tests.read',
 					'idempotency_key' => $key,
