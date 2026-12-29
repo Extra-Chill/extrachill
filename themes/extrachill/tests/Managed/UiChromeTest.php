@@ -71,6 +71,8 @@ final class UiChromeTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_title_is_a_plain_home_link_without_menu_items(): void {
+		remove_all_filters( 'extrachill_title_menu_items' );
+
 		$this->assertSame( array(), extrachill_title_menu_items() );
 		$this->assertSame( '<a href="' . esc_url( home_url( '/' ) ) . '" rel="home">' . esc_html( extrachill_get_site_title() ) . '</a>', extrachill_ui_site_title() );
 		$this->assertSame( '', extrachill_ui_title_menu( array() ) );
@@ -78,6 +80,7 @@ final class UiChromeTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_title_menu_starts_closed_and_keeps_the_home_link(): void {
+		remove_all_filters( 'extrachill_title_menu_items' );
 		add_filter(
 			'extrachill_title_menu_items',
 			static fn() => array(
