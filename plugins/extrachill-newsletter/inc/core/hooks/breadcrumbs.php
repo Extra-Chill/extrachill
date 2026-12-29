@@ -58,7 +58,7 @@ function newsletter_breadcrumb_trail_homepage( $custom_trail ) {
 
 	// Only on front page (homepage)
 	if ( is_front_page() ) {
-		return '<span class="network-dropdown-target">Newsletter</span>';
+		return '<span>Newsletter</span>';
 	}
 
 	return $custom_trail;

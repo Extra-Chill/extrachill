@@ -45,7 +45,7 @@ The frontend handle is not an admin-page or standalone-shell asset. Keep editor/
 
 Phase 2 pieces live in their own files: `assets/js/ui/<piece>.js` (a script module calling `store( 'extrachill/ui', ... )`; stores sharing a namespace merge) and `inc/components/ui-<piece>.php`. `extrachill_ui_enqueue_piece( $piece )` registers the module as `extrachill/ui/<piece>` and enqueues it.
 
-- `extrachill_ui_dropdown( array $args )` (`ui-dropdown.php`, piece `dropdown`): `ec-mini-dropdown` disclosure. Opens from the toggle; any click outside the toggle and Escape close it, and Escape returns focus to the toggle. Used by the share button and the network dropdown.
+- `extrachill_ui_dropdown( array $args )` (`ui-dropdown.php`, piece `dropdown`): `ec-mini-dropdown` disclosure. Opens from the toggle; any click outside the toggle and Escape close it, and Escape returns focus to the toggle. Used by the share button.
 - `extrachill_share_button()` (`inc/core/templates/share.php`, piece `share`): builds share URLs in PHP and renders a dropdown whose toggle tries the native share sheet first, with copy actions and funnel tracking.
 - `extrachill_ui_header_search()` (`ui-nav.php`, piece `nav`): header search modal overlay.
 - `extrachill_ui_back_to_top()` (`ui-back-to-top.php`, piece `back-to-top`): footer back-to-top button on singular views (`extrachill_show_back_to_top` filter).
@@ -202,7 +202,6 @@ assets/
     sidebar.css           # Sidebar component styles
     editor-style.css      # Block editor styles
     embed.css             # Embed iframe styles
-    network-dropdown.css  # Network dropdown styles
   /js/
     ui.js                 # extrachill/ui Interactivity store (script module)
     ui/dropdown.js        # extrachill/ui dropdown piece (mini dropdown)

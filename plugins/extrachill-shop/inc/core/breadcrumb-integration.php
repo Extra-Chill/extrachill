@@ -45,7 +45,7 @@ add_filter( 'extrachill_breadcrumbs_root', 'extrachill_shop_breadcrumb_root' );
 /**
  * Override breadcrumb trail for shop homepage
  *
- * Displays just "Shop" (no link) on the homepage to enable network dropdown.
+ * Displays just "Shop" (no link) on the homepage.
  * Priority 5 to run before the WooCommerce trail function.
  *
  * @param string $custom_trail Existing custom trail from other plugins
@@ -58,7 +58,7 @@ function extrachill_shop_breadcrumb_trail_homepage( $custom_trail ) {
 	}
 
 	if ( is_front_page() ) {
-		return '<span class="network-dropdown-target">Shop</span>';
+		return '<span>Shop</span>';
 	}
 
 	return $custom_trail;

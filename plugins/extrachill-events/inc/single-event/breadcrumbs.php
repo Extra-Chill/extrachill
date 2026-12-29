@@ -79,7 +79,7 @@ function ec_events_breadcrumb_trail_homepage( $custom_trail ) {
 		return $custom_trail;
 	}
 	if ( is_front_page() ) {
-		return '<span class="network-dropdown-target">Events Calendar</span>';
+		return '<span>Events Calendar</span>';
 	}
 
 	return $custom_trail;
@@ -131,7 +131,7 @@ function ec_events_breadcrumb_trail_archives( $custom_trail ) {
 	}
 
 	if ( is_post_type_archive( 'data_machine_events' ) ) {
-		return '<span class="network-dropdown-target">Events Calendar</span>';
+		return '<span>Events Calendar</span>';
 	}
 
 	return $custom_trail;

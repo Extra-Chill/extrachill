@@ -45,7 +45,7 @@ add_filter( 'extrachill_breadcrumbs_root', 'ec_artist_platform_breadcrumb_root' 
 function ec_artist_platform_breadcrumb_trail_homepage( $custom_trail ) {
 	// Only on front page (homepage)
 	if ( is_front_page() ) {
-		return '<span class="network-dropdown-target">Artist Platform</span>';
+		return '<span>Artist Platform</span>';
 	}
 
 	return $custom_trail;
