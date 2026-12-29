@@ -126,10 +126,10 @@ jobs:
     # (#214, #215, #216), all optional; d3d7621 runs on WP Codebox v0.64.2:
     # edits the agent undid count as no change, and wp-cli.phar is bundled
     # (Automattic/docs-agent#219, Automattic/wp-codebox#2708, #2712);
-    # 0195987 runs WP Codebox v0.65.0, which batches edits (Automattic/docs-agent#223).
+    # 8908316 runs WP Codebox v0.65.0 with instructions that batch edits (Automattic/docs-agent#226, #228).
     # Runner guide: plugins/extrachill-docs/docs/docs-agent-runner.md
     # This is the sole Docs Agent pin; update here after reviewing upstream changes.
-    uses: Automattic/docs-agent/.github/workflows/maintain-docs.yml@0195987ec608dba94d6e732c2e8da0baf6ca1890
+    uses: Automattic/docs-agent/.github/workflows/maintain-docs.yml@8908316bd63cb03accd9c51bcd9cda4ed0a7b750
     with:
       audience: ${{ matrix.config.audience }}
       run_kind: ${{ matrix.config.run_kind }}
