@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.0] - 2026-12-29
+
+### Added
+- open the network menu from the site title on every site
+
+### Changed
+- remove legacy forum upvotes
+
 ## [1.38.8] - 2026-12-27
 
 ### Changed
