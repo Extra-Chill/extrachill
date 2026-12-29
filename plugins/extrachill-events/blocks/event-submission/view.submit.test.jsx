@@ -178,7 +178,7 @@ describe( 'manual event submission', () => {
 		await settle();
 		options[ 'error-callback' ]( '300031' );
 
-		expect( status.textContent ).toMatch( /security check failed.*submit again to retry/i );
+		expect( status.textContent ).toMatch( /security check didn’t finish.*still here.*submit again to retry.*reload the page/i );
 		expect( status.classList.contains( 'is-error' ) ).toBe( true );
 		expect( record.mock.calls.map( ( [ event ] ) => event.detail ) ).toEqual( [
 			{},

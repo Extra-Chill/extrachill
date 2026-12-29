@@ -232,7 +232,7 @@
 				delete form.dataset.submitting;
 				setStatus(
 					statusEl,
-					'The security check failed. Your form entries are still here. Submit again to retry the check, and complete it if prompted.',
+					'The security check didn’t finish, but what you entered is still here. Submit again to retry, and complete the check if it appears. If it keeps failing, reload the page or try another browser.',
 					true
 				);
 				turnstile.scrollIntoView();
