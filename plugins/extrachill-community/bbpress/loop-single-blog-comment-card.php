@@ -26,7 +26,6 @@ $comment_content = $comment_data['comment_content'];
 $author_id       = $comment_data['author_id'];
 $author_name     = $comment_data['author_name'];
 $author_avatar   = $comment_data['author_avatar'];
-$upvote_count    = isset( $comment_data['upvote_count'] ) ? $comment_data['upvote_count'] : 0;
 
 // Link to the comment anchor on its post or event.
 $comment_permalink = ! empty( $comment_data['comment_permalink'] )
@@ -48,7 +47,7 @@ $author_url  = $user_info ? bbp_get_user_profile_url( $author_id ) : '';
 		<div class="bbp-reply-header">
 			<div class="bbp-reply-header-content">
 
-				<div class="upvote-date">
+				<div class="bbp-card-date">
 					<span class="bbp-reply-post-date">
 						<?php echo esc_html( date( 'F j, Y, g:i a', strtotime( $comment_date ) ) ); // phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date -- Display in site-local time, preserving existing rendered output. ?>
 					</span>

@@ -9,8 +9,6 @@
  *
  *   - `extrachill_display_user_points()`  — read wrapper with lazy recompute
  *     (calls the users-owned engine, guarded for graceful degradation)
- *   - `extrachill_increment_user_points()` — real-time upvote delta on the
- *     `extrachill_total_points` meta convention
  *   - `extrachill_queue_points_recalculation()` / process queue — bbPress-
  *     triggered deferred recompute
  *   - `extrachill_get_leaderboard_users()` / total — leaderboard user queries
@@ -158,20 +156,6 @@ function extrachill_process_points_recalculation_queue() {
 add_action('bbp_new_topic', 'extrachill_queue_points_recalculation');
 add_action('bbp_new_reply', 'extrachill_queue_points_recalculation');
 
-// Handle upvotes action
-add_action('custom_upvote_action', function($post_id, $post_author_id, $upvoted) {
-	if ( $upvoted ) {
-		// Upvote added, increment points
-		extrachill_increment_user_points($post_author_id, 0.5);
-	} else {
-		// Upvote removed, decrement points
-		extrachill_increment_user_points($post_author_id, -0.5);
-	}
-}, 10, 3);
-
-
-
-
 /**
  * Display user points with caching fallback
  *
@@ -200,22 +184,4 @@ function extrachill_display_user_points($user_id) {
 	}
 
 	return $total_points;
-}
-
-
-
-/**
- * Increment or decrement user points by specified amount
- *
- * Updates user meta for extrachill_total_points by adding/subtracting points.
- * Used for real-time upvote adjustments.
- *
- * @param int   $user_id WordPress user ID
- * @param float $points  Points to add (positive) or subtract (negative)
- */
-function extrachill_increment_user_points($user_id, $points) {
-	// Retrieve current points and ensure it's treated as a float
-	$current_points = floatval(get_user_meta($user_id, 'extrachill_total_points', true) ?? 0);
-	$total_points   = $current_points + $points;
-	update_user_meta($user_id, 'extrachill_total_points', $total_points);
 }

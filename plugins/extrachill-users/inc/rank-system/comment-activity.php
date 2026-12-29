@@ -4,7 +4,7 @@
  *
  * Approved WordPress comments on the network's discussion-hosting content
  * sites (main articles and events, resolved through ec_get_blog_id()) are
- * network activity, alongside forum posts, upvotes, and concert attendance.
+ * network activity, alongside forum posts and concert attendance.
  * This network-level source is owned by the engine in extrachill-users,
  * like main-site posts, because comments live on several sites and no single
  * feature plugin owns them.

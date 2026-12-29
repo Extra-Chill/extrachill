@@ -59,7 +59,6 @@ Context-aware stylesheet enqueuing based on page templates and bbPress contexts.
 Modular script loading with conditional enqueuing.
 
 **Script Categories:**
-- **upvote.js**: Content voting system
 - **bbpress-ui.js**: Forum UI interactions, including inline reply handling
 - **bbpress-blocks-mentions.js**: @mention autocomplete for the Blocks Everywhere editor
 - **content-expand.js**: Dynamic content expansion

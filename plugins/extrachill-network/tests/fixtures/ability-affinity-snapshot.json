@@ -132,7 +132,7 @@
     "extrachill/clear-commerce-fee-override": "shop", "extrachill/clear-notifications": null, "extrachill/community-block-user": "community", "extrachill/community-create-reply": "community",
     "extrachill/community-create-topic": "community", "extrachill/community-get-topic": "community", "extrachill/community-list-blocked-users": "community", "extrachill/community-list-forums": "community",
     "extrachill/community-list-replies": "community", "extrachill/community-list-topics": "community", "extrachill/community-recent-public-activity": "community", "extrachill/community-report-content": "community",
-    "extrachill/community-resolve-subscription-entities": "community", "extrachill/community-taxonomy-counts": "community", "extrachill/community-unblock-user": "community", "extrachill/community-upvote": "community",
+    "extrachill/community-resolve-subscription-entities": "community", "extrachill/community-taxonomy-counts": "community", "extrachill/community-unblock-user": "community",
     "extrachill/contact-submit": null, "extrachill/convert-booking-to-event": "events", "extrachill/correct-booking-show-settlement": "events", "extrachill/correct-venue-booking-intake": "events",
     "extrachill/create-artist": "artist", "extrachill/create-artist-link-page": "artist", "extrachill/create-booking-hold": "events", "extrachill/create-guest-list-party": "events",
     "extrachill/create-link-page-tab": null, "extrachill/create-managed-qr-code": null, "extrachill/create-promoter-membership": "events", "extrachill/create-venue-invitation": "events",

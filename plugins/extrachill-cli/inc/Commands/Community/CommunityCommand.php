@@ -58,10 +58,6 @@ class CommunityCommand {
 				'Metric' => 'Active Users',
 				'Value'  => $result['active_users'],
 			),
-			array(
-				'Metric' => 'Total Upvotes',
-				'Value'  => $result['total_upvotes'],
-			),
 		);
 
 		Utils\format_items( 'table', $items, array( 'Metric', 'Value' ) );
@@ -76,7 +72,7 @@ class CommunityCommand {
 	 * no direct database queries and implements no business logic. Every number
 	 * is produced by an ability that already owns it:
 	 *
-	 *   - Headline totals (active users, topics, replies, upvotes)
+	 *   - Headline totals (active users, forums, topics, replies)
 	 *       extrachill/community-get-stats
 	 *   - Per-forum activity concentration (topic / reply counts)
 	 *       extrachill/community-list-forums
@@ -173,11 +169,10 @@ class CommunityCommand {
 		}
 
 		$headline = array(
-			'forums'        => (int) ( $stats['forums'] ?? 0 ),
-			'topics'        => (int) ( $stats['topics'] ?? 0 ),
-			'replies'       => (int) ( $stats['replies'] ?? 0 ),
-			'active_users'  => (int) ( $stats['active_users'] ?? 0 ),
-			'total_upvotes' => (int) ( $stats['total_upvotes'] ?? 0 ),
+			'forums'       => (int) ( $stats['forums'] ?? 0 ),
+			'topics'       => (int) ( $stats['topics'] ?? 0 ),
+			'replies'      => (int) ( $stats['replies'] ?? 0 ),
+			'active_users' => (int) ( $stats['active_users'] ?? 0 ),
 		);
 
 		if ( 'table' !== $format ) {
@@ -189,7 +184,7 @@ class CommunityCommand {
 						array( 'top_forums' => wp_json_encode( $top_forums ) )
 					),
 				),
-				array( 'active_users', 'forums', 'topics', 'replies', 'total_upvotes', 'top_forums' )
+				array( 'active_users', 'forums', 'topics', 'replies', 'top_forums' )
 			);
 			return;
 		}
@@ -201,7 +196,6 @@ class CommunityCommand {
 		WP_CLI::log( sprintf( '    Forums:        %s', number_format( $headline['forums'] ) ) );
 		WP_CLI::log( sprintf( '    Topics:        %s', number_format( $headline['topics'] ) ) );
 		WP_CLI::log( sprintf( '    Replies:       %s', number_format( $headline['replies'] ) ) );
-		WP_CLI::log( sprintf( '    Total upvotes: %s', number_format( $headline['total_upvotes'] ) ) );
 		WP_CLI::log( '' );
 		WP_CLI::log( 'Where the community is alive (composed from extrachill/community-list-forums)' );
 		WP_CLI::log( str_repeat( '─', 56 ) );
@@ -686,57 +680,6 @@ class CommunityCommand {
 
 		$state = ! empty( $result['show_in_archive'] ) ? 'listed in' : 'hidden from';
 		WP_CLI::success( sprintf( 'Forum "%s" (%d) is now %s the forum archive.', $result['title'], $result['forum_id'], $state ) );
-	}
-
-	/**
-	 * Toggle an upvote on a topic or reply.
-	 *
-	 * The vote is recorded for the current user. The ability has no
-	 * privileged path to vote on someone else's behalf, so pick the voter
-	 * with the global --user flag.
-	 *
-	 * ## OPTIONS
-	 *
-	 * <post_id>
-	 * : bbPress topic or reply post ID.
-	 *
-	 * <type>
-	 * : Post type: topic or reply.
-	 *
-	 * ## EXAMPLES
-	 *
-	 *     wp extrachill community upvote 456 topic --user=chubes --url=community.extrachill.com
-	 *
-	 * @when after_wp_load
-	 */
-	public function upvote( $args ) {
-		$post_id = isset( $args[0] ) ? (int) $args[0] : 0;
-		$type    = isset( $args[1] ) ? (string) $args[1] : '';
-
-		if ( ! $post_id ) {
-			WP_CLI::error( 'A post_id is required.' );
-		}
-		if ( ! in_array( $type, array( 'topic', 'reply' ), true ) ) {
-			WP_CLI::error( 'Type must be "topic" or "reply".' );
-		}
-
-		$input = array(
-			'post_id' => $post_id,
-			'type'    => $type,
-		);
-
-		$ability = wp_get_ability( 'extrachill/community-upvote' );
-		if ( ! $ability ) {
-			WP_CLI::error( 'extrachill/community-upvote ability not available.' );
-		}
-
-		$result = $ability->execute( $input );
-
-		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
-		}
-
-		WP_CLI::success( sprintf( '%s (count: %d)', $result['message'], $result['new_count'] ) );
 	}
 
 	/**

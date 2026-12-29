@@ -51,7 +51,7 @@ function extrachill_community_register_infrastructure_abilities() {
 		'extrachill/community-get-stats',
 		array(
 			'label'               => __( 'Get Community Stats', 'extra-chill-community' ),
-			'description'         => __( 'Get overall community statistics: forums, topics, replies, users, upvotes.', 'extra-chill-community' ),
+			'description'         => __( 'Get overall community statistics: forums, topics, replies, and users.', 'extra-chill-community' ),
 			'category'            => 'extrachill-community',
 			'input_schema'        => array(
 				'default'    => array(),
@@ -61,11 +61,10 @@ function extrachill_community_register_infrastructure_abilities() {
 			'output_schema'       => array(
 				'type'       => 'object',
 				'properties' => array(
-					'forums'        => array( 'type' => 'integer' ),
-					'topics'        => array( 'type' => 'integer' ),
-					'replies'       => array( 'type' => 'integer' ),
-					'active_users'  => array( 'type' => 'integer' ),
-					'total_upvotes' => array( 'type' => 'integer' ),
+					'forums'       => array( 'type' => 'integer' ),
+					'topics'       => array( 'type' => 'integer' ),
+					'replies'      => array( 'type' => 'integer' ),
+					'active_users' => array( 'type' => 'integer' ),
 				),
 			),
 			'execute_callback'    => 'extrachill_community_ability_get_stats',

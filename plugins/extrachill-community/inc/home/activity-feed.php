@@ -7,7 +7,7 @@
  * forum-index directory table.
  *
  * Reuses the canonical topic-card partial (bbpress/loop-single-topic-card.php),
- * which already renders upvotes, faces, location/taxonomy badges (#57), and
+ * which already renders faces, location/taxonomy badges (#57), and
  * freshness. No new feed engine: this is a richer, ordered preview of the same
  * activity surfaced on the /recent page.
  *

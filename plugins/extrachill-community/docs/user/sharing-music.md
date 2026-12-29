@@ -17,6 +17,6 @@ Your topic shows up in the forum right away. Want fans of an artist or city to f
 
 ## What to expect
 
-Only share music, images, and links you have permission to share. Posting does not promise plays or feedback, but replying to and upvoting other people's posts can help you meet fans with similar interests.
+Only share music, images, and links you have permission to share. Posting does not promise plays or feedback, but replying to other people's posts can help you meet fans with similar interests.
 
 If the writing area or **Submit** is missing, sign in and check the message on the page. The forum may be closed for new posts.

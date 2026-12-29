@@ -9,12 +9,9 @@
  *   - SCALAR points (via `ec_points_sources`):
  *       forum topics   (x2 each)
  *       forum replies  (x2 each)
- *       upvotes received (x0.5 each)
  *
  *   - DATED events (via `ec_contribution_events`):
  *       forum topics + replies aggregated by post_date
- *       (upvotes are EXCLUDED — they are a scalar counter with no per-day
- *       timestamp trail; see extrachill-community#147 non-goals)
  *
  * The sub-source count transients (`user_topic_count_{id}`,
  * `user_reply_count_{id}`) are preserved here so the cache-busting contract
@@ -34,8 +31,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Hooks the engine's `ec_points_sources` filter. Topic and reply counts are
  * cached in the existing per-user sub-transients so cache-invalidation.php can
- * continue busting them on bbPress lifecycle events. Upvotes read the
- * incrementally-maintained `extrachill_upvotes_received` counter.
+ * continue busting them on bbPress lifecycle events.
  *
  * @param array $sources Source-id => points map.
  * @param int   $user_id WordPress user ID.
@@ -59,10 +55,6 @@ function extrachill_community_forum_points_sources( $sources, $user_id ) {
 	$sources['forum_topics']  = (float) ( $topic_count * 2 );
 	$sources['forum_replies'] = (float) ( $reply_count * 2 );
 
-	if ( function_exists( 'extrachill_get_user_total_upvotes' ) ) {
-		$sources['forum_upvotes'] = floatval( extrachill_get_user_total_upvotes( $user_id ) ) * 0.5;
-	}
-
 	return $sources;
 }
 add_filter( 'ec_points_sources', 'extrachill_community_forum_points_sources', 10, 2 );
@@ -74,9 +66,7 @@ add_filter( 'ec_points_sources', 'extrachill_community_forum_points_sources', 10
  *
  * SELECTs the UTC-authoritative `post_date_gmt` column for the user's published
  * topics + replies, then delegates day computation to the shared
- * ec_bucket_utc_events_by_local_day() helper in extrachill-users. Upvotes are
- * excluded — they have no per-day timestamp trail (see
- * extrachill-community#147).
+ * ec_bucket_utc_events_by_local_day() helper in extrachill-users.
  *
  * This contributor runs in the community blog context (community is active on
  * community.extrachill.com where bbPress content lives), so $wpdb->posts is the

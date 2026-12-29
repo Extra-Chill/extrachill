@@ -41,21 +41,14 @@ $is_lead_topic     = ( $reply_id_check === $topic_id_check ) || ( bbp_get_topic_
 
 		<div class="bbp-reply-header">
 			<div class="bbp-reply-header-content">
-				<div class="upvote-date">
-					<?php extrachill_community_render_upvote( bbp_get_reply_id(), 'reply' ); ?>
-					<a href="<?php bbp_reply_url(); ?>" class="bbp-reply-post-date" id="bbp-reply-permalink">
-	<?php bbp_reply_post_date(); ?>
-</a>
-
-					<?php
-					// $is_lead_topic, $reply_id_check, $topic_id_check already defined at top of template
-					$reply_id = bbp_get_reply_id();
-					$topic_id = $topic_id_check;
-					?>
-
+				<div class="bbp-card-date">
+					<a href="<?php bbp_reply_url(); ?>" class="bbp-reply-post-date" id="bbp-reply-permalink"><?php bbp_reply_post_date(); ?></a>
 				</div>
 
 				<?php
+				$reply_id = $reply_id_check;
+				$topic_id = $topic_id_check;
+
 				// Check for pre-fetched author data (multisite recent feed context)
 				$prefetch_author_id         = get_query_var('prefetch_author_id');
 				$prefetch_author_name       = get_query_var('prefetch_author_name');

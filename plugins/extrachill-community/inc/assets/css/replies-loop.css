@@ -104,22 +104,12 @@ li.bbp-body div.hentry {
     padding: 0;
 }
 
-/* Upvote & Date */
-.upvote-date {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    width: max-content;
+/* Reply and comment date */
+.bbp-card-date {
+    max-width: 100%;
 }
 
 @media (max-width: 767px) {
-    .upvote-date {
-        flex-direction: column;
-        width: auto;
-        gap: 0.5rem;
-        align-items: flex-start;
-    }
-
     .bbp-reply-post-date {
         white-space: normal;
         word-break: break-word;

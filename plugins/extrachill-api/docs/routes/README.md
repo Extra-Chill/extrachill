@@ -29,7 +29,6 @@ Paths in this reference use the `/wp-json/extrachill/v1` namespace. Route-level 
 - [Topics and replies](community/topics-and-replies.md)
 - [Topic and reply editors](community/editors.md)
 - [Drafts](community/drafts.md)
-- [Upvotes](community/upvote.md)
 - [Current-user profile, settings, email, password, subscriptions and artist access](users/account.md)
 - [Concert tracking](concert-tracking/tracking.md)
 - [Concert import](concert-import/import.md)

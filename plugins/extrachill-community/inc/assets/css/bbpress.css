@@ -120,11 +120,6 @@ span.bbp-admin-links {
     margin-left: 10px;
 }
 
-.bbp-meta-upvote {
-    display: flex;
-    gap: 5px;
-}
-
 /* ==================================================
    Quote Links
 ================================================== */
@@ -420,25 +415,6 @@ blockquote {
    Uses the same --badge-location-{slug}-bg variable from @extrachill/tokens. */
 .bbp-forum-card[class*="location-"] {
     border-color: var(--forum-location-border-color, var(--border-color));
-}
-
-/* ==================================================
-   Upvoting
-================================================== */
-.upvote {
-    display: flex;
-    align-items: center;
-    font-size: var(--font-size-lg);
-    gap: 6px;
-}
-
-.upvote-icon .ec-icon {
-    color: var(--accent);
-    cursor: pointer;
-}
-
-.upvote-icon .ec-icon:hover {
-    color: var(--link-color-hover);
 }
 
 /* ==================================================

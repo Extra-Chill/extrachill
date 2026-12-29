@@ -1,6 +1,6 @@
 # Extra Chill Community Abilities
 
-This page lists every ability the Community plugin registers with the WordPress Abilities API. They cover bbPress forum reading and writing (topics, replies, editor loads, drafts), upvotes, points and contribution history, member moderation (blocking and content reports), forum infrastructure (stats, forum archive visibility, cache flushing), and read-only projections that other plugins consume. Every ability uses the `extrachill-community` category, which is registered in `inc/content/editor/draft-abilities-category.php`. REST routes in `extrachill-api` and `wp extrachill community` CLI commands are thin wrappers that call these abilities. Abilities with `show_in_rest: true` can also be run through core `/wp-abilities/v1/abilities/{name}/run`.
+This page lists every ability the Community plugin registers with the WordPress Abilities API. They cover bbPress forum reading and writing (topics, replies, editor loads, drafts), points and contribution history, member moderation (blocking and content reports), forum infrastructure (stats, forum archive visibility, cache flushing), and read-only projections that other plugins consume. Every ability uses the `extrachill-community` category, which is registered in `inc/content/editor/draft-abilities-category.php`. REST routes in `extrachill-api` and `wp extrachill community` CLI commands are thin wrappers that call these abilities. Abilities with `show_in_rest: true` can also be run through core `/wp-abilities/v1/abilities/{name}/run`.
 
 Shared helpers used below:
 
@@ -16,7 +16,7 @@ Registered in `inc/content/topic-reply-abilities.php`. The callbacks live in `to
 
 - **Purpose:** Returns a paginated list of published or closed topics, either for one forum or across all forums. With `author_id`, it returns only that member's topics in public forums, newest first.
 - **Input:** `forum_id` (integer ≥1, optional), `author_id` (integer ≥1, optional; forces date DESC order), `per_page` (integer 1–100, default 20), `page` (integer ≥1, default 1), `orderby` (`date`|`modified`|`title`, default `date`), `order` (`ASC`|`DESC`, default `DESC`). No additional properties are allowed.
-- **Output:** `{topics: Topic[], total, pages, page, per_page}`. A Topic has `topic_id`, `title`, `forum_id`, `author_id`, `author_name`, `status` (publish/closed), `date`, `modified`, `reply_count`, `voice_count` and `url`, plus optional `content`, `public_voice` and `upvote_count`.
+- **Output:** `{topics: Topic[], total, pages, page, per_page}`. A Topic has `topic_id`, `title`, `forum_id`, `author_id`, `author_name`, `status` (publish/closed), `date`, `modified`, `reply_count`, `voice_count` and `url`, plus optional `content` and `public_voice`.
 - **Permission:** `__return_true`. The execute callback returns a 404 `forum_not_found` error for forums the viewer can't read (or, with `author_id`, forums that aren't public). Topics in such forums are left out.
 - **Exposure:** `show_in_rest: true`. Called by `GET /extrachill/v1/community/topics` and `wp extrachill community topics`.
 
@@ -24,7 +24,7 @@ Registered in `inc/content/topic-reply-abilities.php`. The callbacks live in `to
 
 - **Purpose:** Returns one published or closed topic, with a page of its replies if requested.
 - **Input:** `topic_id` (integer ≥1, required), `include_replies` (boolean, default true), `replies_per_page` (integer 1–100, default 30), `replies_page` (integer ≥1, default 1).
-- **Output:** `{topic: Topic, replies?: Reply[], replies_total?, replies_pages?}`. A Reply has `reply_id`, `topic_id`, `forum_id`, `author_id`, `author_name`, `content`, `status`, `date`, `reply_to` and `url`, plus optional `public_voice` and `upvote_count`.
+- **Output:** `{topic: Topic, replies?: Reply[], replies_total?, replies_pages?}`. A Reply has `reply_id`, `topic_id`, `forum_id`, `author_id`, `author_name`, `content`, `status`, `date`, `reply_to` and `url`, plus optional `public_voice`.
 - **Permission:** `__return_true`. The callback returns 404 when the post isn't a topic, isn't published or closed, or sits in a forum the viewer can't read.
 - **Exposure:** `show_in_rest: true`. Called by `GET /extrachill/v1/community/topics/{id}` and `wp extrachill community topic`.
 
@@ -120,26 +120,9 @@ All three draft abilities share one permission callback, `extrachill_community_a
 - **Exposure:** `show_in_rest: false`. Called by `DELETE /extrachill/v1/community/drafts`. It's also used in-process by `inc/content/editor/drafts.php`.
 - **Side effects:** Deletes a row from `ec_bbpress_drafts`.
 
-## Upvotes, points and contributions
+## Points and contributions
 
-For the feature background, see [Upvoting System](social/upvoting.md) and [Rank System](social/rank-system.md).
-
-### `extrachill/community-upvote`
-
-- **Purpose:** Toggles the current user's upvote on a topic or reply by calling `extrachill_process_upvote()`. Defined in `inc/abilities/community-upvote.php`.
-- **Input:** `post_id` (integer, required), `type` (`topic`|`reply`, required).
-- **Output:** `{message, new_count, upvoted}`.
-- **Permission:** `is_user_logged_in()`. The vote is always recorded for `get_current_user_id()`.
-- **Exposure:** `show_in_rest: true`. Called by `POST /extrachill/v1/community/upvote` ([Upvote route](../../extrachill-api/docs/routes/community/upvote.md)) and `wp extrachill community upvote`.
-- **Side effects:** Updates the user's `upvoted_posts` meta and the post's `upvote_count` meta, then fires `custom_upvote_action`. That action adjusts the author's `extrachill_upvotes_received` and adds or removes 0.5 points.
-
-### `extrachill/community-get-upvotes`
-
-- **Purpose:** Returns a post's upvote count and whether a given user has upvoted it. Defined in `inc/social/upvote-abilities.php`.
-- **Input:** `post_id` (integer, required), `user_id` (integer, optional; defaults to the current user).
-- **Output:** `{post_id, upvote_count, user_upvoted}`.
-- **Permission:** `__return_true`. Any caller can pass any `user_id`.
-- **Exposure:** `show_in_rest: false`. No route or command calls it.
+For the feature background, see [Rank System](social/rank-system.md).
 
 ### `extrachill/community-get-user-points`
 
@@ -213,7 +196,7 @@ Registered in `inc/core/infrastructure-abilities.php`.
 
 - **Purpose:** Returns overall community counts. See the [stats route](../../extrachill-api/docs/routes/community/discovery-and-notifications.md).
 - **Input:** None.
-- **Output:** `{forums, topics, replies, active_users, total_upvotes}`. Forums, topics and replies are published counts. `active_users` is the number of users with `extrachill_total_points` meta. `total_upvotes` is the sum of `upvote_count` post meta.
+- **Output:** `{forums, topics, replies, active_users}`. Forums, topics and replies are published counts. `active_users` is the number of users with `extrachill_total_points` meta.
 - **Permission:** `__return_true`.
 - **Exposure:** `show_in_rest: false`. Called by `GET /extrachill/v1/community/stats`, and by `wp extrachill community stats` and `engagement`. PHP on other sites, such as extrachill-network's `CommunityStatsProvider`, reads the same totals in-process with the contract function `extrachill_community_stats()`.
 

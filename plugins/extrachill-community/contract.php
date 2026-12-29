@@ -252,7 +252,7 @@ if ( ! function_exists( 'extrachill_community_stats' ) ) {
 	 * Forums, topics and replies are published counts. Uses plain queries because
 	 * bbPress and its post types are loaded only on Community.
 	 *
-	 * @return array{forums:int,topics:int,replies:int,active_users:int,total_upvotes:int}|WP_Error
+	 * @return array{forums:int,topics:int,replies:int,active_users:int}|WP_Error
 	 */
 	function extrachill_community_stats() {
 		$blog_id = (int) ec_get_blog_id( 'community' );

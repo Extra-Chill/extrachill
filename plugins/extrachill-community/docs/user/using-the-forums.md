@@ -27,7 +27,7 @@ You can't delete your own posts. To change or remove one after 30 minutes, or to
 ## Find conversations
 
 - Use the **Search topics...** box in a forum.
-- Sort topics with **Sort by Recent**, **Sort by Upvotes**, or **Sort by Popular**.
+- Sort topics with **Sort by Recent** (latest activity) or **Sort by Popular** (most replies in the past 45 days).
 - Choose **View all activity** to open **Recent Activity**, which shows new forum posts along with comments on articles and events.
 
 ## Pick up a draft

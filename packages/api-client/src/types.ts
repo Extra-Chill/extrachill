@@ -477,12 +477,6 @@ export interface CommunityDraft {
   updated_at: string;
 }
 
-export interface UpvoteResponse {
-  success: boolean;
-  count: number;
-  voted: boolean;
-}
-
 // ─── Analytics ───────────────────────────────────────────────────────────────
 
 export interface AnalyticsEvent {

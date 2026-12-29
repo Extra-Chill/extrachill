@@ -3,7 +3,7 @@
  * Community Filter Bar Items
  *
  * Hooks into theme's universal filter bar to provide community-specific
- * sort options (upvotes) and search functionality.
+ * sort options and search functionality.
  *
  * @package ExtraChillCommunity
  * @since 1.1.1
@@ -24,7 +24,7 @@ function extrachill_community_filter_bar_items( $items ) {
 		return $items;
 	}
 
-	$current_sort   = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : 'default'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only public sort selection.
+	$current_sort   = ec_get_forum_sort();
 	$current_search = isset( $_GET['bbp_search'] ) ? sanitize_text_field( wp_unslash( $_GET['bbp_search'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only public search selection.
 
 	// Sort dropdown with community-specific options.
@@ -34,7 +34,6 @@ function extrachill_community_filter_bar_items( $items ) {
 		'name'    => 'sort',
 		'options' => array(
 			'default' => __( 'Sort by Recent', 'extra-chill-community' ),
-			'upvotes' => __( 'Sort by Upvotes', 'extra-chill-community' ),
 			'popular' => __( 'Sort by Popular', 'extra-chill-community' ),
 		),
 		'current' => $current_sort,

@@ -473,7 +473,6 @@ function extrachill_community_activity_comment_card_data( array $feed_item ) {
 		'author_id'         => $author_id,
 		'author_name'       => (string) ( $comment['author_name'] ?? '' ),
 		'author_avatar'     => extrachill_get_avatar_url_with_custom_support( $author_id, 80 ),
-		'upvote_count'      => 0,
 	);
 }
 

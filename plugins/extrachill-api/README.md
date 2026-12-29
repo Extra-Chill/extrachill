@@ -66,9 +66,8 @@ The plugin ships route files under `inc/routes/` (loaded recursively) and regist
 - `GET /blog/image-voting/vote-count/{post_id}/{instance_id}` - Get vote counts
 - `POST /blog/image-voting/vote` - Cast a vote
 
-### Community Endpoints (3)
+### Community Endpoints (2)
 - `GET /users/search` - Search users for @mentions and admin
-- `POST /community/upvote` - Upvote topics or replies (authenticated)
 - `GET/POST/DELETE /community/drafts` - Manage bbPress drafts (authenticated)
 
 ### Contact (1)
@@ -290,8 +289,7 @@ extrachill-api/
         │   ├── history.php
         │   └── message.php
         ├── community/
-        │   ├── drafts.php
-        │   └── upvote.php
+        │   └── drafts.php
         ├── config/
         │   └── oauth.php
         ├── contact/
@@ -357,7 +355,6 @@ wp rest list
 
 **extrachill-community**:
 - User search for @mentions
-- Community upvoting
 - Draft management for topics and replies
 
 **extrachill-events**:

@@ -23,7 +23,7 @@ These count as contributions:
 - Publishing an article on the main Extra Chill site.
 - Adding a show to [My Shows](https://events.extrachill.com/my-shows). Each show counts on the day you added it.
 
-The calendar starts on **Last year**, which covers the past 12 months. Under the grid you see your total, your **Current streak** of active days in a row, and your **Longest** streak. Choose a year button to look back at any full year since you joined. Upvotes do not count toward the calendar.
+The calendar starts on **Last year**, which covers the past 12 months. Under the grid you see your total, your **Current streak** of active days in a row, and your **Longest** streak. Choose a year button to look back at any full year since you joined.
 
 ## Keep your information current
 

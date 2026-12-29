@@ -14,7 +14,6 @@ WordPress plugin providing comprehensive forum enhancements and community functi
 This plugin provides comprehensive community features organized by functionality:
 
 ### Social Features
-- [Upvoting System](social/upvoting.md) - AJAX-based content voting
 - [User Mentions](social/user-mentions.md) - @username mention system
 - [Forum Badges](social/badges.md) - User role and status badges
 - [Rank System](social/rank-system.md) - Point-based user ranking
@@ -38,7 +37,7 @@ This plugin provides comprehensive community features organized by functionality
 
 ### User Actions
 - **Content Creation**: Rich text editing with the Blocks Everywhere (Gutenberg) editor, image uploads, and autosave
-- **Social Interaction**: Upvote content, mention users with @autocomplete, view notifications
+- **Social Interaction**: Mention users with @autocomplete and view notifications
 - **Profile Management**: Customize social links, view cross-site activity, manage verification status
 
 ### Community Features
@@ -48,6 +47,6 @@ This plugin provides comprehensive community features organized by functionality
 
 ### Recognition & Status
 - **Rank System**: 30-tier progression from "Dew" to "Frozen Deep Space"
-- **Point Calculation**: Topics (2pts), replies (2pts), upvotes received (0.5pts), main site posts (10pts)
+- **Point Calculation**: Forum topics and replies earn 2 points each, alongside [other network contributions](user/understanding-ranks.md#how-points-add-up).
 - **Verification Badges**: Team members, artists, and industry professionals
 - **Leaderboard**: User ranking by total community contribution points

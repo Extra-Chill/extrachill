@@ -18,7 +18,7 @@
  *     here. The primitive is non-blocking (it queues and delivers later).
  *   - Only DIRECT, meaningful types push: replies, mentions, subscribed-topic
  *     replies, approvals and requested work. The allow-list is one filterable
- *     map (ec_users_notification_push_types()). Upvote, popularity, digest and
+ *     map (ec_users_notification_push_types()). Popularity, digest and
  *     engagement nudges are never on it.
  *   - Lock-screen safety: the title is a generic, per-type string ("New reply
  *     from {actor}"). The notification's own title (topic title, submission
@@ -209,7 +209,7 @@ function ec_users_notification_push_types(): array {
 	 * Filter the push allow-list.
 	 *
 	 * Add a direct, meaningful type (with a generic lock-screen title and a
-	 * scope) or remove one. Never add upvote, popularity or engagement nudges.
+	 * scope) or remove one. Never add popularity or engagement nudges.
 	 *
 	 * @param array<string,array{title:string,scope:string}> $types Allow-list keyed by type.
 	 */

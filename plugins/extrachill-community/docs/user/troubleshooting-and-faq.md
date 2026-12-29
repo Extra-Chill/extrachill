@@ -2,9 +2,9 @@
 
 Use these quick checks when something does not work as expected in the community.
 
-## I cannot post, reply, or vote. What should I check?
+## I cannot post or reply. What should I check?
 
-Sign in first. Posting, replying, and voting require an account session. If you are signed in but the writing area or **Submit** option is missing, check the notice on the page. A closed forum or topic may still let you post if your account has permission.
+Sign in first. You need to be signed in to post or reply. If you are signed in but the writing area or **Submit** option is missing, check the notice on the page. A closed forum or topic may still let you post if your account has permission.
 
 ## My sign-in option did not find my account. What should I do?
 
@@ -16,7 +16,7 @@ Open your profile, choose **Edit Profile**, and save your changes. Then choose *
 
 ## Why did my points or rank not change right away?
 
-Upvote changes are reflected directly in the total. Points from a new topic or reply may take a little time to appear. Check your profile or the leaderboard again later.
+Points from a new topic or reply may take a little time to appear. Check your profile or the leaderboard again later.
 
 ## Why did I not get a notification?
 
@@ -25,10 +25,6 @@ You hear about replies to topics you started or are subscribed to, mentions in f
 **Auto-subscribe to replies** is on by default and subscribes you to topics you reply to. If you turned it off, you only hear about replies to topics you started or subscribed to yourself.
 
 Check the **Notifications** page first. Then open **Settings** → **Notifications** to check this setting and whether email notifications or push notifications through the Extra Chill app are turned on. See [Read and manage notifications](notifications-system.md).
-
-## Can I remove an upvote?
-
-Yes. Choose the upvote control again to remove your vote. There is no downvote option.
 
 ## Where should I share a song or release?
 

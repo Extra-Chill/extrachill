@@ -7,7 +7,6 @@ A badge shows who someone is, like an artist or a supporter. A rank shows how mu
 You earn points by taking part, and more points move you up to the next rank automatically. You earn points when you:
 
 - Start a forum topic or reply to one.
-- Get upvotes on your forum posts.
 - Comment on an article or event.
 - Add shows you went to in [My Shows](https://events.extrachill.com/my-shows).
 

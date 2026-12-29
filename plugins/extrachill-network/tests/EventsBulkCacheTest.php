@@ -163,7 +163,7 @@ final class EventsBulkCacheTest extends WP_UnitTestCase {
 		add_filter(
 			'query',
 			static function ( $query ) use ( &$failing, $wpdb ) {
-				return $failing && str_contains( $query, 'upvote_count' ) ? 'SELECT unavailable FROM ' . $wpdb->users : $query;
+				return $failing && str_starts_with( $query, 'SELECT COUNT(DISTINCT user_id)' ) && str_contains( $query, 'extrachill_total_points' ) ? 'SELECT unavailable FROM ' . $wpdb->users : $query;
 			}
 		);
 		$this->assertNull( $this->community_provider( 'topics' )->value() );
