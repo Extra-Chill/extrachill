@@ -40,8 +40,10 @@ function extrachill_events_performer_taxonomy( string $taxonomy ): string {
 function extrachill_events_split_performers( array $names, string $raw ): array {
 	unset( $names );
 	$lineup = html_entity_decode( $raw, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-	$parts  = preg_split(
-		'~\s*[,|]\s*|\s+/\s+|\s+w/\s*|(?:\s+|\s*\()(?:feat\.?|ft\.|featuring)\s+|\s+\+\s+(?!the\b)~iu',
+
+	// Match featuring credits first, then skip balanced annotations (including nested ones).
+	$parts = preg_split(
+		'~(?:\s+|\s*\()(?:feat\.?|ft\.|featuring)\s+|(?<annotation>\((?:[^()]++|(?&annotation))*\))(*SKIP)(*F)|\s*[,|]\s*|\s+/\s+|\s+w/\s*|\s+\+\s+(?!the\b)~iu',
 		$lineup
 	);
 

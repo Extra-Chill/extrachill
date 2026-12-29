@@ -29,18 +29,25 @@ final class MusicEventPolicyTest extends WP_UnitTestCase {
 	/** @return array<string,array{string,string[]}> */
 	public static function lineup_cases(): array {
 		return array(
-			'with'      => array( 'A w/ B', array( 'A', 'B' ) ),
-			'slash'     => array( 'A / B', array( 'A', 'B' ) ),
-			'pipe'      => array( 'A | B, C', array( 'A', 'B', 'C' ) ),
-			'featured'  => array( 'A (feat. B) ft. C featuring D + E', array( 'A', 'B', 'C', 'D', 'E' ) ),
-			'keep name' => array( 'Florence + The Machine | Fitz and the Tantrums | AC/DC | A &amp; B', array( 'Florence + The Machine', 'Fitz and the Tantrums', 'AC/DC', 'A & B' ) ),
-			'dedupe'    => array( ' A , | a / B, b ', array( 'A', 'B' ) ),
-			'empty'     => array( ' , | ', array() ),
+			'with'               => array( 'A w/ B', array( 'A', 'B' ) ),
+			'slash'              => array( 'A / B', array( 'A', 'B' ) ),
+			'pipe'               => array( 'A | B, C', array( 'A', 'B', 'C' ) ),
+			'featured'           => array( 'A (feat. B) ft. C featuring D + E', array( 'A', 'B', 'C', 'D', 'E' ) ),
+			'parenthesized ft'   => array( 'A (ft. B), C', array( 'A', 'B', 'C' ) ),
+			'parenthesized list' => array( 'A (featuring B, C), D', array( 'A', 'B', 'C', 'D' ) ),
+			'instruments'        => array( 'David Snow (guitar, vocals), Gary Wicks (bass)', array( 'David Snow (guitar, vocals)', 'Gary Wicks (bass)' ) ),
+			'nested annotation'  => array( 'A (guitar / vocals (lead | backing), piano + synth), B', array( 'A (guitar / vocals (lead | backing), piano + synth)', 'B' ) ),
+			'unbalanced'         => array( 'A (guitar, vocals, B', array( 'A (guitar', 'vocals', 'B' ) ),
+			'mixed parentheses'  => array( 'A (guitar, vocals, B (bass, drums)', array( 'A (guitar', 'vocals', 'B (bass, drums)' ) ),
+			'keep name'          => array( 'Florence + The Machine | Fitz and the Tantrums | AC/DC | A &amp; B', array( 'Florence + The Machine', 'Fitz and the Tantrums', 'AC/DC', 'A & B' ) ),
+			'dedupe'             => array( ' A , | a / B, b ', array( 'A', 'B' ) ),
+			'empty'              => array( ' , | ', array() ),
 		);
 	}
 
 	/** @dataProvider lineup_cases */
 	public function test_billed_lineup( string $raw, array $expected ): void {
+		$this->assertSame( $expected, extrachill_events_split_performers( array( $raw ), $raw ) );
 		$this->assertSame( $expected, apply_filters( 'data_machine_events_split_performers', array( $raw ), $raw ) );
 	}
 
