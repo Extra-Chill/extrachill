@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.66.0] - 2026-12-29
+
+### Added
+- consume Data Machine term merge hooks
+
 ## [2.65.1] - 2026-12-28
 
 ### Fixed
