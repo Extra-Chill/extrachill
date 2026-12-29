@@ -187,20 +187,27 @@ per-IP key and exactly one concurrency lane, selected in this order:
 | Limit | Value | Over limit |
 |---|---|---|
 | `anon_php`, per client IP across lanes | 1 r/s, burst 20, nodelay | `429`, `Retry-After: 5` |
-| `anon_php_shared_conn` | 18 concurrent requests | `503`, `Retry-After: 10` |
-| `anon_php_crawler_conn` | 4 concurrent requests | `503`, `Retry-After: 10` |
-| `anon_php_referral_conn` | 4 concurrent requests | `503`, `Retry-After: 10` |
+| `anon_php_conn`, all lanes combined | 30 concurrent requests | `503`, `Retry-After: 10` |
+| `anon_php_shared_conn` | 24 concurrent requests | `503`, `Retry-After: 10` |
+| `anon_php_crawler_conn` | 10 concurrent requests | `503`, `Retry-After: 10` |
+| `anon_php_referral_conn` | 8 concurrent requests | `503`, `Retry-After: 10` |
 
 The PHP and `/where-to-play` locations use the same lanes. Existing edge blocks
 and crawler budgets are unchanged. `/wp-json/` keeps its own `wpjson` per-IP
 rate rather than counting against `anon_php` a second time.
 
-**Sizing.** Keep the previous total of 26 but reserve 4 slots for each search
-lane and lower the shared cap to 18. With `pm.max_children = 40`, these caps
-leave 14 workers outside the anonymous lanes for logged-in editors, loopback
-REST/MCP calls and WP-Cron. Cache hits hold a slot only briefly. Before changing
-any cap, compare peak in-flight anonymous traffic with FPM `active processes`;
-keep the sum near two-thirds of the pool if `pm.max_children` changes.
+**Sizing.** Every anonymous request counts against the total and its own lane.
+Shared traffic stops at 24 of the 30, so at least 6 slots are always left for
+search, and the search lanes can go above 6 while the site is quiet. The lane
+caps add up to more than the total on purpose; the total is what protects the
+pool. With `pm.max_children = 40` it leaves 10 workers for logged-in editors,
+loopback REST/MCP calls and WP-Cron.
+
+The search caps come from five days of access logs (2026-12-21 to 12-28). With
+renders of about 1 second, a cap of 4 would have refused 0.2-1.1% of verified
+crawler requests on ordinary days; at 8 it is 0.04% or less. Before changing a
+cap, compare peak in-flight anonymous traffic with FPM `active processes`. If
+`pm.max_children` changes, keep the total at or below three-quarters of it.
 
 **Refreshing ranges.** From the repository root, run
 `python3 deploy/nginx/refresh-search-crawler-ranges.py`. It fetches the four
@@ -208,9 +215,8 @@ operator feeds and regenerates the marked IPv4/IPv6 `geo` block in
 `conf.d/bot-blocking.conf` only after all four lists validate. Review the diff,
 run `nginx-query-cache-admission-smoke.php` (update its sample addresses if a
 feed removed them), and commit the result through the normal PR process. No
-runtime download or new nginx include is needed. The previous `anon_php_conn`
-zone remains defined for the old site config during the two-step apply; the
-updated site does not use it.
+runtime download or new nginx include is needed. Both the old and
+updated site configs use the `anon_php_conn` zone, so the two-step apply is safe.
 
 The per-IP rate allows a person to open a burst of 20 pages at once and then
 browse at 1 page a second, well past human pace. At 3 r/s, one crawler IP walking

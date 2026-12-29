@@ -41,8 +41,8 @@ if ( 0 !== $docker_code ) {
 preg_match( '/^\s*fastcgi_cache_key\s+"([^"]+)";/m', $site, $key_match );
 $cache_key = $key_match[1] ?? '';
 preg_match( '/location ~ \\\\\.php\$ \{(.*?)\n    \}/s', $site, $php_loc );
-preg_match_all( '/^\s*((?:limit_req zone=anon_php|limit_conn anon_php_\w+_conn|add_header Retry-After)[^;]*;)/m', $php_loc[1] ?? '', $limit_lines );
-if ( '' === $cache_key || 5 !== count( $limit_lines[1] ) ) {
+preg_match_all( '/^\s*((?:limit_req zone=anon_php|limit_conn anon_php_(?:\w+_)?conn|add_header Retry-After)[^;]*;)/m', $php_loc[1] ?? '', $limit_lines );
+if ( '' === $cache_key || 6 !== count( $limit_lines[1] ) ) {
 	fwrite( STDERR, "FAIL: could not extract fastcgi_cache_key and anonymous limit directives from the PHP location\n" );
 	exit( 1 );
 }
@@ -254,24 +254,43 @@ probe() {
     printf '%s %s %s\n' "$label" "$status" "$retry"
 }
 
-for i in $(seq 1 18); do
+release() {
+    for pid in $pids; do
+        kill "$pid" 2>/dev/null || :
+        wait "$pid" 2>/dev/null || :
+    done
+    pids=''
+    # Let nginx notice the closed connections and free their slots.
+    sleep 1
+}
+
+# Ordinary traffic at its cap: search still has the rest of the total.
+for i in $(seq 1 24); do
     hold "shared-$i" -H "X-Test-Client: 192.0.2.$i"
 done
 probe spoof '' -H 'X-Test-Client: 192.0.2.90' -A Googlebot
 probe crawler '' -H 'X-Test-Client: 34.22.85.1'
 probe referrer '' -H 'X-Test-Client: 192.0.2.91' -H "$ref"
 probe utm '?utm_source=chatgpt.com' -H 'X-Test-Client: 192.0.2.92'
-for i in $(seq 1 4); do
+for i in $(seq 1 6); do
+    hold "reserved-$i" -H "X-Test-Client: 34.22.85.$i"
+done
+probe total_full '' -H 'X-Test-Client: 192.0.2.93' -H "$ref"
+probe logged_in '' -H 'X-Test-Client: 192.0.2.95' -H "$ref" -H 'Cookie: wordpress_logged_in_abc=fixture'
+probe loopback '' -H "$ref"
+release
+
+# Quiet site: each search lane stops at its own cap.
+for i in $(seq 1 10); do
     hold "crawler-$i" -H "X-Test-Client: 34.22.85.$i"
 done
-probe crawler_full '' -H 'X-Test-Client: 34.22.85.9' -H "$ref"
+probe crawler_full '' -H 'X-Test-Client: 34.22.85.11' -H "$ref"
 probe referral_still_open '' -H 'X-Test-Client: 192.0.2.93' -H "$ref"
-for i in $(seq 1 4); do
+for i in $(seq 1 8); do
     hold "referral-$i" -H "X-Test-Client: 192.0.2.10$i" -H "$ref"
 done
 probe referral_full '?utm_source=chatgpt.com' -H 'X-Test-Client: 192.0.2.94'
-probe logged_in '' -H 'X-Test-Client: 192.0.2.95' -H "$ref" -H 'Cookie: wordpress_logged_in_abc=fixture'
-probe loopback '' -H "$ref"
+probe shared_still_open '' -H 'X-Test-Client: 192.0.2.96'
 SH, $saturation_code );
 $checks['concurrency fixtures held all configured slots'] = 0 === $saturation_code;
 $probes = array_map( 'trim', explode( "\n", $saturation ) );
@@ -281,14 +300,16 @@ foreach ( array(
 	'referrer 200' => 'search-referred visitor passes the full shared lane',
 	'utm 200' => 'ChatGPT-tagged visitor passes the full shared lane',
 	'crawler_full 503 10' => 'crawler lane has its own cap even with a referral',
-	'referral_still_open 200' => 'referral lane stays open when crawler and shared lanes are full',
+	'referral_still_open 200' => 'referral lane stays open when the crawler lane is full',
+	'total_full 503 10' => 'search traffic is refused once the anonymous total is reached',
+	'shared_still_open 200' => 'ordinary traffic passes when both search lanes are full',
 	'referral_full 503 10' => 'referrer and UTM share the referral cap',
-	'logged_in 200' => 'logged-in request passes all full lanes',
-	'loopback 200' => 'loopback request passes all full lanes',
+	'logged_in 200' => 'logged-in request passes the full anonymous total',
+	'loopback 200' => 'loopback request passes the full anonymous total',
 ) as $expected => $label ) {
 	$checks[ $label ] = in_array( $expected, $probes, true );
 }
-if ( in_array( false, array_slice( $checks, -10 ), true ) ) {
+if ( in_array( false, array_slice( $checks, -12 ), true ) ) {
 	echo $saturation . "\n";
 }
 

@@ -132,9 +132,10 @@ server {
         # limit_req/limit_conn run once, in the first matching location, so
         # the anonymous PHP admission budget (#2361) is repeated here too.
         limit_req zone=anon_php burst=20 nodelay;
-        limit_conn anon_php_shared_conn 18;
-        limit_conn anon_php_crawler_conn 4;
-        limit_conn anon_php_referral_conn 4;
+        limit_conn anon_php_conn 30;
+        limit_conn anon_php_shared_conn 24;
+        limit_conn anon_php_crawler_conn 10;
+        limit_conn anon_php_referral_conn 8;
         add_header Retry-After $retry_after always;
         try_files $uri $uri/ /index.php?$args;
     }
@@ -142,16 +143,18 @@ server {
     # PHP handling. Pretty permalinks reach here through the try_files
     # fallback to /index.php, so this is where pages are cached and AI
     # crawlers are throttled (maps and zones in bot-blocking.conf).
-    # Anonymous PHP is admitted per IP (anon_php) and capped by lane;
+    # Anonymous PHP is admitted per IP (anon_php), capped in total
+    # (anon_php_conn) and by lane, so ordinary traffic can't fill every slot;
     # logged-in and loopback requests have empty anonymous limit keys.
     # Sizing: deploy/nginx/README.md.
     location ~ \.php$ {
         limit_req zone=ai_crawlers burst=10 nodelay;
         limit_req zone=crawler_nets burst=10 nodelay;
         limit_req zone=anon_php burst=20 nodelay;
-        limit_conn anon_php_shared_conn 18;
-        limit_conn anon_php_crawler_conn 4;
-        limit_conn anon_php_referral_conn 4;
+        limit_conn anon_php_conn 30;
+        limit_conn anon_php_shared_conn 24;
+        limit_conn anon_php_crawler_conn 10;
+        limit_conn anon_php_referral_conn 8;
         add_header Retry-After $retry_after always;
 
         fastcgi_cache ec_pages;
