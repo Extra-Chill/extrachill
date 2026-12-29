@@ -1,10 +1,9 @@
 /**
- * revealPrompt — bring the offer opened by a ticket click into view.
+ * revealPrompt — bring the offer into view when the ticket visitor returns.
  *
  * Scrolls only when the element is not fully visible, never moves focus, and
- * honours prefers-reduced-motion. Ticket links usually open a new tab, which
- * can freeze a smooth scroll half way, so a page hidden right after the click
- * finishes the scroll at once and is in place when the visitor comes back.
+ * honours prefers-reduced-motion. If the visitor leaves again during a smooth
+ * scroll, finish it at once so the offer is in place on their next return.
  *
  * @package
  */
