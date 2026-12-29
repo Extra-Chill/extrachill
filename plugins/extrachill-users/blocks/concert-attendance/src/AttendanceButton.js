@@ -32,6 +32,27 @@ import recordGuestPrompt from './recordGuestPrompt';
 import revealPrompt from './revealPrompt';
 
 const TICKET_CONTEXT = 'ticket_click';
+const TICKET_WAIT_MS = 15 * 60 * 1000;
+
+const readTicketExpiry = ( key ) => {
+	try {
+		return Number( window.sessionStorage.getItem( key ) );
+	} catch {
+		return 0;
+	}
+};
+
+const storeTicketExpiry = ( key, expiresAt ) => {
+	try {
+		if ( expiresAt ) {
+			window.sessionStorage.setItem( key, String( expiresAt ) );
+		} else {
+			window.sessionStorage.removeItem( key );
+		}
+	} catch {
+		// Returning to the same document still works without storage.
+	}
+};
 
 /**
  * @param {Object}  props                  Component properties.
@@ -83,12 +104,19 @@ const AttendanceButton = ( {
 	const [ guestOrigin, setGuestOrigin ] = useState( '' );
 	const [ ticketOffer, setTicketOffer ] = useState( false );
 	const ticketOffered = useRef( false );
+	// Undefined until the first eligible effect checks for a persisted offer.
+	const pendingTicket = useRef();
 	const promptRecorded = useRef( false );
 	const promptRef = useRef( null );
 	const revealed = useRef( false );
 	const recordedSteps = useRef( new Set() );
 	const guestEndpoint = guest?.endpoint;
 	const promptEndpoint = guest?.promptEndpoint;
+	const ticketKey = `ec-attendance-ticket:${ blogId }:${ eventId }`;
+	const clearPendingTicket = useCallback( () => {
+		pendingTicket.current = null;
+		storeTicketExpiry( ticketKey, 0 );
+	}, [ ticketKey ] );
 
 	useEffect( () => {
 		if (
@@ -99,6 +127,62 @@ const AttendanceButton = ( {
 			( ! isLoggedIn && ! guestEndpoint )
 		) {
 			return;
+		}
+
+		const openOnReturn = () => {
+			const pending = pendingTicket.current;
+			if (
+				! pending?.returning ||
+				document.visibilityState !== 'visible'
+			) {
+				return;
+			}
+
+			clearPendingTicket();
+			if ( pending.expiresAt <= Date.now() || ticketOffered.current ) {
+				return;
+			}
+
+			ticketOffered.current = true;
+			if ( isLoggedIn ) {
+				setTicketOffer( true );
+			} else {
+				setGuestOrigin( TICKET_CONTEXT );
+			}
+		};
+
+		const onVisibilityChange = () => {
+			if (
+				document.visibilityState === 'hidden' &&
+				pendingTicket.current
+			) {
+				pendingTicket.current.returning = true;
+			}
+			openOnReturn();
+		};
+		const onPageShow = ( event ) => {
+			if ( event.persisted && pendingTicket.current ) {
+				pendingTicket.current.returning = true;
+				openOnReturn();
+			}
+		};
+
+		// A newly loaded document only resumes on reload or history traversal,
+		// not on an ordinary visit to the event URL.
+		if ( pendingTicket.current === undefined ) {
+			pendingTicket.current = null;
+			const [ navigation ] =
+				window.performance.getEntriesByType?.( 'navigation' ) || [];
+			if (
+				navigation?.type === 'back_forward' ||
+				navigation?.type === 'reload'
+			) {
+				const expiresAt = readTicketExpiry( ticketKey );
+				if ( Number.isFinite( expiresAt ) && expiresAt > 0 ) {
+					pendingTicket.current = { expiresAt, returning: true };
+					openOnReturn();
+				}
+			}
 		}
 
 		const onTicketClick = ( event ) => {
@@ -115,28 +199,30 @@ const AttendanceButton = ( {
 				return;
 			}
 
-			ticketOffered.current = true;
-			if ( isLoggedIn ) {
-				setTicketOffer( true );
-			} else {
-				setGuestOrigin( TICKET_CONTEXT );
-				recordGuestPrompt( promptEndpoint, {
-					blogId,
-					analyticsContext: TICKET_CONTEXT,
-				} );
-			}
+			const expiresAt = Date.now() + TICKET_WAIT_MS;
+			pendingTicket.current = { expiresAt, returning: false };
+			storeTicketExpiry( ticketKey, expiresAt );
 		};
 
 		document.addEventListener( 'click', onTicketClick, { passive: true } );
-		return () => document.removeEventListener( 'click', onTicketClick );
+		document.addEventListener( 'visibilitychange', onVisibilityChange );
+		window.addEventListener( 'pageshow', onPageShow );
+		return () => {
+			document.removeEventListener( 'click', onTicketClick );
+			document.removeEventListener(
+				'visibilitychange',
+				onVisibilityChange
+			);
+			window.removeEventListener( 'pageshow', onPageShow );
+		};
 	}, [
-		blogId,
+		clearPendingTicket,
 		guestEndpoint,
 		guestOrigin,
 		isLoggedIn,
 		isMarking,
 		marked,
-		promptEndpoint,
+		ticketKey,
 		timing,
 	] );
 
@@ -144,16 +230,21 @@ const AttendanceButton = ( {
 	const memberTicketOffer = ticketOffer && ! marked;
 	const ticketOfferOpen = guestTicketOffer || memberTicketOffer;
 
-	// A ticket click leaves the visitor looking at the ticket button, with the
-	// offer often below the screen. Show it once; a failed mark that reopens
-	// the member offer must not scroll again.
+	// Reveal the offer once on return. A failed mark that reopens the member
+	// offer must not scroll again.
 	useEffect( () => {
 		if ( ! ticketOfferOpen || revealed.current ) {
 			return;
 		}
 		revealed.current = true;
+		if ( guestTicketOffer ) {
+			recordGuestPrompt( promptEndpoint, {
+				blogId,
+				analyticsContext: TICKET_CONTEXT,
+			} );
+		}
 		return revealPrompt( promptRef.current );
-	}, [ ticketOfferOpen ] );
+	}, [ blogId, guestTicketOffer, promptEndpoint, ticketOfferOpen ] );
 
 	const guestContext = guestTicketOffer ? TICKET_CONTEXT : analyticsContext;
 
@@ -184,6 +275,9 @@ const AttendanceButton = ( {
 	const completeIntent = useCallback(
 		( response = null ) => {
 			const resolvedMarked = response ? !! response.marked : true;
+			if ( resolvedMarked ) {
+				clearPendingTicket();
+			}
 			setMarked( resolvedMarked );
 			if ( response ) {
 				setCountLabel(
@@ -202,7 +296,7 @@ const AttendanceButton = ( {
 				firstMark: !! ( response && response.first_mark ),
 			} );
 		},
-		[ blogId, eventId ]
+		[ blogId, clearPendingTicket, eventId ]
 	);
 
 	useEffect( () => {
@@ -273,6 +367,7 @@ const AttendanceButton = ( {
 		// Logged-out with the email step available: open it inline instead
 		// of the login wall, and record the prompt once.
 		if ( ! isLoggedIn && guestEndpoint ) {
+			clearPendingTicket();
 			setGuestOrigin( guestOrigin ? '' : 'button' );
 			if ( ! guestOrigin && ! promptRecorded.current ) {
 				promptRecorded.current = true;
@@ -293,6 +388,7 @@ const AttendanceButton = ( {
 			return;
 		}
 
+		clearPendingTicket();
 		// Optimistic flip.
 		const previous = marked;
 		const context =

@@ -143,7 +143,7 @@ describe( 'Logged-out attendance email step', () => {
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 	} );
 
-	test( 'an href-less ticket click opens the existing step once without intercepting navigation', async () => {
+	test( 'an href-less ticket click opens the step once on return without intercepting navigation', async () => {
 		await act( async () => {
 			root.render( <AttendanceButton { ...props } timing="upcoming" /> );
 		} );
@@ -154,6 +154,7 @@ describe( 'Logged-out attendance email step', () => {
 		ticket.target = '_blank';
 		const label = ticket.appendChild( document.createElement( 'span' ) );
 		container.before( ticket );
+		const visibility = jest.spyOn( document, 'visibilityState', 'get' );
 		try {
 			const click = new MouseEvent( 'click', {
 				bubbles: true,
@@ -165,6 +166,14 @@ describe( 'Logged-out attendance email step', () => {
 			expect( click.defaultPrevented ).toBe( false );
 			expect( ticket.hasAttribute( 'href' ) ).toBe( false );
 			expect( ticket.target ).toBe( '_blank' );
+			expect( apiFetch ).not.toHaveBeenCalled();
+
+			for ( const state of [ 'hidden', 'visible' ] ) {
+				visibility.mockReturnValue( state );
+				await act( async () =>
+					document.dispatchEvent( new Event( 'visibilitychange' ) )
+				);
+			}
 
 			const email = container.querySelector( 'input[type="email"]' );
 			expect( document.activeElement ).not.toBe( email );
@@ -220,6 +229,8 @@ describe( 'Logged-out attendance email step', () => {
 			);
 			expect( apiFetch ).toHaveBeenCalledTimes( 3 );
 		} finally {
+			visibility.mockRestore();
+			window.sessionStorage.clear();
 			ticket.remove();
 		}
 	} );
@@ -391,6 +402,7 @@ describe( 'Ticket click visibility and step tracking', () => {
 		delete window.IntersectionObserver;
 		delete window.matchMedia;
 		delete window.scrollBy;
+		window.sessionStorage.clear();
 		jest.restoreAllMocks();
 		jest.resetAllMocks();
 	} );
@@ -426,6 +438,10 @@ describe( 'Ticket click visibility and step tracking', () => {
 			visibility = state;
 			document.dispatchEvent( new Event( 'visibilitychange' ) );
 		} );
+	const returnFromTicket = async () => {
+		await setVisibility( 'hidden' );
+		await setVisibility( 'visible' );
+	};
 	const type = ( value ) =>
 		act( async () =>
 			typeInto( container.querySelector( 'input[type="email"]' ), value )
@@ -447,7 +463,7 @@ describe( 'Ticket click visibility and step tracking', () => {
 		[ 'guest email step', false ],
 		[ 'member offer', true ],
 	] )(
-		'scrolls an off-screen %s into view without touching focus or the link',
+		'scrolls an off-screen %s into view on return without touching focus or the link',
 		async ( _name, isLoggedIn ) => {
 			await render( { isLoggedIn } );
 			ticket.tabIndex = 0;
@@ -456,6 +472,8 @@ describe( 'Ticket click visibility and step tracking', () => {
 			const click = await clickTicket();
 
 			expect( click.defaultPrevented ).toBe( false );
+			expect( window.scrollBy ).not.toHaveBeenCalled();
+			await returnFromTicket();
 			expect( document.activeElement ).toBe( ticket );
 			expect( window.scrollBy ).toHaveBeenCalledTimes( 1 );
 			expect( window.scrollBy ).toHaveBeenCalledWith( {
@@ -469,6 +487,7 @@ describe( 'Ticket click visibility and step tracking', () => {
 		rect = { top: 300, bottom: 505, height: 205 };
 		await render();
 		await clickTicket();
+		await returnFromTicket();
 		expect( window.scrollBy ).not.toHaveBeenCalled();
 	} );
 
@@ -482,14 +501,16 @@ describe( 'Ticket click visibility and step tracking', () => {
 		window.matchMedia = jest.fn( () => ( { matches: true } ) );
 		await render();
 		await clickTicket();
+		await returnFromTicket();
 		expect( window.scrollBy.mock.calls[ 0 ][ 0 ].behavior ).toBe(
 			'instant'
 		);
 	} );
 
-	test( 'finishes the scroll when the ticket tab hides the page', async () => {
+	test( 'finishes the scroll if the visitor leaves again after returning', async () => {
 		await render();
 		await clickTicket();
+		await returnFromTicket();
 		await setVisibility( 'hidden' );
 		expect( window.scrollBy ).toHaveBeenCalledTimes( 2 );
 		expect( window.scrollBy ).toHaveBeenLastCalledWith( {
@@ -501,6 +522,7 @@ describe( 'Ticket click visibility and step tracking', () => {
 	test( 'sends each step once with the ticket context and no email data', async () => {
 		await render();
 		await clickTicket();
+		await returnFromTicket();
 		await seeEmail( 0.4 );
 		expect( steps() ).toEqual( [] );
 
@@ -540,6 +562,7 @@ describe( 'Ticket click visibility and step tracking', () => {
 	test( 'holds viewed until the tab is visible', async () => {
 		await render();
 		await clickTicket();
+		await returnFromTicket();
 		await setVisibility( 'hidden' );
 		await seeEmail( 1 );
 		expect( steps() ).toEqual( [] );
@@ -568,6 +591,7 @@ describe( 'Ticket click visibility and step tracking', () => {
 			);
 			await render();
 			await clickTicket();
+			await returnFromTicket();
 			await seeEmail( 1 );
 			await type( 'guest@example.com' );
 			expect( container.querySelector( '.notice-error' ) ).toBeNull();
@@ -581,6 +605,7 @@ describe( 'Ticket click visibility and step tracking', () => {
 	test( 'uses sized theme buttons', async () => {
 		await render();
 		await clickTicket();
+		await returnFromTicket();
 		const [ send, login ] = container.querySelectorAll( 'form button' );
 		expect( send.className ).toBe( 'button-primary button-medium' );
 		expect( login.className ).toBe( 'button-tertiary button-medium' );
