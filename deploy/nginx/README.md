@@ -39,8 +39,8 @@ php deploy/tests/nginx-where-to-play-rate-limit-smoke.php
 snippet stubbed), then starts a harness server that includes
 `bot-blocking.conf` and reports the production cache key, `$page_cache_skip`
 and the anonymous limit keys, so assertions run against nginx's own map
-evaluation. It also floods a location carrying the production limit directives.
-Without Docker it prints `SKIP` and exits 0; CI sets `NGINX_SMOKE_REQUIRED=1`
+evaluation. It also checks per-IP throttling and fills each concurrency lane
+using a location carrying the production admission directives. Without Docker it prints `SKIP` and exits 0; CI sets `NGINX_SMOKE_REQUIRED=1`
 so a missing Docker fails instead.
 
 For an isolated syntax check of the HTTP-scope bot configuration (requires Docker):
@@ -168,29 +168,55 @@ page cache: tablets and unrecognised UAs are desktop. Every other path keeps its
 device-less key. If you change the regex in one place, change it in the other;
 `nginx-page-cache-smoke.php` checks that they match.
 
-## Anonymous PHP admission control (#2361)
+## Anonymous PHP admission control (#2361, #3288)
 
-Anonymous PHP is bounded by request class, not by user agent, so a new crawler
-is bounded with no config change, even one that sends a browser UA. A request is
-anonymous when it is not from this host (`$is_loopback`) and carries no
-`wordpress_logged_in_` cookie (`$wp_logged_in`). Logged-in and loopback requests
-have empty keys and nginx never limits them. Both limits sit on the PHP location,
-so `/wp-json/`, which already uses the `wpjson` zone, is not counted against the
-per-IP rate a second time.
+A request is anonymous when it is not from this host (`$is_loopback`) and
+carries no `wordpress_logged_in_` cookie (`$wp_logged_in`). Logged-in and local
+requests have empty anonymous admission keys. All other requests have a
+per-IP key and exactly one concurrency lane, selected in this order:
+
+1. **Verified crawler:** the client address after nginx's trusted real-IP
+   processing is in the published Googlebot, bingbot, OAI-SearchBot or
+   ChatGPT-User ranges. The user agent does not grant access to this lane.
+2. **Search referral:** an HTTP(S) referrer from a search or ChatGPT host
+   allowlisted in `$search_referrer`, or `utm_source=chatgpt.com`. These hints
+   are spoofable, so this lane is small and still subject to the per-IP rate.
+3. **Shared:** everything else, including crawlers with addresses missing from
+   the snapshot and no referral hint.
 
 | Limit | Value | Over limit |
 |---|---|---|
-| `anon_php`, per client IP | 1 r/s, burst 20, nodelay | `429`, `Retry-After: 5` |
-| `anon_php_conn`, all anonymous traffic combined | 26 concurrent requests | `503`, `Retry-After: 10` |
+| `anon_php`, per client IP across lanes | 1 r/s, burst 20, nodelay | `429`, `Retry-After: 5` |
+| `anon_php_conn`, all lanes combined | 30 concurrent requests | `503`, `Retry-After: 10` |
+| `anon_php_shared_conn` | 24 concurrent requests | `503`, `Retry-After: 10` |
+| `anon_php_crawler_conn` | 10 concurrent requests | `503`, `Retry-After: 10` |
+| `anon_php_referral_conn` | 8 concurrent requests | `503`, `Retry-After: 10` |
 
-**Sizing.** The FPM pool is `pm.max_children = 40` (lowered from 60 on
-2026-12-05 to bound PHP memory beside MariaDB and the agents). Capping anonymous
-concurrency at 26 keeps 14 workers, a third of the pool, for logged-in editors, the team, cross-site REST and MCP loopback,
-and WP-Cron, however hard anonymous traffic pushes. Cache hits hold a slot for
-only milliseconds, so the slots go almost entirely to uncached renders. Before
-raising or lowering the cap, check the in-flight anonymous count at peak (for
-example, FPM status `active processes` against the logged-in share). If
-`pm.max_children` changes, keep this cap at about two-thirds of it.
+The PHP and `/where-to-play` locations use the same lanes. Existing edge blocks
+and crawler budgets are unchanged. `/wp-json/` keeps its own `wpjson` per-IP
+rate rather than counting against `anon_php` a second time.
+
+**Sizing.** Every anonymous request counts against the total and its own lane.
+Shared traffic stops at 24 of the 30, so at least 6 slots are always left for
+search, and the search lanes can go above 6 while the site is quiet. The lane
+caps add up to more than the total on purpose; the total is what protects the
+pool. With `pm.max_children = 40` it leaves 10 workers for logged-in editors,
+loopback REST/MCP calls and WP-Cron.
+
+The search caps come from five days of access logs (2026-12-21 to 12-28). With
+renders of about 1 second, a cap of 4 would have refused 0.2-1.1% of verified
+crawler requests on ordinary days; at 8 it is 0.04% or less. Before changing a
+cap, compare peak in-flight anonymous traffic with FPM `active processes`. If
+`pm.max_children` changes, keep the total at or below three-quarters of it.
+
+**Refreshing ranges.** From the repository root, run
+`python3 deploy/nginx/refresh-search-crawler-ranges.py`. It fetches the four
+operator feeds and regenerates the marked IPv4/IPv6 `geo` block in
+`conf.d/bot-blocking.conf` only after all four lists validate. Review the diff,
+run `nginx-query-cache-admission-smoke.php` (update its sample addresses if a
+feed removed them), and commit the result through the normal PR process. No
+runtime download or new nginx include is needed. Both the old and
+updated site configs use the `anon_php_conn` zone, so the two-step apply is safe.
 
 The per-IP rate allows a person to open a burst of 20 pages at once and then
 browse at 1 page a second, well past human pace. At 3 r/s, one crawler IP walking
@@ -200,8 +226,8 @@ rotates IPs.
 
 **Limits:**
 
-- `limit_conn` runs before the cache lookup, so while all 40 slots are busy, an
-  anonymous cache hit is also refused with `503`. `fastcgi_cache_use_stale`
+- `limit_conn` runs before the cache lookup, so when a lane is full, a cache
+  hit in that lane is also refused with `503`. `fastcgi_cache_use_stale`
   still serves stale pages when PHP errors or times out on an admitted request.
 - The logged-in exemption checks only the cookie name, like the existing
   `wpjson` exemption. A client that forges the cookie skips the limits and the

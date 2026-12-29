@@ -9,8 +9,7 @@
  *   cache-key expression, $page_cache_skip and the anonymous limit keys, so
  *   the assertions run against nginx's own map and regex evaluation.
  * - The production PHP location's limit directives are copied into a harness
- *   location to show an anonymous flood gets 429 + Retry-After while logged-in
- *   and loopback requests from the same moment still get 200.
+ *   location to exercise per-IP throttling and saturate each concurrency lane.
  *
  * Run: php deploy/tests/nginx-query-cache-admission-smoke.php
  * Skips (exit 0) when Docker is unavailable, unless NGINX_SMOKE_REQUIRED=1.
@@ -42,8 +41,8 @@ if ( 0 !== $docker_code ) {
 preg_match( '/^\s*fastcgi_cache_key\s+"([^"]+)";/m', $site, $key_match );
 $cache_key = $key_match[1] ?? '';
 preg_match( '/location ~ \\\\\.php\$ \{(.*?)\n    \}/s', $site, $php_loc );
-preg_match_all( '/^\s*((?:limit_req zone=anon_php|limit_conn anon_php_conn|add_header Retry-After)[^;]*;)/m', $php_loc[1] ?? '', $limit_lines );
-if ( '' === $cache_key || 3 !== count( $limit_lines[1] ) ) {
+preg_match_all( '/^\s*((?:limit_req zone=anon_php|limit_conn anon_php_(?:\w+_)?conn|add_header Retry-After)[^;]*;)/m', $php_loc[1] ?? '', $limit_lines );
+if ( '' === $cache_key || 6 !== count( $limit_lines[1] ) ) {
 	fwrite( STDERR, "FAIL: could not extract fastcgi_cache_key and anonymous limit directives from the PHP location\n" );
 	exit( 1 );
 }
@@ -60,6 +59,7 @@ file_put_contents( $tmp . '/snippets/extrachill-404-fixes.conf', "# host-only sn
 file_put_contents( $tmp . '/snippets/wp-coding-agents-deny-agent-md.conf', "location ~ ^/[^/]+\\.md\$ {\n    return 404;\n}\n" );
 file_put_contents( $tmp . '/snippets/fastcgi-php.conf', "fastcgi_split_path_info ^(.+?\\.php)(/.*)\$;\ntry_files \$fastcgi_script_name =404;\nfastcgi_index index.php;\n" );
 file_put_contents( $tmp . '/html/index.html', "ok\n" );
+file_put_contents( $tmp . '/html/slow.html', str_repeat( 'x', 65536 ) );
 file_put_contents(
 	$tmp . '/production.conf',
 	"events {}\nhttp {\n    include mime.types;\n    include conf.d/bot-blocking.conf;\n    include sites-enabled/extrachill;\n}\n"
@@ -72,6 +72,14 @@ events {}
 http {
     include conf.d/bot-blocking.conf;
     map \$limit_key \$anon_ip_key_set { default 1; "" 0; }
+    map \$arg_hold \$fixture {
+        default /index.html;
+        1 /slow.html;
+    }
+    map \$arg_hold \$fixture_rate {
+        default 0;
+        1 1024;
+    }
     server {
         listen 8080;
         set_real_ip_from 0.0.0.0/0;
@@ -81,12 +89,13 @@ http {
             add_header X-Cache-Key "{$cache_key}" always;
             add_header X-Skip \$page_cache_skip always;
             add_header X-Anon-Ip-Key \$anon_ip_key_set always;
-            add_header X-Anon-Class "[\$anon_php_class]" always;
+            add_header X-Anon-Class "[\$anon_php_lane]" always;
             try_files /index.html =404;
         }
         location /limited/ {
             {$limits}
-            try_files /index.html =404;
+            limit_rate \$fixture_rate;
+            try_files \$fixture =404;
         }
     }
 }
@@ -122,7 +131,7 @@ for ( $i = 0; $i < 50 && '200' !== trim( $dexec( 'curl -s -o /dev/null -w "%{htt
  * @return array{status:int,headers:array<string,string>}
  */
 $req = static function ( string $path, array $headers = array(), string $host = 'events.extrachill.com' ) use ( $dexec ): array {
-	$args = '-s -o /dev/null -D - -H ' . escapeshellarg( 'Host: ' . $host );
+	$args = '-s --max-time 5 -o /dev/null -D - -H ' . escapeshellarg( 'Host: ' . $host );
 	foreach ( $headers as $h ) {
 		$args .= ' -H ' . escapeshellarg( $h );
 	}
@@ -184,22 +193,125 @@ $checks = array(
 	'host public IP limit keys are empty' => '0' === ( $own_ip['x-anon-ip-key'] ?? '' ) && '[]' === ( $own_ip['x-anon-class'] ?? '' ),
 );
 
-// Anonymous flood from one IP: burst admits the first requests, then 429.
+$class = static fn( array $h, string $path = '/' ): string => $req( $path, $h )['headers']['x-anon-class'] ?? '';
+$google_referrer = 'Referer: https://www.google.com/search?q=extra+chill';
+$checks['published IPv4 and IPv6 crawler addresses qualify without a crawler UA'] = '[crawler]' === $class( array( 'X-Test-Client: 34.22.85.1' ) ) && '[crawler]' === $class( array( 'X-Test-Client: 2001:4860:4801:2::1' ) );
+$checks['bingbot and both OpenAI feeds qualify'] = '[crawler]' === $class( array( 'X-Test-Client: 13.66.139.1' ) ) && '[crawler]' === $class( array( 'X-Test-Client: 4.227.36.1' ) ) && '[crawler]' === $class( array( 'X-Test-Client: 4.151.71.177' ) );
+$checks['verified address takes precedence over referral'] = '[crawler]' === $class( array( 'X-Test-Client: 34.22.85.1', $google_referrer ) );
+$checks['search and ChatGPT referrers qualify'] = '[referral]' === $class( array( $ext, $google_referrer ) ) && '[referral]' === $class( array( $ext, 'Referer: https://duckduckgo.com/?q=extra' ) ) && '[referral]' === $class( array( $ext, 'Referer: https://chatgpt.com/c/example' ) );
+$checks['only the matching UTM source qualifies'] = '[referral]' === $class( array( $ext ), '/?utm_source=chatgpt.com' ) && '[anon]' === $class( array( $ext ), '/?utm_source=chatgpt.com.example.org' );
+$checks['internal and deceptive referrers stay shared'] = '[anon]' === $class( array( $ext, 'Referer: https://events.extrachill.com/' ) ) && '[anon]' === $class( array( $ext, 'Referer: https://www.google.com.example.org/' ) ) && '[anon]' === $class( array( $ext, 'Referer: https://example.org/?url=https://google.com' ) );
+
+// Flood the referral lane from one IP: a spoofable referral does not skip 429.
+
 $statuses = array();
 $retry    = '';
 for ( $i = 0; $i < 40; $i++ ) {
-	$r          = $req( '/limited/', array( 'X-Test-Client: 198.51.100.9' ) );
+	$r          = $req( '/limited/', array( 'X-Test-Client: 198.51.100.9', $google_referrer ) );
 	$statuses[] = $r['status'];
 	if ( 429 === $r['status'] ) {
 		$retry = $r['headers']['retry-after'] ?? '';
 	}
 }
 $counts = array_count_values( $statuses );
-$checks['anonymous flood past the per-IP budget gets 429']        = ( $counts[429] ?? 0 ) > 0 && ( $counts[200] ?? 0 ) >= 20;
+$checks['referral flood past the per-IP budget gets 429']        = ( $counts[429] ?? 0 ) > 0 && ( $counts[200] ?? 0 ) >= 20;
 $checks['429 carries Retry-After']                                = '' !== $retry;
 $checks['logged-in request from the flooding IP still gets 200'] = 200 === $req( '/limited/', array( 'X-Test-Client: 198.51.100.9', $cookie ) )['status'];
 $checks['loopback request during the flood still gets 200']      = 200 === $req( '/limited/' )['status'];
 $checks['successful responses carry no Retry-After']             = ! isset( $req( '/limited/', array( 'X-Test-Client: 192.0.2.44' ) )['headers']['retry-after'] );
+
+// Slow responses retain their slots. Wait for a body byte from each holder
+// before probing; each curl also has an upper bound if readiness fails.
+$saturation = $dexec( <<<'SH'
+set -eu
+work=$(mktemp -d)
+pids=''
+trap 'for pid in $pids; do kill "$pid" 2>/dev/null || :; wait "$pid" 2>/dev/null || :; done; rm -rf "$work"' EXIT
+url=http://127.0.0.1:8080/limited/
+ref='Referer: https://www.google.com/'
+
+hold() {
+    file="$work/$1"
+    shift
+    curl -fsSN --max-time 20 -o "$file" "$url?hold=1" "$@" &
+    pid=$!
+    pids="$pids $pid"
+    for i in $(seq 1 100); do
+        [ ! -s "$file" ] || return 0
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.02
+    done
+    echo "holder failed: $file" >&2
+    exit 1
+}
+
+probe() {
+    label=$1
+    query=$2
+    shift 2
+    status=$(curl -sS --max-time 3 -o /dev/null -D "$work/headers" -w '%{http_code}' "$url$query" "$@")
+    retry=$(awk 'tolower($1) == "retry-after:" { sub(/\r$/, "", $2); print $2 }' "$work/headers")
+    printf '%s %s %s\n' "$label" "$status" "$retry"
+}
+
+release() {
+    for pid in $pids; do
+        kill "$pid" 2>/dev/null || :
+        wait "$pid" 2>/dev/null || :
+    done
+    pids=''
+    # Let nginx notice the closed connections and free their slots.
+    sleep 1
+}
+
+# Ordinary traffic at its cap: search still has the rest of the total.
+for i in $(seq 1 24); do
+    hold "shared-$i" -H "X-Test-Client: 192.0.2.$i"
+done
+probe spoof '' -H 'X-Test-Client: 192.0.2.90' -A Googlebot
+probe crawler '' -H 'X-Test-Client: 34.22.85.1'
+probe referrer '' -H 'X-Test-Client: 192.0.2.91' -H "$ref"
+probe utm '?utm_source=chatgpt.com' -H 'X-Test-Client: 192.0.2.92'
+for i in $(seq 1 6); do
+    hold "reserved-$i" -H "X-Test-Client: 34.22.85.$i"
+done
+probe total_full '' -H 'X-Test-Client: 192.0.2.93' -H "$ref"
+probe logged_in '' -H 'X-Test-Client: 192.0.2.95' -H "$ref" -H 'Cookie: wordpress_logged_in_abc=fixture'
+probe loopback '' -H "$ref"
+release
+
+# Quiet site: each search lane stops at its own cap.
+for i in $(seq 1 10); do
+    hold "crawler-$i" -H "X-Test-Client: 34.22.85.$i"
+done
+probe crawler_full '' -H 'X-Test-Client: 34.22.85.11' -H "$ref"
+probe referral_still_open '' -H 'X-Test-Client: 192.0.2.93' -H "$ref"
+for i in $(seq 1 8); do
+    hold "referral-$i" -H "X-Test-Client: 192.0.2.10$i" -H "$ref"
+done
+probe referral_full '?utm_source=chatgpt.com' -H 'X-Test-Client: 192.0.2.94'
+probe shared_still_open '' -H 'X-Test-Client: 192.0.2.96'
+SH, $saturation_code );
+$checks['concurrency fixtures held all configured slots'] = 0 === $saturation_code;
+$probes = array_map( 'trim', explode( "\n", $saturation ) );
+foreach ( array(
+	'spoof 503 10' => 'spoofed Googlebot hits the full shared lane and gets Retry-After',
+	'crawler 200' => 'verified crawler passes the full shared lane',
+	'referrer 200' => 'search-referred visitor passes the full shared lane',
+	'utm 200' => 'ChatGPT-tagged visitor passes the full shared lane',
+	'crawler_full 503 10' => 'crawler lane has its own cap even with a referral',
+	'referral_still_open 200' => 'referral lane stays open when the crawler lane is full',
+	'total_full 503 10' => 'search traffic is refused once the anonymous total is reached',
+	'shared_still_open 200' => 'ordinary traffic passes when both search lanes are full',
+	'referral_full 503 10' => 'referrer and UTM share the referral cap',
+	'logged_in 200' => 'logged-in request passes the full anonymous total',
+	'loopback 200' => 'loopback request passes the full anonymous total',
+) as $expected => $label ) {
+	$checks[ $label ] = in_array( $expected, $probes, true );
+}
+if ( in_array( false, array_slice( $checks, -12 ), true ) ) {
+	echo $saturation . "\n";
+}
 
 foreach ( $checks as $label => $ok ) {
 	echo ( $ok ? 'PASS' : 'FAIL' ) . ": {$label}\n";
