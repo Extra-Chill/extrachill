@@ -69,82 +69,98 @@
     {
       "id": "extrachill",
       "remote_path": "wp-content/themes/extrachill",
-      "local_path": "themes/extrachill"
+      "local_path": "themes/extrachill",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-ai-adventure",
       "remote_path": "wp-content/plugins/extrachill-ai-adventure",
-      "local_path": "plugins/extrachill-ai-adventure"
+      "local_path": "plugins/extrachill-ai-adventure",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-analytics",
       "remote_path": "wp-content/plugins/extrachill-analytics",
-      "local_path": "plugins/extrachill-analytics"
+      "local_path": "plugins/extrachill-analytics",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-api",
       "remote_path": "wp-content/plugins/extrachill-api",
-      "local_path": "plugins/extrachill-api"
+      "local_path": "plugins/extrachill-api",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-artist-platform",
       "remote_path": "wp-content/plugins/extrachill-artist-platform",
-      "local_path": "plugins/extrachill-artist-platform"
+      "local_path": "plugins/extrachill-artist-platform",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-blog",
       "remote_path": "wp-content/plugins/extrachill-blog",
-      "local_path": "plugins/extrachill-blog"
+      "local_path": "plugins/extrachill-blog",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-booking",
       "remote_path": "wp-content/plugins/extrachill-booking",
-      "local_path": "plugins/extrachill-booking"
+      "local_path": "plugins/extrachill-booking",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-cache",
       "remote_path": "wp-content/plugins/extrachill-cache",
-      "local_path": "plugins/extrachill-cache"
+      "local_path": "plugins/extrachill-cache",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-cli",
       "remote_path": "wp-content/plugins/extrachill-cli",
-      "local_path": "plugins/extrachill-cli"
+      "local_path": "plugins/extrachill-cli",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-community",
       "remote_path": "wp-content/plugins/extrachill-community",
-      "local_path": "plugins/extrachill-community"
+      "local_path": "plugins/extrachill-community",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-contact",
       "remote_path": "wp-content/plugins/extrachill-contact",
-      "local_path": "plugins/extrachill-contact"
+      "local_path": "plugins/extrachill-contact",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-content-blocks",
       "remote_path": "wp-content/plugins/extrachill-content-blocks",
-      "local_path": "plugins/extrachill-content-blocks"
+      "local_path": "plugins/extrachill-content-blocks",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-docs",
       "remote_path": "wp-content/plugins/extrachill-docs",
-      "local_path": "plugins/extrachill-docs"
+      "local_path": "plugins/extrachill-docs",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-events",
       "remote_path": "wp-content/plugins/extrachill-events",
-      "local_path": "plugins/extrachill-events"
+      "local_path": "plugins/extrachill-events",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-link-pages",
       "remote_path": "wp-content/plugins/extrachill-link-pages",
-      "local_path": "plugins/extrachill-link-pages"
+      "local_path": "plugins/extrachill-link-pages",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-mcp",
       "remote_path": "wp-content/plugins/extrachill-mcp",
-      "local_path": "plugins/extrachill-mcp"
+      "local_path": "plugins/extrachill-mcp",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-network",
@@ -154,37 +170,44 @@
     {
       "id": "extrachill-news-wire",
       "remote_path": "wp-content/plugins/extrachill-news-wire",
-      "local_path": "plugins/extrachill-news-wire"
+      "local_path": "plugins/extrachill-news-wire",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-newsletter",
       "remote_path": "wp-content/plugins/extrachill-newsletter",
-      "local_path": "plugins/extrachill-newsletter"
+      "local_path": "plugins/extrachill-newsletter",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-search",
       "remote_path": "wp-content/plugins/extrachill-search",
-      "local_path": "plugins/extrachill-search"
+      "local_path": "plugins/extrachill-search",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-seo",
       "remote_path": "wp-content/plugins/extrachill-seo",
-      "local_path": "plugins/extrachill-seo"
+      "local_path": "plugins/extrachill-seo",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-shop",
       "remote_path": "wp-content/plugins/extrachill-shop",
-      "local_path": "plugins/extrachill-shop"
+      "local_path": "plugins/extrachill-shop",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-studio",
       "remote_path": "wp-content/plugins/extrachill-studio",
-      "local_path": "plugins/extrachill-studio"
+      "local_path": "plugins/extrachill-studio",
+      "depends_on": ["extrachill-network"]
     },
     {
       "id": "extrachill-users",
       "remote_path": "wp-content/plugins/extrachill-users",
-      "local_path": "plugins/extrachill-users"
+      "local_path": "plugins/extrachill-users",
+      "depends_on": ["extrachill-network"]
     }
   ],
   "hooks": {
