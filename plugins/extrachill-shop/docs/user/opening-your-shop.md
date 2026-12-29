@@ -14,7 +14,7 @@ If you manage more than one artist, venue, or promoter, each one gets its own sh
 
 ## Set Up in Four Steps
 
-1. **Open the shop manager.** Log in, open your account menu, and select **Create Shop** or **Manage Shop**. You can also go straight to the [shop manager](https://shop.extrachill.com/manage/).
+1. **Open the shop manager.** Log in, select the site title at the top of any site to open the menu, then select **Create Shop** or **Manage Shop**. You can also open your account menu and select **Create Shop** or **Manage Shop**, or go straight to the [shop manager](https://shop.extrachill.com/manage/).
 2. **Get ready to be paid.** On the **Payments** tab, agree to the Seller Agreement and connect your payout account. Nothing goes on sale until this is done. See [Connecting Your Payout Account](connecting-your-payout-account.md).
 3. **Fill in the Shipping tab.** Add the address you ship from, then write your **Shipping times and returns** policy. See [Shipping Your Orders](shipping-your-orders.md).
 4. **Add your first product** on the **Products** tab. Our team reviews it, and we email you when it's live. See [Adding Products](adding-products.md).
