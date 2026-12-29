@@ -299,6 +299,25 @@ check( 'fallback does not expose hidden candidates', hiddenFallbackHarness.event
 hiddenFallbackHarness.click( hiddenFallbackLink );
 check( 'delegated clicks ignore unavailable candidates', hiddenFallbackHarness.events.length === 0 );
 
+const headline = makeLink( 'wire', 'A long headline', visibleRect );
+headline.getAttribute = ( name ) =>
+	name === 'href'
+		? 'https://wire.extrachill.com/news/story?utm_campaign=wire&utm_medium=event_lineup'
+		: 'The Band';
+const headlineHarness = createHarness( [ headline ], true );
+headlineHarness.click( headline );
+check(
+	'headline click and impression carry placement, destination, and entity label',
+	headlineHarness.events.length === 2 &&
+		headlineHarness.events.every(
+			( { payload } ) =>
+				payload.placement === 'event_lineup' &&
+				payload.dest_site === 'wire' &&
+				payload.term === 'The Band'
+		)
+);
+check( 'links without a placement omit it', ! ( 'placement' in observerHarness.events[ 0 ].payload ) );
+
 const clickFirstLink = makeLink( 'events', 'Click First', visibleRect );
 const clickFirstHarness = createHarness( [ clickFirstLink ], true );
 const clickFirstObserver = clickFirstHarness.observers[ 0 ];

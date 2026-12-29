@@ -15,6 +15,19 @@ if ( ! function_exists( 'extrachill_api_check_public_write_rate_limit' ) ) {
 }
 
 /**
+ * Forward the optional placement without changing legacy bridge payloads.
+ *
+ * @param WP_REST_Request $request REST request.
+ * @return array<string,string>
+ */
+function extrachill_api_bridge_placement( WP_REST_Request $request ): array {
+	$placement = $request->get_param( 'placement' );
+	return is_string( $placement ) && preg_match( '/^[a-z0-9_-]{1,40}$/D', $placement )
+		? array( 'placement' => $placement )
+		: array();
+}
+
+/**
  * Validate and normalize common public telemetry input.
  *
  * @param WP_REST_Request $request REST request.

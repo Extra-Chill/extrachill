@@ -527,9 +527,10 @@ function extrachill_network_bridge_get_community_composer_contract( $community_b
  * @param string $url        Destination URL.
  * @param string $site_key   Destination site key (the utm_campaign value).
  * @param string $utm_source utm_source literal.
+ * @param string $placement  UTM medium for this placement.
  * @return string UTM-tagged URL.
  */
-function extrachill_network_bridge_tag_url( $url, $site_key, $utm_source ) {
+function extrachill_network_bridge_tag_url( $url, $site_key, $utm_source, $placement = 'network_bridge' ) {
 	if ( empty( $url ) ) {
 		return $url;
 	}
@@ -537,7 +538,7 @@ function extrachill_network_bridge_tag_url( $url, $site_key, $utm_source ) {
 	return add_query_arg(
 		array(
 			'utm_source'   => $utm_source,
-			'utm_medium'   => 'network_bridge',
+			'utm_medium'   => $placement,
 			'utm_campaign' => $site_key,
 		),
 		$url

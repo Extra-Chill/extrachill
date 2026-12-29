@@ -250,7 +250,7 @@ Cohorts use `user_registered` where available and fall back to the registration 
 
 - **Purpose:** Returns independently stored, bot-filtered bridge click and impression event counts and their potentially unbounded ratio.
 - **Input:** `days` (integer, optional): Number of days to look back. 0 for all retained history (impressions are deleted after 90 days) within max_events. [default 28]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0]; `max_events` (integer, optional): Maximum stored bridge rows to inspect. [default 50000].
-- **Output:** `object`: Stored bridge click and impression counts, their ratio, destination aggregates, and coverage diagnostics.
+- **Output:** `object`: Stored bridge click and impression counts, their ratio, destination aggregates, and coverage diagnostics. `by_placement_and_dest_site` breaks out tagged rows by placement and destination; untagged historical rows still contribute to the overall and per-destination totals.
 - **Permission:** `manage_options` capability or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. API: none found. CLI: none found.
 

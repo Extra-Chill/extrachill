@@ -20,10 +20,37 @@ final class CrossSiteLinksInvalidationTest extends WP_UnitTestCase {
 
 	public function set_up() {
 		$this->set_up_network_sites();
+		$this->ensure_main_site_row();
 		foreach ( array( 'data_machine_events', 'news_wire', 'topic', 'product' ) as $post_type ) {
 			$this->register_owner_post_type( $post_type );
 		}
 		$this->artist_term = $this->create_artist_term( 'the-band', 'The Band' );
+	}
+
+	/** The managed runtime can have main's content tables without its site row. */
+	private function ensure_main_site_row(): void {
+		global $wpdb;
+
+		$blog_id = (int) ec_get_blog_id( 'main' );
+		if ( get_site( $blog_id ) ) {
+			return;
+		}
+
+		$this->assertSame(
+			1,
+			$wpdb->insert(
+				$wpdb->blogs,
+				array(
+					'blog_id'      => $blog_id,
+					'site_id'      => get_current_network_id(),
+					'domain'       => (string) wp_parse_url( (string) ec_get_site_url( 'main' ), PHP_URL_HOST ),
+					'path'         => '/',
+					'registered'   => current_time( 'mysql', true ),
+					'last_updated' => current_time( 'mysql', true ),
+				)
+			)
+		);
+		clean_blog_cache( $blog_id );
 	}
 
 	private function generation(): int {
@@ -55,6 +82,176 @@ final class CrossSiteLinksInvalidationTest extends WP_UnitTestCase {
 				)
 			)
 		);
+	}
+
+	public function test_article_lookup_refreshes_a_cached_miss_without_resaving_source(): void {
+		$terms   = array(
+			'festival' => array(),
+			'artist'   => array( get_term( $this->artist_term ) ),
+		);
+		$sources = array( 'main' => array( 'post' => null ) );
+		$lookup  = fn () => $this->on_site( 'events', static fn () => extrachill_network_related_articles( $terms, $sources ) );
+		$queries = 0;
+		$counter = static function ( WP_Query $query ) use ( &$queries ) {
+			if ( 25 === $query->get( 'posts_per_page' ) && $query->get( 'tax_query' ) ) {
+				++$queries;
+			}
+		};
+		add_action( 'pre_get_posts', $counter );
+		try {
+			$this->assertSame( array(), $lookup() );
+			$this->assertSame( 0, $queries );
+			$post_id = $this->create_draft();
+			$this->assertNotWPError( wp_set_object_terms( $post_id, array( $this->artist_term ), 'artist' ) );
+			$this->set_status( $post_id, 'publish' );
+			$this->assertSame( array( 'The Band' ), array_column( $lookup(), 'label' ) );
+			$this->on_site( 'events', fn () => $this->set_status( $this->create_draft( 'data_machine_events' ), 'publish' ) );
+			$this->assertCount( 1, $lookup() );
+			$this->assertSame( 1, $queries, 'Event imports do not invalidate article caches.' );
+			$this->set_status( $post_id, 'draft' );
+			$this->assertSame( array(), $lookup() );
+		} finally {
+			remove_action( 'pre_get_posts', $counter );
+		}
+	}
+
+	public function test_headline_names_focus_artist_labels_even_on_broad_stories(): void {
+		$artists = array();
+		foreach ( array( 'War', 'Midnight', 'GWAR', 'Beartooth', 'Reel Big Fish', 'Crowbar', 'Fear Factory', 'Shadows Fall' ) as $name ) {
+			$artists[ $name ] = $this->create_artist_term( sanitize_title( $name ), $name );
+		}
+		$openers = array();
+		for ( $i = 1; $i <= 13; ++$i ) {
+			$openers[] = $this->create_artist_term( 'opener-' . $i, 'Opener ' . $i );
+		}
+		$headlines = array(
+			'Beartooth Dominates Music Farm (Photos + Recap)',
+			"Ringing Ears, Bloody Clothes, and GWAR's Theatrical Takeover",
+			'Reel Big Fish&rsquo;s Night at the Music Farm',
+			'Milwaukee Metal Fest 2027 Unveils Meshuggah, Dying Fetus and Dethklok Headliners',
+			'A Wardrobe Full of Stage Costumes',
+			'Photos: gwar at the Music Farm',
+		);
+		$tags = array(
+			array_merge( array( $artists['Beartooth'] ), array_slice( $openers, 0, 3 ) ),
+			array_merge( array( $artists['War'], $artists['Midnight'], $artists['GWAR'] ), array_slice( $openers, 0, 1 ) ),
+			array_merge( array( $artists['Reel Big Fish'] ), array_slice( $openers, 0, 3 ) ),
+			array_merge( array( $artists['Crowbar'], $artists['Fear Factory'], $artists['Shadows Fall'] ), $openers ),
+			array_merge( array( $artists['War'] ), array_slice( $openers, 0, 3 ) ),
+			array( $artists['Midnight'], $artists['GWAR'], $openers[0] ),
+		);
+		foreach ( $headlines as $index => $headline ) {
+			$post_id = self::factory()->post->create(
+				array(
+					'post_title' => $headline,
+					'post_date'  => '2025-02-0' . ( $index + 1 ) . ' 12:00:00',
+				)
+			);
+			$this->assertNotWPError( wp_set_object_terms( $post_id, $tags[ $index ], 'artist' ) );
+		}
+		$terms    = array(
+			'festival' => array(),
+			'artist'   => array_map( 'get_term', $artists ),
+		);
+		$articles = $this->on_site( 'events', static fn () => extrachill_network_related_articles( $terms, array( 'main' => array( 'post' => null ) ) ) );
+		$this->assertSame( array( $headlines[5], $headlines[2], $headlines[1], $headlines[0] ), array_column( $articles, 'title' ) );
+		$this->assertSame( array( 'GWAR', 'Reel Big Fish', 'GWAR', 'Beartooth' ), array_column( $articles, 'label' ) );
+	}
+
+	public function test_registry_drives_bounded_headline_lookup_and_labels(): void {
+		$this->register_owner_post_type( 'wire_feature', array( 'artist', 'festival' ) );
+		$second   = $this->create_artist_term( 'second-band', 'Second Band' );
+		$third    = $this->create_artist_term( 'blog-band', 'Blog Band' );
+		$festival = self::factory()->term->create(
+			array(
+				'taxonomy' => 'festival',
+				'name'     => 'Bridge Fest',
+			)
+		);
+		$artists  = array( $this->artist_term, $second, $third );
+		for ( $i = 0; $i < 176; ++$i ) {
+			$artists[] = $this->create_artist_term( 'lineup-' . $i, 'Lineup ' . $i );
+		}
+		$terms = array(
+			'festival' => array( get_term( $festival ) ),
+			'artist'   => array_map( 'get_term', $artists ),
+		);
+		$this->on_site(
+			'wire',
+			function () {
+				update_option(
+					'extrachill_news_wire_article_contract',
+					array(
+						'version'    => 1,
+						'post_types' => array( 'wire_feature' => 'features' ),
+					)
+				);
+				update_option( 'permalink_structure', '/%postname%/' );
+				$first    = $this->create_artist_term( 'the-band', 'The Wire Band' );
+				$second   = $this->create_artist_term( 'second-band', 'Second on Wire' );
+				$festival = self::factory()->term->create(
+					array(
+						'taxonomy' => 'festival',
+						'name'     => 'Bridge Fest',
+					)
+				);
+				foreach ( array( 'Second', 'Older first', 'Newest first', 'Festival announcement' ) as $index => $headline ) {
+					$post_id = self::factory()->post->create(
+						array(
+							'post_type'  => 'wire_feature',
+							'post_title' => $headline,
+							'post_date'  => '2025-01-0' . ( $index + 1 ) . ' 12:00:00',
+						)
+					);
+					wp_set_object_terms( $post_id, 3 === $index ? array( $first, $second ) : array( 0 === $index ? $second : $first ), 'artist' );
+					if ( 3 === $index ) {
+						wp_set_object_terms( $post_id, array( $festival ), 'festival' );
+					}
+				}
+			}
+		);
+		foreach ( range( 1, 3 ) as $i ) {
+			$post_id = self::factory()->post->create(
+				array(
+					'post_title' => 'Blog ' . $i,
+					'post_date'  => '2025-01-0' . $i . ' 12:00:00',
+				)
+			);
+			$this->assertNotWPError( wp_set_object_terms( $post_id, array( 1 === $i ? $third : $this->artist_term ), 'artist' ) );
+		}
+		$queries = 0;
+		$counter = static function ( WP_Query $query ) use ( &$queries ) {
+			if ( 25 === $query->get( 'posts_per_page' ) && $query->get( 'tax_query' ) ) {
+				++$queries;
+			}
+		};
+		add_action( 'pre_get_posts', $counter );
+		try {
+			$lookup = fn ( int $limit ) => $this->on_site(
+				'events',
+				static fn () => extrachill_network_related_articles(
+					$terms,
+					array(
+						'wire' => extrachill_network_wire_article_types(),
+						'main' => array( 'post' => null ),
+					),
+					$limit
+				)
+			);
+			$this->assertSame( array( 'Festival announcement', 'Newest first', 'Second', 'Blog 1' ), array_column( $lookup( 4 ), 'title' ), 'A new blog label beats a repeat even when Wire can fill the list.' );
+			$this->assertSame( 2, $queries );
+			$articles = $lookup( 5 );
+			$this->assertSame( array( 'wire', 'wire', 'wire', 'wire', 'main' ), array_column( $articles, 'site_key' ) );
+			$this->assertSame( array( 'Festival announcement', 'Newest first', 'Older first', 'Second', 'Blog 1' ), array_column( $articles, 'title' ) );
+			$this->assertSame( array( 'Bridge Fest', 'The Band', 'The Band', 'Second Band', 'Blog Band' ), array_column( $articles, 'label' ) );
+			$this->assertStringEndsWith( '/features/festival-announcement/', $articles[0]['url'] );
+			$this->assertCount( 5, array_unique( array_column( $articles, 'url' ) ) );
+			$spread = $this->on_site( 'events', static fn () => extrachill_network_related_articles( $terms, array( 'wire' => extrachill_network_wire_article_types() ), 3 ) );
+			$this->assertSame( array( 'Bridge Fest', 'The Band', 'Second Band' ), array_column( $spread, 'label' ) );
+			$this->assertSame( 2, $queries, 'Warm lookup avoids article queries.' );
+		} finally {
+			remove_action( 'pre_get_posts', $counter );
+		}
 	}
 
 	public function test_group_is_shared_by_every_site(): void {

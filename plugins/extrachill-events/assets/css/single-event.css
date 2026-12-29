@@ -155,6 +155,21 @@
     margin: 0 0 var(--spacing-sm, 0.5rem);
 }
 
+.event-lineup-articles {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.event-lineup-articles ul {
+    margin: 0;
+    padding-inline-start: 1.25em;
+}
+
+.event-lineup-articles li + li {
+    margin-top: var(--spacing-xs, 0.25rem);
+}
+
 .data-machine-event-details .event-action-buttons > .network-bridge-section .network-bridge-links {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

@@ -32,43 +32,55 @@ final class SingleEventNetworkBridgeTest extends WP_UnitTestCase {
 	}
 
 	/** Publish coverage of the event's artist on the main site. */
-	private function publish_coverage(): string {
+	private function publish_coverage(): void {
 		$artist_id = $this->create_term( 'artist', 'Bridge Band' );
 		wp_set_object_terms( $this->event_id, array( $artist_id ), 'artist' );
 
-		switch_to_blog( (int) ec_get_blog_id( 'main' ) );
-		$main_term = $this->create_term( 'artist', 'Bridge Band' );
-		$post_id   = self::factory()->post->create();
-		wp_set_object_terms( $post_id, array( $main_term ), 'artist' );
-		restore_current_blog();
-		extrachill_cross_site_links_flush_cache_group();
-
-		return get_term( $artist_id, 'artist' )->slug;
+		ec_with_blog(
+			(int) ec_get_blog_id( 'main' ),
+			function () {
+				$main_term = $this->create_term( 'artist', 'Bridge Band' );
+				$post_id   = self::factory()->post->create( array( 'post_title' => 'Bridge Band & friends' ) );
+				wp_set_object_terms( $post_id, array( $main_term ), 'artist' );
+			}
+		);
 	}
 
 	private function network_cards(): array {
 		return array(
-			array( 'site_key' => 'main', 'label' => 'Blog Posts', 'url' => 'https://example.com/coverage' ),
-			array( 'site_key' => 'artist', 'label' => 'Artist Platform', 'url' => 'https://artist.example/band' ),
-			array( 'site_key' => 'community', 'label' => 'Forum Discussions', 'url' => 'https://community.example/band' ),
+			array(
+				'site_key' => 'main',
+				'label'    => 'Blog Posts',
+				'url'      => 'https://example.com/coverage',
+			),
+			array(
+				'site_key' => 'artist',
+				'label'    => 'Artist Platform',
+				'url'      => 'https://artist.example/band',
+			),
+			array(
+				'site_key' => 'community',
+				'label'    => 'Forum Discussions',
+				'url'      => 'https://community.example/band',
+			),
 		);
 	}
 
-	public function test_upcoming_events_prioritize_profile_then_discussion_then_coverage(): void {
+	public function test_upcoming_events_prioritize_profile_then_shows_and_discussion(): void {
 		$args = ec_events_network_bridge_args( $this->event_id, 'upcoming' );
 
 		$this->assertSame( $this->event_id, $args['post_id'] );
-		$this->assertSame( array( 'artist', 'main', 'community' ), $args['allowed_site_keys'] );
-		$this->assertSame( array( 'artist', 'events', 'community', 'main' ), $args['slot_order'] );
+		$this->assertSame( array( 'artist', 'community' ), $args['allowed_site_keys'] );
+		$this->assertSame( array( 'artist', 'events', 'community' ), $args['slot_order'] );
 		$this->assertSame( 'Keep Exploring', $args['heading_text'] );
-		$this->assertSame( 'ec_events_network_bridge_v2_current_', $args['cache_prefix'] );
+		$this->assertSame( 'ec_events_network_bridge_v3_current_', $args['cache_prefix'] );
 	}
 
-	public function test_past_events_prioritize_discovery_then_coverage_profile_and_discussion(): void {
+	public function test_past_events_prioritize_discovery_then_profile_and_discussion(): void {
 		$args = ec_events_network_bridge_args( $this->event_id, 'past' );
 
-		$this->assertSame( array( 'venue', 'events', 'main', 'artist', 'community' ), $args['slot_order'] );
-		$this->assertSame( 'ec_events_network_bridge_v2_past_', $args['cache_prefix'] );
+		$this->assertSame( array( 'venue', 'events', 'artist', 'community' ), $args['slot_order'] );
+		$this->assertSame( 'ec_events_network_bridge_v3_past_', $args['cache_prefix'] );
 	}
 
 	public function test_upcoming_and_ongoing_cards_include_nearby_shows_and_are_bounded_to_three(): void {
@@ -87,12 +99,11 @@ final class SingleEventNetworkBridgeTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_past_cards_without_local_terms_prioritize_coverage(): void {
+	public function test_past_cards_without_local_terms_omit_coverage(): void {
 		$cards = ec_events_network_bridge_order_cards( ec_events_network_bridge_args( $this->event_id, 'past' ), $this->network_cards() );
 
-		$this->assertCount( 3, $cards );
-		$this->assertSame( array( 'main', 'artist', 'community' ), array_column( $cards, 'site_key' ) );
-		$this->assertSame( array( 'Coverage', 'Profile', 'Discussions' ), array_column( $cards, 'label' ) );
+		$this->assertSame( array( 'artist', 'community' ), array_column( $cards, 'site_key' ) );
+		$this->assertSame( array( 'Profile', 'Discussions' ), array_column( $cards, 'label' ) );
 	}
 
 	public function test_past_without_network_cards_offers_venue_and_location(): void {
@@ -107,23 +118,20 @@ final class SingleEventNetworkBridgeTest extends WP_UnitTestCase {
 		$this->assertSame( array( true, true ), array_column( $cards, 'is_same_site' ) );
 	}
 
-	public function test_past_discovery_precedes_coverage_and_is_capped_at_three(): void {
-		$this->add_term( 'venue' );
-		$this->add_term( 'location' );
-		$slug = $this->publish_coverage();
+	public function test_lineup_renders_escaped_article_links_only_when_there_are_matches(): void {
+		ob_start();
+		ec_events_render_lineup_articles( $this->event_id );
+		$this->assertSame( '', ob_get_clean() );
 
-		$cards = ec_events_network_bridge_cards( ec_events_network_bridge_args( $this->event_id, 'past' ) );
-
-		$this->assertCount( 3, $cards );
-		$this->assertSame( array( 'venue', 'events', 'main' ), array_column( $cards, 'site_key' ) );
-		$this->assertSame( 'Coverage', $cards[2]['label'] );
-		$this->assertSame( 'Bridge Band', $cards[2]['term_name'] );
-		$this->assertStringContainsString( $slug, $cards[2]['url'] );
-
-		// Relabeling is local to the event: the shared network card keeps its label.
-		$args   = ec_events_network_bridge_args( $this->event_id, 'past' );
-		$shared = extrachill_network_bridge_get_cards( $args['post_id'], $args['taxonomies'], $args['allowed_site_keys'], $args['allowed_site_keys'], $args['utm_source'], $args['cache_prefix'] );
-		$this->assertSame( array( 'Blog Posts' ), array_column( $shared, 'label' ) );
+		$this->publish_coverage();
+		ob_start();
+		ec_events_render_lineup_articles( $this->event_id );
+		$markup = ob_get_clean();
+		$this->assertStringContainsString( 'Read up on the lineup', $markup );
+		$this->assertStringContainsString( 'Bridge Band &amp; friends', $markup );
+		$this->assertStringContainsString( 'data-bridge-term="Bridge Band"', $markup );
+		$this->assertStringContainsString( 'utm_medium=event_lineup', $markup );
+		$this->assertStringContainsString( 'utm_campaign=main', $markup );
 	}
 
 	public function test_past_cards_are_capped_when_every_slot_is_filled(): void {
@@ -131,7 +139,7 @@ final class SingleEventNetworkBridgeTest extends WP_UnitTestCase {
 		$this->add_term( 'location' );
 		$cards = ec_events_network_bridge_order_cards( ec_events_network_bridge_args( $this->event_id, 'past' ), $this->network_cards() );
 
-		$this->assertSame( array( 'venue', 'events', 'main' ), array_column( $cards, 'site_key' ) );
+		$this->assertSame( array( 'venue', 'events', 'artist' ), array_column( $cards, 'site_key' ) );
 	}
 
 	public function test_past_without_any_destinations_is_empty(): void {

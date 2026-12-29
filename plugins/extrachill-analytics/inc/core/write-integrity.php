@@ -386,6 +386,7 @@ function extrachill_analytics_validate_public_event_data( $event_type, $event_da
 				'dest_site'   => array( 'string', 64 ),
 				'source_post' => array( 'integer', 0 ),
 				'source_site' => array( 'string', 64 ),
+				'placement'   => array( 'string', 40 ),
 				'term'        => array( 'string', 200 ),
 			);
 			break;

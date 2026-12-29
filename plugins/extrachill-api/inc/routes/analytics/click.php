@@ -112,6 +112,11 @@ function extrachill_api_register_click_route() {
 					'default'           => '',
 					'sanitize_callback' => 'sanitize_key',
 				),
+				'placement'         => array(
+					'type'              => 'string',
+					'maxLength'         => 40,
+					'sanitize_callback' => 'sanitize_key',
+				),
 				'term'              => array(
 					'required'          => false,
 					'type'              => 'string',
@@ -290,7 +295,7 @@ function extrachill_api_click_handler( WP_REST_Request $request ) {
 						'source_post' => $source_post,
 						'source_site' => $source_site,
 						'term'        => $term,
-					),
+					) + extrachill_api_bridge_placement( $request ),
 					'source_url' => $source_url,
 				)
 			);
