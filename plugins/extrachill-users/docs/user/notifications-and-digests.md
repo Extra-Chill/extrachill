@@ -28,11 +28,11 @@ The Extra Chill newsletter is separate and has no switch in **Settings**. See [U
 
 ## Weekly Local Scene digest
 
-Get one email a week with the next seven days of shows in your [Local Scene](https://docs.extrachill.com/accounts/local-scene). Shows you marked as going come first, under **You're Going**, then **More This Week**. You also get a notice on the site that says **Your Local Scene weekly picks are ready**. If your city has no upcoming shows that week, nothing is sent.
+Get weekly show picks for the next seven days in your [Local Scene](https://docs.extrachill.com/accounts/local-scene), with up to eight shows. Shows you marked as going come first, under **You're Going**, then **More This Week**. You also get an update on the site that says **Your Local Scene weekly picks are ready**. The email is sent only when **Email notifications** is on. If no shows are available that week, you get no weekly picks.
 
 1. In **Settings**, open **Account Details** and pick your city as your Local Scene.
 2. Open the **Notifications** tab.
-3. Check the weekly digest for your city, and make sure **Email notifications** is on too.
+3. Check the weekly digest for your city. To get the email too, make sure **Email notifications** is on.
 4. Choose **Save Preferences**.
 
 You can also sign up from an event page that offers **Get this week's shows** in that city **by email**. If you have no Local Scene yet, that city becomes yours.

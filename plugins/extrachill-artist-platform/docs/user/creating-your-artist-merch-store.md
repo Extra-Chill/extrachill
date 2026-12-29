@@ -14,6 +14,8 @@ Sell shirts, stickers, and more from your own shop page. Opening a shop is free.
 
 ## Ship an order
 
+Ship each order within the timeframe you state. If you don't state one, ship within 7 days. Include tracking when it's available.
+
 1. Open **Orders** and select the order.
 2. Check the package weight and size, choose **Check Label Price**, then **Buy Label**. The order is marked shipped for you.
 3. Print the label and mail the package.

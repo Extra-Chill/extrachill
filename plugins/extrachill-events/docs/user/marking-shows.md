@@ -10,7 +10,7 @@ Mark a show to save it in [My Shows](https://events.extrachill.com/my-shows/) an
    - **Check In** if it's happening now.
    - **I Was There** if it's over.
 
-The show is saved in My Shows. You don't need to update it after the show ends.
+The show is saved in My Shows. You don't need to update it after the show ends. Buying tickets doesn't mark a show for you.
 
 ### Not Signed In?
 

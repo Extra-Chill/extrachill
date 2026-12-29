@@ -8,7 +8,7 @@ Sign in first. You need to be signed in to post or reply. If you are signed in b
 
 ## My sign-in option did not find my account. What should I do?
 
-Use a sign-in option shown on the page. If its verified main email matches an existing Extra Chill account, it connects to that account automatically so you can use your account across Extra Chill sites. If sign-in does not work, try the email or username and password for your existing account. Never create a duplicate account to fix a sign-in problem.
+Google sign-in is always available. Use it or another sign-in option shown on the page. If the verified main email for the option you choose matches an existing Extra Chill account, it connects to that account automatically so you can use your account across Extra Chill sites. If sign-in does not work, try the email or username and password for your existing account. Never create a duplicate account to fix a sign-in problem.
 
 ## I cannot find my profile changes
 

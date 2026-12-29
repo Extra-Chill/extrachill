@@ -25,8 +25,8 @@ Our team reviews each request and emails you when it's approved. Then you can [c
 
 ## Claim an artist from an event page
 
-1. Sign in and open the artist's Events page.
-2. Choose **Claim this artist**.
+1. Sign in and open the artist's Events page, or open an event page that lists the artist.
+2. Choose **Claim this artist**. On an event page, the button includes the artist's name.
 3. Add a full link to the artist's official website or social profile if you have one. It helps us confirm the claim.
 4. Send your claim.
 
