@@ -139,6 +139,19 @@ class MonorepoDeployTest(unittest.TestCase):
                                         cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, f"{notes} is not ignored {result.stderr}")
 
+    def test_network_is_a_dependency_of_every_other_attachment(self):
+        # Switch Network first so consumers don't call APIs the old version lacks.
+        network = "extrachill-network"
+        for attachment in components("deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json"):
+            component = attachment["id"]
+            with self.subTest(component=component):
+                if component == network:
+                    self.assertNotIn("depends_on", attachment, f"{component} must not declare depends_on")
+                else:
+                    dependencies = attachment.get("depends_on")
+                    self.assertIsInstance(dependencies, list, f"{component} must declare a depends_on array")
+                    self.assertIn(network, dependencies, f"{component} must depend on {network}")
+
     def test_booking_deploys_before_events(self):
         # Homeboy deploys project attachments one at a time, in order. Booking
         # must arrive before Events relinquishes the code it took over.
