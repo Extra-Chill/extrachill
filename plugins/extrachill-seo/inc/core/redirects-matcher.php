@@ -76,6 +76,7 @@ add_action(
 			? (int) $rule->status_code
 			: 301;
 
+		ec_send_404_redirect_cache_headers( $status_code );
 		wp_safe_redirect( $to_url, $status_code );
 		exit;
 	},
