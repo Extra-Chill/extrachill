@@ -3,8 +3,7 @@
  * Blog Breadcrumb Integration
  *
  * Names the blog in breadcrumbs on extrachill.com: the /blog archive itself,
- * and the articles and archives inside it. Enables the network dropdown for
- * cross-site navigation consistency.
+ * and the articles and archives inside it.
  *
  * @package ExtraChillBlog
  * @since 0.2.2
@@ -45,7 +44,7 @@ add_filter( 'extrachill_breadcrumbs_root', 'extrachill_blog_breadcrumb_root' );
 /**
  * Override breadcrumb trail for blog archive
  *
- * Displays "Blog" on the blog archive page to enable network dropdown.
+ * Displays "Blog" on the blog archive page.
  * Only applies on Blog ID 1 (extrachill.com) blog archive.
  *
  * @param string $custom_trail Existing custom trail from other plugins.
@@ -59,7 +58,7 @@ function extrachill_blog_breadcrumb_trail( $custom_trail ) {
 	}
 
 	if ( get_query_var( 'extrachill_blog_archive' ) ) {
-		return '<span class="network-dropdown-target">Blog</span>';
+		return '<span>Blog</span>';
 	}
 
 	return $custom_trail;

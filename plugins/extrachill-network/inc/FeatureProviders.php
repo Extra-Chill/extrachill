@@ -104,7 +104,6 @@ function extrachill_network_boot_presentation_provider() {
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/cross-site-links/cross-site-links.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/cross-site-links/network-bridge.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/footer-main-menu.php';
-	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/network-dropdown.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/title-menu.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/site-title.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/admin-menu.php';

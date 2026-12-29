@@ -44,7 +44,7 @@ add_filter( 'extrachill_breadcrumbs_root', 'extrachill_docs_breadcrumb_root' );
 /**
  * Override breadcrumb trail for docs homepage
  *
- * Displays "Documentation" with network dropdown on the homepage.
+ * Displays "Documentation" on the homepage.
  *
  * @param string $custom_trail Existing custom trail from other plugins.
  * @return string Breadcrumb trail HTML.
@@ -58,7 +58,7 @@ function extrachill_docs_breadcrumb_trail_homepage( $custom_trail ) {
 
 	// Only on front page (homepage).
 	if ( is_front_page() ) {
-		return '<span class="network-dropdown-target">Documentation</span>';
+		return '<span>Documentation</span>';
 	}
 
 	return $custom_trail;

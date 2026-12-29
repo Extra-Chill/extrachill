@@ -57,7 +57,7 @@ function ec_wire_breadcrumb_trail_homepage( $custom_trail ) {
 		return $custom_trail;
 	}
 
-	return '<span class="network-dropdown-target">News Wire</span>';
+	return '<span>News Wire</span>';
 }
 add_filter( 'extrachill_breadcrumbs_override_trail', 'ec_wire_breadcrumb_trail_homepage' );
 

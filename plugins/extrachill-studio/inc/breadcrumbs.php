@@ -44,7 +44,7 @@ add_filter( 'extrachill_breadcrumbs_root', 'extrachill_studio_breadcrumb_root' )
 /**
  * Override breadcrumb trail for studio homepage.
  *
- * Displays "Studio" with network dropdown on the homepage.
+ * Displays "Studio" on the homepage.
  *
  * @param string $custom_trail Existing custom trail from other plugins.
  * @return string Breadcrumb trail HTML.
@@ -58,7 +58,7 @@ function extrachill_studio_breadcrumb_trail_homepage( $custom_trail ) {
 
 	// Only on front page (homepage).
 	if ( is_front_page() ) {
-		return '<span class="network-dropdown-target">Studio</span>';
+		return '<span>Studio</span>';
 	}
 
 	return $custom_trail;

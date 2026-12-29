@@ -51,7 +51,6 @@ assert.deepEqual( offenders, [], `Legacy chrome script references remain:\n${ of
 // Every consumer renders through the extrachill/ui pieces.
 const consumers = {
 	'themes/extrachill/inc/core/templates/share.php': 'extrachill_ui_dropdown(',
-	'plugins/extrachill-network/inc/theme/network-dropdown.php': 'extrachill_ui_dropdown(',
 	'themes/extrachill/inc/header/header-search.php': 'extrachill_ui_header_search(',
 	'themes/extrachill/inc/components/ui-back-to-top.php': 'extrachill_ui_enqueue_piece( \'back-to-top\' )',
 };

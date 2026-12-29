@@ -30,10 +30,7 @@ class NewsWireNavigationTest extends WP_UnitTestCase {
 
 	private function trail(): string {
 		$root = apply_filters( 'extrachill_breadcrumbs_root', '' );
-		ob_start();
-		do_action( 'extrachill_breadcrumbs_after_root' );
-		$after_root = ob_get_clean();
-		return wp_strip_all_tags( $root . $after_root . ' > ' . apply_filters( 'extrachill_breadcrumbs_override_trail', '' ) );
+		return wp_strip_all_tags( $root . ' > ' . apply_filters( 'extrachill_breadcrumbs_override_trail', '' ) );
 	}
 
 	/** The theme's back link as [ url, label ]. */

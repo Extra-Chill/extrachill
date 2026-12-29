@@ -573,24 +573,6 @@ function extrachill_enqueue_sidebar_styles() {
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_sidebar_styles', 20 );
 
-function extrachill_enqueue_network_dropdown_assets() {
-	// The network dropdown is in the breadcrumb everywhere except the main site's homepage, which has no breadcrumb.
-	if ( is_main_site() && is_front_page() && ! get_query_var( 'extrachill_blog_archive' ) ) {
-		return;
-	}
-
-	$css_path = get_template_directory() . '/assets/css/network-dropdown.css';
-	if ( file_exists( $css_path ) ) {
-		wp_enqueue_style(
-			'extrachill-network-dropdown',
-			get_template_directory_uri() . '/assets/css/network-dropdown.css',
-			array( 'extrachill-root' ),
-			(string) filemtime( $css_path )
-		);
-	}
-}
-add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_network_dropdown_assets', 10 );
-
 /** Styles for the site title menu, only where it has items. */
 function extrachill_enqueue_title_menu_styles() {
 	$css_path = get_template_directory() . '/assets/css/title-menu.css';

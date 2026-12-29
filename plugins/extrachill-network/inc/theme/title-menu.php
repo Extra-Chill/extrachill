@@ -2,8 +2,8 @@
 /**
  * Network menu behind the site title.
  *
- * Supplies the theme's title menu with a button per network site. On the
- * events site only for now; other sites keep the plain title link.
+ * Supplies the theme's title menu with a button per network site, on every
+ * site in the network.
  *
  * @package ExtraChill\Network
  */
@@ -22,9 +22,8 @@ add_filter( 'extrachill_title_menu_items', 'extrachill_network_title_menu_items'
  */
 function extrachill_network_title_menu_items( $items ) {
 	$current = get_current_blog_id();
-	if ( (int) ec_get_blog_id( 'events' ) !== $current ) {
-		return $items;
-	}
+	// The main site is more than the blog: its homepage and standalone pages are not marked.
+	$in_blog = get_query_var( 'extrachill_blog_archive' ) || is_singular( 'post' ) || is_archive();
 
 	$labels  = array(
 		'main'       => 'Blog',
@@ -51,7 +50,7 @@ function extrachill_network_title_menu_items( $items ) {
 			'label'   => $label,
 			'url'     => ec_get_site_url( $site ) . ( 'main' === $site ? '/blog' : '' ),
 			'class'   => $classes[ $site ],
-			'current' => (int) ec_get_blog_id( $site ) === $current,
+			'current' => (int) ec_get_blog_id( $site ) === $current && ( 'main' !== $site || $in_blog ),
 		);
 	}
 	return $items;

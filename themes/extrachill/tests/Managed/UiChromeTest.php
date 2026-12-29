@@ -22,13 +22,13 @@ final class UiChromeTest extends WP_UnitTestCase {
 				'tag'               => 'span',
 				'toggle'            => 'Blog <svg></svg>',
 				'items'             => array( '<a href="https://community.example.com">Community</a>', '', '<a href="https://shop.example.com">Shop</a>' ),
-				'toggle_class'      => 'network-dropdown-toggle',
+				'toggle_class'      => 'sample-toggle',
 				'context'           => array(
 					'open'  => true,
 					'extra' => 'kept',
 				),
 				'attributes'        => array(
-					'data-ec-track-placement' => 'network-dropdown',
+					'data-ec-track-placement' => 'sample',
 					'onclick"bad'             => 'x',
 				),
 				'toggle_attributes' => array( 'data-ec-track' => 'a"b' ),
@@ -141,7 +141,7 @@ final class UiChromeTest extends WP_UnitTestCase {
 		$this->assertStringStartsWith( '<span class="ec-mini-dropdown"', $html );
 		$this->assertStringEndsWith( '</ul></span>', $html );
 		$this->assert_contains_all(
-			array( 'aria-expanded="false"', 'data-wp-bind--aria-expanded="context.open"', 'data-wp-interactive="extrachill/ui"', 'data-ec-track-placement="network-dropdown"' ),
+			array( 'aria-expanded="false"', 'data-wp-bind--aria-expanded="context.open"', 'data-wp-interactive="extrachill/ui"', 'data-ec-track-placement="sample"' ),
 			$wrapper
 		);
 		$this->assertStringNotContainsString( 'bad', $wrapper, 'Invalid attribute names are dropped.' );
@@ -178,7 +178,7 @@ final class UiChromeTest extends WP_UnitTestCase {
 				'data-wp-on-document--keydown="actions.closeDropdownOnEscape"',
 				'data-ec-track="a&quot;b"',
 			),
-			$this->tag( $this->dropdown(), 'class="ec-mini-dropdown-toggle network-dropdown-toggle"' )
+			$this->tag( $this->dropdown(), 'class="ec-mini-dropdown-toggle sample-toggle"' )
 		);
 	}
 
@@ -190,7 +190,7 @@ final class UiChromeTest extends WP_UnitTestCase {
 	}
 
 	public function test_dropdown_classes_are_styled(): void {
-		$this->assert_theme_classes( $this->dropdown(), array( 'ec-mini-dropdown-toggle', 'network-dropdown-toggle' ) );
+		$this->assert_theme_classes( $this->dropdown(), array( 'ec-mini-dropdown-toggle', 'sample-toggle' ) );
 	}
 
 	public function test_the_header_search_enqueues_its_piece_and_starts_closed(): void {
