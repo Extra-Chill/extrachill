@@ -204,10 +204,6 @@ add_action( 'data_machine_events_action_buttons', 'ec_events_network_bridge', 30
 
 /** Render matching headlines even if there are no exploration buttons. */
 function ec_events_render_lineup_articles( int $post_id ): void {
-	if ( ! function_exists( 'extrachill_network_related_articles' ) ) {
-		return;
-	}
-
 	$terms = array(
 		'festival' => extrachill_network_bridge_terms( $post_id, 'festival' ),
 		'artist'   => extrachill_network_bridge_terms( $post_id, 'artist' ),
