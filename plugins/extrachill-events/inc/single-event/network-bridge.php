@@ -8,13 +8,9 @@
  * contextual path OUTWARD — an artist profile, nearby shows, editorial
  * coverage, or a real community discussion — driven by the event's own terms.
  *
- * The bridge itself — terms resolution, transient caching, slot assembly, UTM
- * tagging, and render markup — lives in the shared primitive
- * `extrachill_render_network_bridge()` in extrachill-multisite (and the shared
- * stylesheet is registered there too). This file decides WHEN to render
- * (inside the single event action composition), orders the resolved cards, and
- * supplies event-specific labels. The shared primitive remains responsible for
- * cross-site URL resolution, caching, and analytics tags.
+ * Network resolves and caches the cross-site destinations and provides the
+ * shared stylesheet and UTM tagging. Events owns placement, labels, and the
+ * discovery button order.
  *
  * Full same-site event cards remain in inc/single-event/related-events.php;
  * this compact module adds canonical venue- and location-archive paths.
@@ -44,12 +40,12 @@ function ec_events_network_bridge_args( $post_id, $timing ) {
 	return array(
 		'post_id'           => (int) $post_id,
 		'taxonomies'        => array( 'artist', 'festival' ),
-		'allowed_site_keys' => array( 'artist', 'main', 'community' ),
+		'allowed_site_keys' => array( 'artist', 'community' ),
 		'slot_order'        => $is_past
-			? array( 'venue', 'events', 'main', 'artist', 'community' )
-			: array( 'artist', 'events', 'community', 'main' ),
+			? array( 'venue', 'events', 'artist', 'community' )
+			: array( 'artist', 'events', 'community' ),
 		'utm_source'        => 'extrachill_events',
-		'cache_prefix'      => 'ec_events_network_bridge_v2_' . ( $is_past ? 'past_' : 'current_' ),
+		'cache_prefix'      => 'ec_events_network_bridge_v3_' . ( $is_past ? 'past_' : 'current_' ),
 		'heading_id'        => 'events-network-bridge-header-' . (int) $post_id,
 		'heading_text'      => __( 'Keep Exploring', 'extrachill-events' ),
 	);
@@ -90,7 +86,6 @@ function ec_events_network_bridge_order_cards( $args, $cards ) {
 
 	$labels  = array(
 		'artist'    => __( 'Profile', 'extrachill-events' ),
-		'main'      => __( 'Coverage', 'extrachill-events' ),
 		'community' => __( 'Discussions', 'extrachill-events' ),
 	);
 	$by_site = array();
@@ -176,12 +171,18 @@ function ec_events_network_bridge( $post_id, $ticket_url = '', $timing = '' ) {
 		return;
 	}
 
-	$args  = ec_events_network_bridge_args( $post_id, $timing );
-	$cards = ec_events_network_bridge_cards( $args );
-	if ( empty( $cards ) || isset( $rendered_post_ids[ $post_id ] ) ) {
+	if ( isset( $rendered_post_ids[ $post_id ] ) ) {
 		return;
 	}
 	$rendered_post_ids[ $post_id ] = true;
+
+	ec_events_render_lineup_articles( $post_id );
+
+	$args  = ec_events_network_bridge_args( $post_id, $timing );
+	$cards = ec_events_network_bridge_cards( $args );
+	if ( ! $cards ) {
+		return;
+	}
 
 	wp_enqueue_style( 'extrachill-network-bridge' );
 	?>
@@ -200,3 +201,43 @@ function ec_events_network_bridge( $post_id, $ticket_url = '', $timing = '' ) {
 	<?php
 }
 add_action( 'data_machine_events_action_buttons', 'ec_events_network_bridge', 30, 3 );
+
+/** Render matching headlines even if there are no exploration buttons. */
+function ec_events_render_lineup_articles( int $post_id ): void {
+	if ( ! function_exists( 'extrachill_network_related_articles' ) ) {
+		return;
+	}
+
+	$terms = array(
+		'festival' => extrachill_network_bridge_terms( $post_id, 'festival' ),
+		'artist'   => extrachill_network_bridge_terms( $post_id, 'artist' ),
+	);
+	if ( ! array_filter( $terms ) ) {
+		return;
+	}
+
+	$articles = extrachill_network_related_articles(
+		$terms,
+		array(
+			'wire' => extrachill_network_wire_article_types(),
+			'main' => array( 'post' => null ),
+		)
+	);
+	if ( ! $articles ) {
+		return;
+	}
+
+	wp_enqueue_style( 'extrachill-network-bridge' );
+	$heading_id = 'event-lineup-heading-' . $post_id;
+	?>
+	<section class="network-bridge-section related-tax-section event-lineup-articles" aria-labelledby="<?php echo esc_attr( $heading_id ); ?>">
+		<h3 class="network-bridge-header related-tax-header" id="<?php echo esc_attr( $heading_id ); ?>"><?php esc_html_e( 'Read up on the lineup', 'extrachill-events' ); ?></h3>
+		<ul>
+			<?php foreach ( $articles as $article ) : ?>
+				<?php $url = extrachill_network_bridge_tag_url( $article['url'], $article['site_key'], 'extrachill_events', 'event_lineup' ); ?>
+				<li><strong><?php echo esc_html( $article['label'] ); ?></strong> — <a class="ec-cross-site-link" data-bridge-term="<?php echo esc_attr( $article['label'] ); ?>" href="<?php echo esc_url( $url ); ?>"><?php echo esc_html( $article['title'] ); ?></a></li>
+			<?php endforeach; ?>
+		</ul>
+	</section>
+	<?php
+}

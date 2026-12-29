@@ -80,7 +80,7 @@ const EC_ANALYTICS_EVENT_REDIRECT_FIRE     = 'redirect_fire';
  * bounds. `is_bot` is always server-owned and removed from browser input.
  *
  * - share_click: destination, share_url.
- * - bridge_click / bridge_impression: dest_site, source_post, source_site, term.
+ * - bridge_click / bridge_impression: dest_site, source_post, source_site, term, optional placement.
  * - outbound_click: dest_host, dest_url, category.
  * - cta_click: cta, label, dest, placement, route. `cta` is either the
  *   `data-ec-track` override or a short stable hash of route + label + dest,

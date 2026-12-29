@@ -28,6 +28,25 @@ if ( ! function_exists( 'ec_news_wire_post_types' ) ) {
 	}
 }
 
+/** Publish the owner registry and simple CPT permalink prefixes for switched readers. */
+function ec_news_wire_publish_article_contract() {
+	$post_types = array();
+	foreach ( ec_news_wire_post_types() as $type ) {
+		$registered = get_post_type_object( $type );
+		if ( $registered && $registered->publicly_queryable ) {
+			$post_types[ $type ] = trim( (string) ( $registered->rewrite['slug'] ?? '' ), '/' );
+		}
+	}
+	$contract = array(
+		'version'    => 1,
+		'post_types' => $post_types,
+	);
+	if ( get_option( 'extrachill_news_wire_article_contract' ) !== $contract ) {
+		update_option( 'extrachill_news_wire_article_contract', $contract, false );
+	}
+}
+add_action( 'init', 'ec_news_wire_publish_article_contract', 20 );
+
 if ( ! function_exists( 'ec_news_wire_is_wire_post_type' ) ) {
 	/**
 	 * Whether a post type belongs to the News Wire.

@@ -19,9 +19,10 @@ final class GetBridgeCtrTest extends Extrachill_Analytics_TestCase {
 	 * @param string    $dest       Destination site.
 	 * @param bool|null $is_bot     Optional canonical bot stamp.
 	 * @param string    $visitor_id Optional visitor ID.
+	 * @param string    $placement  Optional bridge placement.
 	 * @return int Row ID.
 	 */
-	private function event( $type, $dest = 'events', $is_bot = null, $visitor_id = '00000000-0000-4000-8000-000000000001' ) {
+	private function event( $type, $dest = 'events', $is_bot = null, $visitor_id = '00000000-0000-4000-8000-000000000001', $placement = '' ) {
 		$data = array(
 			'dest_site'   => $dest,
 			'source_post' => 42,
@@ -30,6 +31,9 @@ final class GetBridgeCtrTest extends Extrachill_Analytics_TestCase {
 		);
 		if ( null !== $is_bot ) {
 			$data['is_bot'] = $is_bot;
+		}
+		if ( '' !== $placement ) {
+			$data['placement'] = $placement;
 		}
 
 		global $wpdb;
@@ -47,6 +51,39 @@ final class GetBridgeCtrTest extends Extrachill_Analytics_TestCase {
 			array( '%s', '%s', '%s', '%d', '%d', '%s', '%s' )
 		);
 		return (int) $wpdb->insert_id;
+	}
+
+	/** Placement splits keep legacy rows in destination totals. */
+	public function test_placement_counts_are_split_by_destination(): void {
+		$this->event( 'bridge_click', 'main' );
+		$this->event( 'bridge_click', 'main', false, '', 'event_lineup' );
+		$this->event( 'bridge_impression', 'main', false, '', 'event_lineup' );
+		$this->event( 'bridge_impression', 'wire', false, '', 'event_lineup' );
+		$this->event( 'bridge_click', 'wire', true, '', 'event_lineup' );
+		$report     = extrachill_analytics_ability_get_bridge_ctr( array( 'days' => 0 ) );
+		$placements = array_column( $report['by_placement_and_dest_site'], null, 'dest_site' );
+		$this->assertSame( 2, $report['clicks'] );
+		$this->assertCount( 2, $placements );
+		$this->assertSame(
+			array(
+				'placement'   => 'event_lineup',
+				'dest_site'   => 'main',
+				'clicks'      => 1,
+				'impressions' => 1,
+				'ctr'         => 1.0,
+			),
+			$placements['main']
+		);
+		$this->assertSame(
+			array(
+				'placement'   => 'event_lineup',
+				'dest_site'   => 'wire',
+				'clicks'      => 0,
+				'impressions' => 1,
+				'ctr'         => 0.0,
+			),
+			$placements['wire']
+		);
 	}
 
 	/**

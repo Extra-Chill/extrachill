@@ -120,6 +120,16 @@
 		);
 	}
 
+	/**
+	 * Read an explicit entity label when the visible link is a headline.
+	 *
+	 * @param {Element} link Bridge link element.
+	 * @return {string} Entity label or link text.
+	 */
+	function bridgeTerm( link ) {
+		return link.getAttribute( 'data-bridge-term' ) || ( link.textContent ? link.textContent.trim() : '' );
+	}
+
 	const matchingLinks = document.getElementsByClassName( config.linkClass );
 	const links = [];
 	for ( let linkIndex = 0; linkIndex < matchingLinks.length; linkIndex++ ) {
@@ -152,7 +162,8 @@
 			source_post: config.sourcePost || 0,
 			source_site: config.sourceSite || '',
 			dest_site: param( href, 'utm_campaign' ),
-			term: link.textContent ? link.textContent.trim() : '',
+			placement: param( href, 'utm_medium' ) || undefined,
+			term: bridgeTerm( link ),
 		} );
 
 		return true;
@@ -281,7 +292,8 @@
 				source_site: config.sourceSite || '',
 				// Destination context is carried by the link's existing UTM params.
 				dest_site: param( href, 'utm_campaign' ),
-				term: link.textContent ? link.textContent.trim() : '',
+				placement: param( href, 'utm_medium' ) || undefined,
+				term: bridgeTerm( link ),
 			} );
 		},
 		true

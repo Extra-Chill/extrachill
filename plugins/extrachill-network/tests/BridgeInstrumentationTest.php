@@ -47,6 +47,16 @@ final class BridgeInstrumentationTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '"sourceSite":"main"', $data );
 	}
 
+	public function test_headline_placement_preserves_destination_campaign(): void {
+		$url = extrachill_network_bridge_tag_url( 'https://wire.extrachill.com/news/story/', 'wire', 'extrachill_events', 'event_lineup' );
+		wp_parse_str( wp_parse_url( $url, PHP_URL_QUERY ), $params );
+		$this->assertSame( 'wire', $params['utm_campaign'] );
+		$this->assertSame( 'event_lineup', $params['utm_medium'] );
+
+		$legacy_url = extrachill_network_bridge_tag_url( 'https://wire.extrachill.com/news/', 'wire', 'extrachill_events' );
+		$this->assertStringContainsString( 'utm_medium=network_bridge', $legacy_url );
+	}
+
 	public function test_front_page_loads_the_script(): void {
 		$this->assertTrue( $this->loads_on( home_url( '/' ) ) );
 		$this->assertTrue( is_front_page() );

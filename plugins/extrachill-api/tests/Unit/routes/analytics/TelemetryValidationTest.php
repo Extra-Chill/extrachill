@@ -24,7 +24,7 @@ class TelemetryValidationTest extends TestCase {
 	 */
 	protected function setUp(): void {
 		parent::setUp();
-		$_SERVER['HTTP_HOST'] = wp_parse_url( home_url(), PHP_URL_HOST );
+		$_SERVER['HTTP_HOST']   = wp_parse_url( home_url(), PHP_URL_HOST );
 		$_SERVER['REMOTE_ADDR'] = '192.0.2.1';
 		$this->rate_count       = 0;
 		add_filter( 'extrachill_rate_limit_store', array( $this, 'use_rate_limit_store' ) );
@@ -59,6 +59,16 @@ class TelemetryValidationTest extends TestCase {
 
 		$this->assertIsArray( $source );
 		$this->assertSame( '/features/story/', $source['path'] );
+	}
+
+	/** Placement is optional and accepts only a bounded key. */
+	public function test_bridge_placement_is_optional_and_bounded(): void {
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/analytics/impression' );
+		$this->assertSame( array(), extrachill_api_bridge_placement( $request ) );
+		$request->set_param( 'placement', 'event_lineup' );
+		$this->assertSame( array( 'placement' => 'event_lineup' ), extrachill_api_bridge_placement( $request ) );
+		$request->set_param( 'placement', str_repeat( 'a', 41 ) );
+		$this->assertSame( array(), extrachill_api_bridge_placement( $request ) );
 	}
 
 	/**

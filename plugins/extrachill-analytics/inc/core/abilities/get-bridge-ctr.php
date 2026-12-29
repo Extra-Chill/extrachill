@@ -119,6 +119,7 @@ function extrachill_analytics_ability_get_bridge_ctr( $input ) {
 
 	$counts       = extrachill_analytics_bridge_bucket();
 	$by_dest      = array();
+	$by_placement = array();
 	$loaded       = 0;
 	$bot_rows     = 0;
 	$identified   = 0;
@@ -170,6 +171,14 @@ function extrachill_analytics_ability_get_bridge_ctr( $input ) {
 				$by_dest[ $dest_site ] = extrachill_analytics_bridge_bucket();
 			}
 			++$by_dest[ $dest_site ][ $key ];
+
+			$placement = $data['placement'] ?? '';
+			if ( is_string( $placement ) && '' !== $placement ) {
+				if ( ! isset( $by_placement[ $placement ][ $dest_site ] ) ) {
+					$by_placement[ $placement ][ $dest_site ] = extrachill_analytics_bridge_bucket();
+				}
+				++$by_placement[ $placement ][ $dest_site ][ $key ];
+			}
 		}
 
 		$last_row  = $page[ $page_count - 1 ];
@@ -206,6 +215,19 @@ function extrachill_analytics_ability_get_bridge_ctr( $input ) {
 		}
 	);
 
+	$by_placement_and_dest_site = array();
+	foreach ( $by_placement as $placement => $destinations ) {
+		foreach ( $destinations as $destination => $placement_counts ) {
+			$by_placement_and_dest_site[] = array(
+				'placement'   => (string) $placement,
+				'dest_site'   => '' === $destination ? '(unknown)' : $destination,
+				'clicks'      => $placement_counts['clicks'],
+				'impressions' => $placement_counts['impressions'],
+				'ctr'         => extrachill_analytics_bridge_stored_ratio( $placement_counts ),
+			);
+		}
+	}
+
 	$eligible_rows      = $counts['clicks'] + $counts['impressions'];
 	$destination_status = 'not_observed';
 	if ( $eligible_rows > 0 ) {
@@ -225,6 +247,7 @@ function extrachill_analytics_ability_get_bridge_ctr( $input ) {
 		'stored_impression_events'      => (int) $counts['impressions'],
 		'stored_click_impression_ratio' => $ratio,
 		'by_dest_site'                  => $by_dest_site,
+		'by_placement_and_dest_site'    => $by_placement_and_dest_site,
 		'coverage'                      => array(
 			'status'                     => 0 === $loaded ? 'not_observed' : ( $truncated ? 'truncated' : 'observed' ),
 			'measurement_contract'       => 0 === $loaded ? 'not_observed' : 'historically_mixed_unmarked',

@@ -46,6 +46,14 @@ class NewsWireModelTest extends WP_UnitTestCase {
 		$this->assertFalse( ec_news_wire_is_wire_post_type( null ) );
 	}
 
+	public function test_article_contract_tracks_the_owner_registry(): void {
+		ec_news_wire_publish_article_contract();
+		$contract = get_option( 'extrachill_news_wire_article_contract' );
+		$this->assertSame( 1, $contract['version'] );
+		$this->assertSame( ec_news_wire_post_types(), array_keys( $contract['post_types'] ) );
+		$this->assertSame( 'news', $contract['post_types'][ EC_NEWS_WIRE_POST_TYPE ] );
+	}
+
 	public function test_topics_and_festivals_attach_to_stories(): void {
 		$this->assertSame( array( 'news_wire' ), get_taxonomy( 'wire_topic' )->object_type );
 		$this->assertContains( 'post', get_taxonomy( 'festival' )->object_type );
