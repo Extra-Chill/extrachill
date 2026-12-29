@@ -2,7 +2,7 @@
 
 Sell shirts, stickers, and more from your own shop page. Opening a shop is free. Extra Chill keeps 10% of the item price, and you pay card processing. See [Fees, Payouts, and Taxes](https://docs.extrachill.com/shop/fees-payouts-and-taxes).
 
-**You need finance access for your artist.** If you don't have it, ask a manager who does to turn it on in [Profile Managers](managing-roster.md).
+**You need finance access for your artist.** If you don't have it, ask a manager who does to turn it on in [Profile Managers](managing-roster.md). Shop management also needs to be available for your account. If you have finance access but still can't open the shop, it may not be available for your account yet.
 
 ## Set up your shop
 
@@ -13,6 +13,8 @@ Sell shirts, stickers, and more from your own shop page. Opening a shop is free.
 5. Choose **Published** and save. New products show as **Pending review** until our team approves them. Choose **Draft** if you're not ready.
 
 ## Ship an order
+
+Ship each order within the timeframe you state. If you don't state one, ship within 7 days. Include tracking when it's available.
 
 1. Open **Orders** and select the order.
 2. Check the package weight and size, choose **Check Label Price**, then **Buy Label**. The order is marked shipped for you.
