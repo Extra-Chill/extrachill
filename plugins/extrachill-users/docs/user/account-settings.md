@@ -56,7 +56,7 @@ The **Notifications** tab controls how Extra Chill keeps you in the loop:
 - **Email notifications** sends email digests of your notifications.
 - **Push notifications** sends replies, mentions and requests to your phone through the Extra Chill app.
 - **Auto-subscribe to replies** subscribes you to a forum topic when you reply to it, so you get a notification on later replies. It's on unless you turn it off.
-- **Weekly Local Scene digest** gives you weekly show picks on the site. Email delivery also requires **Email notifications** to be on.
+- **Weekly Local Scene digest** sends weekly show picks for your Local Scene by email when **Email notifications** is on, and posts an update on the site that links to your city's shows.
 
 Choose **Save Preferences** after you make changes. Learn more in [Notifications and email digests](https://docs.extrachill.com/accounts/notifications-and-digests).
 

@@ -77,6 +77,6 @@ Go to [your settings](https://community.extrachill.com/settings), then Security 
 
 ## Connecting from another computer
 
-If your AI client runs on a different computer from your browser, choose its device sign-in option when available. Open the verification page it gives you and enter the displayed code. Extra Chill asks you to confirm that the code came from an app you started yourself. Continue to the approval page, check the app name, and approve access. When the page says the device is connected, close it and return to your AI app. Keep the client running while you finish.
+If your AI client runs on a different computer from your browser, choose its device sign-in option when available. Open the verification page it gives you and enter the displayed code. Only enter a code from an app you started yourself. Continue to the approval page, check the app name, and approve access. When the page says the device is connected, close it and return to your AI app. Keep the client running while you finish.
 
 If the page says the device is connected but the app does not connect, keep the client running and give it time to finish. If approval finishes but your browser shows a connection-refused error, your client may be using a sign-in method that requires the browser and client to run on the same computer. Try device sign-in instead, or ask your client's support team which connection method it supports.

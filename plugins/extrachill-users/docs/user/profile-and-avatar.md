@@ -11,7 +11,7 @@ Your profile introduces you to other people around Extra Chill. One profile work
 
 Your picture shows in your account menu, beside your community posts, and on your public profile. If you never add one, a default image is shown instead.
 
-To see your profile the way other people do, choose **View Profile** in the account menu. If a change is missing, refresh the page and check that you saved it. If an avatar upload fails, choose the image again and retry.
+To see your profile the way other people do, choose **View Profile** in the account menu. If a change is missing, refresh the page and check that you saved it.
 
 ## Change your name or Local Scene
 

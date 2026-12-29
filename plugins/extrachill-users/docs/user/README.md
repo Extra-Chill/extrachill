@@ -24,4 +24,4 @@ One Extra Chill account works across every Extra Chill site. Use these guides to
 - [Account settings](account-settings.md) — Change account details, sign-in details, privacy, and preferences.
 - [Your Local Scene](local-scene.md) — Set your city, choose who can see it, and find local shows.
 - [Deleting your account](deleting-your-account.md) — Learn what happens before you close your account.
-- [Two-step sign-in](two-step-sign-in.md) — See whether members can use this sign-in option yet.
+- [Two-step sign-in](two-step-sign-in.md) — Check whether this sign-in option is available.

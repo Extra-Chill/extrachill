@@ -2,7 +2,7 @@
 
 Sell shirts, stickers, and more from your own shop page. Opening a shop is free. Extra Chill keeps 10% of the item price, and you pay card processing. See [Fees, Payouts, and Taxes](https://docs.extrachill.com/shop/fees-payouts-and-taxes).
 
-**You need finance access for your artist.** If you don't have it, ask a manager who does to turn it on in [Profile Managers](managing-roster.md). Shop management also needs to be available for your account. If you have finance access but still can't open the shop, it may not be available for your account yet.
+**You need finance access for your artist.** If you don't have it, ask a manager who does to turn it on in [Profile Managers](managing-roster.md).
 
 ## Set up your shop
 
