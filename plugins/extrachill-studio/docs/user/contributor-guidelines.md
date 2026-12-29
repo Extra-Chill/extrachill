@@ -8,7 +8,7 @@ Extra Chill has a long record of following through on coverage. Venues, publicis
 
 ## The Core Rule
 
-If you get access under the Extra Chill name, Extra Chill gets coverage. That includes a credential, a photo pass, a guest list spot, or an @extrachill.com email address.
+If you get access under the Extra Chill name, Extra Chill gets coverage. That includes a credential, a photo pass, or a guest list spot.
 
 Coverage is unpaid, but it is an obligation. Accepting access means you are committing to deliver.
 
@@ -45,10 +45,9 @@ You keep ownership of your photos. When your photos are published on Extra Chill
 
 ## Requesting Access Under the Extra Chill Name
 
-How you reach out depends on whether you have an @extrachill.com email address:
+Always CC Chris Huber (chubes@extrachill.com) or Chris Gardner (chrisgardner@extrachill.com) when you contact venues, PR teams, or artists about coverage.
 
-- **Without an @extrachill.com email:** always CC Chris Huber (chubes@extrachill.com) or Chris Gardner (chrisgardner@extrachill.com) when you contact venues, PR teams, or artists about coverage.
-- **With an @extrachill.com email:** you can reach out on your own. The core rule still applies: access means coverage.
+Team members writing from their own @extrachill.com address can reach out directly. The core rule still applies: access means coverage.
 
 Do not present yourself as staff or a team member unless you are one.
 
@@ -58,8 +57,7 @@ Contributing at Extra Chill follows a simple ladder:
 
 1. **Community:** anyone can post photos and reviews at [community.extrachill.com](https://community.extrachill.com/).
 2. **Studio contributor:** by invitation. You write and submit pieces through Studio. To ask about joining, contact Chris Huber or Chris Gardner.
-3. **@extrachill.com email:** offered after three published Studio pieces. This can be revoked.
-4. **Team:** the next step after a proven track record.
+3. **Team:** the next step after a proven track record.
 
 ## Assignments
 
@@ -67,6 +65,6 @@ For every show we cover, we record who is shooting and who is writing. Each pers
 
 ## When Access Gets Revoked
 
-Using the Extra Chill name without delivering coverage, or misrepresenting your role, means access gets pulled. The email address goes first, then Studio access.
+Using the Extra Chill name without delivering coverage, or misrepresenting your role, means your access gets pulled, including Studio access.
 
 The conversation always comes first. If something is getting in the way of your coverage, talk to Chris Huber or Chris Gardner before it becomes a problem.
