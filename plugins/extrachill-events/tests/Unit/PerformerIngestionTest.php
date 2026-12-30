@@ -179,10 +179,10 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 	public function test_coverage_lookup_requires_a_published_post_with_the_same_artist_slug(): void {
 		$artist = $this->artist_with_shows( 'Covered Artist', 1, 'draft', 'post' );
 		$this->assertNotWPError( wp_set_object_terms( self::factory()->post->create( array( 'post_type' => 'data_machine_events' ) ), $artist, 'artist' ) );
-		$this->assertFalse( EventSourceIntakeProvider::artist_has_published_posts( 'covered-artist' ) );
+		$this->assertSame( array(), ec_network_artist_coverage_cards( 'covered-artist', 1, get_current_blog_id() ) );
 		$this->assertNotWPError( wp_set_object_terms( self::factory()->post->create(), $artist, 'artist' ) );
-		$this->assertTrue( EventSourceIntakeProvider::artist_has_published_posts( 'covered-artist' ) );
-		$this->assertFalse( EventSourceIntakeProvider::artist_has_published_posts( 'different-slug' ) );
+		$this->assertCount( 1, ec_network_artist_coverage_cards( 'covered-artist', 1, get_current_blog_id() ) );
+		$this->assertSame( array(), ec_network_artist_coverage_cards( 'different-slug', 1, get_current_blog_id() ) );
 
 		$term = get_term( $artist, 'artist' );
 		$this->assertInstanceOf( WP_Term::class, $term );

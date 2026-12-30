@@ -76,8 +76,7 @@ final class EventSourceIntakeProvider {
 			return $blockers;
 		}
 
-		$main_blog_id = (int) ec_get_blog_id( 'main' );
-		if ( $main_blog_id > 0 && ec_with_blog( $main_blog_id, static fn(): bool => self::artist_has_published_posts( $source->slug ) ) ) {
+		if ( ec_network_artist_coverage_cards( $source->slug, 1, (int) ec_get_blog_id( 'main' ) ) ) {
 			$blockers[] = array(
 				'code'    => 'artist_main_site_coverage',
 				'message' => __( 'The artist is linked to published posts on the main site.', 'extrachill-events' ),
@@ -85,32 +84,5 @@ final class EventSourceIntakeProvider {
 		}
 
 		return $blockers;
-	}
-
-	/**
-	 * Check for published editorial coverage by artist slug in the current blog context.
-	 *
-	 * @param string $slug Artist slug.
-	 * @return bool Whether a matching artist has a published post.
-	 */
-	public static function artist_has_published_posts( string $slug ): bool {
-		$posts = get_posts(
-			array(
-				'post_type'      => 'post',
-				'post_status'    => 'publish',
-				'posts_per_page' => 1,
-				'fields'         => 'ids',
-				'tax_query'      => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- One exact artist slug, limited to a single result.
-					array(
-						'taxonomy'         => 'artist',
-						'field'            => 'slug',
-						'terms'            => $slug,
-						'include_children' => false,
-					),
-				),
-			)
-		);
-
-		return ! empty( $posts );
 	}
 }
