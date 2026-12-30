@@ -219,6 +219,56 @@ if ( ! function_exists( 'ec_artist_profile_ids_for_member' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ec_artist_has_profile_or_pending_onboarding' ) ) {
+	/**
+	 * Check artist relationships without restricting profile post status.
+	 *
+	 * @param int $user_id Network account ID.
+	 * @return bool Whether to suppress an invitation to create a profile.
+	 */
+	function ec_artist_has_profile_or_pending_onboarding( int $user_id ): bool {
+		$blog_id = (int) ec_get_blog_id( 'artist' );
+		if ( ! $blog_id || $user_id < 1 || ! class_exists( \ExtraChill\Users\Teams\TeamMembershipRepository::class ) ) {
+			return true;
+		}
+
+		if ( get_user_meta( $user_id, 'artist_access_request', true ) || ec_artist_profile_ids_for_member( $user_id, false ) ) {
+			return true;
+		}
+
+		$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
+		foreach ( array( \ExtraChill\Users\Teams\TeamMembershipRepository::STATUS_INVITED, \ExtraChill\Users\Teams\TeamMembershipRepository::STATUS_PAUSED ) as $status ) {
+			$criteria = array(
+				'user_id' => $user_id,
+				'status'  => $status,
+			);
+			if ( $repository->term_ids( 'artist', $criteria, 1 ) ) {
+				return true;
+			}
+		}
+
+		$owns_profile = ec_with_blog(
+			$blog_id,
+			static function () use ( $user_id ): bool {
+				return (bool) get_posts(
+					array(
+						'post_type'      => 'artist_profile',
+						'post_status'    => array_values( get_post_stati() ),
+						'author'         => $user_id,
+						'posts_per_page' => 1,
+						'fields'         => 'ids',
+					)
+				);
+			}
+		);
+		if ( $owns_profile ) {
+			return true;
+		}
+
+		return \ExtraChill\Users\Teams\TeamOnboardingRepository::has_pending_claim( EC_ARTIST_CLAIM_TEAM_TYPE, $user_id );
+	}
+}
+
 if ( ! function_exists( 'ec_artist_profile_hometown' ) ) {
 	/**
 	 * Read the preferred Events scene slug and legacy hometown label.

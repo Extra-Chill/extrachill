@@ -168,14 +168,21 @@ function extrachill_artist_platform_ability_create_artist( $input ) {
 	// the anonymous first-party visitor_id is passed so this completion step
 	// stitches to the upstream artist_signup_started / user_registration rows
 	// for the same member (Extra-Chill/extrachill-users#145 stitching).
+	$event_data = array(
+		'user_id'   => $user_id,
+		'artist_id' => (int) $artist_id,
+	);
+	if ( get_current_user_id() === $user_id ) {
+		$source_topic = (int) get_user_meta( $user_id, '_ec_artist_corner_profile_source', true );
+		if ( $source_topic && function_exists( 'ec_artist_corner_topic' ) && ec_artist_corner_topic( $source_topic ) ) {
+			$event_data['topic_id'] = $source_topic;
+		}
+		if ( $source_topic ) {
+			delete_user_meta( $user_id, '_ec_artist_corner_profile_source', $source_topic );
+		}
+	}
 	if ( defined( 'EC_ANALYTICS_EVENT_ARTIST_PROFILE_CREATED' ) ) {
-		ec_artist_platform_emit_funnel_event(
-			EC_ANALYTICS_EVENT_ARTIST_PROFILE_CREATED,
-			array(
-				'user_id'   => $user_id,
-				'artist_id' => (int) $artist_id,
-			)
-		);
+		ec_artist_platform_emit_funnel_event( EC_ANALYTICS_EVENT_ARTIST_PROFILE_CREATED, $event_data );
 	}
 
 	// Link Page creation is deliberate (#256): an artist profile no longer

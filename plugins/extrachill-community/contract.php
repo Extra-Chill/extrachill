@@ -12,6 +12,45 @@ if ( defined( 'EXTRACHILL_COMMUNITY_CONTRACT_FILE' ) ) {
 }
 define( 'EXTRACHILL_COMMUNITY_CONTRACT_FILE', __FILE__ );
 
+if ( ! function_exists( 'extrachill_community_is_artist_corner' ) ) {
+	/**
+	 * Check the destination against the seeded Artist Corner forum.
+	 *
+	 * @param int $forum_id Forum ID on Community.
+	 * @return bool
+	 */
+	function extrachill_community_is_artist_corner( int $forum_id ): bool {
+		$forum = $forum_id > 0 ? get_post( $forum_id ) : null;
+		return $forum && 'forum' === $forum->post_type && 'artist-corner' === $forum->post_name;
+	}
+}
+
+if ( ! function_exists( 'extrachill_community_artist_corner_source' ) ) {
+	/**
+	 * Read a marked introduction for its actual account author, not its public voice.
+	 * Must run on Community. The handoff remains usable after the prompt expires.
+	 *
+	 * @param int $topic_id Community topic ID.
+	 * @param int $author_id Network account ID.
+	 * @return WP_Post|null
+	 */
+	function extrachill_community_artist_corner_source( int $topic_id, int $author_id ): ?WP_Post {
+		if ( $topic_id < 1 || $author_id < 1 ) {
+			return null;
+		}
+
+		$topic = get_post( $topic_id );
+		if ( ! $topic || 'topic' !== $topic->post_type || (int) $topic->post_author !== $author_id
+			|| ! in_array( $topic->post_status, array( 'publish', 'closed' ), true ) || '' !== $topic->post_password
+			|| ! get_post_meta( $topic_id, '_ec_artist_corner_posted', true )
+			|| ! extrachill_community_is_artist_corner( (int) get_post_meta( $topic_id, '_bbp_forum_id', true ) ) ) {
+			return null;
+		}
+
+		return $topic;
+	}
+}
+
 if ( ! function_exists( 'extrachill_community_contract_topic_base' ) ) {
 	/**
 	 * Resolve Community's persisted canonical topic route without bbPress code.

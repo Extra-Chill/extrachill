@@ -659,6 +659,20 @@ class TeamOnboardingRepository {
 	}
 
 	/**
+	 * Check whether this user has a pending claim for a team type.
+	 *
+	 * @param string $team_type Claim anchor type.
+	 * @param int    $user_id   Claimant account ID.
+	 * @return bool True on a pending claim or an indeterminate read.
+	 */
+	public static function has_pending_claim( string $team_type, int $user_id ): bool {
+		global $wpdb;
+		$table = TeamMembershipRepository::claims_table();
+		$found = $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$table} WHERE claimant_user_id = %d AND team_type = %s AND status = %s LIMIT 1", $user_id, $team_type, self::CLAIM_PENDING ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Read fresh for onboarding eligibility.
+		return null !== $found || '' !== $wpdb->last_error;
+	}
+
+	/**
 	 * List claims for operators without exposing identity data beyond user IDs.
 	 *
 	 * @param int    $actor_user_id Operator user ID.

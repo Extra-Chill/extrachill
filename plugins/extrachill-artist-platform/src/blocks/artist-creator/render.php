@@ -20,6 +20,10 @@ if ( ! is_user_logged_in() ) {
 
 $current_user_id = get_current_user_id();
 
+// A clicked introduction survives the existing access request and approval flow.
+$topic_id      = (int) get_user_meta( $current_user_id, '_ec_artist_corner_profile_source', true );
+$topic_prefill = $topic_id ? ec_artist_corner_prefill( $topic_id ) : array();
+
 // Check permission
 $can_create = ec_can_create_artist_profiles( $current_user_id );
 
@@ -29,6 +33,12 @@ if ( ! $can_create ) {
 	<?php
 	echo '<div class="notice notice-info">';
 	echo '<p>' . esc_html__( 'Artist profiles are for artists and music professionals.', 'extrachill-artist-platform' ) . '</p>';
+	if ( $topic_prefill && function_exists( 'extrachill_users_settings_url' ) ) {
+		?>
+		<p><?php esc_html_e( 'Choose Artist Platform in your settings to request access. After approval, your introduction will be ready to review here.', 'extrachill-artist-platform' ); ?></p>
+		<a class="button-primary button-small" href="<?php echo esc_url( extrachill_users_settings_url() ); ?>"><?php esc_html_e( 'Open account settings', 'extrachill-artist-platform' ); ?></a>
+		<?php
+	}
 	echo '</div>';
 	return;
 }
@@ -56,6 +66,13 @@ if ( ! empty( $existing_artists ) ) {
 	return;
 }
 
+// The account may have acquired a draft, membership, or pending claim
+// between selecting the introduction and arriving at the creator.
+if ( $topic_prefill && ec_artist_has_profile_or_pending_onboarding( $current_user_id ) ) {
+	echo '<div class="notice notice-info"><p>' . esc_html__( 'Your account already has an artist profile or artist onboarding in progress.', 'extrachill-artist-platform' ) . '</p></div>';
+	return;
+}
+
 // Emit the artist_signup_started funnel event: an eligible logged-in user is
 // viewing the create-artist form (entered the activation flow). Carries the
 // anonymous visitor_id + user_id so this step stitches to the upstream
@@ -74,7 +91,7 @@ if ( function_exists( 'ec_artist_platform_emit_funnel_event' )
 	&& defined( 'EC_ANALYTICS_EVENT_ARTIST_SIGNUP_STARTED' ) ) {
 	ec_artist_platform_emit_funnel_event(
 		EC_ANALYTICS_EVENT_ARTIST_SIGNUP_STARTED,
-		array( 'user_id' => $current_user_id )
+		array( 'user_id' => $current_user_id ) + ( $topic_prefill ? array( 'topic_id' => $topic_id ) : array() )
 	);
 }
 
@@ -84,7 +101,7 @@ if ( function_exists( 'ec_artist_platform_emit_funnel_event' )
 // who submits without changing it creates a profile literally named after
 // themselves. The field renders empty with a placeholder so the user must
 // consciously type the act's name.
-$prefill      = array();
+$prefill      = $topic_prefill;
 $current_user = wp_get_current_user(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- block render local; deliberately reuses the WP global name in isolated scope.
 if ( $current_user->ID ) {
 	$prefill['avatar_id'] = get_user_meta( $current_user->ID, 'custom_avatar_id', true );
