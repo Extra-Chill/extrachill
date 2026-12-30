@@ -77,11 +77,9 @@ With Extra Chill Analytics active, each preview that reaches the ability records
 - File type restrictions for uploads
 
 ### Submission Process
-1. Form data collected via JavaScript
-2. Cloudflare Turnstile token included
-3. POST request to `/wp-json/extrachill/v1/event-submissions` endpoint
-4. Data routed to specified Data Machine flow
-5. Success/error messages displayed
+The form sends members' submissions with a WordPress REST nonce and does not load Turnstile for them. If their session expires, the form keeps their entries and lets them sign in in another tab before retrying.
+
+Guests normally submit with a server-verified Turnstile token. If the check fails or times out after Send, the form keeps their entries and offers **Email me a link to finish**. The email link opens a confirmation page; only the button on that page sends the show for review. See the [REST endpoints](../api/rest-endpoints.md) for limits and supported flyer types.
 
 ## Styling
 
