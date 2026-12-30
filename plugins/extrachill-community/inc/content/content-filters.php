@@ -2,8 +2,10 @@
 /**
  * Content Filters
  *
- * bbPress content transformation: Twitter/X embed handling, inline style stripping.
+ * bbPress content transformation: media embeds and inline style stripping.
  */
+
+require_once __DIR__ . '/video-embeds.php';
 
 /**
  * Cache TTL for a successful tweet oEmbed lookup (the embed HTML is effectively
