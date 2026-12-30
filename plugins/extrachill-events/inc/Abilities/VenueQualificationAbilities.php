@@ -627,7 +627,7 @@ class VenueQualificationAbilities {
 			}
 		}
 
-		// ---- Detail-follow pass over the raw-HTML listings just walked. ----
+		// ---- Detail-follow pass over reachable listings with no structured events. ----
 		if ( '' === $short_circuit_method ) {
 			$followed = $this->followListingDetailPages( $url, $fingerprint, $scrapes, $deadline, $flow_context );
 			if ( 'timeout' === $followed ) {
@@ -671,12 +671,12 @@ class VenueQualificationAbilities {
 	}
 
 	/**
-	 * Probe the best raw-HTML listings again, this time following a few of
-	 * their links to per-show pages (extrachill#2992).
+	 * Probe the best unstructured listings again, following a few of their
+	 * links to per-show pages (extrachill#2992).
 	 *
-	 * The candidate walk makes no detail-page follows, so a listing whose
-	 * Event data lives only on the linked pages reads as raw HTML there. This
-	 * pass runs once, only when the walk did not qualify the source, over at
+	 * Without detail-page follows a listing may yield raw HTML, a flyer, or
+	 * no results even though the linked pages contain structured events. This
+	 * pass runs once if the walk did not qualify a structured source, over at
 	 * most MAX_DETAIL_FOLLOW_CANDIDATES listings (within MAX_SCRAPER_ATTEMPTS)
 	 * and FOLLOW_UP_MAX_DETAIL_FOLLOWS follows each.
 	 *
@@ -774,11 +774,11 @@ class VenueQualificationAbilities {
 	/**
 	 * Listings worth a detail-follow probe, best first.
 	 *
-	 * Takes walked candidates that came back as raw HTML with follows capped
+	 * Takes reachable candidates with no structured events and follows capped
 	 * at zero; when the scraper accepts no follow cap, the walk already ran
-	 * its full fetch cycle. Event-like navigation links (and a submitted URL
-	 * that is one) come first, then the homepage and other navigation links,
-	 * then guessed paths. URL variants of the same page count once.
+	 * its full fetch cycle. Known listing paths come first regardless of the
+	 * fallback outcome, then the homepage and other navigation links, then
+	 * generic guesses. URL variants of the same page count once.
 	 *
 	 * @param array $attempts Extractor attempts from the candidate walk.
 	 * @return array<int, array{url: string, method: string, link_text: string}>
@@ -788,16 +788,30 @@ class VenueQualificationAbilities {
 		foreach ( $attempts as $attempt ) {
 			$listing_url = (string) ( $attempt['url'] ?? '' );
 			$method      = (string) ( $attempt['method'] ?? '' );
-			if ( 'raw_html' !== ( $attempt['payload_type'] ?? '' )
-				|| QualifyFingerprinter::PROBE_MAX_DETAIL_FOLLOWS !== ( $attempt['max_detail_follows'] ?? null )
+			if ( QualifyFingerprinter::PROBE_MAX_DETAIL_FOLLOWS !== ( $attempt['max_detail_follows'] ?? null )
 				|| 'tribe_api' === $method
-				|| QualifyFingerprinter::is_event_detail_url( $listing_url ) ) {
+				|| QualifyFingerprinter::is_event_detail_url( $listing_url )
+				|| ! empty( $attempt['fetch_block'] )
+				|| 0 !== QualifyVerdictResolver::structured_event_count( $attempt ) ) {
+				continue;
+			}
+
+			// The ability shares an error code for empty results and fetch failures,
+			// and appends a space before any failure details. Ignore only whitespace.
+			$error = $attempt['error'] ?? '';
+			if ( '' !== $error ) {
+				if ( 'scraper_failed' !== $error || 'Scraper returned no results.' !== trim( $attempt['error_message'] ?? '' ) ) {
+					continue;
+				}
+			} elseif ( ! in_array( $attempt['payload_type'] ?? '', array( 'raw_html', 'vision_flyer' ), true ) ) {
 				continue;
 			}
 
 			$rank = 2;
-			if ( in_array( $method, array( 'nav_link', 'direct' ), true ) ) {
-				$rank = QualifyFingerprinter::is_event_listing_url( $listing_url ) ? 0 : 1;
+			if ( QualifyFingerprinter::is_event_listing_url( $listing_url ) ) {
+				$rank = 0;
+			} elseif ( in_array( $method, array( 'nav_link', 'direct' ), true ) ) {
+				$rank = 1;
 			}
 			$ranked[ $rank ][] = array(
 				'url'       => $listing_url,
