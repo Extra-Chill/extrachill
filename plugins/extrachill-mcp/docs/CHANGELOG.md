@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.6.0] - 2026-12-30
+
+### Added
+- let agents act as their own account with an agent token
+
 ## [0.5.7] - 2026-12-27
 
 ### Changed
