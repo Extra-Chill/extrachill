@@ -63,8 +63,22 @@ function ec_users_get_onboarding_artist_grant_method( bool $is_artist, bool $is_
  * @return int Event ID, or zero when analytics is unavailable.
  */
 function ec_users_emit_onboarding_artist_access_granted( int $user_id, bool $is_artist, bool $is_professional ): int {
-	$method = ec_users_get_onboarding_artist_grant_method( $is_artist, $is_professional );
+	return ec_users_emit_artist_access_granted(
+		$user_id,
+		EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_ONBOARDING,
+		ec_users_get_onboarding_artist_grant_method( $is_artist, $is_professional )
+	);
+}
 
+/**
+ * Emit the canonical access transition with a server-owned source and method.
+ *
+ * @param int    $user_id User receiving access.
+ * @param string $source  Origin of the grant.
+ * @param string $method  Type of access granted.
+ * @return int Event ID, or zero when analytics is unavailable.
+ */
+function ec_users_emit_artist_access_granted( int $user_id, string $source, string $method ): int {
 	if ( ! in_array( $method, EC_ANALYTICS_ARTIST_ACCESS_GRANTED_METHODS, true ) ) {
 		return 0;
 	}
@@ -85,7 +99,7 @@ function ec_users_emit_onboarding_artist_access_granted( int $user_id, bool $is_
 			'event_type' => EC_ANALYTICS_EVENT_ARTIST_ACCESS_GRANTED,
 			'event_data' => array(
 				'user_id' => $user_id,
-				'source'  => EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_ONBOARDING,
+				'source'  => $source,
 				'method'  => $method,
 			),
 		)

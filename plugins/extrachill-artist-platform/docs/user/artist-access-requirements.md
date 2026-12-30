@@ -19,9 +19,9 @@ If you haven't told us you're a musician or work in music, request access first.
 
 1. Open [your settings](https://community.extrachill.com/settings) and choose **Artist Platform**.
 2. Choose **I am a musician** or **I work in the music industry**.
-3. Choose **Request Access**.
+3. Choose **Enable Access**.
 
-Our team reviews each request and emails you when it's approved. Then you can [create your artist profile](https://artist.extrachill.com/create-artist). Please don't make a second account while you wait. For help, ask in [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
+Access is on right away. Choose **Create Artist Profile** to open the [artist profile creator](https://artist.extrachill.com/create-artist).
 
 ## Claim an artist from an event page
 

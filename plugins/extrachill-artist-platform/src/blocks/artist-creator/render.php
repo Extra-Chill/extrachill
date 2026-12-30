@@ -20,7 +20,7 @@ if ( ! is_user_logged_in() ) {
 
 $current_user_id = get_current_user_id();
 
-// A clicked introduction survives the existing access request and approval flow.
+// A clicked introduction survives turning on artist access.
 $topic_id      = (int) get_user_meta( $current_user_id, '_ec_artist_corner_profile_source', true );
 $topic_prefill = $topic_id ? ec_artist_corner_prefill( $topic_id ) : array();
 
@@ -35,7 +35,7 @@ if ( ! $can_create ) {
 	echo '<p>' . esc_html__( 'Artist profiles are for artists and music professionals.', 'extrachill-artist-platform' ) . '</p>';
 	if ( $topic_prefill ) {
 		?>
-		<p><?php esc_html_e( 'Choose Artist Platform in your settings to request access. After approval, your introduction will be ready to review here.', 'extrachill-artist-platform' ); ?></p>
+		<p><?php esc_html_e( 'Turn on Artist Platform access in your settings, then come back here. Your introduction will be ready to review.', 'extrachill-artist-platform' ); ?></p>
 		<a class="button-primary button-small" href="<?php echo esc_url( extrachill_users_settings_url() ); ?>"><?php esc_html_e( 'Open account settings', 'extrachill-artist-platform' ); ?></a>
 		<?php
 	}

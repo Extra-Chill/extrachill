@@ -19,7 +19,7 @@ final class AbilityErrorPreservationTest extends WP_UnitTestCase {
 	private $ability_names = array(
 		'extrachill/complete-onboarding',
 		'extrachill/get-link-page-data',
-		'extrachill/approve-artist-access',
+		'extrachill/request-artist-access',
 		'extrachill/generate-qr-code',
 		'extrachill/push-campaign',
 		'extrachill/update-artist',
@@ -77,19 +77,18 @@ final class AbilityErrorPreservationTest extends WP_UnitTestCase {
 		$this->assertSame( $error, extrachill_api_artist_links_get_handler( $request ) );
 	}
 
-	/** Email GET approval is gone; authenticated POST approval remains. */
-	public function test_artist_access_approval_is_post_only() {
-		$routes = rest_get_server()->get_routes();
-		$route = '/extrachill/v1/admin/artist-access/(?P<user_id>\d+)/approve';
-		$this->assertArrayHasKey( $route, $routes );
-		$post = false;
-		foreach ( $routes[ $route ] as $endpoint ) {
-			$this->assertEmpty( $endpoint['methods']['GET'] );
-			$post = $post || ! empty( $endpoint['methods']['POST'] );
+	/** The old admin queue is gone and the self-service route rejects guests. */
+	public function test_artist_access_routes_are_self_service_only() {
+		foreach ( array_keys( rest_get_server()->get_routes() ) as $route ) {
+			$this->assertStringNotContainsString( '/extrachill/v1/admin/artist-access', $route );
 		}
-		$this->assertTrue( $post );
-		$this->assertFalse( function_exists( 'extrachill_api_generate_artist_access_token' ) );
-		$this->assertFalse( function_exists( 'extrachill_api_validate_artist_access_token' ) );
+
+		wp_set_current_user( 0 );
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/users/me/artist-access' );
+		$request->set_param( 'type', 'artist' );
+		$response = rest_do_request( $request );
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'rest_forbidden', $response->get_data()['code'] );
 	}
 
 	/** Ability input-validation failures on the artist route are client errors. */
@@ -122,15 +121,14 @@ final class AbilityErrorPreservationTest extends WP_UnitTestCase {
 		return $request;
 	}
 
-	/** Conflict errors retain their canonical status and metadata. */
-	public function test_artist_access_preserves_conflict_error() {
-		$error = $this->error( 'artist_access_conflict', 'Request already resolved.', 409, array( 'state' => 'approved' ) );
-		$this->ability_results['extrachill/approve-artist-access'] = $error;
+	/** Grant failures retain their canonical status and metadata. */
+	public function test_artist_access_preserves_grant_error() {
+		$error = $this->error( 'artist_access_update_failed', 'Could not save access.', 500, array() );
+		$this->ability_results['extrachill/request-artist-access'] = $error;
 		$request = new WP_REST_Request( 'POST' );
-		$request->set_param( 'user_id', 23 );
 		$request->set_param( 'type', 'artist' );
 
-		$this->assertSame( $error, extrachill_api_artist_access_approve( $request ) );
+		$this->assertSame( $error, extrachill_api_user_artist_access_request( $request ) );
 	}
 
 	/** Infrastructure errors retain retry metadata instead of becoming generic 500s. */

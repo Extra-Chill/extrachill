@@ -536,13 +536,15 @@ class QualifyFingerprinter {
 
 	/**
 	 * Whether a URL path ends in a known event-listing segment (`/events`,
-	 * `/calendar`, ...). A bare host is not event-like.
+	 * `/calendar`, ...), including legacy file URLs such as `/events.php`.
+	 * A bare host is not event-like.
 	 *
 	 * @param string $url Absolute URL.
 	 */
 	public static function is_event_listing_url( string $url ): bool {
 		$path = self::url_path( $url );
-		return '' !== $path && '/' !== $path && self::path_is_listing_root( $path );
+		$slug = preg_replace( '/\.(?:php|html?)$/', '', basename( $path ) );
+		return in_array( $slug, self::LISTING_PATH_SEGMENTS, true );
 	}
 
 	/**

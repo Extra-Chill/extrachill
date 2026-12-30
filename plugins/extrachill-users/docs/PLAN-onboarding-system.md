@@ -141,15 +141,7 @@ The `/onboarding` page remains accessible until `onboarding_completed = true`:
 
 ### Artist Access Tab (Catch for Skipped Onboarding)
 
-Users who skipped onboarding can still request artist platform access via:
-`extrachill-community/inc/user-profiles/settings/tabs/artist-access-tab.php`
-
-This tab handles three states:
-1. **Has access** → Shows "Create Artist Profile" button
-2. **Pending request** → Shows "Your request is pending admin review"
-3. **No access** → Shows request form with artist/professional radio buttons
-
-This provides a natural path for users who skipped onboarding to later request artist access without requiring them to complete the full onboarding flow.
+Members who skipped onboarding can enable artist or professional access immediately in Account Settings → Artist Platform. Members with an old pending request use the same form. After enabling access, the tab links directly to the artist profile creator.
 
 ---
 
