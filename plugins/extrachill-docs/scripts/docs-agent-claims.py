@@ -46,6 +46,8 @@ API_URL = "https://api.openai.com/v1/responses"
 LIVE_FACTS = "plugins/extrachill-docs/runner-configs/live-facts.md"
 VERDICTS = ("contradicted", "unconfirmed", "supported")  # Report order.
 CHANGES = ("added", "removed")
+REPLACEMENT_VERDICTS = ("needed", "needless")
+HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?")
 # Documentation cannot prove documentation; live-facts.md is not under docs/.
 DOCS_RE = re.compile(r"^[^/]+/[^/]+/docs/")
 MAX_FILE_BYTES = 2_000_000
@@ -69,7 +71,11 @@ Method:
 3. Find the code that decides each claim. `start_here` is a good first scope, but you may read the
    whole repository. Follow access claims to the permission check itself. Try to prove the claim
    wrong before you accept it.
-4. Call submit_verdicts once every changed line is accounted for.
+4. Judge each numbered replacement. Was the old text wrong, out of date, or missing something a
+   reader needs? Answer needed or needless, with a one-sentence reason. Needless means the old text
+   is true, complete enough for the reader, and at least as clear. When unsure, answer needed.
+   Pure additions and removals have no replacement number. Give one answer per numbered replacement.
+5. Call submit_verdicts once every changed line and replacement is accounted for.
 
 Judge each claim by what a reader would do or expect in ordinary use, not by whether an exception
 exists somewhere in the code.
@@ -118,32 +124,70 @@ class ClaimError(Exception):
 # --- The diff -----------------------------------------------------------------
 
 
-def changed_lines(item):
-    """Map (change, line number) to text for every changed line with content in a PR file.
+def patch_hunks(item):
+    """Parse GitHub's unified diff into (old offset, new offset, tagged lines).
 
-    Removed lines are numbered in the old file, added lines in the new one.
-    Raises ClaimError when GitHub's patch does not show the whole change.
+    Offsets count lines before the hunk. Keep LF (and any preceding CR) in the
+    text unless the patch marks a line as having no final newline.
     """
-    patch, lines, counts = item.get("patch") or "", {}, {"added": 0, "removed": 0}
-    old = new = 0
-    for raw in patch.split("\n"):
-        header = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", raw)
-        if header:
-            old, new = int(header[1]), int(header[2])
-        elif raw.startswith("+"):
-            lines[("added", new)] = raw[1:]
-            counts["added"] += 1
-            new += 1
-        elif raw.startswith("-"):
-            lines[("removed", old)] = raw[1:]
-            counts["removed"] += 1
-            old += 1
-        elif raw.startswith(" "):
-            old, new = old + 1, new + 1
-    complete = counts == {"added": item.get("additions"), "removed": item.get("deletions")}
-    if not complete or (not patch and item.get("status") != "renamed"):
-        raise ClaimError("GitHub did not return the full text diff")
-    return {key: text for key, text in lines.items() if any(char.isalnum() for char in text)}
+    patch = item.get("patch") or ""
+    hunks, counts = [], {"+": 0, "-": 0}
+    ends, remaining = (0, 0), (0, 0)
+    for raw in patch.removesuffix("\n").split("\n") if patch else ():
+        header = HUNK.fullmatch(raw)
+        if header and remaining == (0, 0):
+            sizes = (int(header[2] or 1), int(header[4] or 1))
+            offsets = (int(header[1]) - bool(sizes[0]), int(header[3]) - bool(sizes[1]))
+            gaps = tuple(start - end for start, end in zip(offsets, ends))
+            if gaps[0] < 0 or gaps[0] != gaps[1]:
+                break
+            ends = tuple(start + size for start, size in zip(offsets, sizes))
+            remaining = sizes
+            lines = []
+            hunks.append((*offsets, lines))
+        elif raw and raw[0] in " +-" and hunks:
+            tag = raw[0]
+            remaining = (remaining[0] - (tag != "+"), remaining[1] - (tag != "-"))
+            if min(remaining) < 0:
+                break
+            if tag in counts:
+                counts[tag] += 1
+            lines.append((tag, raw[1:] + "\n"))
+        elif raw == r"\ No newline at end of file" and hunks and lines and lines[-1][1].endswith("\n"):
+            tag, text = lines[-1]
+            lines[-1] = (tag, text[:-1])
+        else:
+            break
+    else:
+        if remaining == (0, 0) and counts == {"+": item.get("additions"), "-": item.get("deletions")} \
+                and (hunks or item.get("status") == "renamed"):
+            return hunks
+    raise ClaimError("GitHub did not return the full text diff")
+
+
+def changed_lines(item):
+    """Map (change, line number) to text for changed lines with content."""
+    lines = {}
+    for old, new, rows in patch_hunks(item):
+        for tag, text in rows:
+            old, new = old + (tag != "+"), new + (tag != "-")
+            if tag != " " and any(char.isalnum() for char in text):
+                lines[("added", new) if tag == "+" else ("removed", old)] = text.removesuffix("\n")
+    return lines
+
+
+def replacements(hunks):
+    """Yield contiguous runs with both kinds of change, in patch order per file."""
+    for old, new, rows in hunks:
+        before, after = [], []
+        for tag, text in [*rows, (" ", "")]:
+            if tag == " ":
+                if before and after:
+                    yield old, new, before, after
+                old, new = old + len(before) + 1, new + len(after) + 1
+                before, after = [], []
+            else:
+                (before if tag == "-" else after).append(text)
 
 
 def numbered_diff(item):
@@ -266,7 +310,9 @@ TOOLS = [
          claims=record_schema(change=CHANGE, line=NUMBER, claim=TEXT,
                               verdict={"type": "string", "enum": list(VERDICTS)},
                               evidence=record_schema(path=TEXT, line=NUMBER), explanation=TEXT),
-         no_claim_lines=record_schema(change=CHANGE, line=NUMBER)),
+         no_claim_lines=record_schema(change=CHANGE, line=NUMBER),
+         replacements=record_schema(number=NUMBER, verdict={"type": "string", "enum": list(REPLACEMENT_VERDICTS)},
+                                    reason=TEXT)),
 ]
 
 
@@ -291,15 +337,27 @@ def citation_problem(root, evidence):
     return None
 
 
-def submission_problems(submission, lines, root):
+def submission_problems(submission, lines, root, replacement_count):
     """Everything wrong with one article's verdicts; [] when they can be trusted as complete.
 
     lines: changed_lines() of the article. Each one must have a claim or be listed as having none.
+    replacement_count: exactly one verdict is required for each number from 1 to this count.
     """
-    if not isinstance(submission, dict) or set(submission) != {"claims", "no_claim_lines"} \
+    if not isinstance(submission, dict) or set(submission) != {"claims", "no_claim_lines", "replacements"} \
             or not all(isinstance(value, list) for value in submission.values()):
         return ["the output does not have the expected shape"]
     problems, accounted = [], set()
+    seen = set()
+    for entry in submission["replacements"]:
+        if not isinstance(entry, dict) or set(entry) != {"number", "verdict", "reason"} \
+                or type(entry["number"]) is not int or not 1 <= entry["number"] <= replacement_count \
+                or entry["number"] in seen or entry["verdict"] not in REPLACEMENT_VERDICTS \
+                or not isinstance(entry["reason"], str) or not entry["reason"].strip():
+            problems.append("a replacement answer is malformed or duplicated")
+            continue
+        seen.add(entry["number"])
+    if len(seen) != replacement_count:
+        problems.append("give one answer for every numbered replacement")
     for entry in submission["claims"]:
         if not isinstance(entry, dict) or set(entry) != {"change", "line", "claim", "verdict", "evidence", "explanation"} \
                 or not isinstance(entry["claim"], str) or not entry["claim"].strip() \
@@ -348,15 +406,18 @@ def outcome(snapshot, result, root):
     Only complete, well-formed results are ok, and only without a contradicted claim or an
     unconfirmed one on an added line. reasons lists contradicted claims first, then those
     unconfirmed ones, then articles whose check failed. notes lists unconfirmed claims on
-    removed lines, which are reported but do not hold the PR.
+    removed lines, which are reported but do not hold the PR. needless is also report-only;
+    restore maps paths to needless replacement numbers only when the result is usable.
     """
     if isinstance(result, dict) and "sha" in result and result["sha"] != snapshot["sha"]:
         return None
     if not isinstance(result, dict) or set(result) != {"sha", "articles"} or not isinstance(result["articles"], dict):
         reason = "claim check: it stopped before giving a result" if result is None else \
             "claim check: the output does not have the expected shape"
-        return {"ok": False, "title": "No usable result", "reasons": [reason], "notes": [], "verdicts": []}
+        return {"ok": False, "title": "No usable result", "reasons": [reason], "notes": [],
+                "verdicts": [], "needless": [], "restore": {}}
     failures, notes, found = [], [], {verdict: [] for verdict in VERDICTS}
+    needless, restore = [], {}
     if not snapshot["files"]:
         failures.append("claim check: the PR has no articles to check")
     for item in snapshot["files"]:
@@ -364,18 +425,25 @@ def outcome(snapshot, result, root):
         try:
             lines = changed_lines(item)
             submission = result["articles"].get(path)
-            if not lines and submission is None:
+            edits = list(replacements(patch_hunks(item)))
+            if not lines and not edits and submission is None:
                 continue  # A pure rename or blank lines.
             if submission is None:
                 raise ClaimError("the result does not cover this article")
             if isinstance(submission, dict) and set(submission) == {"error"}:
                 raise ClaimError(submission["error"])
-            problems = submission_problems(submission, lines, root)
+            problems = submission_problems(submission, lines, root, len(edits))
             if problems:
                 raise ClaimError("; ".join(problems))
         except ClaimError as error:
             failures.append(f"claim check failed for {inert(path)}: {inert(error)}")
             continue
+        for entry in submission["replacements"]:
+            if entry["verdict"] == "needless":
+                number = entry["number"]
+                new = edits[number - 1][1]
+                needless.append(f"needless replacement {number} at {inert(f'{path}:{new + 1}')}: {inert(entry['reason'])}")
+                restore.setdefault(path, []).append(number)
         for entry in submission["claims"]:
             line = describe(path, entry, root)
             found[entry["verdict"]].append(line)
@@ -387,7 +455,8 @@ def outcome(snapshot, result, root):
     reasons = found["contradicted"] + [line for line in found["unconfirmed"] if line not in notes] + failures
     if reasons:
         reasons.insert(0, f"claim check: {title}")
-    return {"ok": not reasons, "title": title, "reasons": reasons, "notes": notes,
+    return {"ok": not reasons, "title": title, "reasons": reasons, "notes": notes, "needless": needless,
+            "restore": {} if failures else restore,
             "verdicts": [line for verdict in VERDICTS for line in found[verdict]]}
 
 
@@ -426,9 +495,13 @@ def call_openai(payload, deadline):
 def check_article(item, snapshot, root, deadline, call=call_openai):
     """Run the tool loop for one article. Returns its validated submission or raises ClaimError."""
     path, lines, submits = item["filename"], changed_lines(item), 0
+    edits = list(replacements(patch_hunks(item)))
     conversation = [{"role": "user", "content": json.dumps({
         "article": path,
         "diff": numbered_diff(item),
+        "replacements": [{"number": number, "removed_from_line": old + 1, "added_from_line": new + 1,
+                          "old_text": "".join(before), "new_text": "".join(after)}
+                         for number, (old, new, before, after) in enumerate(edits, 1)],
         "other_articles_in_this_pr": {
             other["filename"]: numbered_diff(other) for other in snapshot["files"] if other is not item
         },
@@ -458,13 +531,14 @@ def check_article(item, snapshot, root, deadline, call=call_openai):
             if entry["name"] != "submit_verdicts":
                 reply = run_tool(root, entry["name"], arguments) if isinstance(arguments, dict) else "error: bad arguments"
             else:
-                problems = submission_problems(arguments, lines, root)
+                problems = submission_problems(arguments, lines, root, len(edits))
                 if not problems:
                     return arguments
                 submits += 1
                 if submits == MAX_SUBMITS:
                     raise ClaimError("; ".join(problems))
-                reply = "Not accepted. Fix these and submit again; use unconfirmed if you have no proof:\n" + "\n".join(problems)
+                reply = ("Not accepted. Fix these and submit again. Use unconfirmed for a claim with no proof, "
+                         "and needed for a replacement if unsure:\n" + "\n".join(problems))
             conversation.append({"type": "function_call_output", "call_id": entry["call_id"], "output": reply})
     raise ClaimError(f"the limit of {MAX_TURNS} turns was reached")
 
@@ -478,7 +552,9 @@ def check(snapshot, root, call=call_openai, time_limit=TIME_LIMIT):
         try:
             if too_large:
                 raise ClaimError(f"the diff is over {MAX_DIFF_CHARS} characters")
-            return check_article(item, snapshot, root, deadline, call) if changed_lines(item) else None
+            if changed_lines(item) or any(replacements(patch_hunks(item))):
+                return check_article(item, snapshot, root, deadline, call)
+            return None
         except ClaimError as error:
             return {"error": str(error)}
         except Exception as error:  # Fail closed, without printing request details.

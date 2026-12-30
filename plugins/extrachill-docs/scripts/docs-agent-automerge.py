@@ -31,13 +31,15 @@ waiting on checks.
 
 The workflow calls this script three times: --select writes a snapshot of each PR
 that needs a claim check, --record turns the checker's results into check runs,
-and a plain call merges or holds. Only --record and the plain call write.
+and a plain call restores needless replacements before merging or holding.
+Only --record and the plain call write.
 
 The gate functions are pure; main() is the GitHub REST glue.
 Tests: plugins/extrachill-docs/tests/test_docs_agent_automerge.py
 """
 
 import argparse
+import base64
 import importlib.util
 import json
 import os
@@ -45,6 +47,7 @@ from pathlib import Path
 import re
 import sys
 import urllib.error
+from urllib.parse import quote
 import urllib.request
 
 # --- Tunable thresholds -------------------------------------------------------
@@ -62,6 +65,8 @@ NIGHTLY_RE = re.compile(r"^docs-agent/user-docs-\d+-\d+(?:-[0-9a-f]{12})?$")
 BRANCH_RE = re.compile(r"^docs-agent/(?P<component>[a-z0-9][a-z0-9-]*?)-user-docs(?:-[0-9a-f]{12})?$")
 TITLE_RE = re.compile(r"^docs\((?P<component>[a-z0-9][a-z0-9-]*)\)!?:")
 COMMENT_MARKER = "<!-- docs-agent-automerge -->"
+RESTORE_MARKER = "Docs-Agent-Restore: needless replacements"
+SNAPSHOT_FIELDS = ("filename", "previous_filename", "status", "additions", "deletions", "patch")
 GREEN_CONCLUSIONS = {"success"}
 CLAIMS_CHECK = "Docs claims"
 CLAIMS_APP = "github-actions"  # Posted with the workflow's own token.
@@ -182,6 +187,17 @@ def gate_checks(check_runs, required=REQUIRED_CHECKS):
     return PASS, []
 
 
+def allowed_components(pr, components):
+    """Author and branch rules shared by merge and restore."""
+    reasons = gate_author(pr.get("author"), pr.get("head_ref"))
+    if not NIGHTLY_RE.match(pr.get("head_ref") or ""):
+        component, error = component_from(pr.get("head_ref"), pr.get("title"))
+        components = [component] if component else []
+        if error:
+            reasons.append(error)
+    return components, reasons
+
+
 def evaluate(pr, files, check_runs, components=()):
     """Run every gate on one PR. Returns {state, components, reasons}.
 
@@ -190,13 +206,8 @@ def evaluate(pr, files, check_runs, components=()):
     check_runs: [{"name", "status", "conclusion", "started_at"?, "id"?}]
     components: every configured component, any of which a nightly PR may touch.
     """
-    reasons = gate_author(pr.get("author"), pr.get("head_ref"))
-    if not NIGHTLY_RE.match(pr.get("head_ref") or ""):
-        component, error = component_from(pr.get("head_ref"), pr.get("title"))
-        components = [component] if component else []
-        if error:
-            reasons.append(error)
-    touched, file_reasons = gate_components(files, components)
+    allowed, reasons = allowed_components(pr, components)
+    touched, file_reasons = gate_components(files, allowed)
     reasons += file_reasons
     # GitHub runs no pull_request checks on a conflicted PR, so waiting is useless.
     if pr.get("mergeable") is False:
@@ -246,7 +257,9 @@ def claims_check_run(sha, outcome):
     Reasons start with "- ", which gate_claims() reads back. Notes do not hold the PR, so they start with "* ".
     """
     lines, size = [], 0
-    entries = [f"- {reason}" for reason in outcome["reasons"]] + [f"* not holding: {note}" for note in outcome["notes"]]
+    entries = ([f"- {reason}" for reason in outcome["reasons"]]
+               + [f"* {note}" for note in outcome.get("needless", [])]
+               + [f"* not holding: {note}" for note in outcome["notes"]])
     for index, entry in enumerate(entries):
         size += len(entry) + 1
         if size > MAX_CLAIMS_CHARS:
@@ -364,7 +377,6 @@ def write_snapshots(directory, prs):
     config = load_script("docs-agent-config")
     configured = config.configured_components(PLATFORM_MAP)
     directory.mkdir(parents=True, exist_ok=True)
-    fields = ("filename", "previous_filename", "status", "additions", "deletions", "patch")
     for number, sha, files in prs:
         scope = {}
         for item in files:
@@ -372,7 +384,7 @@ def write_snapshots(directory, prs):
             scope[item["filename"]] = config.source_refs(component, PLATFORM_MAP) if component in configured else []
         (directory / f"{number}.json").write_text(json.dumps({
             "number": number, "sha": sha, "scope": scope,
-            "files": [{key: item[key] for key in fields if key in item} for item in files],
+            "files": [{key: item[key] for key in SNAPSHOT_FIELDS if key in item} for item in files],
         }))
     numbers = json.dumps([number for number, _, _ in prs])
     print(f"PRs needing a claim check: {numbers}")
@@ -381,12 +393,15 @@ def write_snapshots(directory, prs):
             output.write(f"prs={numbers}\n")
 
 
-def record(gh, snapshots, results, dry_run, root=SCRIPTS.parents[2]):
+def record(gh, snapshots, results, dry_run, root=SCRIPTS.parents[2], restore_file=None):
     """Judge each checked PR in plain Python and store the outcome on its commit.
 
     A PR with a snapshot but no readable result is held: its check crashed or timed out.
     """
     claims = load_script("docs-agent-claims")
+    decisions = {}
+    if restore_file is not None:
+        restore_file.unlink(missing_ok=True)
     for path in sorted(snapshots.glob("*.json")):
         snapshot = json.loads(path.read_text())
         number, sha = snapshot["number"], snapshot["sha"]
@@ -394,7 +409,7 @@ def record(gh, snapshots, results, dry_run, root=SCRIPTS.parents[2]):
             result = json.loads((results / path.name).read_text())
         except FileNotFoundError:
             result = None
-        except ValueError:
+        except (OSError, ValueError):
             result = "unreadable"
         outcome = claims.outcome(snapshot, result, root)
         if outcome is None:
@@ -403,10 +418,197 @@ def record(gh, snapshots, results, dry_run, root=SCRIPTS.parents[2]):
         print(f"#{number} at {sha}: {outcome['title']}")
         for line in outcome["verdicts"] + [reason for reason in outcome["reasons"] if reason not in outcome["verdicts"]]:
             print(f"- {line}")
+        for note in outcome.get("needless", []):
+            print(f"* {note}")
+        if outcome.get("restore"):
+            decisions[str(number)] = {"snapshot": snapshot, "needless": outcome["restore"]}
         if dry_run:
             print(f"#{number}: the claim check would {'pass' if outcome['ok'] else 'hold'} this PR; nothing was recorded")
         else:
             gh.request("POST", "/check-runs", claims_check_run(sha, outcome))
+    if restore_file is not None:
+        temporary = restore_file.with_suffix(".tmp")
+        try:
+            temporary.write_text(json.dumps(decisions))
+            temporary.replace(restore_file)
+        except OSError as error:
+            print(f"Could not write restore decisions; using the normal gates: {error}")
+
+
+def read_restores(path):
+    """Read the trusted record step's handoff, or leave the normal gates in charge."""
+    if path is not None:
+        try:
+            data = json.loads(path.read_text())
+            if not isinstance(data, dict):
+                raise ValueError("not an object")
+            return data
+        except (OSError, ValueError):
+            print("No readable restore decisions; using the normal gates")
+    return {}
+
+
+class RestoreError(Exception):
+    """The restore could not be verified."""
+
+
+def restored_text(claims, item, old_text, head_text, numbers):
+    """Verify the entire patch against both files, then undo only selected runs."""
+    def lines(text):
+        *full, tail = text.split("\n")
+        return [line + "\n" for line in full] + ([tail] if tail else [])
+
+    old, head = lines(old_text), lines(head_text)
+    hunks = claims.patch_hunks(item)
+    old_end = new_end = 0
+    for a, b, rows in hunks:
+        before = [text for tag, text in rows if tag != "+"]
+        after = [text for tag, text in rows if tag != "-"]
+        if (a > len(old) or b > len(head) or old[old_end:a] != head[new_end:b]
+                or old[a:a + len(before)] != before or head[b:b + len(after)] != after):
+            raise RestoreError("patch does not match the base and checked head")
+        old_end, new_end = a + len(before), b + len(after)
+    if old[old_end:] != head[new_end:]:
+        raise RestoreError("patch does not match the base and checked head")
+    edits = list(claims.replacements(hunks))
+    if (not isinstance(numbers, list) or not numbers
+            or any(type(n) is not int or not 1 <= n <= len(edits) for n in numbers)
+            or len(set(numbers)) != len(numbers)):
+        raise RestoreError("invalid replacement numbers")
+    for number in sorted(numbers, reverse=True):
+        _, start, before, after = edits[number - 1]
+        head[start:start + len(after)] = before
+    return "".join(head)
+
+
+def commit_tree(gh, sha):
+    tree = gh.request("GET", f"/git/commits/{sha}")["tree"]["sha"]
+    result = gh.request("GET", f"/git/trees/{tree}?recursive=1")
+    if result.get("truncated") is not False:
+        raise RestoreError("GitHub did not return the full tree")
+    return tree, {entry["path"]: entry for entry in result["tree"]}
+
+
+def blob_text(gh, entry):
+    if entry["type"] != "blob" or entry["mode"] not in ("100644", "100755"):
+        raise RestoreError("not a regular file")
+    blob = gh.request("GET", f"/git/blobs/{entry['sha']}")
+    if blob["encoding"] != "base64" or blob["sha"] != entry["sha"]:
+        raise RestoreError("GitHub did not return the requested blob")
+    return base64.b64decode("".join(blob["content"].split()), validate=True).decode("utf-8")
+
+
+def verify_branch_activity(gh, ref, sha):
+    """Require GitHub's recorded push actors, not just names in Git commits."""
+    full_ref = f"refs/heads/{ref}"
+    events = gh.request("GET", f"/activity?ref={quote(full_ref, safe='')}&direction=desc&per_page=100")
+    for event in events:
+        if event["ref"] != full_ref or event["after"] != sha:
+            break
+        if (event.get("actor") or {}).get("login") not in APP_LOGINS:
+            raise RestoreError("someone other than the homeboy-ci app updated the branch")
+        if event["activity_type"] == "branch_creation":
+            return
+        sha = event["before"]
+    raise RestoreError("could not verify app-only branch activity back to creation")
+
+
+def verify_restore(gh, pr, files, decision, components):
+    """Return (head tree, edits, empty) after read-only checks. Never write here."""
+    snapshot, needless = decision["snapshot"], decision["needless"]
+    number, head, base = pr["number"], pr["head"], pr["base"]
+    sha = head["sha"]
+    if snapshot["number"] != number or snapshot["sha"] != sha:
+        raise RestoreError("head moved since the claim check")
+    if (head["repo"]["full_name"].lower() != gh.repo.lower() or base["ref"] != "main"
+            or pr["state"] != "open" or pr.get("draft")):
+        raise RestoreError("not an open, same-repository Docs Agent PR onto main")
+    allowed, reasons = allowed_components(
+        {"author": pr["user"]["login"], "head_ref": head["ref"], "title": pr["title"]}, components)
+    if reasons or not files or any(all(gate_paths([item], name) for name in allowed) for item in files):
+        raise RestoreError("the author or path gate did not pass")
+    if (snapshot["files"] != [{key: item[key] for key in SNAPSHOT_FIELDS if key in item} for item in files]
+            or len(files) != pr["changed_files"]):
+        raise RestoreError("changed files no longer match the snapshot")
+    commits = gh.paged(f"/pulls/{number}/commits")
+    if not commits or len(commits) != pr["commits"] or commits[-1]["sha"] != sha:
+        raise RestoreError("could not verify the full PR commit list")
+    if any(RESTORE_MARKER in commit["commit"]["message"].splitlines() for commit in commits):
+        raise RestoreError("already restored once")
+    for commit in commits:
+        # GitHub-signed commits can use web-flow as the committer.
+        author = (commit.get("author") or {}).get("login")
+        committer = (commit.get("committer") or {}).get("login")
+        verified = commit["commit"].get("verification") or {}
+        if author not in APP_LOGINS or not (committer in APP_LOGINS
+                                           or committer == "web-flow" and verified.get("verified") is True):
+            raise RestoreError("not every commit is from the homeboy-ci app")
+    verify_branch_activity(gh, head["ref"], sha)
+    paths = {item["filename"]: item for item in snapshot["files"]}
+    if not isinstance(needless, dict) or not needless or not needless.keys() <= paths.keys():
+        raise RestoreError("invalid restore paths")
+    compare = gh.request("GET", f"/compare/{base['sha']}...{sha}?per_page=1")
+    _, old_entries = commit_tree(gh, compare["merge_base_commit"]["sha"])
+    tree, head_entries = commit_tree(gh, sha)
+    changes, empty = [], paths.keys() == needless.keys()
+    claims = load_script("docs-agent-claims")
+    for path, numbers in needless.items():
+        item = paths[path]
+        try:
+            old = old_entries[item.get("previous_filename", path)]
+            new = head_entries[path]
+            old_text, head_text = blob_text(gh, old), blob_text(gh, new)
+            text = restored_text(claims, item, old_text, head_text, numbers)
+        except (claims.ClaimError, RestoreError, ValueError, KeyError) as error:
+            raise RestoreError(f"{path}: {error}") from error
+        empty = empty and item["status"] == "modified" and old["mode"] == new["mode"] and text == old_text
+        changes.append({"path": path, "mode": new["mode"], "type": "blob", "content": text})
+    return tree, changes, empty
+
+
+def restore_pr(gh, pr, files, decision, components, dry_run):
+    """Restore before planning merges. True means this PR must wait this pass."""
+    number, head = pr["number"], pr["head"]
+    pull = f"/pulls/{number}"
+    branch = quote(head["ref"])
+
+    def still_current():
+        current = gh.request("GET", pull)
+        return (current["state"] == "open" and not current.get("draft")
+                and current["base"]["ref"] == "main" and current["base"]["sha"] == pr["base"]["sha"]
+                and current["head"]["ref"] == head["ref"] and current["head"]["sha"] == head["sha"]
+                and gh.request("GET", f"/git/ref/heads/{branch}")["object"]["sha"] == head["sha"])
+
+    try:
+        tree, changes, empty = verify_restore(gh, pr, files, decision, components)
+        if not still_current():
+            raise RestoreError("head or base moved during verification")
+    except (RestoreError, OSError, KeyError, ValueError, TypeError) as error:
+        print(f"#{number}: skipped restore: {error}")
+        return False
+
+    selected = "; ".join(f"{path} ({', '.join(map(str, ids))})" for path, ids in decision["needless"].items())
+    closing = "; would close the empty PR" if dry_run else "; closing the empty PR"
+    print(f"#{number}: {'would restore' if dry_run else 'restoring'} needless replacements: {selected}"
+          + (closing if empty else ""))
+    if dry_run:
+        return True
+    if empty:
+        gh.request("PATCH", pull, {"state": "closed"})
+        gh.request("POST", f"/issues/{number}/comments", {
+            "body": "Closed without merging: every change was a needless replacement.",
+        })
+    else:
+        new_tree = gh.request("POST", "/git/trees", {"base_tree": tree, "tree": changes})["sha"]
+        commit = gh.request("POST", "/git/commits", {
+            "tree": new_tree, "parents": [head["sha"]],
+            "message": f"docs: restore needless replacements\n\n{RESTORE_MARKER}",
+        })["sha"]
+        if still_current():
+            gh.request("PATCH", f"/git/refs/heads/{branch}", {"sha": commit, "force": False})
+        else:
+            print(f"#{number}: head or base moved; did not update the branch")
+    return True
 
 
 def upsert_comment(gh, number, body, dry_run):
@@ -430,13 +632,14 @@ def main(argv=None):
     parser.add_argument("--select", type=Path, metavar="DIR", help="only write snapshots of PRs that need a claim check")
     parser.add_argument("--pr", type=int, help="with --select: check this PR again; with --dry-run, whatever its gates say")
     parser.add_argument("--record", type=Path, nargs=2, metavar=("SNAPSHOTS", "RESULTS"), help="only store claim results")
+    parser.add_argument("--restore-file", type=Path, help="write (with --record) or read verified restore decisions")
     args = parser.parse_args(argv)
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if not args.repo or not token:
         parser.error("--repo (or GITHUB_REPOSITORY) and GH_TOKEN are required")
     gh = GitHub(args.repo, token)
     if args.record:
-        record(gh, *args.record, args.dry_run)
+        record(gh, *args.record, args.dry_run, restore_file=args.restore_file)
         return 0
     if args.select and args.dry_run:
         # A plain dry run reports the gates without paying for a check.
@@ -459,18 +662,24 @@ def main(argv=None):
     open_prs = [pr for pr in gh.paged("/pulls?state=open")
                 if pr["base"]["ref"] == "main" and pr["head"]["ref"].startswith(BRANCH_PREFIX) and not pr.get("draft")]
     evaluated, changed = {}, {}
+    restores = {} if args.select else read_restores(args.restore_file)
     for pr in open_prs:
         number = pr["number"]
         files = gh.paged(f"/pulls/{number}/files")
         runs = gh.paged(f"/commits/{pr['head']['sha']}/check-runs", key="check_runs")
+        detail = gh.request("GET", f"/pulls/{number}")  # Mergeable is not in the list response.
         result = evaluate(
             {"author": pr["user"]["login"], "head_ref": pr["head"]["ref"], "title": pr["title"],
-             "mergeable": gh.request("GET", f"/pulls/{number}").get("mergeable")},  # Not in the list response.
+             "mergeable": detail.get("mergeable")},
             files, runs, components,
         )
         if args.select and number == args.pr:
             runs = []  # A person asked for a new claim check.
         result = apply_claims(result, runs, pr["head"]["sha"])
+        if detail["head"]["sha"] != pr["head"]["sha"]:
+            result = dict(result, state=WAIT, reasons=["head moved during evaluation"], needs_check=False)
+        elif str(number) in restores and restore_pr(gh, detail, files, restores[str(number)], components, args.dry_run):
+            result = dict(result, state=WAIT, reasons=["waiting on the restore pass"], needs_check=False)
         changed[number] = files
         result.update(number=number, created_at=pr["created_at"], sha=pr["head"]["sha"], title=pr["title"])
         evaluated[number] = result
