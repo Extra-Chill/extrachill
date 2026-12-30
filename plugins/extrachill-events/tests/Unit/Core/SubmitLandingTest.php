@@ -117,6 +117,48 @@ final class SubmitLandingTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Tell us about it.', $html );
 	}
 
+	public function test_event_link_opens_a_short_form_for_that_listing(): void {
+		$id = $this->create_event( array( 'post_title' => 'Wednesday Workshop' ) );
+		$this->go_to( add_query_arg( array( 'post_type' => 'data_machine_events', 'p' => $id ), home_url( '/' ) ) );
+		ob_start();
+		extrachill_events_render_correction_link( $id );
+		$link = ob_get_clean();
+		$this->assertStringContainsString( 'Suggest a correction', $link );
+		$this->assertStringContainsString( 'submit_correction=' . $id, $link );
+		$this->assertStringContainsString( 'rel="nofollow"', $link );
+
+		$_GET['submit_correction'] = (string) $id;
+		try {
+			$html = $this->render_block_template();
+			$this->assertStringContainsString( 'Wednesday Workshop', $html );
+			$this->assertStringContainsString( 'name="correction_event_id" value="' . $id . '"', $html );
+			$this->assertStringContainsString( 'name="correction_problem"', $html );
+			$this->assertStringContainsString( 'name="correction_detail"', $html );
+			$this->assertStringContainsString( 'name="correction_source"', $html );
+			$this->assertStringNotContainsString( 'name="contact_email"', $html );
+			$this->assertStringNotContainsString( 'name="flyer"', $html );
+			$this->assertStringContainsString( 'data-member="0"', $html );
+			$this->assertStringContainsString( 'ec-event-submission__turnstile', $html );
+
+			// Members submit with their nonce, so their form carries no challenge.
+			wp_set_current_user( self::factory()->user->create() );
+			$member = $this->render_block_template();
+			wp_set_current_user( 0 );
+			$this->assertStringContainsString( 'data-member="1"', $member );
+			$this->assertStringContainsString( 'admin-ajax.php?action=rest-nonce', $member );
+			$this->assertStringNotContainsString( 'ec-event-submission__turnstile', $member );
+			wp_update_post(
+				array(
+					'ID'          => $id,
+					'post_status' => 'private',
+				)
+			);
+			$this->assertStringNotContainsString( '<form', $this->render_block_template() );
+		} finally {
+			unset( $_GET['submit_correction'] );
+		}
+	}
+
 	public function test_block_keeps_its_headline_without_the_landing(): void {
 		$html = $this->render_block_template(
 			array(

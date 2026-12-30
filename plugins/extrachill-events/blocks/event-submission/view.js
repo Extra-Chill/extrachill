@@ -299,7 +299,9 @@
 				delete form.dataset.submitting;
 				setStatus(
 					statusEl,
-					'The security check didn’t finish, but what you entered is still here. Submit again to retry, or request an email link to finish.',
+					form.querySelector( '[data-ec-event-email]' )
+						? 'The security check didn’t finish, but what you entered is still here. Submit again to retry, or request an email link to finish.'
+						: 'The security check didn’t finish, but what you entered is still here. Submit again to retry, or sign in to skip the check.',
 					true
 				);
 				offerEmail( form );

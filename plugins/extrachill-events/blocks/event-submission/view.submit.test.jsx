@@ -146,6 +146,33 @@ describe( 'manual event submission', () => {
 		expect( status.textContent ).toBe( successMessage );
 	} );
 
+	it( 'submits a short event correction through the same verified endpoint', async () => {
+		const { form, options, status } = setup();
+		form.querySelector( '[name="event_title"]' ).remove();
+		form.insertAdjacentHTML(
+			'afterbegin',
+			`<input type="hidden" name="correction_event_id" value="822129" />
+			 <textarea name="correction_problem" required>Wrong ticket link</textarea>
+			 <textarea name="correction_detail" required>Use the venue link</textarea>
+			 <input type="url" name="correction_source" />`
+		);
+		dispatchSubmit( form );
+		expect( global.fetch ).not.toHaveBeenCalled();
+		options.callback( 'correction-token' );
+		await settle();
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		const [ url, { body } ] = global.fetch.mock.calls[ 0 ];
+		expect( url ).toBe( endpoint );
+		expect( Object.fromEntries( body ) ).toEqual( {
+			correction_event_id: '822129',
+			correction_problem: 'Wrong ticket link',
+			correction_detail: 'Use the venue link',
+			correction_source: '',
+			turnstile_response: 'correction-token',
+		} );
+		expect( status.textContent ).toBe( successMessage );
+	} );
+
 	it( 'uses a solved token from the standard response field without a refresh', async () => {
 		const { form, status } = setup();
 		const field = document.createElement( 'input' );
@@ -184,7 +211,7 @@ describe( 'manual event submission', () => {
 		await settle();
 		options[ 'error-callback' ]( '300031' );
 
-		expect( status.textContent ).toMatch( /security check didn’t finish.*still here.*submit again to retry.*email link/i );
+		expect( status.textContent ).toMatch( /security check didn’t finish.*still here.*submit again to retry.*sign in to skip/i );
 		expect( status.classList.contains( 'is-error' ) ).toBe( true );
 		expect( record.mock.calls.map( ( [ event ] ) => event.detail ) ).toEqual( [
 			{},
@@ -325,6 +352,7 @@ describe( 'manual event submission', () => {
 		options[ 'error-callback' ]( '600010' );
 		await settle();
 		expect( button.hidden ).toBe( false );
+		expect( status.textContent ).toMatch( /submit again to retry.*email link/i );
 		expect( record ).toHaveBeenLastCalledWith( expect.objectContaining( { detail: { reason: 'email_fallback_offered' } } ) );
 		expect( global.fetch ).not.toHaveBeenCalled();
 		global.fetch.mockResolvedValueOnce( { ok: true, json: async () => ( { sent: true } ) } );

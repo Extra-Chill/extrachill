@@ -14,6 +14,12 @@ Data Machine owns signature verification, scanner-safe GET confirmation, POST re
 
 If signing is unavailable, the review email still supplies wp-admin review links. A queued notice retries its fallback email until it is accepted. When the email is sent directly instead, a failure is logged and the submission is not marked notified.
 
+## Corrections to published listings
+
+**Suggest a correction** on a published event opens a short form on the existing submission page. Anyone can describe what is wrong and what the correct detail is, with an optional HTTP(S) source link. The form uses the same Turnstile-protected submission endpoint but does not create an account, start an import, or edit the event.
+
+Correction notices go to the same team review queue and standing conversation as new submissions, with the same notify-only and email fallbacks. The notice links to the listing and its editor. It does not give the Events Bot an approval grant or include signed edit links. Reviewers verify the proposed changes and save approved edits in the existing event editor; they dismiss reports that need no change. A human editor save marks the event human-owned in Data Machine Events, so later imports can fill gaps but do not replace populated corrected details. Venue managers retain their existing scoped `extrachill/update-managed-event` ability; public reports do not grant that access.
+
 ## Intake normalization
 
 Before the upsert, the submission handler splits city/state/ZIP strings and full US addresses entered in the city field. When no state is provided, it can fill missing location fields from a single structured ticket listing matching the title, date, and typed venue. It does not overwrite a typed city or the location of a selected venue term. Listings that do not match, or cannot be read, do not supply location data.

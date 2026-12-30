@@ -61,8 +61,15 @@ function extrachill_api_register_event_submission_route() {
 			'callback'            => 'extrachill_api_handle_event_submission',
 			'permission_callback' => 'extrachill_api_event_submission_permission',
 			'args'                => $args + array(
-				'turnstile_response' => array( 'type' => 'string' ),
-				'system_prompt'      => array( 'type' => 'string' ),
+				'turnstile_response'  => array( 'type' => 'string' ),
+				'system_prompt'       => array( 'type' => 'string' ),
+				'correction_event_id' => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+				'correction_problem'  => array( 'type' => 'string' ),
+				'correction_detail'   => array( 'type' => 'string' ),
+				'correction_source'   => array( 'type' => 'string' ),
 			),
 		)
 	);
@@ -124,6 +131,18 @@ function extrachill_api_handle_event_submission( WP_REST_Request $request ) {
 	$ability = wp_get_ability( 'extrachill/submit-event' );
 	if ( ! $ability ) {
 		return new WP_Error( 'ability_not_found', 'extrachill-events plugin is required.', array( 'status' => 500 ) );
+	}
+
+	if ( $request->has_param( 'correction_event_id' ) ) {
+		$result = $ability->execute(
+			array(
+				'correction_event_id' => (int) $request->get_param( 'correction_event_id' ),
+				'correction_problem'  => $request->get_param( 'correction_problem' ) ?? '',
+				'correction_detail'   => $request->get_param( 'correction_detail' ) ?? '',
+				'correction_source'   => $request->get_param( 'correction_source' ) ?? '',
+			)
+		);
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
 
 	$input                  = extrachill_api_event_submission_fields( $request );

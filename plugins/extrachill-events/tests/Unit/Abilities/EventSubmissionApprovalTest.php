@@ -480,6 +480,99 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>Approve<', $body );
 	}
 
+	public function test_correction_reaches_the_submission_queue_and_only_editor_changes_survive_reimport(): void {
+		$reviewer = $this->create_user( 'administrator' );
+		wp_set_current_user( $reviewer );
+		$venue_id = $this->create_term( 'venue', 'Imported workshop space' );
+		update_term_meta( $venue_id, '_venue_timezone', 'America/New_York' );
+		$upsert  = new \DataMachineEvents\Abilities\EventUpsertAbilities();
+		$import  = array(
+			'source'    => 'test_calendar',
+			'source_id' => 'correction-test',
+			'event'     => array(
+				'title'         => 'Imported workshop',
+				'venue_term_id' => $venue_id,
+				'startDate'     => $this->date,
+				'startTime'     => '19:00',
+				'ticketUrl'     => 'https://tickets.example.test/wrong',
+				'description'   => 'Instructor: Original Instructor',
+			),
+		);
+		$created = $upsert->executeUpsertEvent( $import );
+		$this->assertNotWPError( $created );
+		$id       = $created['event_id'];
+		$original = get_post_field( 'post_content', $id );
+		$this->assertFalse( data_machine_events_is_human_owned_event( $id ) );
+
+		update_site_option( 'extrachill_team_event_submissions_conversation', 'standing' );
+		wp_set_current_user( 0 );
+		$ability = wp_get_ability( 'extrachill/submit-event' );
+		$input   = array(
+			'correction_event_id' => $id,
+			'correction_problem'  => 'Wrong ticket link and instructor. Contact fan@example.test.',
+			'correction_detail'   => 'Use the correct ticket link and list Updated Instructor.',
+			'correction_source'   => 'https://tickets.example.test/correct',
+		);
+		$this->assertNotWPError( $ability->execute( $input ) );
+		$this->assertSame( $original, get_post_field( 'post_content', $id ) );
+		$this->assertSame( 'publish', get_post_status( $id ) );
+		$this->assertFalse( data_machine_events_is_human_owned_event( $id ) );
+		$this->assertCount( 0, $this->staged_actions() );
+
+		$notices = array_values( $this->team_notices() );
+		$this->assertCount( 1, $notices );
+		$this->assertSame( 'event-correction', $notices[0]['kind'] );
+		$this->assertSame( 'standing', $notices[0]['conversation_id'] );
+		$this->assertSame( array( 'agent', 'notify', 'email' ), $notices[0]['routes'] );
+		$this->assertStringContainsString( 'https://tickets.example.test/correct', $notices[0]['notice_message'] );
+		$this->assertStringContainsString( 'Updated Instructor', $notices[0]['email']['message'] );
+		$this->assertStringContainsString( 'Never contact the reporter or change the listing', $notices[0]['agent_message'] );
+		$this->assertStringNotContainsString( 'fan@example.test', $notices[0]['agent_message'] );
+
+		// Edit the structured URL attribute as the block editor does. Imported
+		// block comments can contain JSON-escaped slashes, unlike the prose.
+		$blocks = parse_blocks( $original );
+		$this->assertSame( $import['event']['ticketUrl'], $blocks[0]['attrs']['ticketUrl'] );
+		$approved_ticket_url            = 'https://tickets.example.test/correct';
+		$blocks[0]['attrs']['ticketUrl'] = $approved_ticket_url;
+		$approved                       = str_replace( 'Original Instructor', 'Updated Instructor', serialize_blocks( $blocks ) );
+		wp_set_current_user( $reviewer );
+		$request = new WP_REST_Request( 'POST', '/wp/v2/data_machine_events/' . $id );
+		$request->set_body_params( array( 'content' => $approved ) );
+		$response = rest_do_request( $request );
+		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		$saved_blocks = parse_blocks( get_post_field( 'post_content', $id ) );
+		$this->assertSame( $approved_ticket_url, $saved_blocks[0]['attrs']['ticketUrl'], 'The editor must persist the approved URL before reimport.' );
+		$this->assertTrue( data_machine_events_is_human_owned_event( $id ) );
+
+		$reimport = $upsert->executeUpsertEvent( $import );
+		$this->assertNotWPError( $reimport );
+		$this->assertSame( $id, $reimport['event_id'] );
+		$content           = get_post_field( 'post_content', $id );
+		$reimported_blocks = parse_blocks( $content );
+		$this->assertSame( $approved_ticket_url, $reimported_blocks[0]['attrs']['ticketUrl'] );
+		$this->assertStringContainsString( 'Updated Instructor', $content );
+		$this->assertStringNotContainsString( 'Original Instructor', $content );
+	}
+
+	public function test_invalid_corrections_never_reach_review(): void {
+		$ability = wp_get_ability( 'extrachill/submit-event' );
+		$input   = array(
+			'correction_event_id' => $this->event_id,
+			'correction_problem'  => 'Wrong link',
+			'correction_detail'   => 'Use the venue link',
+		);
+		$this->assertSame( 'correction_event_not_found', $ability->execute( $input )->get_error_code() );
+		wp_update_post( array(
+			'ID'          => $this->event_id,
+			'post_status' => 'publish',
+		) );
+		$this->assertSame( 'invalid_correction_source', $ability->execute( $input + array( 'correction_source' => 'javascript:alert(1)' ) )->get_error_code() );
+		$input['correction_detail'] = '   ';
+		$this->assertSame( 'invalid_correction_details', $ability->execute( $input )->get_error_code() );
+		$this->assertSame( array(), $this->team_notices() );
+	}
+
 	public function test_team_notice_has_the_event_and_leaves_out_private_details(): void {
 		update_site_option( 'extrachill_team_review_recipient', 'review-room' );
 		update_post_meta( $this->event_id, '_datamachine_submitter_name', 'Fan @everyone fan@example.test' );

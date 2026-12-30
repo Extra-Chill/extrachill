@@ -135,6 +135,29 @@ class Event_SubmissionsTest extends WP_UnitTestCase {
 		$this->assertSame( 'Doors  at 8', $this->ability_inputs[0]['notes'] );
 	}
 
+	/** Correction intake uses the same ability without passing through new-event fields. */
+	public function test_handler_forwards_only_correction_fields_to_the_existing_ability() {
+		$request = $this->validated_request(
+			array(
+				'correction_event_id' => '822129',
+				'correction_problem'  => 'Wrong ticket link',
+				'correction_detail'   => 'Use the venue link',
+				'event_title'         => 'Not a new event',
+				'turnstile_response'  => 'checked at the permission boundary',
+			)
+		);
+		$this->assertInstanceOf( WP_REST_Response::class, extrachill_api_handle_event_submission( $request ) );
+		$this->assertSame(
+			array(
+				'correction_event_id' => 822129,
+				'correction_problem'  => 'Wrong ticket link',
+				'correction_detail'   => 'Use the venue link',
+				'correction_source'   => '',
+			),
+			$this->ability_inputs[0]
+		);
+	}
+
 	/** A venue picked from suggestions is forwarded as an integer term ID (extrachill-events#965). */
 	public function test_handler_forwards_chosen_venue_term_id() {
 		$request = new WP_REST_Request( 'POST', '/extrachill/v1/event-submissions' );

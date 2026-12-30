@@ -30,6 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/SubmissionTrustPolicy.php';
 require_once __DIR__ . '/EventSubmissionSource.php';
+require_once __DIR__ . '/EventCorrectionRequest.php';
 
 class EventSubmissionAbilities {
 
@@ -149,58 +150,65 @@ class EventSubmissionAbilities {
 				'extrachill/submit-event',
 				array(
 					'label'               => __( 'Submit Event', 'extrachill-events' ),
-					'description'         => __( 'Process an event submission from the public form. Validates input, stores flyers, and executes an ephemeral Data Machine workflow.', 'extrachill-events' ),
+					'description'         => __( 'Submit a new event or suggest a correction to an existing listing. New events use a Data Machine workflow; corrections go directly to team review.', 'extrachill-events' ),
 					'category'            => 'extrachill-events',
 					'input_schema'        => array(
 						'type'       => 'object',
 						// Title and date, or a flyer to read them from (#986). Enforced in executeSubmitEvent().
 						'required'   => array(),
 						'properties' => array(
-							'event_title'   => array(
+							'correction_event_id' => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+							),
+							'correction_problem'  => array( 'type' => 'string' ),
+							'correction_detail'   => array( 'type' => 'string' ),
+							'correction_source'   => array( 'type' => 'string' ),
+							'event_title'         => array(
 								'type'        => 'string',
 								'description' => 'Event title.',
 							),
-							'event_date'    => array(
+							'event_date'          => array(
 								'type'        => 'string',
 								'description' => 'Event date (YYYY-MM-DD).',
 							),
-							'event_time'    => array(
+							'event_time'          => array(
 								'type'        => 'string',
 								'description' => 'Show start time (HH:MM), when the music starts, not doors. Optional.',
 							),
-							'venue_name'    => array(
+							'venue_name'          => array(
 								'type'        => 'string',
 								'description' => 'Venue name. Optional.',
 							),
-							'venue_term_id' => array(
+							'venue_term_id'       => array(
 								'type'        => 'integer',
 								'description' => 'ID of an existing venue term the submitter picked. Optional; when valid it wins over venue_name.',
 							),
-							'event_city'    => array(
+							'event_city'          => array(
 								'type'        => 'string',
 								'description' => 'City or region. Optional.',
 							),
-							'event_lineup'  => array(
+							'event_lineup'        => array(
 								'type'        => 'string',
 								'description' => 'Lineup or headliners. Optional.',
 							),
-							'event_link'    => array(
+							'event_link'          => array(
 								'type'        => 'string',
 								'description' => 'Ticket or info URL. Optional.',
 							),
-							'notes'         => array(
+							'notes'               => array(
 								'type'        => 'string',
 								'description' => 'Additional details. Optional.',
 							),
-							'contact_name'  => array(
+							'contact_name'        => array(
 								'type'        => 'string',
 								'description' => 'Submitter name. Required for anonymous submissions.',
 							),
-							'contact_email' => array(
+							'contact_email'       => array(
 								'type'        => 'string',
 								'description' => 'Submitter email. Required for anonymous submissions.',
 							),
-							'flyer'         => array(
+							'flyer'               => array(
 								'type'        => 'object',
 								'description' => 'Uploaded flyer file data from $_FILES. Optional.',
 							),
@@ -221,7 +229,7 @@ class EventSubmissionAbilities {
 							'readonly'     => false,
 							'idempotent'   => false,
 							'destructive'  => false,
-							'instructions' => __( 'Creates pending events for review. The dedicated event-submissions REST route is the public, Turnstile-protected entry point.', 'extrachill-events' ),
+							'instructions' => __( 'Use correction_event_id, correction_problem and correction_detail to report an existing listing without creating or editing an event. The event-submissions REST route is the public, Turnstile-protected entry point.', 'extrachill-events' ),
 						),
 					),
 				)
@@ -242,6 +250,10 @@ class EventSubmissionAbilities {
 	 * @return array Result with message and job_id, or error.
 	 */
 	public function executeSubmitEvent( array $input ): array|\WP_Error {
+		if ( array_key_exists( 'correction_event_id', $input ) ) {
+			return EventCorrectionRequest::submit( $input );
+		}
+
 		$authenticated = get_current_user_id() > 0;
 		$result        = $this->submitEvent( $input, $authenticated );
 		$failed        = is_wp_error( $result );
