@@ -265,7 +265,21 @@ function extrachill_events_normalize_performer_name( string $name, string $taxon
 
 	$clean = sanitize_text_field( html_entity_decode( $name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 	// Data Machine Events resolves recorded aliases before calling this filter.
-	if ( preg_match( '/^(?:tbd|tba|tbc|lineup tba|unknown artist|various(?: artists| djs| performers| comedians)?|special guests?|(?:special )?guest djs?|local (?:djs|bands|musicians)|open mic(?: night| performers| participants)?|support|more|other performers|additional (?:artists|performers)|lineup subject to change|friends|additional (?:performers|act) tba)$/iD', $clean ) ) {
+	// Allow a prefix only for the placeholder check, not for suffix alias lookup.
+	$placeholder_pattern = '/\A(?:(?:and|&|with)\x20)?(?:
+		tbd|tba|tbc|lineup\x20tba|unknown\x20artist
+		|various(?:\x20(?:artists|djs|performers|comedians))?
+		|special\x20guests?|guests|guest\x20comedians|(?:special\x20)?guest\x20djs?
+		|local\x20(?:djs|bands|musicians)|open\x20mic(?:\x20(?:night|performers|participants))?
+		|support|more!*|lineup\x20subject\x20to\x20change|friends
+		|(?:more|other|additional)\x20(?:artists|bands|acts|performers|djs)
+		|additional\x20(?:(?:performers|act)\x20tba|dj\x20to\x20be\x20announced)
+		|(?:[0-9]+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve
+			|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen
+			|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[-\x20](?:one|two|three|four|five|six|seven|eight|nine))?
+		)\x20additional\x20(?:acts|artists|bands|performers|djs)
+	)\z/ix';
+	if ( preg_match( $placeholder_pattern, $clean ) ) {
 		return '';
 	}
 

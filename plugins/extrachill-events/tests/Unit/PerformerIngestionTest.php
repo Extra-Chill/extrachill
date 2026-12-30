@@ -161,9 +161,33 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 			$this->assertSame( '', extrachill_events_normalize_performer_name( strtoupper( $name ), 'artist' ), $name );
 		}
 		foreach ( array( 'Local H', 'Local Natives', 'Unknown Mortal Orchestra', 'The Open Mics', 'More Than Music', 'Various Artists Orchestra', 'Friends of the Band' ) as $name ) {
-			$this->assertSame( $name, extrachill_events_normalize_performer_name( $name, 'artist' ) );
+			$this->assertSame( $name, extrachill_events_normalize_performer_name( $name, 'artist' ), $name );
 		}
 		$this->assertSame( 'TBA', extrachill_events_normalize_performer_name( 'TBA', 'performer' ) );
+	}
+
+	public function test_filler_names_with_optional_billing_prefixes(): void {
+		$placeholders = array(
+			'MORE!', 'More!!', 'Guests', 'Guest Comedians', 'more artists', 'Other Bands', 'More Acts', 'Other DJs',
+			'Additional DJ to be announced', 'and more', 'and Special Guests', 'and special guest', 'and guests',
+			'and additional artists', 'with special guests', 'with guest comedians', 'and other performers',
+			'and additional DJ to be announced', 'and three additional DJs', 'and three additional acts',
+			'WITH 12 Additional Bands', 'Twenty-one Additional Performers', '& Friends', '&amp; Guests',
+		);
+		foreach ( $placeholders as $name ) {
+			$this->assertSame( '', extrachill_events_normalize_performer_name( $name, 'artist' ), $name );
+		}
+		$this->assertSame( 'with special guests', extrachill_events_normalize_performer_name( 'with special guests', 'performer' ) );
+	}
+
+	public function test_real_names_are_not_rewritten_by_placeholder_check(): void {
+		$names = array(
+			'&friends', 'With Us', 'With Teeth', 'With Wolves', 'Plus One', 'The Guests', 'More Than Music',
+			'The Other Band', 'and Delicate Steve', 'with Special Guests Orchestra', 'More! The Band', 'Extra Additional Acts',
+		);
+		foreach ( $names as $name ) {
+			$this->assertSame( $name, extrachill_events_normalize_performer_name( $name, 'artist' ), $name );
+		}
 	}
 
 	public function test_maintenance_filters_leave_the_main_site_unchanged(): void {
@@ -191,17 +215,20 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 	}
 
 	public function test_recorded_alias_wins_over_placeholder(): void {
-		$artist = $this->artist_with_shows( 'The Billed Act', 0 );
-		$this->assertNotWPError( TermAliases::add( 'artist', $artist, 'TBA' ) );
-		$this->assertSame( array( $artist ), ( new EventTaxonomyAssigner() )->mergeLineup( 'TBA', array() ) );
-		$this->assertSame( array( $artist ), ( new EventTaxonomyAssigner() )->mergeLineup( array( 'TBA' ), array() ) );
+		$artist   = $this->artist_with_shows( 'The Billed Act', 0 );
+		$assigner = new EventTaxonomyAssigner();
+		foreach ( array( 'TBA', 'with Special Guests' ) as $alias ) {
+			$this->assertNotWPError( TermAliases::add( 'artist', $artist, $alias ) );
+			$this->assertSame( array( $artist ), $assigner->mergeLineup( $alias, array() ) );
+			$this->assertSame( array( $artist ), $assigner->mergeLineup( array( $alias ), array() ) );
+		}
 	}
 
 	public function test_empty_normalized_names_do_not_reach_create_or_terms_only_update(): void {
 		$assigner = new EventTaxonomyAssigner();
 		$event    = self::factory()->post->create( array( 'post_type' => 'data_machine_events' ) );
-		$billing  = 'Headliner, and more; Various DJs';
-		$lineup   = $assigner->mergeLineup( $billing, array( 'Open Mic Night' ) );
+		$billing  = 'Headliner, and more; Various DJs; with special guests';
+		$lineup   = $assigner->mergeLineup( $billing, array( 'Open Mic Night', 'MORE!' ) );
 		$this->assertSame( array( 'Headliner' ), $lineup );
 
 		// Create and regular update use assignPerformers; matched-event updates resolve and append terms.
@@ -213,7 +240,7 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 		$this->assertNotWPError( $terms );
 		$this->assertNotWPError( wp_set_object_terms( $event, $terms, 'artist', true ) );
 		$this->assertSame( array( 'Another Act', 'Headliner' ), wp_get_object_terms( $event, 'artist', array( 'fields' => 'names' ) ) );
-		foreach ( array( 'More', 'And More', 'Various DJs', 'Open Mic Night', 'TBD', 'TBC' ) as $name ) {
+		foreach ( array( 'More', 'And More', 'Various DJs', 'with special guests', 'Open Mic Night', 'MORE!', 'TBD', 'TBC' ) as $name ) {
 			$this->assertNull( term_exists( $name, 'artist' ) );
 		}
 	}
