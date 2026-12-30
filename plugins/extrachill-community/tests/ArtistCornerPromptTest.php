@@ -97,13 +97,13 @@ class ArtistCornerPromptTest extends WP_UnitTestCase {
 		$corner = $this->create_forum( 'Artist Corner', array( 'post_name' => 'artist-corner' ) );
 		$topic  = $this->create_topic( $corner, array(
 			'post_author'  => $author,
-			'post_title'   => 'Porch Lights',
+			'post_title'   => 'Porch Lights - New Single',
 			'post_content' => '<p>We play folk.</p><p><a href="https://example.com/music">Listen here</a> https://example.org</p><img src="https://example.net/avatar.png">',
 		) );
 		extrachill_community_mark_artist_corner_topic( $topic, $corner );
 
 		$draft = ec_with_blog( (int) ec_get_blog_id( 'artist' ), static fn() => ec_artist_corner_prefill( $topic ) );
-		$this->assertSame( 'Porch Lights', $draft['artist_name'] );
+		$this->assertArrayNotHasKey( 'artist_name', $draft, 'A topic title is usually a song or release.' );
 		$this->assertSame( "We play folk.\nListen here", $draft['bio'] );
 		$this->assertSame( "https://example.org\nhttps://example.com/music", $draft['links'] );
 

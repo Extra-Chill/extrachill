@@ -60,9 +60,9 @@ function ec_artist_corner_prefill( int $topic_id ): array {
 		}
 	}
 
+	// Topic titles usually name a song or release, so the member types the artist name.
 	return array(
-		'artist_name' => sanitize_text_field( $topic->post_title ),
-		'bio'         => sanitize_textarea_field( $text ),
-		'links'       => implode( "\n", array_unique( $links ) ),
+		'bio'   => sanitize_textarea_field( $text ),
+		'links' => implode( "\n", array_unique( $links ) ),
 	);
 }
