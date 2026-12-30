@@ -33,6 +33,16 @@ $form_id          = function_exists( 'wp_unique_id' ) ? wp_unique_id( 'ec-event-
 
 ec_enqueue_turnstile_script();
 
+// Read-only form selection; the POST still goes through REST admission and validates the target again.
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Selecting a form does not write anything.
+if ( isset( $_GET['correct_event'] ) ) {
+	$correction_id = is_string( $_GET['correct_event'] ) ? filter_var( wp_unslash( $_GET['correct_event'] ), FILTER_VALIDATE_INT ) : false;
+	$event         = \ExtraChillEvents\Abilities\EventCorrectionRequest::target( (int) $correction_id );
+	require __DIR__ . '/correction-form.php';
+	return;
+}
+// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
 $prefill = function_exists( 'extrachill_events_submit_prefill' )
 	? extrachill_events_submit_prefill()
 	: array(
@@ -267,24 +277,7 @@ if ( $show_landing ) {
 				<textarea name="notes" id="<?php echo esc_attr( $form_id ); ?>-details" rows="4"></textarea>
 			</div>
 
-			<div class="ec-event-submission__turnstile">
-				<?php
-				// The block renders this widget itself to bind callbacks to this form.
-				$turnstile_widget = ec_render_turnstile_widget(
-					array(
-						'class'                   => '',
-						'data-ec-event-turnstile' => '1',
-						'data-appearance'         => 'always',
-					)
-				);
-				if ( '' !== $turnstile_widget ) {
-					echo wp_kses_post( $turnstile_widget );
-				} else {
-					// Turnstile has no keys, so the form cannot be submitted.
-					esc_html_e( 'Security challenge unavailable. Please contact support.', 'extrachill-events' );
-				}
-				?>
-			</div>
+			<?php require __DIR__ . '/turnstile.php'; ?>
 
 			<div class="ec-event-submission__actions">
 				<button type="submit" class="button-primary button-large" data-ec-track="events_submission_form">

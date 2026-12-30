@@ -171,3 +171,16 @@ function extrachill_events_render_submit_cta_single( $post_id, $ticket_url = '' 
 	<?php
 }
 add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_submit_cta_single', 25, 2 );
+
+/** Link to the short correction mode of the existing submission page. */
+function extrachill_events_render_correction_link( int $post_id ): void {
+	if ( ! is_singular( 'data_machine_events' ) || get_queried_object_id() !== $post_id
+		|| ! \ExtraChillEvents\Abilities\EventCorrectionRequest::target( $post_id ) ) {
+		return;
+	}
+	$url = add_query_arg( \ExtraChillEvents\Abilities\EventCorrectionRequest::QUERY_ARG, $post_id, extrachill_events_submit_url() );
+	?>
+	<a class="events-submit-cta-link" href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Suggest a correction', 'extrachill-events' ); ?></a>
+	<?php
+}
+add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_correction_link', 26 );

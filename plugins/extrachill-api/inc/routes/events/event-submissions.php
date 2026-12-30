@@ -46,28 +46,35 @@ function extrachill_api_register_event_submission_route() {
 				// Not required here: a flyer alone is a valid submission. The
 				// extrachill/submit-event ability owns the "title+date or flyer"
 				// rule and returns missing_fields (400) when neither is present.
-				'event_title'        => array( 'type' => 'string' ),
-				'event_date'         => array( 'type' => 'string' ),
-				'event_time'         => array( 'type' => 'string' ),
-				'venue_name'         => array( 'type' => 'string' ),
+				'correction_event_id' => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+				'correction_problem'  => array( 'type' => 'string' ),
+				'correction_detail'   => array( 'type' => 'string' ),
+				'correction_source'   => array( 'type' => 'string' ),
+				'event_title'         => array( 'type' => 'string' ),
+				'event_date'          => array( 'type' => 'string' ),
+				'event_time'          => array( 'type' => 'string' ),
+				'venue_name'          => array( 'type' => 'string' ),
 				// The form's hidden venue picker posts "" when the submitter types a
 				// venue instead of choosing a suggestion; treat that as "no pick" (0).
-				'venue_term_id'      => array(
+				'venue_term_id'       => array(
 					'description'       => 'Venue term ID chosen from suggestions, or empty for a free-text venue.',
 					'validate_callback' => 'extrachill_api_validate_optional_term_id',
 					'sanitize_callback' => 'absint',
 				),
-				'event_city'         => array( 'type' => 'string' ),
-				'event_lineup'       => array( 'type' => 'string' ),
-				'event_link'         => array( 'type' => 'string' ),
-				'notes'              => array( 'type' => 'string' ),
-				'contact_name'       => array( 'type' => 'string' ),
-				'contact_email'      => array( 'type' => 'string' ),
-				'turnstile_response' => array(
+				'event_city'          => array( 'type' => 'string' ),
+				'event_lineup'        => array( 'type' => 'string' ),
+				'event_link'          => array( 'type' => 'string' ),
+				'notes'               => array( 'type' => 'string' ),
+				'contact_name'        => array( 'type' => 'string' ),
+				'contact_email'       => array( 'type' => 'string' ),
+				'turnstile_response'  => array(
 					'required' => false,
 					'type'     => 'string',
 				),
-				'system_prompt'      => array(
+				'system_prompt'       => array(
 					'required' => false,
 					'type'     => 'string',
 				),
@@ -86,6 +93,18 @@ function extrachill_api_handle_event_submission( WP_REST_Request $request ) {
 	$ability = wp_get_ability( 'extrachill/submit-event' );
 	if ( ! $ability ) {
 		return new WP_Error( 'ability_not_found', 'extrachill-events plugin is required.', array( 'status' => 500 ) );
+	}
+
+	if ( $request->has_param( 'correction_event_id' ) ) {
+		$result = $ability->execute(
+			array(
+				'correction_event_id' => (int) $request->get_param( 'correction_event_id' ),
+				'correction_problem'  => $request->get_param( 'correction_problem' ) ?? '',
+				'correction_detail'   => $request->get_param( 'correction_detail' ) ?? '',
+				'correction_source'   => $request->get_param( 'correction_source' ) ?? '',
+			)
+		);
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
 
 	$input = array(

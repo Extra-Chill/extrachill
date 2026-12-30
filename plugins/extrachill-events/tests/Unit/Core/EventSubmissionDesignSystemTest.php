@@ -20,7 +20,10 @@ class EventSubmissionDesignSystemTest extends TestCase {
 	private const BUTTON_SIZES    = array( 'button-small', 'button-medium', 'button-large' );
 
 	private function source(): string {
-		return (string) file_get_contents( dirname( __DIR__, 3 ) . '/' . self::TEMPLATE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read.
+		$root = dirname( __DIR__, 3 ) . '/';
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template reads.
+		return file_get_contents( $root . self::TEMPLATE ) . file_get_contents( $root . 'blocks/event-submission/correction-form.php' );
+		// phpcs:enable WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 	}
 
 	/**
