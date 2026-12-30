@@ -174,7 +174,7 @@ function extrachill_artist_platform_ability_create_artist( $input ) {
 	);
 	if ( get_current_user_id() === $user_id ) {
 		$source_topic = (int) get_user_meta( $user_id, '_ec_artist_corner_profile_source', true );
-		if ( $source_topic && function_exists( 'ec_artist_corner_topic' ) && ec_artist_corner_topic( $source_topic ) ) {
+		if ( $source_topic && extrachill_community_artist_corner_source( $source_topic, $user_id ) ) {
 			$event_data['topic_id'] = $source_topic;
 		}
 		if ( $source_topic ) {

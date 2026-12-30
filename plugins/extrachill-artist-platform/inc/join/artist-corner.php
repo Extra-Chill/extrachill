@@ -8,31 +8,13 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Read the topic on Community, checking the current account before copying text.
- *
- * @param int $topic_id Community topic ID.
- * @return WP_Post|null
- */
-function ec_artist_corner_topic( int $topic_id ): ?WP_Post {
-	$blog_id = (int) ec_get_blog_id( 'community' );
-	if ( ! $blog_id || ! $topic_id || ! function_exists( 'extrachill_community_artist_corner_source' ) ) {
-		return null;
-	}
-
-	return ec_with_blog(
-		$blog_id,
-		static fn() => extrachill_community_artist_corner_source( $topic_id, get_current_user_id() )
-	);
-}
-
-/**
  * Extract editable draft fields, never render topic markup in the creator.
  *
  * @param int $topic_id Community topic ID.
  * @return array Creator prefill, or an empty array for an invalid source.
  */
 function ec_artist_corner_prefill( int $topic_id ): array {
-	$topic = ec_artist_corner_topic( $topic_id );
+	$topic = extrachill_community_artist_corner_source( $topic_id, get_current_user_id() );
 	if ( ! $topic ) {
 		return array();
 	}

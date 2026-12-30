@@ -28,26 +28,32 @@ if ( ! function_exists( 'extrachill_community_is_artist_corner' ) ) {
 if ( ! function_exists( 'extrachill_community_artist_corner_source' ) ) {
 	/**
 	 * Read a marked introduction for its actual account author, not its public voice.
-	 * Must run on Community. The handoff remains usable after the prompt expires.
+	 * Reads on Community from any site. The handoff remains usable after the prompt expires.
 	 *
 	 * @param int $topic_id Community topic ID.
 	 * @param int $author_id Network account ID.
 	 * @return WP_Post|null
 	 */
 	function extrachill_community_artist_corner_source( int $topic_id, int $author_id ): ?WP_Post {
-		if ( $topic_id < 1 || $author_id < 1 ) {
+		$blog_id = (int) ec_get_blog_id( 'community' );
+		if ( ! $blog_id || $topic_id < 1 || $author_id < 1 ) {
 			return null;
 		}
 
-		$topic = get_post( $topic_id );
-		if ( ! $topic || 'topic' !== $topic->post_type || (int) $topic->post_author !== $author_id
-			|| ! in_array( $topic->post_status, array( 'publish', 'closed' ), true ) || '' !== $topic->post_password
-			|| ! get_post_meta( $topic_id, '_ec_artist_corner_posted', true )
-			|| ! extrachill_community_is_artist_corner( (int) get_post_meta( $topic_id, '_bbp_forum_id', true ) ) ) {
-			return null;
-		}
+		return ec_with_blog(
+			$blog_id,
+			static function () use ( $topic_id, $author_id ): ?WP_Post {
+				$topic = get_post( $topic_id );
+				if ( ! $topic || 'topic' !== $topic->post_type || (int) $topic->post_author !== $author_id
+					|| ! in_array( $topic->post_status, array( 'publish', 'closed' ), true ) || '' !== $topic->post_password
+					|| ! get_post_meta( $topic_id, '_ec_artist_corner_posted', true )
+					|| ! extrachill_community_is_artist_corner( (int) get_post_meta( $topic_id, '_bbp_forum_id', true ) ) ) {
+					return null;
+				}
 
-		return $topic;
+				return $topic;
+			}
+		);
 	}
 }
 

@@ -106,6 +106,11 @@ function extrachill_community_handle_artist_corner_prompt(): void {
 		$artist_url = ec_get_site_url( 'artist' );
 		if ( $artist_url ) {
 			update_user_meta( get_current_user_id(), '_ec_artist_corner_profile_source', $topic_id );
+			// The click is the member asking for artist access; the owner decides how it is granted.
+			$access = ec_can_create_artist_profiles( get_current_user_id() ) ? null : wp_get_ability( 'extrachill/request-artist-access' );
+			if ( $access ) {
+				$access->execute( array( 'type' => 'artist' ) );
+			}
 			if ( defined( 'EC_ANALYTICS_EVENT_ARTIST_CORNER_PROMPT_CLICKED' ) ) {
 				extrachill_community_track_artist_corner_prompt( EC_ANALYTICS_EVENT_ARTIST_CORNER_PROMPT_CLICKED, $topic_id );
 			}
