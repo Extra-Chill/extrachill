@@ -9,6 +9,7 @@ use DataMachine\Core\WordPress\TaxonomyHandler;
 use DataMachine\Core\WordPress\TermAliases;
 use DataMachineEvents\Core\EventDatesTable;
 use DataMachineEvents\Steps\Upsert\Events\EventTaxonomyAssigner;
+use ExtraChillEvents\Providers\EventSourceIntakeProvider;
 
 /** Exercise real artist terms and published event relationships on the current site. */
 final class PerformerIngestionTest extends WP_UnitTestCase {
@@ -84,6 +85,8 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 			'and for &'       => array( 'Earth, Wind &amp; Fire', 'Earth, Wind and Fire', array( 'Earth, Wind and Fire' ) ),
 			'extra space'     => array( 'Dan + Shay', 'Dan  + Shay', array( 'Dan  + Shay' ) ),
 			'accent differs'  => array( 'Cafe, Noir', 'Café, Noir', array( 'Café', 'Noir' ) ),
+			'leading and'     => array( 'and I, You', 'and I, You', array( 'and I, You' ) ),
+			'restored later'  => array( 'and I, You', 'Opener; and I, You', array( 'Opener', 'and I, You' ) ),
 			'exact only'      => array( 'A + B', 'A / B', array( 'A', 'B' ) ),
 		);
 	}
@@ -134,6 +137,10 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 			'encoded semicolon'   => array( 'WOLF &amp; Friends; Sunny Side Down', array( 'WOLF & Friends', 'Sunny Side Down' ) ),
 			'annotation'          => array( 'A (guitar; vocals); B', array( 'A (guitar; vocals)', 'B' ) ),
 			'featured credit'     => array( 'A (feat. B; C); D', array( 'A', 'B; C', 'D' ) ),
+			'oxford comma'        => array( 'A, B, and C', array( 'A', 'B', 'C' ) ),
+			'later acts only'     => array( 'and A, &amp; B, and C, And D', array( 'and A', 'B', 'C', 'And D' ) ),
+			'empty leading part'  => array( ', and A', array( 'and A' ) ),
+			'single act'          => array( 'and A', array( 'and A' ) ),
 		);
 		foreach ( array( 'Jr.', 'Sr.', 'II', 'III', 'IV', 'PhD', 'MD' ) as $suffix ) {
 			$name             = 'Guitar Slim, ' . $suffix;
@@ -148,14 +155,39 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 			'Various Performers', 'Various Comedians', 'Special Guest', 'Special Guests', 'Special Guest DJ',
 			'Special Guest DJs', 'Guest DJ', 'Guest DJs', 'Local DJs', 'Local Bands', 'Local Musicians', 'Open Mic',
 			'Open Mic Night', 'Open Mic Performers', 'Open Mic Participants', 'Support', 'More', 'additional performers TBA', 'additional act TBA',
+			'Other Performers', 'Additional Artists', 'Additional Performers', 'Lineup Subject to Change', 'Friends',
 		);
 		foreach ( $placeholders as $name ) {
 			$this->assertSame( '', extrachill_events_normalize_performer_name( strtoupper( $name ), 'artist' ), $name );
 		}
-		foreach ( array( 'Local H', 'Local Natives', 'Unknown Mortal Orchestra', 'The Open Mics', 'More Than Music', 'Various Artists Orchestra' ) as $name ) {
+		foreach ( array( 'Local H', 'Local Natives', 'Unknown Mortal Orchestra', 'The Open Mics', 'More Than Music', 'Various Artists Orchestra', 'Friends of the Band' ) as $name ) {
 			$this->assertSame( $name, extrachill_events_normalize_performer_name( $name, 'artist' ) );
 		}
 		$this->assertSame( 'TBA', extrachill_events_normalize_performer_name( 'TBA', 'performer' ) );
+	}
+
+	public function test_maintenance_filters_leave_the_main_site_unchanged(): void {
+		$this->assertNotSame( ec_get_blog_id( 'events' ), get_current_blog_id() );
+		$modes  = array_fill_keys( array( 'changed', 'archive', 'merge', 'unused' ), 'off' );
+		$limits = array( 'archive_limit' => 5, 'merge_limit' => 5, 'unused_limit' => 5 );
+		$this->assertSame( 10, has_filter( 'datamachine_events_performer_maintenance_modes', 'extrachill_events_performer_maintenance_modes' ) );
+		$this->assertSame( 10, has_filter( 'datamachine_events_performer_maintenance_limits', 'extrachill_events_performer_maintenance_limits' ) );
+		$this->assertSame( $modes, apply_filters( 'datamachine_events_performer_maintenance_modes', $modes ) );
+		$this->assertSame( $limits, apply_filters( 'datamachine_events_performer_maintenance_limits', $limits ) );
+	}
+
+	public function test_coverage_lookup_requires_a_published_post_with_the_same_artist_slug(): void {
+		$artist = $this->artist_with_shows( 'Covered Artist', 1, 'draft', 'post' );
+		$this->assertNotWPError( wp_set_object_terms( self::factory()->post->create( array( 'post_type' => 'data_machine_events' ) ), $artist, 'artist' ) );
+		$this->assertFalse( EventSourceIntakeProvider::artist_has_published_posts( 'covered-artist' ) );
+		$this->assertNotWPError( wp_set_object_terms( self::factory()->post->create(), $artist, 'artist' ) );
+		$this->assertTrue( EventSourceIntakeProvider::artist_has_published_posts( 'covered-artist' ) );
+		$this->assertFalse( EventSourceIntakeProvider::artist_has_published_posts( 'different-slug' ) );
+
+		$term = get_term( $artist, 'artist' );
+		$this->assertInstanceOf( WP_Term::class, $term );
+		$this->assertSame( 10, has_filter( 'datamachine_term_merge_blockers', array( EventSourceIntakeProvider::class, 'artist_unused_deletion_blockers' ) ) );
+		$this->assertNotContains( 'artist_main_site_coverage', array_column( apply_filters( 'datamachine_term_merge_blockers', array(), $term, $term ), 'code' ) );
 	}
 
 	public function test_recorded_alias_wins_over_placeholder(): void {
@@ -168,7 +200,7 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 	public function test_empty_normalized_names_do_not_reach_create_or_terms_only_update(): void {
 		$assigner = new EventTaxonomyAssigner();
 		$event    = self::factory()->post->create( array( 'post_type' => 'data_machine_events' ) );
-		$billing  = 'Headliner; Various DJs';
+		$billing  = 'Headliner, and more; Various DJs';
 		$lineup   = $assigner->mergeLineup( $billing, array( 'Open Mic Night' ) );
 		$this->assertSame( array( 'Headliner' ), $lineup );
 
@@ -181,7 +213,7 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 		$this->assertNotWPError( $terms );
 		$this->assertNotWPError( wp_set_object_terms( $event, $terms, 'artist', true ) );
 		$this->assertSame( array( 'Another Act', 'Headliner' ), wp_get_object_terms( $event, 'artist', array( 'fields' => 'names' ) ) );
-		foreach ( array( 'Various DJs', 'Open Mic Night', 'TBD', 'TBC' ) as $name ) {
+		foreach ( array( 'More', 'And More', 'Various DJs', 'Open Mic Night', 'TBD', 'TBC' ) as $name ) {
 			$this->assertNull( term_exists( $name, 'artist' ) );
 		}
 	}

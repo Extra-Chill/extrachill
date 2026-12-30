@@ -17,6 +17,43 @@ function extrachill_events_init_music_ingestion(): void {
 	add_filter( 'data_machine_events_split_performers', 'extrachill_events_split_performers', 10, 2 );
 	add_filter( 'data_machine_events_normalize_performer_name', 'extrachill_events_normalize_performer_name', 10, 2 );
 	add_filter( 'data_machine_events_schema_fields', 'extrachill_events_music_schema_fields' );
+	add_filter( 'datamachine_events_performer_maintenance_modes', 'extrachill_events_performer_maintenance_modes' );
+	add_filter( 'datamachine_events_performer_maintenance_limits', 'extrachill_events_performer_maintenance_limits' );
+}
+
+/**
+ * Enable all four daily repair steps on Events only.
+ *
+ * @param array $modes Existing maintenance modes.
+ * @return array
+ */
+function extrachill_events_performer_maintenance_modes( array $modes ): array {
+	if ( get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) ) {
+		return $modes;
+	}
+
+	return array_replace( $modes, array_fill_keys( array( 'changed', 'archive', 'merge', 'unused' ), 'apply' ) );
+}
+
+/**
+ * Bound the daily repair workload on Events.
+ *
+ * @param array $limits Existing maintenance limits.
+ * @return array
+ */
+function extrachill_events_performer_maintenance_limits( array $limits ): array {
+	if ( get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) ) {
+		return $limits;
+	}
+
+	return array_replace(
+		$limits,
+		array(
+			'archive_limit' => 500,
+			'merge_limit'   => 50,
+			'unused_limit'  => 1000,
+		)
+	);
 }
 
 /**
@@ -66,11 +103,16 @@ function extrachill_events_split_performers( array $names, string $raw ): array 
 	}
 
 	$performers = array();
-	foreach ( extrachill_events_join_established_performers( $tokens ) as $part ) {
+	$billing    = extrachill_events_join_established_performers( $tokens );
+	foreach ( $billing['parts'] as $index => $part ) {
 		$part = trim( $part );
 		// Remove a closing parenthesis left over from "(feat. X)".
 		if ( str_ends_with( $part, ')' ) && ! str_contains( $part, '(' ) ) {
 			$part = rtrim( $part, ') ' );
+		}
+		// Only later acts can carry a list conjunction; keep restored names intact.
+		if ( $performers && ! isset( $billing['restored'][ $index ] ) ) {
+			$part = trim( preg_replace( '/^(?:and|&) /', '', $part ) ?? $part );
 		}
 		if ( '' === $part ) {
 			continue;
@@ -88,13 +130,16 @@ function extrachill_events_split_performers( array $names, string $raw ): array 
  * Restore established names, longest span first (leftmost on ties).
  *
  * @param string[] $tokens Alternating performer parts and their original delimiters.
- * @return string[] Performer names in billing order.
+ * @return array{parts: string[], restored: array<int, true>} Parts and the indices of restored names.
  */
 function extrachill_events_join_established_performers( array $tokens ): array {
 	$parts = array_filter( $tokens, static fn( $index ) => 0 === $index % 2, ARRAY_FILTER_USE_KEY );
 	// Long festival bills still split normally, without an unbounded candidate lookup.
 	if ( count( $parts ) > 32 || count( $parts ) < 2 || ! taxonomy_exists( 'artist' ) ) {
-		return array_values( $parts );
+		return array(
+			'parts'    => $parts,
+			'restored' => array(),
+		);
 	}
 
 	$spans = array();
@@ -117,7 +162,10 @@ function extrachill_events_join_established_performers( array $tokens ): array {
 		}
 	}
 	if ( ! $names ) {
-		return array_values( $parts );
+		return array(
+			'parts'    => $parts,
+			'restored' => array(),
+		);
 	}
 
 	$counts   = extrachill_events_published_artist_show_counts( array_merge( $names, array_map( 'trim', $parts ) ) );
@@ -145,7 +193,10 @@ function extrachill_events_join_established_performers( array $tokens ): array {
 		}
 	}
 
-	return array_values( $parts );
+	return array(
+		'parts'    => $parts,
+		'restored' => $occupied,
+	);
 }
 
 /**
@@ -214,7 +265,7 @@ function extrachill_events_normalize_performer_name( string $name, string $taxon
 
 	$clean = sanitize_text_field( html_entity_decode( $name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 	// Data Machine Events resolves recorded aliases before calling this filter.
-	if ( preg_match( '/^(?:tbd|tba|tbc|lineup tba|unknown artist|various(?: artists| djs| performers| comedians)?|special guests?|(?:special )?guest djs?|local (?:djs|bands|musicians)|open mic(?: night| performers| participants)?|support|more|additional (?:performers|act) tba)$/iD', $clean ) ) {
+	if ( preg_match( '/^(?:tbd|tba|tbc|lineup tba|unknown artist|various(?: artists| djs| performers| comedians)?|special guests?|(?:special )?guest djs?|local (?:djs|bands|musicians)|open mic(?: night| performers| participants)?|support|more|other performers|additional (?:artists|performers)|lineup subject to change|friends|additional (?:performers|act) tba)$/iD', $clean ) ) {
 		return '';
 	}
 
