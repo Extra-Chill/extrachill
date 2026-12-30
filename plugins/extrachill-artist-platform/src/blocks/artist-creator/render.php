@@ -33,7 +33,7 @@ if ( ! $can_create ) {
 	<?php
 	echo '<div class="notice notice-info">';
 	echo '<p>' . esc_html__( 'Artist profiles are for artists and music professionals.', 'extrachill-artist-platform' ) . '</p>';
-	if ( $topic_prefill && function_exists( 'extrachill_users_settings_url' ) ) {
+	if ( $topic_prefill ) {
 		?>
 		<p><?php esc_html_e( 'Choose Artist Platform in your settings to request access. After approval, your introduction will be ready to review here.', 'extrachill-artist-platform' ); ?></p>
 		<a class="button-primary button-small" href="<?php echo esc_url( extrachill_users_settings_url() ); ?>"><?php esc_html_e( 'Open account settings', 'extrachill-artist-platform' ); ?></a>

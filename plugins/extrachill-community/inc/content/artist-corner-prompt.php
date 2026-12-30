@@ -34,7 +34,6 @@ function extrachill_community_artist_corner_prompt_eligible( int $topic_id ): bo
 
 	return (int) get_post_meta( $topic_id, '_ec_artist_corner_posted', true ) > time() - DAY_IN_SECONDS
 		&& ! get_post_meta( $topic_id, '_ec_artist_corner_dismissed', true )
-		&& function_exists( 'ec_artist_has_profile_or_pending_onboarding' )
 		&& ! ec_artist_has_profile_or_pending_onboarding( $user_id );
 }
 
