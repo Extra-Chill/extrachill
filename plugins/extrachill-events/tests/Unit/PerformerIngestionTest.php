@@ -1,0 +1,188 @@
+<?php
+/**
+ * Regression coverage for music billing and performer terms.
+ *
+ * @package ExtraChillEvents\Tests
+ */
+
+use DataMachine\Core\WordPress\TaxonomyHandler;
+use DataMachine\Core\WordPress\TermAliases;
+use DataMachineEvents\Core\EventDatesTable;
+use DataMachineEvents\Steps\Upsert\Events\EventTaxonomyAssigner;
+
+/** Exercise real artist terms and published event relationships on the current site. */
+final class PerformerIngestionTest extends WP_UnitTestCase {
+	private bool $registered_artist;
+	private bool $attached_artist;
+	private static bool $created_dates_table;
+
+	public static function set_up_before_class(): void {
+		parent::set_up_before_class();
+		self::$created_dates_table = ! EventDatesTable::table_exists();
+		if ( self::$created_dates_table ) {
+			EventDatesTable::create_table();
+		}
+	}
+
+	public static function tear_down_after_class(): void {
+		global $wpdb;
+		if ( self::$created_dates_table ) {
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', EventDatesTable::table_name() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Disposable test schema.
+		}
+		parent::tear_down_after_class();
+	}
+
+	public function set_up(): void {
+		parent::set_up();
+		$this->registered_artist = ! taxonomy_exists( 'artist' );
+		$this->attached_artist   = ! is_object_in_taxonomy( 'data_machine_events', 'artist' );
+		if ( $this->registered_artist ) {
+			register_taxonomy( 'artist', 'data_machine_events' );
+		} elseif ( $this->attached_artist ) {
+			register_taxonomy_for_object_type( 'artist', 'data_machine_events' );
+		}
+		extrachill_events_init_music_ingestion();
+	}
+
+	public function tear_down(): void {
+		if ( $this->registered_artist ) {
+			unregister_taxonomy( 'artist' );
+		} elseif ( $this->attached_artist ) {
+			unregister_taxonomy_for_object_type( 'artist', 'data_machine_events' );
+		}
+		parent::tear_down();
+	}
+
+	/** Seed an artist's event history. */
+	private function artist_with_shows( string $name, int $count, string $status = 'publish', string $type = 'data_machine_events' ): int {
+		$term_id = self::factory()->term->create( array( 'taxonomy' => 'artist', 'name' => $name ) );
+		for ( $i = 0; $i < $count; ++$i ) {
+			$event_id = self::factory()->post->create( array( 'post_type' => $type, 'post_status' => $status ) );
+			$this->assertNotWPError( wp_set_object_terms( $event_id, $term_id, 'artist' ) );
+		}
+		return $term_id;
+	}
+
+	/** @dataProvider established_names */
+	public function test_established_names( string $artist, string $billing, array $expected ): void {
+		$this->artist_with_shows( $artist, 2 );
+		$this->assertSame( $expected, extrachill_events_split_performers( array(), $billing ) );
+	}
+
+	public static function established_names(): array {
+		return array(
+			'comma'           => array( 'Earth, Wind &amp; Fire', 'Earth, Wind & Fire', array( 'Earth, Wind & Fire' ) ),
+			'plus'            => array( 'Dan + Shay', 'Dan + Shay', array( 'Dan + Shay' ) ),
+			'creator'         => array( 'Tyler, The Creator', 'Tyler, The Creator', array( 'Tyler, The Creator' ) ),
+			'feet'            => array( '10 Ft. Ganja Plant', '10 Ft. Ganja Plant', array( '10 Ft. Ganja Plant' ) ),
+			'slash'           => array( 'A / B', 'A / B', array( 'A / B' ) ),
+			'feat'            => array( 'A feat. B', 'A feat. B', array( 'A feat. B' ) ),
+			'featuring'       => array( 'A featuring B', 'A featuring B', array( 'A featuring B' ) ),
+			'not across with' => array( 'Citizen w/ Hotline TNT', 'Citizen w/ Hotline TNT', array( 'Citizen', 'Hotline TNT' ) ),
+			'not across semi' => array( 'WOLF; Sunny Side Down', 'WOLF; Sunny Side Down', array( 'WOLF', 'Sunny Side Down' ) ),
+			'all caps'        => array( 'Earth, Wind & Fire', 'EARTH, WIND & FIRE', array( 'EARTH, WIND & FIRE' ) ),
+			'and for &'       => array( 'Earth, Wind &amp; Fire', 'Earth, Wind and Fire', array( 'Earth, Wind and Fire' ) ),
+			'extra space'     => array( 'Dan + Shay', 'Dan  + Shay', array( 'Dan  + Shay' ) ),
+			'accent differs'  => array( 'Cafe, Noir', 'Café, Noir', array( 'Café', 'Noir' ) ),
+			'exact only'      => array( 'A + B', 'A / B', array( 'A', 'B' ) ),
+		);
+	}
+
+	public function test_longest_match_anywhere_in_bill(): void {
+		$this->artist_with_shows( 'Earth, Wind & Fire', 2 );
+		$this->assertSame( array( 'Chicago', 'Earth, Wind & Fire', 'Closer' ), extrachill_events_split_performers( array(), 'Chicago, Earth, Wind & Fire, Closer' ) );
+
+		$this->artist_with_shows( 'Chicago, Crosby', 2 );
+		$this->artist_with_shows( 'Crosby, Stills', 2 );
+		$this->artist_with_shows( 'Crosby, Stills, Nash & Young', 2 );
+		$this->assertSame( array( 'Chicago', 'Crosby, Stills, Nash & Young', 'Closer' ), extrachill_events_split_performers( array(), 'Chicago, Crosby, Stills, Nash & Young, Closer' ) );
+	}
+
+	public function test_parts_must_all_have_strictly_more_shows(): void {
+		$joined = 'Dan + Shay';
+		$this->artist_with_shows( $joined, 2 );
+		$this->artist_with_shows( 'Dan', 3 );
+		$shay = $this->artist_with_shows( 'Shay', 2 );
+		$this->assertSame( array( $joined ), extrachill_events_split_performers( array(), $joined ) );
+		$this->assertNotWPError( wp_set_object_terms( self::factory()->post->create( array( 'post_type' => 'data_machine_events' ) ), $shay, 'artist' ) );
+		$this->assertSame( array( 'Dan', 'Shay' ), extrachill_events_split_performers( array(), $joined ) );
+	}
+
+	public function test_only_published_events_count(): void {
+		$term  = $this->artist_with_shows( 'A + B', 1 );
+		$draft = self::factory()->post->create( array( 'post_type' => 'data_machine_events', 'post_status' => 'draft' ) );
+		$this->assertNotWPError( wp_set_object_terms( $draft, $term, 'artist' ) );
+		$this->assertNotWPError( wp_set_object_terms( self::factory()->post->create(), $term, 'artist' ) );
+		$this->assertSame( array( 'A', 'B' ), extrachill_events_split_performers( array(), 'A + B' ) );
+	}
+
+	public function test_large_bill_still_splits(): void {
+		$this->artist_with_shows( 'A + B', 2 );
+		$names = array_merge( array( 'A', 'B' ), array_map( static fn( $n ) => 'Act ' . $n, range( 1, 31 ) ) );
+		$this->assertSame( $names, extrachill_events_split_performers( array(), 'A + ' . implode( '; ', array_slice( $names, 1 ) ) ) );
+	}
+
+	/** @dataProvider punctuation_cases */
+	public function test_punctuation_without_artist_history( string $billing, array $expected ): void {
+		$this->assertSame( $expected, extrachill_events_split_performers( array(), $billing ) );
+	}
+
+	public static function punctuation_cases(): array {
+		$cases = array(
+			'no established term' => array( 'Crosby, Stills & Nash', array( 'Crosby', 'Stills & Nash' ) ),
+			'number comma'        => array( '10,000 Maniacs, Closer', array( '10,000 Maniacs', 'Closer' ) ),
+			'encoded semicolon'   => array( 'WOLF &amp; Friends; Sunny Side Down', array( 'WOLF & Friends', 'Sunny Side Down' ) ),
+			'annotation'          => array( 'A (guitar; vocals); B', array( 'A (guitar; vocals)', 'B' ) ),
+			'featured credit'     => array( 'A (feat. B; C); D', array( 'A', 'B; C', 'D' ) ),
+		);
+		foreach ( array( 'Jr.', 'Sr.', 'II', 'III', 'IV', 'PhD', 'MD' ) as $suffix ) {
+			$name             = 'Guitar Slim, ' . $suffix;
+			$cases[ $suffix ] = array( 'Opener, ' . $name . ', Closer', array( 'Opener', $name, 'Closer' ) );
+		}
+		return $cases;
+	}
+
+	public function test_exact_placeholder_names_only(): void {
+		$placeholders = array(
+			'TBD', 'TBA', 'TBC', 'Lineup TBA', 'Unknown Artist', 'Various', 'Various Artists', 'Various DJs',
+			'Various Performers', 'Various Comedians', 'Special Guest', 'Special Guests', 'Special Guest DJ',
+			'Special Guest DJs', 'Guest DJ', 'Guest DJs', 'Local DJs', 'Local Bands', 'Local Musicians', 'Open Mic',
+			'Open Mic Night', 'Open Mic Performers', 'Open Mic Participants', 'Support', 'More', 'additional performers TBA', 'additional act TBA',
+		);
+		foreach ( $placeholders as $name ) {
+			$this->assertSame( '', extrachill_events_normalize_performer_name( strtoupper( $name ), 'artist' ), $name );
+		}
+		foreach ( array( 'Local H', 'Local Natives', 'Unknown Mortal Orchestra', 'The Open Mics', 'More Than Music', 'Various Artists Orchestra' ) as $name ) {
+			$this->assertSame( $name, extrachill_events_normalize_performer_name( $name, 'artist' ) );
+		}
+		$this->assertSame( 'TBA', extrachill_events_normalize_performer_name( 'TBA', 'performer' ) );
+	}
+
+	public function test_recorded_alias_wins_over_placeholder(): void {
+		$artist = $this->artist_with_shows( 'The Billed Act', 0 );
+		$this->assertNotWPError( TermAliases::add( 'artist', $artist, 'TBA' ) );
+		$this->assertSame( array( $artist ), ( new EventTaxonomyAssigner() )->mergeLineup( 'TBA', array() ) );
+		$this->assertSame( array( $artist ), ( new EventTaxonomyAssigner() )->mergeLineup( array( 'TBA' ), array() ) );
+	}
+
+	public function test_empty_normalized_names_do_not_reach_create_or_terms_only_update(): void {
+		$assigner = new EventTaxonomyAssigner();
+		$event    = self::factory()->post->create( array( 'post_type' => 'data_machine_events' ) );
+		$billing  = 'Headliner; Various DJs';
+		$lineup   = $assigner->mergeLineup( $billing, array( 'Open Mic Night' ) );
+		$this->assertSame( array( 'Headliner' ), $lineup );
+
+		// Create and regular update use assignPerformers; matched-event updates resolve and append terms.
+		$handler = new TaxonomyHandler();
+		$result  = $assigner->assignPerformers( $event, $lineup, 'skip', $handler );
+		$this->assertTrue( $result['success'] );
+		$this->assertNull( $assigner->assignPerformers( $event, $assigner->mergeLineup( 'TBD', array() ), 'skip', $handler ) );
+		$terms = $assigner->resolvePerformerTerms( $assigner->mergeLineup( 'Another Act; TBC', array() ) );
+		$this->assertNotWPError( $terms );
+		$this->assertNotWPError( wp_set_object_terms( $event, $terms, 'artist', true ) );
+		$this->assertSame( array( 'Another Act', 'Headliner' ), wp_get_object_terms( $event, 'artist', array( 'fields' => 'names' ) ) );
+		foreach ( array( 'Various DJs', 'Open Mic Night', 'TBD', 'TBC' ) as $name ) {
+			$this->assertNull( term_exists( $name, 'artist' ) );
+		}
+	}
+}
