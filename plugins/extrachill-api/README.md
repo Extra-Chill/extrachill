@@ -78,9 +78,6 @@ The plugin ships route files under `inc/routes/` (loaded recursively) and regist
 - `GET /object` - Object resolver for posts, comments, and artists (authenticated)
 
 ### Admin Endpoints
-- `GET /admin/artist-access` - List pending artist access requests
-- `GET/POST /admin/artist-access/{user_id}/approve` - Approve artist access request
-- `POST /admin/artist-access/{user_id}/reject` - Reject artist access request
 - `GET /admin/lifetime-membership` - List all lifetime memberships
 - `POST /admin/lifetime-membership/grant` - Grant Lifetime Extra Chill Membership (ad-free)
 - `DELETE /admin/lifetime-membership/{user_id}` - Revoke Lifetime Extra Chill Membership
@@ -250,7 +247,6 @@ extrachill-api/
         ├── admin/
         │   ├── 404-logger.php
         │   ├── lifetime-membership.php
-        │   ├── artist-access.php
         │   ├── artist-relationships.php
         │   ├── forum-topics.php
         │   ├── tags.php

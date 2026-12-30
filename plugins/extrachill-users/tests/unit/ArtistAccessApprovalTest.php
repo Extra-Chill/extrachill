@@ -8,7 +8,6 @@ namespace {
 	use AgentsAPI\AI\Approvals\WP_Agent_Resolution_Actor;
 	use AgentsAPI\AI\Approvals\WP_Agent_Table_Pending_Action_Store;
 	use AgentsAPI\AI\WP_Agent_Execution_Principal;
-	use DataMachine\Engine\AI\Actions\PendingActionHelper;
 
 	class Test_Artist_Access_Approval extends WP_UnitTestCase {
 		/** Agents API creates its table on the first write, which fails once a test turns new tables into temporary ones. */
@@ -173,21 +172,6 @@ namespace {
 			$this->assertSame( '1', get_user_meta( $id, 'user_is_professional', true ) );
 			$this->assertEmpty( get_user_meta( $id, 'artist_access_request', true ) );
 			$this->assertTrue( extrachill_users_grant_artist_access( $id, 'professional' )['skipped'] );
-		}
-
-		public function test_requesting_access_stores_the_action_and_returns_an_approve_link(): void {
-			$id = $this->requester();
-			if ( ! class_exists( PendingActionHelper::class ) ) {
-				$this->markTestSkipped( 'Needs Data Machine to stage and sign approvals.' );
-			}
-			wp_set_current_user( $id );
-			$url = extrachill_users_stage_artist_access_approval( $id, get_userdata( $id ), 'artist' );
-			$this->assertStringContainsString( 'resolve-by-token', $url );
-			$action_id = get_user_meta( $id, 'artist_access_request', true )['action_id'];
-			$action    = \AgentsAPI\AI\Approvals\agents_get_pending_action_store()->get( $action_id );
-			$this->assertSame( 'extrachill_artist_access', $action->get_kind() );
-			$this->assertSame( array( 'user_id' => $id, 'type' => 'artist' ), $action->get_apply_input() );
-			$this->assertSame( 30 * DAY_IN_SECONDS, strtotime( $action->get_expires_at() ) - strtotime( $action->get_created_at() ) );
 		}
 	}
 }

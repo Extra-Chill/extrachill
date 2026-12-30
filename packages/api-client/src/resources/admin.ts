@@ -1,25 +1,10 @@
 import { BaseResource } from './base';
 import type {
-  ArtistAccessRequest,
   TeamMember,
   QrCodeResponse,
 } from '../types';
 
 export class AdminResource extends BaseResource {
-  // ─── Artist Access ───────────────────────────────────────────────────
-
-  listAccessRequests(): Promise<ArtistAccessRequest[]> {
-    return this.get('extrachill/v1/admin/artist-access');
-  }
-
-  approveAccessRequest(userId: number, type?: string): Promise<{ success: boolean }> {
-    return this.post(`extrachill/v1/admin/artist-access/${userId}/approve`, type ? { type } : undefined);
-  }
-
-  rejectAccessRequest(userId: number): Promise<{ success: boolean }> {
-    return this.post(`extrachill/v1/admin/artist-access/${userId}/reject`);
-  }
-
   // ─── Artist Relationships ────────────────────────────────────────────
 
   listRelationships(view?: string, search?: string): Promise<Array<Record<string, unknown>>> {

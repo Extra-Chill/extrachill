@@ -82,7 +82,7 @@ final class ActivationFunnelTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
-	 * Manual approval and onboarding grant remain readable as distinct paths.
+	 * Legacy approvals and both grant sources reconcile without changing the ordered steps.
 	 */
 	public function test_ability_reports_distinct_access_paths_without_changing_activation_steps(): void {
 		$rows = array(
@@ -90,8 +90,16 @@ final class ActivationFunnelTest extends Extrachill_Analytics_TestCase {
 			$this->row( 2, 'artist_access_approved', 101, 80 ),
 			$this->row( 3, 'artist_access_granted', 102, 90 ),
 			$this->row( 4, 'artist_access_granted', 103, 90 ),
-			$this->row( 5, 'artist_signup_started', 104, 90 ),
+			$this->row( 5, 'artist_access_requested', 104, 91 ),
+			$this->row( 6, 'artist_access_granted', 105, 91 ),
+			$this->row( 7, 'artist_access_granted', 106, 90 ),
+			$this->row( 8, 'artist_access_granted', 107, 92 ),
+			$this->row( 9, 'artist_signup_started', 108, 90 ),
 		);
+		$rows[2]->event_data = '{"source":"onboarding"}';
+		$rows[3]->event_data = '{"source":"onboarding"}';
+		$rows[5]->event_data = '{"source":"request"}';
+		$rows[6]->event_data = '{"source":"request"}';
 		$this->install_database( array( $rows, $rows ) );
 
 		$response = extrachill_analytics_ability_get_activation_funnel( array( 'days' => 28 ) );
@@ -100,8 +108,16 @@ final class ActivationFunnelTest extends Extrachill_Analytics_TestCase {
 			array( 'artist_access_requested', 'artist_access_approved', 'artist_access_granted', 'artist_claim_cta_clicked', 'artist_claim_submitted', 'artist_claim_approved' ),
 			array_column( $response['access_paths'], 'event_type' )
 		);
-		$this->assertSame( array( 1, 1, 1, 0, 0, 0 ), array_column( $response['access_paths'], 'people' ) );
-		$this->assertSame( array( 1, 1, 2, 0, 0, 0 ), array_column( $response['access_paths'], 'events' ) );
+		$this->assertSame( array( 2, 1, 3, 0, 0, 0 ), array_column( $response['access_paths'], 'people' ) );
+		$this->assertSame( array( 2, 1, 5, 0, 0, 0 ), array_column( $response['access_paths'], 'events' ) );
+		$this->assertSame(
+			array(
+				'onboarding' => array( 'people' => 1, 'events' => 2 ),
+				'request'    => array( 'people' => 2, 'events' => 2 ),
+				'unknown'    => array( 'people' => 1, 'events' => 1 ),
+			),
+			$response['access_paths'][2]['by_source']
+		);
 		$this->assertSame( array( 1, 0, 0 ), array_column( $response['steps'], 'people' ) );
 	}
 

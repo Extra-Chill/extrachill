@@ -308,7 +308,6 @@ describe( 'delete account section', () => {
 					<UserSettingsApp
 						artistSiteUrl="https://artist.example.com"
 						hasArtists={ false }
-						canCreateArtists={ false }
 						userId={ 7 }
 						accountDeletion={ status }
 						homeUrl="https://community.example.com/"

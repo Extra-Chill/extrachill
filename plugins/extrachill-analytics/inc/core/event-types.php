@@ -445,13 +445,12 @@ const EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED = 'local_scene_digest_sub
  * is the same visitor_id<->user_id stitching the registration referrer/UTM
  * work keys on (Extra-Chill/extrachill-users#145) — built once, shared.
  *
- * The access-gate events sit upstream of this funnel. Explicit access keeps
- * its request -> approval semantics, while onboarding-origin access uses the
- * distinct `artist_access_granted` transition event.
+ * The access events sit upstream of this funnel. Self-service records the
+ * request and grant; `artist_access_approved` is reserved for legacy reviews.
  *
  * `artist_access_granted` has one bounded, privacy-safe payload contract:
  * `user_id` is a positive server-owned integer, `source` is exactly
- * `onboarding`, and `method` is one of `artist`, `professional`, or
+ * `onboarding` or `request`, and `method` is one of `artist`, `professional`, or
  * `artist_and_professional`. Emitters MUST NOT add names, emails, usernames,
  * profile text, Local Scene values, or other free-form/user-controlled data.
  */
@@ -485,6 +484,7 @@ const EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED   = 'artist_claim_submitted';
 const EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED    = 'artist_claim_approved';
 
 const EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_ONBOARDING = 'onboarding';
+const EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_REQUEST    = 'request';
 const EC_ANALYTICS_ARTIST_ACCESS_GRANTED_METHODS           = array(
 	'artist',
 	'professional',

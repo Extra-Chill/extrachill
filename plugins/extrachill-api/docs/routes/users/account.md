@@ -54,4 +54,4 @@ Paths are relative to `/wp-json/extrachill/v1`. All routes below require login t
 
 **Source:** `inc/routes/users/artist-access-request.php`. **Parameters:** required `type` string, `artist` or `professional`.
 
-**Ability:** `extrachill/request-artist-access` with current `user_id`. **Response:** `{success: true, message, user_id, type}`. This requests access; it does not approve it. Approval/rejection uses the separate [admin artist-access routes](../admin/artist-access.md).
+**Ability:** `extrachill/request-artist-access`. **Response:** `{success: true, message, user_id, type}`. Grants access immediately to the authenticated member. If access is already on, returns the existing type without changing it.

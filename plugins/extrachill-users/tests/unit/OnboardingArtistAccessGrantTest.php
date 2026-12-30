@@ -35,6 +35,8 @@ class Test_Onboarding_Artist_Access_Grant extends WP_UnitTestCase {
 		$constants = array(
 			'EC_ANALYTICS_EVENT_ARTIST_ACCESS_GRANTED' => 'artist_access_granted',
 			'EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_ONBOARDING' => 'onboarding',
+			'EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_REQUEST' => 'request',
+			'EC_ANALYTICS_EVENT_ARTIST_ACCESS_REQUESTED' => 'artist_access_requested',
 			'EC_ANALYTICS_EVENT_ONBOARDING_COMPLETED'  => 'onboarding_completed',
 			'EC_ANALYTICS_EVENT_ONBOARDING_REMINDER_RECOVERED' => 'onboarding_reminder_recovered',
 			'EC_ANALYTICS_EVENT_ONBOARDING_SUBMISSION_FAILED' => 'onboarding_submission_failed',
@@ -106,6 +108,25 @@ class Test_Onboarding_Artist_Access_Grant extends WP_UnitTestCase {
 			$events[0]['event_data']
 		);
 		$this->assertSame( array( 'user_id', 'source', 'method' ), array_keys( $events[0]['event_data'] ) );
+	}
+
+	/** A repeat request preserves the original type and emits no extra events. */
+	public function test_self_service_grant_records_request_source_once(): void {
+		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		wp_set_current_user( $user_id );
+		$ability = wp_get_ability( 'extrachill/request-artist-access' );
+
+		$first  = $ability->execute( array( 'type' => 'professional' ) );
+		$repeat = $ability->execute( array( 'type' => 'artist' ) );
+		$this->assertNotWPError( $first );
+		$this->assertSame( $first, $repeat );
+		$this->assertEmpty( get_user_meta( $user_id, 'user_is_artist', true ) );
+		$this->assertSame( '1', get_user_meta( $user_id, 'user_is_professional', true ) );
+		$this->assertSame( array( 'artist_access_requested', 'artist_access_granted' ), array_column( $GLOBALS['ec_onboarding_grant_events'], 'event_type' ) );
+		$this->assertSame(
+			array( 'user_id' => $user_id, 'source' => 'request', 'method' => 'professional' ),
+			$this->grant_events()[0]['event_data']
+		);
 	}
 
 	/**

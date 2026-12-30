@@ -234,7 +234,7 @@ Cohorts use `user_registered` where available and fall back to the registration 
 
 - **Purpose:** Returns the artist-signup activation funnel as an ordered per-person funnel (user_id with visitor_id fallback) with step-to-step and overall conversion and the biggest abandon step.
 - **Input:** `days` (integer, optional): Number of days to look back. 0 for all time. [default 28]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for network-wide. [default 0].
-- **Output:** `object`: Object with separate upstream access_paths, a chronologically ordered per-person steps array (event_type, people, conversion_from_prev, conversion_from_top), the biggest_abandon_step, an anomalies array of friction signals (duplicate profile creation, re-registration attempts) each with DISTINCT people and raw event counts, and the exact UTC window.
+- **Output:** `object`: Object with separate upstream `access_paths`, ordered per-person `steps`, `biggest_abandon_step`, `anomalies`, and the exact UTC window. The `artist_access_granted` path includes `by_source` (`onboarding`, `request`, `unknown`). Event counts sum across sources; a person appearing in more than one source counts once in the overall grant total.
 - **Permission:** `manage_options` capability or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. API: none found. CLI: none found.
 

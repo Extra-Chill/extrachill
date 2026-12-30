@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class ArtistAccessCommand {
 
 	/**
-	 * List pending artist access requests.
+	 * List legacy pending artist access requests.
 	 *
 	 * ## OPTIONS
 	 *
@@ -152,7 +152,7 @@ class ArtistAccessCommand {
 	}
 
 	/**
-	 * Approve a pending artist access request.
+	 * Approve a legacy pending artist access request.
 	 *
 	 * ## OPTIONS
 	 *
@@ -204,47 +204,6 @@ class ArtistAccessCommand {
 		}
 
 		WP_CLI::success( "Approved {$user->user_login} (ID {$user->ID}) as {$type}." );
-	}
-
-	/**
-	 * Reject a pending artist access request.
-	 *
-	 * ## OPTIONS
-	 *
-	 * <user>
-	 * : User ID, login, or email.
-	 *
-	 * ## EXAMPLES
-	 *
-	 *     wp extrachill users access reject 592
-	 *     wp extrachill users access reject spamuser
-	 *
-	 * @when after_wp_load
-	 */
-	public function reject( $args, $assoc_args ) {
-		unset( $assoc_args );
-
-		$user = $this->resolve_user( $args[0] ?? '' );
-		if ( ! $user ) {
-			WP_CLI::error( 'User not found.' );
-		}
-
-		$ability = wp_get_ability( 'extrachill/reject-artist-access' );
-		if ( ! $ability ) {
-			WP_CLI::error( 'extrachill-users plugin is required (ability not found).' );
-		}
-
-		$result = $ability->execute(
-			array(
-				'user_id' => $user->ID,
-			)
-		);
-
-		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
-		}
-
-		WP_CLI::success( "Rejected access request from {$user->user_login} (ID {$user->ID})." );
 	}
 
 	/**

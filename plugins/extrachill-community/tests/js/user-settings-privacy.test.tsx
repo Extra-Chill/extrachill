@@ -31,10 +31,21 @@ jest.mock( '@extrachill/components', () => ( {
 		<div>{ children }</div>
 	),
 	ResponsiveTabs: ( {
+		active,
+		onChange,
 		renderPanel,
 	}: {
+		active: string;
+		onChange: ( id: string ) => void;
 		renderPanel: ( id: string ) => React.ReactNode;
-	} ) => <div>{ renderPanel( 'account-details' ) }</div>,
+	} ) => (
+		<div>
+			<button onClick={ () => onChange( 'artist-platform' ) }>
+				Artist Platform
+			</button>
+			{ renderPanel( active ) }
+		</div>
+	),
 } ) );
 jest.mock( '@wordpress/components', () => ( {
 	ComboboxControl: () => <div />,
@@ -65,9 +76,11 @@ const settings: UserSettings = {
 async function renderSettings( {
 	profileFails = false,
 	updateFails = false,
+	pendingArtistAccess = false,
 }: {
 	profileFails?: boolean;
 	updateFails?: boolean;
+	pendingArtistAccess?: boolean;
 } = {} ) {
 	const container = document.createElement( 'div' );
 	document.body.appendChild( container );
@@ -81,8 +94,17 @@ async function renderSettings( {
 				return Promise.reject( new Error( 'Profile unavailable' ) );
 			}
 			return Promise.resolve( {
-				artist_access: { status: 'none', type: '' },
+				artist_access: pendingArtistAccess
+					? {
+							status: 'pending',
+							type: '',
+							request_type: 'professional',
+						}
+					: { status: 'none', type: '' },
 			} );
+		}
+		if ( ability === 'extrachill/request-artist-access' ) {
+			return Promise.resolve( { success: true, type: 'professional' } );
 		}
 		if ( ability === 'extrachill/update-user-settings' && updateFails ) {
 			return Promise.reject( new Error( 'Settings update failed' ) );
@@ -95,17 +117,18 @@ async function renderSettings( {
 			<UserSettingsApp
 				artistSiteUrl="https://artist.example.com"
 				hasArtists={ false }
-				canCreateArtists={ false }
 				userId={ 7 }
 			/>
 		);
 	} );
 
-	expect( mockExecute ).toHaveBeenCalledWith( 'extrachill/get-user-settings' );
+	expect( mockExecute ).toHaveBeenCalledWith(
+		'extrachill/get-user-settings'
+	);
 	return { container, root };
 }
 
-describe( 'concert privacy settings', () => {
+describe( 'account settings', () => {
 	beforeAll( () => {
 		(
 			globalThis as typeof globalThis & {
@@ -117,6 +140,34 @@ describe( 'concert privacy settings', () => {
 	afterEach( () => {
 		mockExecute.mockReset();
 		document.body.innerHTML = '';
+	} );
+
+	it( 'lets a member with a legacy request enable access and open the creator', async () => {
+		const { container, root } = await renderSettings( {
+			pendingArtistAccess: true,
+		} );
+		const button = ( label: string ) =>
+			Array.from( container.querySelectorAll( 'button' ) ).find(
+				( element ) => element.textContent === label
+			);
+
+		await act( async () => button( 'Artist Platform' )?.click() );
+		expect( container.textContent ).not.toMatch( /pending|review/i );
+		await act( async () => button( 'Enable Access' )?.click() );
+
+		expect( mockExecute ).toHaveBeenCalledWith(
+			'extrachill/request-artist-access',
+			{ type: 'professional' }
+		);
+		expect( container.textContent ).toContain(
+			'Artist Platform access is on.'
+		);
+		expect(
+			container.querySelector(
+				'a[href="https://artist.example.com/create-artist"]'
+			)?.textContent
+		).toBe( 'Create Artist Profile' );
+		await act( async () => root.unmount() );
 	} );
 
 	it( 'loads both independent visibility controls', async () => {
