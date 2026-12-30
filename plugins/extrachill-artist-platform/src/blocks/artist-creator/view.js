@@ -18,6 +18,7 @@ import { render, useMemo, useState } from '@wordpress/element';
  * Internal dependencies
  */
 import { createArtist, uploadMedia } from '../shared/api/client';
+import { introductionBio } from './introduction-bio';
 
 const useConfig = () => {
 	return useMemo( () => {
@@ -42,6 +43,8 @@ const App = () => {
 	const [ createdArtist, setCreatedArtist ] = useState( null );
 	const [ formState, setFormState ] = useState( {
 		name: config.prefill?.artist_name || '',
+		bio: config.prefill?.bio || '',
+		links: config.prefill?.links || '',
 		performerKind: config.defaultPerformerKind,
 		profileImage: config.prefill?.avatar_thumb || '',
 		profileImageId: config.prefill?.avatar_id || null,
@@ -82,9 +85,11 @@ const App = () => {
 		setError( '' );
 
 		try {
+			const bio = introductionBio( formState.bio, formState.links );
 			const created = await createArtist( {
 				name: formState.name,
 				performer_kind: formState.performerKind,
+				...( bio ? { bio } : {} ),
 			} );
 
 			if ( created?.id && formState.profileImageFile ) {
@@ -197,6 +202,41 @@ const App = () => {
 						required
 					/>
 				</FieldGroup>
+
+				{ typeof config.prefill.bio === 'string' && (
+					<>
+						<FieldGroup label="Artist Bio" htmlFor="ec-artist-bio">
+							<textarea
+								id="ec-artist-bio"
+								rows={ 6 }
+								value={ formState.bio }
+								onChange={ ( e ) =>
+									setFormState( ( prev ) => ( {
+										...prev,
+										bio: e.target.value,
+									} ) )
+								}
+							/>
+						</FieldGroup>
+						<FieldGroup
+							label="Links"
+							htmlFor="ec-artist-links"
+							help="Enter one full web address per line. These links will appear in your artist bio."
+						>
+							<textarea
+								id="ec-artist-links"
+								rows={ 3 }
+								value={ formState.links }
+								onChange={ ( e ) =>
+									setFormState( ( prev ) => ( {
+										...prev,
+										links: e.target.value,
+									} ) )
+								}
+							/>
+						</FieldGroup>
+					</>
+				) }
 
 				<FieldGroup
 					label="Performer Type"

@@ -76,6 +76,7 @@ defined( 'ABSPATH' ) || exit;
 
 			else :
 
+				extrachill_community_render_artist_corner_prompt();
 				bbp_topic_tag_list();
 
 				if ( bbp_show_lead_topic() ) :
