@@ -2,6 +2,14 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.81.0] - 2026-12-30
+
+### Added
+- enable instant Artist Platform access from settings
+
+### Fixed
+- let people submit when Turnstile refuses their browser
+
 ## [0.80.0] - 2026-12-29
 
 ### Added

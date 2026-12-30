@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.15.0] - 2026-12-30
+
+### Added
+- enable instant Artist Platform access from settings
+
 ## [0.14.4] - 2026-12-29
 
 ### Changed

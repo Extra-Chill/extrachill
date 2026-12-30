@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.0] - 2026-12-30
+
+### Added
+- enable instant Artist Platform access from settings
+
+### Fixed
+- embed shared videos when the URL is linked or inline
+
 ## [2.0.0] - 2026-12-29
 
 ### Added
