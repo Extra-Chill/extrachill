@@ -124,9 +124,10 @@ final class SubmitLandingTest extends WP_UnitTestCase {
 		extrachill_events_render_correction_link( $id );
 		$link = ob_get_clean();
 		$this->assertStringContainsString( 'Suggest a correction', $link );
-		$this->assertStringContainsString( 'correct_event=' . $id, $link );
+		$this->assertStringContainsString( 'submit_correction=' . $id, $link );
+		$this->assertStringContainsString( 'rel="nofollow"', $link );
 
-		$_GET['correct_event'] = (string) $id;
+		$_GET['submit_correction'] = (string) $id;
 		try {
 			$html = $this->render_block_template();
 			$this->assertStringContainsString( 'Wednesday Workshop', $html );
@@ -136,6 +137,16 @@ final class SubmitLandingTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'name="correction_source"', $html );
 			$this->assertStringNotContainsString( 'name="contact_email"', $html );
 			$this->assertStringNotContainsString( 'name="flyer"', $html );
+			$this->assertStringContainsString( 'data-member="0"', $html );
+			$this->assertStringContainsString( 'ec-event-submission__turnstile', $html );
+
+			// Members submit with their nonce, so their form carries no challenge.
+			wp_set_current_user( self::factory()->user->create() );
+			$member = $this->render_block_template();
+			wp_set_current_user( 0 );
+			$this->assertStringContainsString( 'data-member="1"', $member );
+			$this->assertStringContainsString( 'admin-ajax.php?action=rest-nonce', $member );
+			$this->assertStringNotContainsString( 'ec-event-submission__turnstile', $member );
 			wp_update_post(
 				array(
 					'ID'          => $id,
@@ -144,7 +155,7 @@ final class SubmitLandingTest extends WP_UnitTestCase {
 			);
 			$this->assertStringNotContainsString( '<form', $this->render_block_template() );
 		} finally {
-			unset( $_GET['correct_event'] );
+			unset( $_GET['submit_correction'] );
 		}
 	}
 

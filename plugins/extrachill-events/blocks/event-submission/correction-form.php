@@ -4,6 +4,7 @@
  *
  * @var string       $endpoint   Submission endpoint URL.
  * @var string       $rest_nonce REST nonce.
+ * @var bool         $is_member  Whether the visitor is signed in.
  * @var string       $form_id    Unique form ID.
  * @var WP_Post|null $event      Event to correct, or null when it is unavailable.
  */
@@ -13,6 +14,9 @@ defined( 'ABSPATH' ) || exit;
 use ExtraChillEvents\Abilities\EventCorrectionRequest;
 ?>
 <div class="ec-event-submission" data-endpoint="<?php echo esc_url( $endpoint ); ?>"
+	data-member="<?php echo $is_member ? '1' : '0'; ?>"
+	data-nonce-url="<?php echo $is_member ? esc_url( admin_url( 'admin-ajax.php?action=rest-nonce' ) ) : ''; ?>"
+	data-login-url="<?php echo $is_member ? esc_url( wp_login_url() ) : ''; ?>"
 	data-rest-nonce="<?php echo esc_attr( $rest_nonce ); ?>"
 	data-success-message="<?php esc_attr_e( 'Thanks! The team will review your correction.', 'extrachill-events' ); ?>">
 	<div class="ec-event-submission__inner">
@@ -36,7 +40,10 @@ use ExtraChillEvents\Abilities\EventCorrectionRequest;
 					<label for="<?php echo esc_attr( $form_id ); ?>-source"><?php esc_html_e( 'Source link (optional)', 'extrachill-events' ); ?></label>
 					<input type="url" id="<?php echo esc_attr( $form_id ); ?>-source" name="correction_source" maxlength="2048" />
 				</div>
-				<?php require __DIR__ . '/turnstile.php'; ?>
+				<?php
+				$has_email_fallback = false;
+				require __DIR__ . '/turnstile.php';
+				?>
 				<div class="ec-event-submission__actions">
 					<button type="submit" class="button-primary button-large"><?php esc_html_e( 'Send correction', 'extrachill-events' ); ?></button>
 					<div class="ec-event-submission__status" aria-live="polite"></div>

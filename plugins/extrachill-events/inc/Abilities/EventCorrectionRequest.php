@@ -9,7 +9,8 @@ use WP_Post;
 defined( 'ABSPATH' ) || exit;
 
 final class EventCorrectionRequest {
-	public const QUERY_ARG  = 'correct_event';
+	/** The submit_ prefix is disallowed in robots.txt, so per-event form URLs stay out of crawls. */
+	public const QUERY_ARG  = 'submit_correction';
 	public const MAX_LENGTH = 1500;
 
 	/** Only publicly viewable, unprotected event listings can receive reports. */

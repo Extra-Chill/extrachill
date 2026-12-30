@@ -16,7 +16,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 add_action( 'extrachill_api_register_routes', 'extrachill_api_register_event_submission_route' );
 add_filter( 'rest_request_after_callbacks', 'extrachill_api_track_event_submission_rejection', 10, 3 );
 
-/** Register the public event submission adapter. */
 /**
  * Validate an optional term ID: empty, or a non-negative integer.
  *
@@ -30,22 +29,40 @@ function extrachill_api_validate_optional_term_id( $value ): bool {
 	return is_numeric( $value ) && (int) $value == $value && (int) $value >= 0; // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- "104506" must equal 104506.
 }
 
+/** Register the normal submission and separate email fallback routes. */
 function extrachill_api_register_event_submission_route() {
-	// Captcha (Cloudflare Turnstile) is enforced here, at the human-facing
-	// boundary. The underlying extrachill/submit-event ability is captcha-
-	// free so it can be called from CLI, admin forms, or scheduled reruns
-	// without fabricating a token.
+	$args = array(
+		// Not required here: a flyer alone is a valid submission. The
+		// extrachill/submit-event ability owns the "title+date or flyer"
+		// rule and returns missing_fields (400) when neither is present.
+		'event_title'   => array( 'type' => 'string' ),
+		'event_date'    => array( 'type' => 'string' ),
+		'event_time'    => array( 'type' => 'string' ),
+		'venue_name'    => array( 'type' => 'string' ),
+		// The form's hidden venue picker posts "" when the submitter types a
+		// venue instead of choosing a suggestion; treat that as "no pick" (0).
+		'venue_term_id' => array(
+			'description'       => 'Venue term ID chosen from suggestions, or empty for a free-text venue.',
+			'validate_callback' => 'extrachill_api_validate_optional_term_id',
+			'sanitize_callback' => 'absint',
+		),
+		'event_city'    => array( 'type' => 'string' ),
+		'event_lineup'  => array( 'type' => 'string' ),
+		'event_link'    => array( 'type' => 'string' ),
+		'notes'         => array( 'type' => 'string' ),
+		'contact_name'  => array( 'type' => 'string' ),
+		'contact_email' => array( 'type' => 'string' ),
+	);
 	register_rest_route(
 		'extrachill/v1',
 		'/event-submissions',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
 			'callback'            => 'extrachill_api_handle_event_submission',
-			'permission_callback' => ec_turnstile_permission_callback(),
-			'args'                => array(
-				// Not required here: a flyer alone is a valid submission. The
-				// extrachill/submit-event ability owns the "title+date or flyer"
-				// rule and returns missing_fields (400) when neither is present.
+			'permission_callback' => 'extrachill_api_event_submission_permission',
+			'args'                => $args + array(
+				'turnstile_response'  => array( 'type' => 'string' ),
+				'system_prompt'       => array( 'type' => 'string' ),
 				'correction_event_id' => array(
 					'type'    => 'integer',
 					'minimum' => 1,
@@ -53,34 +70,45 @@ function extrachill_api_register_event_submission_route() {
 				'correction_problem'  => array( 'type' => 'string' ),
 				'correction_detail'   => array( 'type' => 'string' ),
 				'correction_source'   => array( 'type' => 'string' ),
-				'event_title'         => array( 'type' => 'string' ),
-				'event_date'          => array( 'type' => 'string' ),
-				'event_time'          => array( 'type' => 'string' ),
-				'venue_name'          => array( 'type' => 'string' ),
-				// The form's hidden venue picker posts "" when the submitter types a
-				// venue instead of choosing a suggestion; treat that as "no pick" (0).
-				'venue_term_id'       => array(
-					'description'       => 'Venue term ID chosen from suggestions, or empty for a free-text venue.',
-					'validate_callback' => 'extrachill_api_validate_optional_term_id',
-					'sanitize_callback' => 'absint',
-				),
-				'event_city'          => array( 'type' => 'string' ),
-				'event_lineup'        => array( 'type' => 'string' ),
-				'event_link'          => array( 'type' => 'string' ),
-				'notes'               => array( 'type' => 'string' ),
-				'contact_name'        => array( 'type' => 'string' ),
-				'contact_email'       => array( 'type' => 'string' ),
-				'turnstile_response'  => array(
-					'required' => false,
-					'type'     => 'string',
-				),
-				'system_prompt'       => array(
-					'required' => false,
-					'type'     => 'string',
-				),
 			),
 		)
 	);
+	register_rest_route(
+		'extrachill/v1',
+		'/event-submissions/email',
+		array(
+			'methods'             => WP_REST_Server::CREATABLE,
+			'callback'            => 'extrachill_api_email_event_submission',
+			'permission_callback' => '__return_true',
+			'args'                => $args,
+		)
+	);
+}
+
+/** Guests still go through the original server-side Turnstile check. */
+function extrachill_api_event_submission_permission( WP_REST_Request $request ) {
+	if ( ! is_user_logged_in() ) {
+		return ec_turnstile_permission_callback()( $request );
+	}
+
+	$nonce = $request->get_header( 'X-WP-Nonce' );
+	if ( ! $nonce || ! wp_verify_nonce( $nonce, 'wp_rest' ) ) {
+		return new WP_Error( 'rest_cookie_invalid_nonce', __( 'Your session expired. Sign in again before retrying.', 'extrachill-api' ), array( 'status' => 403 ) );
+	}
+	return true;
+}
+
+/** Hold a guest submission instead of executing the ability. */
+function extrachill_api_email_event_submission( WP_REST_Request $request ) {
+	if ( ! function_exists( 'extrachill_events_hold_submission' ) ) {
+		return new WP_Error( 'ability_not_found', 'extrachill-events plugin is required.', array( 'status' => 503 ) );
+	}
+	$admitted = extrachill_api_check_public_write_rate_limit( $request, 'event-submission-email', 3 );
+	if ( true !== $admitted ) {
+		return $admitted;
+	}
+	$files = $request->get_file_params();
+	return extrachill_events_hold_submission( extrachill_api_event_submission_fields( $request ), $files['flyer'] ?? null );
 }
 
 /**
@@ -90,6 +118,16 @@ function extrachill_api_register_event_submission_route() {
  * @return WP_REST_Response|WP_Error Submission response.
  */
 function extrachill_api_handle_event_submission( WP_REST_Request $request ) {
+	if ( is_user_logged_in() ) {
+		$admitted = extrachill_rate_limit_admit( 'event-submission:user:' . get_current_user_id(), 10, HOUR_IN_SECONDS );
+		if ( is_wp_error( $admitted ) ) {
+			return $admitted;
+		}
+		if ( true !== $admitted ) {
+			return new WP_Error( 'event_submission_rate_limited', __( 'Too many submissions. Please try again later.', 'extrachill-api' ), array( 'status' => 429 ) );
+		}
+	}
+
 	$ability = wp_get_ability( 'extrachill/submit-event' );
 	if ( ! $ability ) {
 		return new WP_Error( 'ability_not_found', 'extrachill-events plugin is required.', array( 'status' => 500 ) );
@@ -107,7 +145,20 @@ function extrachill_api_handle_event_submission( WP_REST_Request $request ) {
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
 
-	$input = array(
+	$input                  = extrachill_api_event_submission_fields( $request );
+	$input['system_prompt'] = sanitize_textarea_field( $request->get_param( 'system_prompt' ) );
+
+	$files = $request->get_file_params();
+	if ( ! empty( $files['flyer'] ) && ! empty( $files['flyer']['tmp_name'] ) ) {
+		$input['flyer'] = $files['flyer'];
+	}
+
+	return rest_ensure_response( $ability->execute( $input ) );
+}
+
+/** Sanitize the shared allowlist of event fields. */
+function extrachill_api_event_submission_fields( WP_REST_Request $request ): array {
+	return array(
 		'event_title'   => sanitize_text_field( $request->get_param( 'event_title' ) ),
 		'event_date'    => sanitize_text_field( $request->get_param( 'event_date' ) ),
 		'event_time'    => sanitize_text_field( $request->get_param( 'event_time' ) ),
@@ -119,21 +170,7 @@ function extrachill_api_handle_event_submission( WP_REST_Request $request ) {
 		'notes'         => sanitize_textarea_field( $request->get_param( 'notes' ) ),
 		'contact_name'  => sanitize_text_field( $request->get_param( 'contact_name' ) ),
 		'contact_email' => sanitize_email( $request->get_param( 'contact_email' ) ),
-		'system_prompt' => sanitize_textarea_field( $request->get_param( 'system_prompt' ) ),
 	);
-
-	// Pass through file upload data for flyer.
-	$files = $request->get_file_params();
-	if ( ! empty( $files['flyer'] ) && ! empty( $files['flyer']['tmp_name'] ) ) {
-		$input['flyer'] = $files['flyer'];
-	}
-
-	$result = $ability->execute( $input );
-	if ( is_wp_error( $result ) ) {
-		return $result;
-	}
-
-	return rest_ensure_response( $result );
 }
 
 /**

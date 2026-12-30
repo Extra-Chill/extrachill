@@ -180,7 +180,7 @@ function extrachill_events_render_correction_link( int $post_id ): void {
 	}
 	$url = add_query_arg( \ExtraChillEvents\Abilities\EventCorrectionRequest::QUERY_ARG, $post_id, extrachill_events_submit_url() );
 	?>
-	<a class="events-submit-cta-link" href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Suggest a correction', 'extrachill-events' ); ?></a>
+	<a class="events-submit-cta-link" rel="nofollow" href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Suggest a correction', 'extrachill-events' ); ?></a>
 	<?php
 }
 add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_correction_link', 26 );

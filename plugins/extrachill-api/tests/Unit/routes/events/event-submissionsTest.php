@@ -15,12 +15,16 @@ class Event_SubmissionsTest extends WP_UnitTestCase {
 	/** @var array */
 	private $ability_inputs = array();
 
+	/** @var array<string,int> */
+	private $rate_counts = array();
+
 	/** @var WP_Error|null Error the controlled ability returns, if set. */
 	private $ability_error = null;
 
 	/** Register a controlled submit-event ability. */
 	public function set_up() {
 		parent::set_up();
+		add_filter( 'extrachill_rate_limit_store', array( $this, 'counter_store' ) );
 
 		if ( ! wp_has_ability_category( 'extrachill-api-tests' ) ) {
 			WP_Ability_Categories_Registry::get_instance()->register(
@@ -51,6 +55,8 @@ class Event_SubmissionsTest extends WP_UnitTestCase {
 	/** Remove the controlled ability. */
 	public function tear_down() {
 		wp_unregister_ability( 'extrachill/submit-event' );
+		remove_filter( 'extrachill_rate_limit_store', array( $this, 'counter_store' ) );
+		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
 
@@ -59,13 +65,66 @@ class Event_SubmissionsTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( '/extrachill/v1/event-submissions', rest_get_server()->get_routes() );
 	}
 
+	/** The member branch requires a nonce, not a Turnstile token, and caps actual writes. */
+	public function test_member_nonce_and_rate_limit() {
+		wp_set_current_user( self::factory()->user->create() );
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/event-submissions' );
+		$request->set_header( 'X-WP-Nonce', 'invalid' );
+		$this->assertSame( 'rest_cookie_invalid_nonce', extrachill_api_event_submission_permission( $request )->get_error_code() );
+		$request->set_header( 'X-WP-Nonce', wp_create_nonce( 'wp_rest' ) );
+		$this->assertTrue( extrachill_api_event_submission_permission( $request ) );
+		for ( $i = 0; $i < 10; ++$i ) {
+			$this->assertInstanceOf( WP_REST_Response::class, extrachill_api_handle_event_submission( $request ) );
+		}
+		$this->assertSame( 'event_submission_rate_limited', extrachill_api_handle_event_submission( $request )->get_error_code() );
+		$this->assertCount( 10, $this->ability_inputs );
+	}
+
+	/** A guest cannot use the normal endpoint without the original security check. */
+	public function test_guest_without_token_is_rejected() {
+		if ( defined( 'WP_ENVIRONMENT_TYPE' ) && 'local' === WP_ENVIRONMENT_TYPE ) {
+			$this->markTestSkipped( 'The network intentionally bypasses Turnstile on local WordPress.' );
+		}
+		add_filter( 'extrachill_bypass_turnstile_verification', '__return_false', 999 );
+		wp_set_current_user( 0 );
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/event-submissions' );
+		$result  = extrachill_api_event_submission_permission( $request );
+		remove_filter( 'extrachill_bypass_turnstile_verification', '__return_false', 999 );
+		$this->assertWPError( $result );
+		$this->assertSame( 'turnstile_missing_token', $result->get_error_code() );
+		$this->assertSame( array(), $this->ability_inputs );
+	}
+
+	/** The email route caps requests from one client across recipient addresses. */
+	public function test_email_fallback_client_limit() {
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/event-submissions/email' );
+		extrachill_api_set_route_affinity_context( $request, array(
+			'client'      => str_repeat( 'a', 64 ),
+			'remote_addr' => '198.51.100.12',
+		) );
+		for ( $i = 0; $i < 3; ++$i ) {
+			$request->set_param( 'contact_email', "person{$i}@example.test" );
+			$this->assertSame( 'missing_contact', extrachill_api_email_event_submission( $request )->get_error_code() );
+		}
+		$this->assertSame( 'public_write_rate_limited', extrachill_api_email_event_submission( $request )->get_error_code() );
+		$this->assertSame( array(), $this->ability_inputs );
+	}
+
+	/** Install a deterministic counter store for admission tests. */
+	public function counter_store() {
+		return function ( $key ) {
+			$this->rate_counts[ $key ] = ( $this->rate_counts[ $key ] ?? 0 ) + 1;
+			return $this->rate_counts[ $key ];
+		};
+	}
+
 	/** Sanitized request fields are forwarded to the canonical ability. */
 	public function test_handler_forwards_sanitized_input() {
 		$request = new WP_REST_Request( 'POST', '/extrachill/v1/event-submissions' );
 		$request->set_param( 'event_title', '<b>Live</b> at The Royal American' );
 		$request->set_param( 'event_date', '2026-08-01' );
 		$request->set_param( 'event_link', 'javascript:alert(1)' );
-		$request->set_param( 'notes', "Doors <script>alert(1)</script> at 8" );
+		$request->set_param( 'notes', 'Doors <script>alert(1)</script> at 8' );
 
 		$response = extrachill_api_handle_event_submission( $request );
 

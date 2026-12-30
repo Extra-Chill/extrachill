@@ -242,8 +242,9 @@ class EventSubmissionAbilities {
 	/**
 	 * Execute event submission.
 	 *
-	 * The public REST route verifies Turnstile before calling this method. The
-	 * generic Abilities REST endpoint cannot invoke this ability.
+	 * The public adapters admit member sessions, verified Turnstile requests,
+	 * or confirmed guest email links. The generic Abilities REST endpoint
+	 * cannot invoke this ability.
 	 *
 	 * @param array $input Submission data.
 	 * @return array Result with message and job_id, or error.
@@ -1063,10 +1064,17 @@ class EventSubmissionAbilities {
 			return new \WP_Error( 'upload_failed', __( 'The flyer upload is missing a file name.', 'extrachill-events' ), array( 'status' => 400 ) );
 		}
 
-		require_once ABSPATH . 'wp-admin/includes/file.php';
-		$upload = wp_handle_upload( $flyer, array( 'test_form' => false ) );
-		if ( isset( $upload['error'] ) ) {
-			return new \WP_Error( 'upload_failed', $upload['error'], array( 'status' => 400 ) );
+		$tmp_path = (string) $flyer['tmp_name'];
+		$restored = class_exists( \Extrachill_Events_Held_Flyer::class ) && \Extrachill_Events_Held_Flyer::is_restored( $tmp_path );
+		if ( $restored ) {
+			// Already validated and restored from a consumed hold. Do not put it in public uploads.
+			$upload = array( 'file' => $tmp_path );
+		} else {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+			$upload = wp_handle_upload( $flyer, array( 'test_form' => false ) );
+			if ( isset( $upload['error'] ) ) {
+				return new \WP_Error( 'upload_failed', $upload['error'], array( 'status' => 400 ) );
+			}
 		}
 
 		$storage = new \DataMachine\Core\FilesRepository\FileStorage();
@@ -1079,7 +1087,7 @@ class EventSubmissionAbilities {
 			)
 		);
 
-		if ( file_exists( $upload['file'] ) ) {
+		if ( ! $restored && file_exists( $upload['file'] ) ) {
 			wp_delete_file( $upload['file'] );
 		}
 

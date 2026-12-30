@@ -27,16 +27,19 @@ $system_prompt    = $attributes['systemPrompt'] ?? '';
 $endpoint         = esc_url( rest_url( 'extrachill/v1/event-submissions' ) );
 $preview_endpoint = esc_url( rest_url( 'extrachill/v1/event-source/preview' ) );
 $submit_endpoint  = esc_url( rest_url( 'extrachill/v1/event-source/submit' ) );
-$rest_nonce       = wp_create_nonce( 'wp_rest' );
+$is_member        = is_user_logged_in();
+$rest_nonce       = $is_member ? wp_create_nonce( 'wp_rest' ) : '';
 $venue_search     = esc_url( rest_url( 'wp/v2/venue' ) );
 $form_id          = function_exists( 'wp_unique_id' ) ? wp_unique_id( 'ec-event-form-' ) : 'ec-event-form-' . uniqid();
 
-ec_enqueue_turnstile_script();
+if ( ! $is_member ) {
+	ec_enqueue_turnstile_script();
+}
 
 // Read-only form selection; the POST still goes through REST admission and validates the target again.
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- Selecting a form does not write anything.
-if ( isset( $_GET['correct_event'] ) ) {
-	$correction_id = is_string( $_GET['correct_event'] ) ? filter_var( wp_unslash( $_GET['correct_event'] ), FILTER_VALIDATE_INT ) : false;
+if ( isset( $_GET['submit_correction'] ) ) {
+	$correction_id = is_string( $_GET['submit_correction'] ) ? filter_var( wp_unslash( $_GET['submit_correction'] ), FILTER_VALIDATE_INT ) : false;
 	$event         = \ExtraChillEvents\Abilities\EventCorrectionRequest::target( (int) $correction_id );
 	require __DIR__ . '/correction-form.php';
 	return;
@@ -66,6 +69,10 @@ if ( $show_landing ) {
 <div
 	class="ec-event-submission"
 	data-endpoint="<?php echo esc_url( $endpoint ); ?>"
+	data-member="<?php echo $is_member ? '1' : '0'; ?>"
+	data-email-endpoint="<?php echo $is_member ? '' : esc_url( rest_url( 'extrachill/v1/event-submissions/email' ) ); ?>"
+	data-nonce-url="<?php echo $is_member ? esc_url( admin_url( 'admin-ajax.php?action=rest-nonce' ) ) : ''; ?>"
+	data-login-url="<?php echo $is_member ? esc_url( wp_login_url() ) : ''; ?>"
 	data-event-source-preview="<?php echo esc_url( $preview_endpoint ); ?>"
 	data-event-source-preview-timeout="<?php echo esc_url( rest_url( 'wp-abilities/v1/abilities/extrachill-events/record-event-source-preview-timeout/run' ) ); ?>"
 	data-event-source-submit="<?php echo esc_url( $submit_endpoint ); ?>"
@@ -277,12 +284,20 @@ if ( $show_landing ) {
 				<textarea name="notes" id="<?php echo esc_attr( $form_id ); ?>-details" rows="4"></textarea>
 			</div>
 
-			<?php require __DIR__ . '/turnstile.php'; ?>
+			<?php
+			$has_email_fallback = true;
+			require __DIR__ . '/turnstile.php';
+			?>
 
 			<div class="ec-event-submission__actions">
 				<button type="submit" class="button-primary button-large" data-ec-track="events_submission_form">
 					<?php echo esc_html( $button_label ); ?>
 				</button>
+				<?php if ( ! $is_member ) : ?>
+					<button type="button" class="button-primary button-medium" data-ec-event-email hidden>
+						<?php esc_html_e( 'Email me a link to finish', 'extrachill-events' ); ?>
+					</button>
+				<?php endif; ?>
 				<div class="ec-event-submission__status" aria-live="polite"></div>
 			</div>
 		</form>

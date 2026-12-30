@@ -190,6 +190,73 @@
 		return false;
 	};
 
+	const offerEmail = ( form ) => {
+		const button = form.querySelector( '[data-ec-event-email]' );
+		if ( button?.hidden ) {
+			button.hidden = false;
+			track( 'email_fallback_offered' );
+		}
+	};
+
+	// The server holds at most 2 MiB per flyer; phone photos are often larger.
+	const HELD_FLYER_LIMIT = 2 * 1024 * 1024;
+	const shrinkFlyer = async ( body ) => {
+		const flyer = body.get( 'flyer' );
+		if ( ! flyer?.type?.startsWith( 'image/' ) || flyer.size <= HELD_FLYER_LIMIT ) {
+			return;
+		}
+		try {
+			const image = await window.createImageBitmap( flyer );
+			for ( const edge of [ 2400, 1600 ] ) {
+				const scale = Math.min( 1, edge / Math.max( image.width, image.height ) );
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = Math.round( image.width * scale );
+				canvas.height = Math.round( image.height * scale );
+				const context = canvas.getContext( '2d' );
+				// JPEG has no transparency; use white instead of black behind it.
+				context.fillStyle = '#fff';
+				context.fillRect( 0, 0, canvas.width, canvas.height );
+				context.drawImage( image, 0, 0, canvas.width, canvas.height );
+				const blob = await new Promise( ( resolve ) => canvas.toBlob( resolve, 'image/jpeg', 0.85 ) );
+				if ( blob && blob.size <= HELD_FLYER_LIMIT ) {
+					body.set( 'flyer', blob, flyer.name.replace( /\.[^.]*$/, '' ) + '.jpg' );
+					return;
+				}
+			}
+		} catch {
+			// Send the original; the server explains the size and type limits.
+		}
+	};
+
+	const handleEmail = async ( form ) => {
+		const endpoint = form.closest( SELECTOR )?.dataset.emailEndpoint;
+		if ( ! endpoint || form.dataset.submitting === 'true' || ! validateForm( form ) ) {
+			return;
+		}
+		const status = form.querySelector( '.ec-event-submission__status' );
+		const button = form.querySelector( '[data-ec-event-email]' );
+		const body = new FormData( form );
+		body.delete( 'cf-turnstile-response' );
+		form.dataset.submitting = 'true';
+		button.disabled = true;
+		setStatus( status, 'Sending your link…' );
+		try {
+			await shrinkFlyer( body );
+			const response = await fetch( endpoint, { method: 'POST', credentials: 'same-origin', body } );
+			const payload = await response.json().catch( () => ( {} ) );
+			if ( ! response.ok || ! payload.sent ) {
+				throw new Error( payload.message || 'Could not send your link. Please try again.' );
+			}
+			button.hidden = true;
+			setStatus( status, 'Check your email. Open the link and press Confirm submission within one hour to send your show for review.' );
+		} catch ( error ) {
+			setStatus( status, error.message, true );
+		} finally {
+			delete form.dataset.submitting;
+			button.disabled = false;
+		}
+	};
+
 	const handleSubmit = async ( event, turnstile ) => {
 		event.preventDefault();
 
@@ -224,17 +291,20 @@
 		}
 
 		form.dataset.submitting = 'true';
-		let turnstileResponse = turnstile.getToken();
-		if ( ! turnstileResponse ) {
+		let turnstileResponse = turnstile?.getToken();
+		if ( turnstile && ! turnstileResponse ) {
 			setStatus( statusEl, 'Verifying…' );
 			turnstileResponse = await turnstile.refresh();
 			if ( ! turnstileResponse ) {
 				delete form.dataset.submitting;
 				setStatus(
 					statusEl,
-					'The security check didn’t finish, but what you entered is still here. Submit again to retry, and complete the check if it appears. If it keeps failing, reload the page or try another browser.',
+					form.querySelector( '[data-ec-event-email]' )
+						? 'The security check didn’t finish, but what you entered is still here. Submit again to retry, or request an email link to finish.'
+						: 'The security check didn’t finish, but what you entered is still here. Submit again to retry, or sign in to skip the check.',
 					true
 				);
+				offerEmail( form );
 				turnstile.scrollIntoView();
 				return;
 			}
@@ -252,12 +322,20 @@
 		if ( systemPrompt ) {
 			formData.set( 'system_prompt', systemPrompt );
 		}
-		formData.set( 'turnstile_response', turnstileResponse );
+		if ( turnstileResponse ) {
+			formData.set( 'turnstile_response', turnstileResponse );
+		}
 
 		try {
+			let nonce = container.dataset.restNonce;
+			if ( container.dataset.member === '1' && ! nonce && container.dataset.nonceUrl ) {
+				const refreshed = await fetch( container.dataset.nonceUrl, { credentials: 'same-origin', cache: 'no-store' } );
+				const value = refreshed.ok ? ( await refreshed.text() ).trim() : '';
+				nonce = /^[a-f0-9]{10}$/.test( value ) ? value : '';
+			}
 			const response = await fetch( endpoint, {
 				method: 'POST',
-				headers: restNonceHeaders( container.dataset.restNonce ),
+				headers: restNonceHeaders( nonce ),
 				credentials: 'same-origin',
 				body: formData,
 			} );
@@ -265,15 +343,22 @@
 			const payload = await response.json().catch( () => ( {} ) );
 
 			if ( ! response.ok ) {
-				if (
-					payload?.code === 'missing_contact' &&
-					! form.querySelector(
-						'[name="contact_name"], [name="contact_email"]'
-					)
-				) {
-					throw new Error(
-						'Your session expired. Refresh the page and try again.'
-					);
+				const verificationError = [ 'turnstile_missing', 'turnstile_missing_token', 'turnstile_failed' ].includes( payload?.code );
+				if ( container.dataset.member === '1' && ( verificationError || [ 'rest_cookie_invalid_nonce', 'missing_contact' ].includes( payload?.code ) ) ) {
+					delete container.dataset.restNonce;
+					setStatus( statusEl, 'Your session expired. Your entries are still here. Sign in again, then press Send without reloading this form.', true );
+					if ( statusEl && container.dataset.loginUrl ) {
+						const link = document.createElement( 'a' );
+						link.href = container.dataset.loginUrl;
+						link.target = '_blank';
+						link.rel = 'noopener noreferrer';
+						link.textContent = 'Sign in (opens in a new tab)';
+						statusEl.append( ' ', link );
+					}
+					return;
+				}
+				if ( verificationError ) {
+					offerEmail( form );
 				}
 				const message =
 					payload?.message ||
@@ -282,6 +367,10 @@
 			}
 
 			form.reset();
+			const emailButton = form.querySelector( '[data-ec-event-email]' );
+			if ( emailButton ) {
+				emailButton.hidden = true;
+			}
 			setStatus( statusEl, successMessage, false );
 			// Link the docs URL without rendering configurable messages as HTML.
 			const docsUrl = 'https://docs.extrachill.com/selling-event-tickets/';
@@ -300,7 +389,7 @@
 				true
 			);
 		} finally {
-			turnstile.reset();
+			turnstile?.reset();
 			delete form.dataset.submitting;
 			form.classList.remove( 'is-loading' );
 		}
@@ -913,7 +1002,8 @@
 
 		form.dataset.ecSubmissionBound = 'true';
 		form.noValidate = true;
-		const turnstile = initTurnstile( form );
+		const turnstile = container.dataset.member === '1' ? null : initTurnstile( form );
+		form.querySelector( '[data-ec-event-email]' )?.addEventListener( 'click', () => handleEmail( form ) );
 		form.addEventListener( 'submit', ( event ) =>
 			handleSubmit( event, turnstile )
 		);
