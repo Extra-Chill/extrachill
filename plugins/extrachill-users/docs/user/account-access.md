@@ -17,7 +17,7 @@ We make a username for you. If you joined to make a Link Page or an artist or in
 1. Choose **Log In** on any Extra Chill site.
 2. Enter your username or email address and your password, or choose **Continue with Google**.
 
-Google sign-in may take you to another page. Finish there and you return to where you started.
+Google sign-in is always available. On some sites, it opens another page. Finish signing in there and you return to where you started.
 
 ## If you cannot get in
 
