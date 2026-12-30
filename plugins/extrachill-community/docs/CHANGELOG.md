@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.2.0] - 2026-12-30
+
+### Added
+- invite Artist Corner authors to create a profile
+
 ## [2.1.0] - 2026-12-30
 
 ### Added
