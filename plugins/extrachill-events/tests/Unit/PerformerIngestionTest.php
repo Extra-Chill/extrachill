@@ -80,6 +80,10 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 			'featuring'       => array( 'A featuring B', 'A featuring B', array( 'A featuring B' ) ),
 			'not across with' => array( 'Citizen w/ Hotline TNT', 'Citizen w/ Hotline TNT', array( 'Citizen', 'Hotline TNT' ) ),
 			'not across semi' => array( 'WOLF; Sunny Side Down', 'WOLF; Sunny Side Down', array( 'WOLF', 'Sunny Side Down' ) ),
+			'all caps'        => array( 'Earth, Wind & Fire', 'EARTH, WIND & FIRE', array( 'EARTH, WIND & FIRE' ) ),
+			'and for &'       => array( 'Earth, Wind &amp; Fire', 'Earth, Wind and Fire', array( 'Earth, Wind and Fire' ) ),
+			'extra space'     => array( 'Dan + Shay', 'Dan  + Shay', array( 'Dan  + Shay' ) ),
+			'accent differs'  => array( 'Cafe, Noir', 'Café, Noir', array( 'Café', 'Noir' ) ),
 			'exact only'      => array( 'A + B', 'A / B', array( 'A', 'B' ) ),
 		);
 	}

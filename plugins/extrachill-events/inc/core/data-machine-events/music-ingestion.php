@@ -125,7 +125,7 @@ function extrachill_events_join_established_performers( array $tokens ): array {
 	krsort( $spans );
 	foreach ( $spans as $width => $candidates ) {
 		foreach ( $candidates as $start => $name ) {
-			$shows = $counts[ $name ] ?? 0;
+			$shows = $counts[ extrachill_events_performer_name_key( $name ) ] ?? 0;
 			if ( $shows < 2 ) {
 				continue;
 			}
@@ -133,7 +133,7 @@ function extrachill_events_join_established_performers( array $tokens ): array {
 			if ( array_intersect_key( $occupied, array_flip( $indices ) ) ) {
 				continue;
 			}
-			$stronger_parts = array_filter( $indices, static fn( $index ) => ( $counts[ trim( $parts[ $index ] ) ] ?? 0 ) > $shows );
+			$stronger_parts = array_filter( $indices, static fn( $index ) => ( $counts[ extrachill_events_performer_name_key( $parts[ $index ] ) ] ?? 0 ) > $shows );
 			if ( count( $stronger_parts ) === $width ) {
 				continue;
 			}
@@ -149,16 +149,31 @@ function extrachill_events_join_established_performers( array $tokens ): array {
 }
 
 /**
- * Fetch exact artist names and their published event counts in one query.
+ * Reduce a name to a key that ignores letter case, repeated spaces, and "&" versus "and".
+ *
+ * Venues bill the same act as "EARTH, WIND & FIRE" and "Earth, Wind and Fire".
+ *
+ * @param string $name Performer name.
+ * @return string Comparison key.
+ */
+function extrachill_events_performer_name_key( string $name ): string {
+	$name = html_entity_decode( $name, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	$name = preg_replace( '/\s+/u', ' ', trim( $name ) ) ?? $name;
+	return mb_strtolower( preg_replace( '/ and /iu', ' & ', $name ) ?? $name, 'UTF-8' );
+}
+
+/**
+ * Fetch artist names and their published event counts in one query.
  *
  * @param string[] $names Candidate names from the bounded billing scan.
- * @return array<string,int> Show counts keyed by performer name.
+ * @return array<string,int> Show counts keyed by extrachill_events_performer_name_key().
  */
 function extrachill_events_published_artist_show_counts( array $names ): array {
 	global $wpdb;
 
-	// Terms can store an ampersand as either a literal character or an entity.
-	$lookup       = array_unique( array_merge( $names, str_replace( '&', '&amp;', $names ) ) );
+	// The column collation ignores case. Terms can store "&" as a character, an entity, or the word "and".
+	$keys         = array_unique( array_map( 'extrachill_events_performer_name_key', $names ) );
+	$lookup       = array_unique( array_merge( $keys, str_replace( '&', '&amp;', $keys ), str_replace( ' & ', ' and ', $keys ) ) );
 	$placeholders = implode( ', ', array_fill( 0, count( $lookup ), '%s' ) );
 
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- One grouped lookup; only table identifiers and generated placeholders are interpolated, and counts reflect current relationships.
@@ -178,9 +193,9 @@ function extrachill_events_published_artist_show_counts( array $names ): array {
 
 	$counts = array();
 	foreach ( $rows ?? array() as $row ) {
-		// Use exact keys rather than treating collation-equivalent names as matches.
-		$name            = html_entity_decode( $row->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-		$counts[ $name ] = max( $counts[ $name ] ?? 0, (int) $row->shows );
+		// Compare keys because the collation also ignores accents, which can separate two acts.
+		$key            = extrachill_events_performer_name_key( $row->name );
+		$counts[ $key ] = max( $counts[ $key ] ?? 0, (int) $row->shows );
 	}
 	return $counts;
 }
