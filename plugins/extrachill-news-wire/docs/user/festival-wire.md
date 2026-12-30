@@ -14,7 +14,7 @@ Each story says where the news came from, and most end with a **Source** link so
 
 Most stories show the festival and location they're about. Select either one to see more news for that festival or that place.
 
-After the story, **From Around the Extra Chill Network** may show links to events, articles, or community discussions connected by a festival, place, or artist. This section appears only when matching links are available.
+After the story, links to events, articles, or community pages may appear, based on a festival, place, or artist on the story. These links appear only when a match is available.
 
 If other stories share the festival, you may also see up to six under **Related [festival] News**. Select a story to keep reading that festival's coverage.
 
