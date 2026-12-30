@@ -2,10 +2,9 @@
 /**
  * Artist Access Request REST API Endpoint
  *
- * POST /wp-json/extrachill/v1/users/me/artist-access  - Request artist platform access
+ * POST /wp-json/extrachill/v1/users/me/artist-access — Enable Artist Platform access.
  *
- * User-facing endpoint. Delegates to extrachill-users ability.
- * Admin-facing approve/reject lives in admin/artist-access.php.
+ * Self-service endpoint. Delegates to the extrachill-users ability.
  *
  * @package ExtraChillAPI
  */
@@ -63,8 +62,7 @@ function extrachill_api_user_artist_access_request( WP_REST_Request $request ) {
 
 	$result = $ability->execute(
 		array(
-			'user_id' => get_current_user_id(),
-			'type'    => $request->get_param( 'type' ),
+			'type' => $request->get_param( 'type' ),
 		)
 	);
 

@@ -43,6 +43,7 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'single-post-bridge', EC_ANALYTICS_EXPERIMENT_SURFACE_SINGLE_POST_BRIDGE );
 		$this->assertSame( 'artist_access_granted', EC_ANALYTICS_EVENT_ARTIST_ACCESS_GRANTED );
 		$this->assertSame( 'onboarding', EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_ONBOARDING );
+		$this->assertSame( 'request', EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_REQUEST );
 		$this->assertSame(
 			array( 'artist', 'professional', 'artist_and_professional' ),
 			EC_ANALYTICS_ARTIST_ACCESS_GRANTED_METHODS

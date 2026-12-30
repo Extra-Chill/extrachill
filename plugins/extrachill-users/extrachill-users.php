@@ -133,7 +133,6 @@ function extrachill_users_init() {
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/password-policy.php';
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/gating.php';
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/feature-rollout-admin.php';
-	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/artist-access-admin.php';
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/artist-access-approval.php';
 	// Defines extrachill_users_settings_url(), used by the access-control and menu files below.
 	require_once EXTRACHILL_USERS_PLUGIN_DIR . 'inc/core/email-change-confirmation.php';

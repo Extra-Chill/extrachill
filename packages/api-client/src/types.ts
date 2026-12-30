@@ -785,13 +785,6 @@ export interface ShippingLabelLookup extends ShippingLabel {
 
 // ─── Admin ───────────────────────────────────────────────────────────────────
 
-export interface ArtistAccessRequest {
-  user_id: number;
-  display_name: string;
-  email: string;
-  requested_at: string;
-}
-
 export interface TeamMember {
   user_id: number;
   display_name: string;

@@ -18,7 +18,7 @@
         ],
         "wp_codebox_database_service": {
           "provider": "docker",
-          "engine": "mysql"
+          "engine": "mariadb"
         },
         "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,

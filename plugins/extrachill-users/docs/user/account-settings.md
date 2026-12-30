@@ -66,7 +66,7 @@ The **Subscriptions** tab lists the updates you asked Extra Chill to send you, s
 
 ## Artist Platform
 
-The **Artist Platform** tab is where musicians and music industry folks ask for access to create artist profiles and Link Pages. Choose **I am a musician** or **I work in the music industry**, then choose **Request Access**. While your request waits for review, the tab shows that it is pending. Once you are approved, the tab links to your artist tools. See [Artist access requirements](https://docs.extrachill.com/artist-platform/artist-access-requirements).
+In the **Artist Platform** tab, choose **I am a musician** or **I work in the music industry**, then choose **Enable Access**. Access turns on immediately. Choose **Create Artist Profile** to set up your profile and link page. See [Artist access requirements](https://docs.extrachill.com/artist-platform/artist-access-requirements).
 
 ## Getting a copy of your data
 

@@ -41,7 +41,7 @@ function extrachill_users_register_artist_access_abilities() {
 		'extrachill/list-artist-access-requests',
 		array(
 			'label'               => __( 'List Artist Access Requests', 'extrachill-users' ),
-			'description'         => __( 'Get all pending artist platform access requests.', 'extrachill-users' ),
+			'description'         => __( 'List legacy pending Artist Platform access requests.', 'extrachill-users' ),
 			'category'            => 'extrachill-users',
 			'input_schema'        => array(
 				'type'    => 'object',
@@ -64,7 +64,7 @@ function extrachill_users_register_artist_access_abilities() {
 		'extrachill/approve-artist-access',
 		array(
 			'label'               => __( 'Approve Artist Access', 'extrachill-users' ),
-			'description'         => __( 'Approve a pending artist platform access request.', 'extrachill-users' ),
+			'description'         => __( 'Approve a legacy pending Artist Platform access request.', 'extrachill-users' ),
 			'category'            => 'extrachill-users',
 			'input_schema'        => array(
 				'type'       => 'object',
@@ -94,7 +94,7 @@ function extrachill_users_register_artist_access_abilities() {
 		'extrachill/request-artist-access',
 		array(
 			'label'               => __( 'Request Artist Access', 'extrachill-users' ),
-			'description'         => __( 'Submit a request for artist platform access. User-facing ability.', 'extrachill-users' ),
+			'description'         => __( 'Enable Artist Platform access for the current member.', 'extrachill-users' ),
 			'category'            => 'extrachill-users',
 			'input_schema'        => array(
 				'type'       => 'object',
@@ -112,31 +112,6 @@ function extrachill_users_register_artist_access_abilities() {
 			'permission_callback' => 'is_user_logged_in',
 			'meta'                => array(
 				'show_in_rest' => true,
-				'annotations'  => array(
-					'readonly' => false,
-				),
-			),
-		)
-	);
-
-	wp_register_ability(
-		'extrachill/reject-artist-access',
-		array(
-			'label'               => __( 'Reject Artist Access', 'extrachill-users' ),
-			'description'         => __( 'Reject a pending artist platform access request.', 'extrachill-users' ),
-			'category'            => 'extrachill-users',
-			'input_schema'        => array(
-				'type'       => 'object',
-				'properties' => array(
-					'user_id' => array( 'type' => 'integer' ),
-				),
-				'required'   => array( 'user_id' ),
-			),
-			'output_schema'       => array( 'type' => 'object' ),
-			'execute_callback'    => 'extrachill_users_ability_reject_artist_access',
-			'permission_callback' => 'extrachill_users_artist_access_admin_permission',
-			'meta'                => array(
-				'show_in_rest' => false,
 				'annotations'  => array(
 					'readonly'   => false,
 					'idempotent' => true,
@@ -212,13 +187,14 @@ function extrachill_users_ability_approve_artist_access( $input ) {
 /**
  * Grant access after the caller has authorized the operation.
  *
- * Internal: callers must enforce admin permission or consume a pending-action receipt.
+ * Internal: callers must enforce self-only access, admin permission, or a pending-action receipt.
  *
- * @param int    $user_id User requesting access.
- * @param string $type    Access type.
+ * @param int    $user_id      User requesting access.
+ * @param string $type         Access type.
+ * @param bool   $self_service Whether the member is enabling their own access.
  * @return array|WP_Error
  */
-function extrachill_users_grant_artist_access( int $user_id, string $type ) {
+function extrachill_users_grant_artist_access( int $user_id, string $type, bool $self_service = false ) {
 	if ( $user_id <= 0 ) {
 		return new WP_Error( 'missing_user_id', 'user_id is required.' );
 	}
@@ -232,11 +208,43 @@ function extrachill_users_grant_artist_access( int $user_id, string $type ) {
 		return new WP_Error( 'user_not_found', 'User not found.' );
 	}
 
-	// Check if already approved.
-	$has_artist       = get_user_meta( $user_id, 'user_is_artist', true ) === '1';
-	$has_professional = get_user_meta( $user_id, 'user_is_professional', true ) === '1';
+	$has_artist       = '1' === get_user_meta( $user_id, 'user_is_artist', true );
+	$has_professional = '1' === get_user_meta( $user_id, 'user_is_professional', true );
+	$skipped          = $has_artist || $has_professional;
 
-	if ( $has_artist || $has_professional ) {
+	if ( ! $skipped ) {
+		$pending = get_user_meta( $user_id, 'artist_access_request', true );
+		if ( ! $self_service && ( empty( $pending ) || ! is_array( $pending ) ) ) {
+			return new WP_Error( 'no_pending_request', 'No pending access request found for this user.' );
+		}
+
+		$meta_key = 'artist' === $type ? 'user_is_artist' : 'user_is_professional';
+		if ( ! update_user_meta( $user_id, $meta_key, '1' ) && '1' !== get_user_meta( $user_id, $meta_key, true ) ) {
+			return new WP_Error( 'artist_access_update_failed', __( 'Artist Platform access could not be saved. Please try again.', 'extrachill-users' ), array( 'status' => 500 ) );
+		}
+	}
+
+	delete_user_meta( $user_id, 'artist_access_request' );
+
+	if ( $self_service ) {
+		if ( ! $skipped ) {
+			if ( defined( 'EC_ANALYTICS_EVENT_ARTIST_ACCESS_REQUESTED' ) && function_exists( 'ec_users_emit_team_experience_event' ) ) {
+				ec_users_emit_team_experience_event( EC_ANALYTICS_EVENT_ARTIST_ACCESS_REQUESTED, $user_id, array( 'type' => $type ) );
+			}
+			if ( defined( 'EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_REQUEST' ) ) {
+				ec_users_emit_artist_access_granted( $user_id, EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_REQUEST, $type );
+			}
+		}
+
+		return array(
+			'success' => true,
+			'message' => __( 'Artist Platform access is on.', 'extrachill-users' ),
+			'user_id' => $user_id,
+			'type'    => $skipped ? ( $has_artist ? 'artist' : 'professional' ) : $type,
+		);
+	}
+
+	if ( $skipped ) {
 		return array(
 			'success' => true,
 			'message' => 'User already has artist/professional access.',
@@ -245,29 +253,10 @@ function extrachill_users_grant_artist_access( int $user_id, string $type ) {
 		);
 	}
 
-	// Check for pending request.
-	$pending = get_user_meta( $user_id, 'artist_access_request', true );
-	if ( empty( $pending ) || ! is_array( $pending ) ) {
-		return new WP_Error( 'no_pending_request', 'No pending access request found for this user.' );
+	if ( defined( 'EC_ANALYTICS_EVENT_ARTIST_ACCESS_APPROVED' ) && function_exists( 'ec_users_emit_team_experience_event' ) ) {
+		ec_users_emit_team_experience_event( EC_ANALYTICS_EVENT_ARTIST_ACCESS_APPROVED, $user_id, array( 'type' => $type ) );
 	}
 
-	// Grant access.
-	$meta_key = 'artist' === $type ? 'user_is_artist' : 'user_is_professional';
-	update_user_meta( $user_id, $meta_key, '1' );
-	delete_user_meta( $user_id, 'artist_access_request' );
-
-	// Emit artist_access_approved (artist-funnel contract — extrachill-users#127,
-	// coordinates with extrachill-artist-platform#72). Owned here because the
-	// approval lifecycle lives in extrachill-users.
-	if ( function_exists( 'ec_users_emit_team_experience_event' ) ) {
-		ec_users_emit_team_experience_event(
-			EC_ANALYTICS_EVENT_ARTIST_ACCESS_APPROVED,
-			$user_id,
-			array( 'type' => $type )
-		);
-	}
-
-	// Send approval notification email.
 	extrachill_users_send_artist_access_approval_email( $user, $type );
 
 	return array(
@@ -280,164 +269,18 @@ function extrachill_users_grant_artist_access( int $user_id, string $type ) {
 }
 
 /**
- * Reject a pending artist access request.
+ * Enable Artist Platform access for the authenticated member.
  *
- * Removes the pending request meta without granting access.
- *
- * @param array $input Input with 'user_id'.
- * @return array|WP_Error Result or error.
- */
-function extrachill_users_ability_reject_artist_access( $input ) {
-	$allowed = extrachill_users_require_artist_access_admin();
-	if ( is_wp_error( $allowed ) ) {
-		return $allowed;
-	}
-
-	$user_id = isset( $input['user_id'] ) ? absint( $input['user_id'] ) : 0;
-
-	if ( ! $user_id ) {
-		return new WP_Error( 'missing_user_id', 'user_id is required.' );
-	}
-
-	$user = get_user_by( 'ID', $user_id );
-	if ( ! $user ) {
-		return new WP_Error( 'user_not_found', 'User not found.' );
-	}
-
-	delete_user_meta( $user_id, 'artist_access_request' );
-
-	return array(
-		'success'    => true,
-		'message'    => 'Access request rejected.',
-		'user_id'    => $user_id,
-		'user_login' => $user->user_login,
-	);
-}
-
-/**
- * Request artist platform access (user-facing).
- *
- * Creates a pending request and sends notification email to admin.
- * Used by the settings page block.
- *
- * @param array $input Input with 'user_id' and 'type' (artist|professional).
+ * @param array $input Input with 'type' (artist|professional).
  * @return array|WP_Error Result or error.
  */
 function extrachill_users_ability_request_artist_access( $input ) {
-	// Self-only: always operate on the authenticated user, ignoring any client-supplied user_id.
 	$user_id = extrachill_users_resolve_self_user_id();
 	if ( is_wp_error( $user_id ) ) {
 		return $user_id;
 	}
 
-	$type = isset( $input['type'] ) ? sanitize_text_field( $input['type'] ) : '';
-
-	if ( ! in_array( $type, array( 'artist', 'professional' ), true ) ) {
-		return new WP_Error( 'invalid_type', 'type must be "artist" or "professional".' );
-	}
-
-	$user = get_user_by( 'ID', $user_id );
-	if ( ! $user ) {
-		return new WP_Error( 'user_not_found', 'User not found.' );
-	}
-
-	// Already has access?
-	$has_artist       = get_user_meta( $user_id, 'user_is_artist', true ) === '1';
-	$has_professional = get_user_meta( $user_id, 'user_is_professional', true ) === '1';
-
-	if ( $has_artist || $has_professional ) {
-		return new WP_Error( 'already_has_access', 'You already have artist platform access.' );
-	}
-
-	// Already has pending request?
-	$pending = get_user_meta( $user_id, 'artist_access_request', true );
-	if ( ! empty( $pending ) && is_array( $pending ) ) {
-		return new WP_Error( 'already_pending', 'You already have a pending access request.' );
-	}
-
-	// Create the request.
-	$request_data = array(
-		'type'         => $type,
-		'requested_at' => time(),
-		'user_email'   => $user->user_email,
-	);
-	update_user_meta( $user_id, 'artist_access_request', $request_data );
-
-	// Emit artist_access_requested (artist-funnel contract — extrachill-users#127,
-	// coordinates with extrachill-artist-platform#72). Owned here because the
-	// request lifecycle lives in extrachill-users.
-	if ( function_exists( 'ec_users_emit_team_experience_event' ) ) {
-		ec_users_emit_team_experience_event(
-			EC_ANALYTICS_EVENT_ARTIST_ACCESS_REQUESTED,
-			$user_id,
-			array( 'type' => $type )
-		);
-	}
-
-	// Send admin notification email.
-	extrachill_users_send_artist_access_request_email( $user_id, $user, $type );
-
-	return array(
-		'success' => true,
-		'message' => 'Your request has been submitted. An administrator will review it shortly.',
-		'user_id' => $user_id,
-		'type'    => $type,
-	);
-}
-
-/**
- * Send artist access request notification email to admin.
- *
- * @param int      $user_id     User ID requesting access.
- * @param \WP_User $user        User object.
- * @param string   $access_type Type of access requested.
- */
-function extrachill_users_send_artist_access_request_email( $user_id, $user, $access_type ) {
-	$admin_email = get_option( 'admin_email' );
-	$type_label  = 'artist' === $access_type
-		? __( 'I am a musician', 'extrachill-users' )
-		: __( 'I work in the music industry', 'extrachill-users' );
-
-	$approve_url = extrachill_users_stage_artist_access_approval( $user_id, $user, $access_type );
-
-	$admin_tools_url = network_admin_url( 'admin.php?page=extrachill-artist-access' );
-
-	$subject = sprintf(
-		/* translators: %s: user display name */
-		__( 'Artist Access Request - %s', 'extrachill-users' ),
-		$user->display_name
-	);
-
-	$body_html = '<p>' . sprintf(
-		/* translators: 1: user display name, 2: user email, 3: request type label */
-		esc_html__( '%1$s (%2$s) has requested artist platform access.', 'extrachill-users' ),
-		esc_html( $user->display_name ),
-		esc_html( $user->user_email )
-	) . '</p>';
-	$body_html .= '<p><strong>' . esc_html__( 'Request type:', 'extrachill-users' ) . '</strong> ' . esc_html( $type_label ) . '</p>';
-
-	if ( $approve_url ) {
-		$body_html .= '<p><a href="' . esc_url( $approve_url ) . '">' . esc_html__( 'Approve this request', 'extrachill-users' ) . '</a></p>';
-	}
-
-	$body_html .= '<p><a href="' . esc_url( $admin_tools_url ) . '">' . esc_html__( 'Manage all requests', 'extrachill-users' ) . '</a></p>';
-
-	ec_send_email(
-		array(
-			'to'       => $admin_email,
-			'subject'  => $subject,
-			'template' => 'extrachill/minimal',
-			'context'  => array(
-				'subject_html' => esc_html( $subject ),
-				'body_html'    => $body_html,
-				'preheader'    => sprintf(
-					/* translators: %s: user display name */
-					__( 'Artist access request from %s', 'extrachill-users' ),
-					$user->display_name
-				),
-			),
-		)
-	);
+	return extrachill_users_grant_artist_access( $user_id, sanitize_text_field( $input['type'] ?? '' ), true );
 }
 
 /**
