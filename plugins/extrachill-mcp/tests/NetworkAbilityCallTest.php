@@ -112,7 +112,7 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 	 */
 	public function test_agent_token_reaches_only_the_remote_abilities_it_names(): void {
 		RemoteSites::publish( 'extrachill/get-venue', 'events' );
-		RemoteSites::publish( 'extrachill/update-venue', 'events' );
+		RemoteSites::publish( 'extrachill/update-venue', 'studio' );
 
 		$runs                 = array();
 		RemoteSites::$handler = static function ( string $site_key, string $method, string $path ) use ( &$runs ) {
@@ -125,7 +125,7 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 
 		$call = new NetworkAbilityCall( new \ExtraChillMcp\Access( null, static fn( string $name ): bool => 'extrachill/get-venue' === $name ) );
 
-		foreach ( array( array(), array( 'site' => 'events' ) ) as $site ) {
+		foreach ( array( array(), array( 'site' => 'studio' ) ) as $site ) {
 			$result = $call->execute( array( 'name' => 'extrachill/update-venue' ) + $site );
 			$this->assertInstanceOf( WP_Error::class, $result );
 			$this->assertSame( 'extrachill_mcp_agent_token_ability_not_allowed', $result->get_error_code() );
