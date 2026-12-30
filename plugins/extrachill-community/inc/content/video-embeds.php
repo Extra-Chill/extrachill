@@ -60,8 +60,7 @@ function extrachill_community_embed_shared_videos( string $content, int $post_id
 	if ( ! $post_id || false === stripos( $content, '<a' ) || ! $wp_embed instanceof WP_Embed ) {
 		return $content;
 	}
-	// @phpstan-ignore function.alreadyNarrowedType (Older WordPress releases lack HTML token iteration.)
-	if ( ! method_exists( 'WP_HTML_Tag_Processor', 'next_token' ) || ! bbp_use_autoembed() ) {
+	if ( ! bbp_use_autoembed() ) {
 		return $content;
 	}
 
