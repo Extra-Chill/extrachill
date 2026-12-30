@@ -97,6 +97,18 @@ final class NetworkAbilityCall {
 			return new \WP_Error( 'extrachill_mcp_ability_call_recursion', __( 'extrachill/ability-call cannot call itself.', 'extrachill-mcp' ) );
 		}
 
+		if ( ! $this->access->agent_token_allows( $name ) ) {
+			return new \WP_Error(
+				'extrachill_mcp_agent_token_ability_not_allowed',
+				sprintf(
+					/* translators: %s: ability name. */
+					__( 'This agent token is not allowed to call "%s".', 'extrachill-mcp' ),
+					$name
+				),
+				array( 'status' => 403 )
+			);
+		}
+
 		if ( '' !== $site ) {
 			return $this->call_explicit_site( $site, $name, $parameters );
 		}

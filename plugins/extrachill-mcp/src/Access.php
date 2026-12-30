@@ -9,6 +9,8 @@ declare( strict_types = 1 );
 
 namespace ExtraChillMcp;
 
+use DataMachine\Abilities\PermissionHelper;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -77,11 +79,23 @@ final class Access {
 	public const TIER_OPTION = 'ec_feature_tier_' . self::FEATURE;
 
 	/**
+	 * REST route of the MCP endpoint, as Server\McpServer registers it.
+	 */
+	private const ENDPOINT_ROUTE = '/extrachill-mcp/v1/mcp';
+
+	/**
 	 * Rollout resolver: `( string $feature, int $user_id ): bool`.
 	 *
 	 * @var callable|null
 	 */
 	private $feature_available;
+
+	/**
+	 * Agent token resolver: `( string $ability_name ): bool`.
+	 *
+	 * @var callable|null
+	 */
+	private $agent_token_allows;
 
 	/**
 	 * @param callable|null $feature_available Optional rollout resolver with
@@ -90,13 +104,18 @@ final class Access {
 	 *                                         extrachill-users' function;
 	 *                                         injectable so tests can pin one
 	 *                                         tier.
+	 * @param callable|null $agent_token_allows Optional replacement for Data
+	 *                                          Machine's token check, so tests
+	 *                                          can run without that plugin.
 	 */
-	public function __construct( ?callable $feature_available = null ) {
-		$this->feature_available = $feature_available;
+	public function __construct( ?callable $feature_available = null, ?callable $agent_token_allows = null ) {
+		$this->feature_available  = $feature_available;
+		$this->agent_token_allows = $agent_token_allows;
 	}
 
 	public function register(): void {
 		add_filter( 'agents_ability_call_permission', array( $this, 'filter_substrate_call_permission' ), 10, 2 );
+		add_filter( 'datamachine_agent_token_rest_route_allowed', array( $this, 'filter_agent_token_route' ), 10, 2 );
 		add_filter( 'ec_feature_ceilings', array( $this, 'register_feature_ceiling' ) );
 		add_filter( 'ec_feature_default_tiers', array( $this, 'register_default_tier' ) );
 	}
@@ -180,7 +199,7 @@ final class Access {
 		}
 
 		$name = isset( $input['name'] ) && is_string( $input['name'] ) ? $input['name'] : '';
-		if ( '' === $name || ! Abilities\Exposure::is_locally_exposed( $name ) ) {
+		if ( '' === $name || ! Abilities\Exposure::is_locally_exposed( $name ) || ! $this->agent_token_allows( $name ) ) {
 			return false;
 		}
 
@@ -236,5 +255,48 @@ final class Access {
 		}
 
 		return (bool) ec_feature_available( self::FEATURE, $user_id );
+	}
+
+	/**
+	 * Let Data Machine agent tokens authenticate the MCP endpoint.
+	 *
+	 * Data Machine refuses its tokens outside its own routes. Reaching the
+	 * endpoint grants nothing by itself: agent_token_allows() decides which
+	 * abilities the token may call.
+	 *
+	 * @param mixed  $allowed Whether the route accepts agent tokens.
+	 * @param string $route   Normalized (lowercase) REST route.
+	 */
+	public function filter_agent_token_route( $allowed, string $route ): bool {
+		return true === $allowed || self::ENDPOINT_ROUTE === untrailingslashit( $route );
+	}
+
+	/**
+	 * Whether the request's agent token, if any, may call an ability.
+	 *
+	 * The token must name the ability in its `ability_allow` list. This has to
+	 * be settled before dispatch: a cross-site hop forwards only the user ID,
+	 * so the token's own limits do not reach the site that runs the ability,
+	 * and many abilities ask only for a signed-in user. Requests without an
+	 * agent token are not affected.
+	 *
+	 * @param string $name Ability name.
+	 */
+	public function agent_token_allows( string $name ): bool {
+		if ( null !== $this->agent_token_allows ) {
+			return (bool) call_user_func( $this->agent_token_allows, $name );
+		}
+
+		if ( ! class_exists( PermissionHelper::class ) || null === PermissionHelper::get_acting_token_id() ) {
+			return true;
+		}
+
+		// Data Machine reads a token without limits as allowed everything.
+		$ceiling = PermissionHelper::get_execution_principal()?->capability_ceiling;
+		if ( null === $ceiling || null === $ceiling->allowed_capabilities ) {
+			return false;
+		}
+
+		return PermissionHelper::token_explicitly_allows_ability( $name );
 	}
 }
