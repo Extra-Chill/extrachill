@@ -103,7 +103,6 @@ async function renderSettings( hasLocalScene = true, subscribed = false ) {
 			<UserSettingsApp
 				artistSiteUrl="https://artist.example.com"
 				hasArtists={ false }
-				canCreateArtists={ false }
 				userId={ 7 }
 			/>
 		);

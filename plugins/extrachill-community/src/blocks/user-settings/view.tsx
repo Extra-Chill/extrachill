@@ -1324,107 +1324,64 @@ function ArtistPlatformTab( {
 	artistAccess,
 	artistSiteUrl,
 	hasArtists,
-	canCreateArtists,
+	onAccessGranted,
 }: {
-	artistAccess: {
-		status: string;
-		type: string;
-		request_type?: string;
-		requested_at?: number;
-	};
+	artistAccess: UserProfile[ 'artist_access' ];
 	artistSiteUrl: string;
 	hasArtists: boolean;
-	canCreateArtists: boolean;
+	onAccessGranted: ( access: UserProfile[ 'artist_access' ] ) => void;
 } ) {
 	const [ accessType, setAccessType ] = useState< 'artist' | 'professional' >(
-		'artist'
+		artistAccess.request_type === 'professional' ? 'professional' : 'artist'
 	);
 	const [ submitting, setSubmitting ] = useState( false );
-	const [ notice, setNotice ] = useState< {
-		type: 'success' | 'error';
-		message: string;
-	} | null >( null );
-	const [ currentStatus, setCurrentStatus ] = useState( artistAccess.status );
+	const [ error, setError ] = useState< string | null >( null );
 
 	const handleRequest = useCallback( async () => {
 		setSubmitting( true );
-		setNotice( null );
+		setError( null );
 		try {
 			const result = await client.execute< RequestArtistAccessResponse >(
 				'extrachill/request-artist-access',
 				{ type: accessType }
 			);
-			setNotice( { type: 'success', message: result.message } );
-			setCurrentStatus( 'pending' );
+			onAccessGranted( { status: 'approved', type: result.type } );
 		} catch ( err ) {
-			setNotice( {
-				type: 'error',
-				message: err instanceof Error ? err.message : 'Request failed.',
-			} );
+			setError(
+				failureMessage(
+					err,
+					'Could not enable Artist Platform access.'
+				)
+			);
+		} finally {
+			setSubmitting( false );
 		}
-		setSubmitting( false );
-	}, [ accessType ] );
+	}, [ accessType, onAccessGranted ] );
 
 	return (
 		<Panel>
-			{ notice && (
-				<Notice type={ notice.type } message={ notice.message } />
-			) }
-			{ currentStatus === 'approved' && (
+			{ error && <Notice type="error" message={ error } /> }
+			{ artistAccess.status === 'approved' ? (
 				<div className="notice notice-success">
 					<p>
-						<strong>You have artist platform access!</strong>
+						<strong>Artist Platform access is on.</strong>
 					</p>
 					<p>
 						You can create artist profiles and link pages on
 						extrachill.link.
 					</p>
-					{ hasArtists && (
-						<ActionRow>
-							<a
-								href={ `${ artistSiteUrl }/manage-artist` }
-								className="button-primary button-small"
-							>
-								Manage Artist
-							</a>
-						</ActionRow>
-					) }
-					{ ! hasArtists && canCreateArtists && (
-						<ActionRow>
-							<a
-								href={ `${ artistSiteUrl }/create-artist` }
-								className="button-primary button-small"
-							>
-								Create Artist Profile
-							</a>
-						</ActionRow>
-					) }
+					<ActionRow>
+						<a
+							href={ `${ artistSiteUrl }/${ hasArtists ? 'manage-artist' : 'create-artist' }` }
+							className="button-primary button-small"
+						>
+							{ hasArtists
+								? 'Manage Artist'
+								: 'Create Artist Profile' }
+						</a>
+					</ActionRow>
 				</div>
-			) }
-			{ currentStatus === 'pending' && (
-				<div className="notice notice-info">
-					<p>
-						<strong>Your request is pending admin review.</strong>
-					</p>
-					{ artistAccess.request_type && (
-						<p>
-							You requested access as &quot;
-							{ artistAccess.request_type === 'artist'
-								? 'I am a musician'
-								: 'I work in the music industry' }
-							&quot;
-							{ artistAccess.requested_at
-								? ` on ${ new Date(
-										artistAccess.requested_at * 1000
-								  ).toLocaleDateString() }`
-								: '' }
-							.
-						</p>
-					) }
-					<p>An administrator will review your request shortly.</p>
-				</div>
-			) }
-			{ currentStatus === 'none' && (
+			) : (
 				<>
 					<p
 						style={ {
@@ -1473,7 +1430,7 @@ function ArtistPlatformTab( {
 							onClick={ handleRequest }
 							disabled={ submitting }
 						>
-							{ submitting ? 'Submitting...' : 'Request Access' }
+							{ submitting ? 'Enabling...' : 'Enable Access' }
 						</button>
 					</ActionRow>
 				</>
@@ -1665,7 +1622,6 @@ type TabId =
 export function UserSettingsApp( {
 	artistSiteUrl,
 	hasArtists,
-	canCreateArtists,
 	userId,
 	accountDeletion = 'unavailable',
 	homeUrl = '/',
@@ -1673,7 +1629,6 @@ export function UserSettingsApp( {
 }: {
 	artistSiteUrl: string;
 	hasArtists: boolean;
-	canCreateArtists: boolean;
 	userId: number;
 	accountDeletion?: AccountDeletionStatus;
 	homeUrl?: string;
@@ -1683,12 +1638,9 @@ export function UserSettingsApp( {
 	const [ settings, setSettings ] = useState< UserSettings | null >( null );
 	const [ loading, setLoading ] = useState( true );
 	const [ error, setError ] = useState< string | null >( null );
-	const [ artistAccess, setArtistAccess ] = useState< {
-		status: string;
-		type: string;
-		request_type?: string;
-		requested_at?: number;
-	} >( { status: 'none', type: '' } );
+	const [ artistAccess, setArtistAccess ] = useState<
+		UserProfile[ 'artist_access' ]
+	>( { status: 'none', type: '' } );
 
 	useEffect( () => {
 		client
@@ -1777,7 +1729,7 @@ export function UserSettingsApp( {
 						artistAccess={ artistAccess }
 						artistSiteUrl={ artistSiteUrl }
 						hasArtists={ hasArtists }
-						canCreateArtists={ canCreateArtists }
+						onAccessGranted={ setArtistAccess }
 					/>
 				);
 			default:
@@ -1817,7 +1769,6 @@ function init(): void {
 				container.dataset.artistSiteUrl ||
 				'https://artist.extrachill.com';
 			const hasArtists = container.dataset.hasArtists === '1';
-			const canCreateArtists = container.dataset.canCreateArtists === '1';
 			const userId = Number( container.dataset.userId || '0' );
 			const deletionData = container.dataset.accountDeletion;
 			const accountDeletion: AccountDeletionStatus =
@@ -1831,7 +1782,6 @@ function init(): void {
 				<UserSettingsApp
 					artistSiteUrl={ artistSiteUrl }
 					hasArtists={ hasArtists }
-					canCreateArtists={ canCreateArtists }
 					userId={ userId }
 					accountDeletion={ accountDeletion }
 					homeUrl={ homeUrl }

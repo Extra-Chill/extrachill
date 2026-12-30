@@ -47,7 +47,6 @@ class Test_Artist_Access_Abilities extends WP_UnitTestCase {
 			'extrachill/list-artist-access-requests',
 			'extrachill/approve-artist-access',
 			'extrachill/request-artist-access',
-			'extrachill/reject-artist-access',
 		);
 	}
 
@@ -66,7 +65,6 @@ class Test_Artist_Access_Abilities extends WP_UnitTestCase {
 				'user_id' => $target_id,
 				'type'    => 'artist',
 			),
-			'reject-artist-access'        => array( 'user_id' => $target_id ),
 		);
 		foreach ( $inputs as $name => $input ) {
 			$result = wp_get_ability( 'extrachill/' . $name )->execute( $input );
@@ -91,7 +89,6 @@ class Test_Artist_Access_Abilities extends WP_UnitTestCase {
 					'type'    => 'artist',
 				)
 			),
-			extrachill_users_ability_reject_artist_access( array( 'user_id' => $target_id ) ),
 		);
 
 		foreach ( $results as $result ) {
@@ -104,7 +101,7 @@ class Test_Artist_Access_Abilities extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Network administrators can list and transition requests.
+	 * Network administrators can still list and approve legacy requests.
 	 */
 	public function test_network_admin_can_execute_administrative_abilities(): void {
 		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
@@ -112,13 +109,11 @@ class Test_Artist_Access_Abilities extends WP_UnitTestCase {
 		wp_set_current_user( $admin_id );
 
 		$approved_id = self::factory()->user->create();
-		$rejected_id = self::factory()->user->create();
 		update_user_meta( $approved_id, 'artist_access_request', array( 'type' => 'artist' ) );
-		update_user_meta( $rejected_id, 'artist_access_request', array( 'type' => 'professional' ) );
 
 		$list = wp_get_ability( 'extrachill/list-artist-access-requests' )->execute( array() );
 		$this->assertFalse( is_wp_error( $list ) );
-		$this->assertCount( 2, $list['requests'] );
+		$this->assertCount( 1, $list['requests'] );
 
 		$approved = wp_get_ability( 'extrachill/approve-artist-access' )->execute(
 			array(
@@ -128,10 +123,7 @@ class Test_Artist_Access_Abilities extends WP_UnitTestCase {
 		);
 		$this->assertFalse( is_wp_error( $approved ) );
 		$this->assertSame( '1', get_user_meta( $approved_id, 'user_is_artist', true ) );
-
-		$rejected = wp_get_ability( 'extrachill/reject-artist-access' )->execute( array( 'user_id' => $rejected_id ) );
-		$this->assertFalse( is_wp_error( $rejected ) );
-		$this->assertEmpty( get_user_meta( $rejected_id, 'artist_access_request', true ) );
+		$this->assertEmpty( get_user_meta( $approved_id, 'artist_access_request', true ) );
 	}
 
 	/**
@@ -151,8 +143,56 @@ class Test_Artist_Access_Abilities extends WP_UnitTestCase {
 
 		$this->assertFalse( is_wp_error( $result ) );
 		$this->assertSame( $self_id, $result['user_id'] );
-		$this->assertNotEmpty( get_user_meta( $self_id, 'artist_access_request', true ) );
-		$this->assertEmpty( get_user_meta( $other_id, 'artist_access_request', true ) );
+		$this->assertSame( '1', get_user_meta( $self_id, 'user_is_artist', true ) );
+		$this->assertTrue( ec_can_create_artist_profiles( $self_id ) );
+		$this->assertEmpty( get_user_meta( $self_id, 'artist_access_request', true ) );
+		$this->assertFalse( ec_can_create_artist_profiles( $other_id ) );
+	}
+
+	/** Self-service professional access uses the same creator permission as onboarding. */
+	public function test_professional_request_grants_access_immediately(): void {
+		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		wp_set_current_user( $user_id );
+
+		$result = wp_get_ability( 'extrachill/request-artist-access' )->execute( array( 'type' => 'professional' ) );
+
+		$this->assertNotWPError( $result );
+		$this->assertTrue( $result['success'] );
+		$this->assertSame( 'professional', $result['type'] );
+		$this->assertSame( '1', get_user_meta( $user_id, 'user_is_professional', true ) );
+		$this->assertEmpty( get_user_meta( $user_id, 'user_is_artist', true ) );
+		$this->assertEmpty( get_user_meta( $user_id, 'artist_access_request', true ) );
+		$this->assertTrue( ec_can_create_artist_profiles( $user_id ) );
+	}
+
+	/** A new declaration supersedes an old pending request. */
+	public function test_legacy_pending_request_does_not_block_self_service(): void {
+		$user_id = self::factory()->user->create();
+		update_user_meta( $user_id, 'artist_access_request', array( 'type' => 'professional', 'action_id' => 'old-action' ) );
+		wp_set_current_user( $user_id );
+
+		$result = wp_get_ability( 'extrachill/request-artist-access' )->execute( array( 'type' => 'artist' ) );
+
+		$this->assertNotWPError( $result );
+		$this->assertTrue( $result['success'] );
+		$this->assertSame( 'artist', $result['type'] );
+		$this->assertSame( '1', get_user_meta( $user_id, 'user_is_artist', true ) );
+		$this->assertEmpty( get_user_meta( $user_id, 'user_is_professional', true ) );
+		$this->assertEmpty( get_user_meta( $user_id, 'artist_access_request', true ) );
+	}
+
+	/** Signed-out callers are denied both by the registry and the callback. */
+	public function test_signed_out_caller_cannot_grant_access(): void {
+		$target_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$input     = array( 'type' => 'artist' );
+		$result    = wp_get_ability( 'extrachill/request-artist-access' )->execute( $input );
+		$this->assertWPError( $result );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
+
+		$result = extrachill_users_ability_request_artist_access( $input + array( 'user_id' => $target_id ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'not_authenticated', $result->get_error_code() );
+		$this->assertFalse( ec_can_create_artist_profiles( $target_id ) );
 	}
 
 	/**

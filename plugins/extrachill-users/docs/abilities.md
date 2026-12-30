@@ -103,38 +103,29 @@ Guest forms can opt into `ec_users_enqueue_email_typo_hint()` and mark their ema
 
 ### `extrachill/list-artist-access-requests`
 
-- **Purpose:** Get all pending artist platform access requests.
+- **Purpose:** List legacy pending Artist Platform access requests.
 - **Input:** No declared fields (object input).
 - **Output:** `{requests: [{user_id, user_login, user_email, type, requested_at}]}`.
 - **Permission:** Requires `manage_network_options` or WP-CLI; execute also rechecks this gate.
-- **Exposure:** `show_in_rest: false`; REST `GET /extrachill/v1/admin/artist-access`; CLI `wp extrachill users access list`.
+- **Exposure:** `show_in_rest: false`; CLI `wp extrachill users access list`.
 
 ### `extrachill/approve-artist-access`
 
-- **Purpose:** Approve a pending artist platform access request.
+- **Purpose:** Approve a legacy pending Artist Platform access request.
 - **Input:** `user_id` (integer, **required**); `type` (string; enum ["artist", "professional"], **required**).
 - **Output:** `{success, message, user_id, user_login, type}`; already-granted access returns `{success, message, user_id, skipped: true}`.
 - **Permission:** Requires `manage_network_options` or WP-CLI; execute also rechecks this gate.
-- **Exposure:** `show_in_rest: false`; REST `POST /extrachill/v1/admin/artist-access/{user_id}/approve`; CLI `wp extrachill users access approve`.
+- **Exposure:** `show_in_rest: false`; CLI `wp extrachill users access approve <user> --type=<type>`.
 - **Side effects:** Sets artist/professional metadata, deletes the pending request, emits access-approved analytics and sends approval email. Already-granted access is skipped.
 
 ### `extrachill/request-artist-access`
 
-- **Purpose:** Submit a request for artist platform access. User-facing ability.
+- **Purpose:** Enable Artist Platform access for the current member.
 - **Input:** `type` (string; enum ["artist", "professional"], **required**).
 - **Output:** `{success, message, user_id, type}`.
 - **Permission:** Requires a logged-in user. Execute resolves the authenticated self user, ignoring any supplied user ID.
 - **Exposure:** `show_in_rest: true`; REST `/extrachill/v1/users/me/artist-access` (`inc/routes/users/artist-access-request.php`).
-- **Side effects:** Writes pending request metadata for the authenticated user, emits analytics and sends an admin notification email with a staged approval link.
-
-### `extrachill/reject-artist-access`
-
-- **Purpose:** Reject a pending artist platform access request.
-- **Input:** `user_id` (integer, **required**).
-- **Output:** `{success, message, user_id, user_login}`.
-- **Permission:** Requires `manage_network_options` or WP-CLI; execute also rechecks this gate.
-- **Exposure:** `show_in_rest: false`; REST `POST /extrachill/v1/admin/artist-access/{user_id}/reject`; CLI `wp extrachill users access reject`.
-- **Side effects:** Deletes pending request metadata without granting access.
+- **Side effects:** Grants the chosen type, clears any legacy pending request, and records request and grant events. If access is already on, returns the existing type without another grant or event.
 
 ### `extrachill/get-user-artist-access`
 

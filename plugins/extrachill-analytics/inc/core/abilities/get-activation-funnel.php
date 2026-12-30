@@ -26,9 +26,8 @@
  *
  * Friction / anomaly signals
  * --------------------------
- * The `access_paths` section reports explicit request, explicit approval, and
- * onboarding grant as separate upstream events so the auto-grant branch never
- * changes the meaning of manual approval. The claim-this-artist path (CTA
+ * The `access_paths` section reports requests, legacy approvals, and grants
+ * as separate upstream events. The grant row also breaks out reach by source. The claim-this-artist path (CTA
  * click, claim submitted, claim approved) is reported there too. Alongside
  * the happy-path steps it also surfaces an `anomalies` section that
  * counts the activation FRICTION events (`EC_ANALYTICS_ARTIST_ACTIVATION_
@@ -258,6 +257,9 @@ function extrachill_analytics_ability_get_activation_funnel( $input ) {
 	$anomaly_people = array_fill_keys( $friction_events, array() );
 	$access_counts  = array_fill_keys( $access_events, 0 );
 	$access_people  = array_fill_keys( $access_events, array() );
+	$grant_sources  = array( 'onboarding', 'request', 'unknown' );
+	$grant_counts   = array_fill_keys( $grant_sources, 0 );
+	$grant_people   = array_fill_keys( $grant_sources, array() );
 
 	// Second pass: resolve every row through the observed bridge and advance the
 	// per-person state machine in deterministic stored event order.
@@ -266,7 +268,7 @@ function extrachill_analytics_ability_get_activation_funnel( $input ) {
 		$event_types,
 		$window_where,
 		$window_values,
-		static function ( $page ) use ( &$ordered_counts, &$progress, &$anomaly_events, &$anomaly_people, &$access_counts, &$access_people, $visitor_to_user, $step_index, $friction_index, $access_index ) {
+		static function ( $page ) use ( &$ordered_counts, &$progress, &$anomaly_events, &$anomaly_people, &$access_counts, &$access_people, &$grant_counts, &$grant_people, $visitor_to_user, $step_index, $friction_index, $access_index ) {
 			foreach ( $page as $row ) {
 				$user_id    = extrachill_analytics_activation_event_user_id( $row );
 				$visitor_id = trim( (string) $row->visitor_id );
@@ -294,6 +296,13 @@ function extrachill_analytics_ability_get_activation_funnel( $input ) {
 				} elseif ( isset( $access_index[ $event_type ] ) ) {
 					++$access_counts[ $event_type ];
 					$access_people[ $event_type ][ $person_id ] = true;
+					if ( 'artist_access_granted' === $event_type ) {
+						$data   = is_array( $row->event_data ) ? $row->event_data : json_decode( (string) $row->event_data, true );
+						$source = $data['source'] ?? '';
+						$source = is_string( $source ) && isset( $grant_counts[ $source ] ) ? $source : 'unknown';
+						++$grant_counts[ $source ];
+						$grant_people[ $source ][ $person_id ] = true;
+					}
 				}
 			}
 		}
@@ -369,11 +378,20 @@ function extrachill_analytics_ability_get_activation_funnel( $input ) {
 
 	$access_paths = array();
 	foreach ( $access_events as $event_type ) {
-		$access_paths[] = array(
+		$path = array(
 			'event_type' => $event_type,
 			'people'     => count( $access_people[ $event_type ] ),
 			'events'     => $access_counts[ $event_type ],
 		);
+		if ( 'artist_access_granted' === $event_type ) {
+			foreach ( $grant_sources as $source ) {
+				$path['by_source'][ $source ] = array(
+					'people' => count( $grant_people[ $source ] ),
+					'events' => $grant_counts[ $source ],
+				);
+			}
+		}
+		$access_paths[] = $path;
 	}
 
 	return array(
@@ -391,6 +409,6 @@ function extrachill_analytics_ability_get_activation_funnel( $input ) {
 		// same created_at >= since bound used by get-analytics-summary.
 		'since'                => $since,
 		'as_of'                => $now_utc,
-		'note'                 => 'Ordered per-person funnel: event_data.user_id (registration-safe) then stored user_id is authoritative; visitor_id is the anonymous fallback and is stitched to a user only when this window observes that visitor with exactly one user. Ambiguous visitors are not merged. Events are read in bounded keyset pages and ordered by created_at then event row ID; equal timestamps follow insertion order. A person counts at a step only after completing every prior step, and repeated emits count once. Rows with neither identity are excluded because their progression is unknowable. Counts are intentionally NOT comparable to get-analytics-summary COUNT(*) raw volume. Access paths preserve explicit request/approval and onboarding grant as separate independent reach; anomalies remain independent reach over the same bounded stream.',
+		'note'                 => 'Ordered per-person funnel: event_data.user_id (registration-safe) then stored user_id is authoritative; visitor_id is the anonymous fallback and is stitched to a user only when this window observes that visitor with exactly one user. Ambiguous visitors are not merged. Events are read in bounded keyset pages and ordered by created_at then event row ID; equal timestamps follow insertion order. A person counts at a step only after completing every prior step, and repeated emits count once. Rows with neither identity are excluded because their progression is unknowable. Counts are intentionally NOT comparable to get-analytics-summary COUNT(*) raw volume. Requests, legacy approvals, grants and anomalies are independent reach over the same bounded stream. Grant events sum across sources; a person appearing in more than one source is counted only once in the grant total.',
 	);
 }

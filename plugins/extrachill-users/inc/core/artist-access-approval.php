@@ -1,12 +1,9 @@
 <?php
 /**
- * Artist access pending-action approvals. Data Machine is optional.
+ * Compatibility for pending artist access approvals staged before self-service.
  *
  * @package ExtraChill\Users
  */
-
-use DataMachine\Engine\AI\Actions\PendingActionHelper;
-use DataMachine\Engine\AI\Actions\SignPendingActionResolutionAbility;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -38,55 +35,4 @@ function extrachill_users_can_resolve_artist_access_action( $allowed, $action, $
 		return $allowed;
 	}
 	return user_can( $actor->acting_user_id, 'manage_network_options' );
-}
-
-/**
- * Stage and sign an approval, retaining the action ID even if signing fails.
- * No reject link: pending-action rejection does not clear the access request.
- *
- * @return string Approve URL, or empty string for manage-only email fallback.
- */
-function extrachill_users_stage_artist_access_approval( $user_id, $user, $type ) {
-	if ( ! class_exists( PendingActionHelper::class ) || ! class_exists( SignPendingActionResolutionAbility::class ) ) {
-		return '';
-	}
-	$input   = array(
-		'user_id' => (int) $user_id,
-		'type'    => $type,
-	);
-	$summary = sprintf( 'Approve artist platform access for %s (%s) as %s', $user->display_name, $user->user_email, $type );
-	$staged  = PendingActionHelper::stage(
-		array(
-			'kind'            => 'extrachill_artist_access',
-			'summary'         => $summary,
-			'apply_input'     => $input,
-			'preview_data'    => $input + array( 'summary' => $summary ),
-			'ttl'             => 2592000,
-			'resolver_grants' => array(
-				array(
-					'type'  => 'operator',
-					'kinds' => array( 'extrachill_artist_access' ),
-				),
-			),
-		)
-	);
-	if ( isset( $staged['staged'] ) && false === $staged['staged'] ) {
-		return '';
-	}
-	$action_id = (string) ( $staged['action_id'] ?? $staged['payload']['pending_action']['action_id'] ?? $staged['payload']['action_id'] ?? '' );
-	if ( '' === $action_id ) {
-		return '';
-	}
-	$request = get_user_meta( $user_id, 'artist_access_request', true );
-	if ( is_array( $request ) ) {
-		$request['action_id'] = $action_id;
-		update_user_meta( $user_id, 'artist_access_request', $request );
-	}
-	$signed = SignPendingActionResolutionAbility::execute(
-		array(
-			'action_id' => $action_id,
-			'lifetime'  => 2592000,
-		)
-	);
-	return ! empty( $signed['success'] ) ? (string) ( $signed['approve_url'] ?? '' ) : '';
 }
