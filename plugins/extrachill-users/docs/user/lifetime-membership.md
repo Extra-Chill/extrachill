@@ -6,7 +6,7 @@ A lifetime membership is a one-time way to support Extra Chill and help keep an 
 
 - **The Extra Chill Supporter badge.** A gold heart appears next to your name in the community, on your profile, and on the leaderboard.
 - **No ads, anywhere.** Browse every Extra Chill site ad-free while you're signed in.
-- **Unlimited short links with editable QR codes.** If you're on an artist, venue, or promoter team, your whole team can create as many as it wants and change where they lead at any time. Teams without a supporter can create up to 10. See [Link Page advanced features](https://docs.extrachill.com/artist-platform/link-page-advanced-features).
+- **Unlimited short links with QR codes.** If you're on an artist, venue, or promoter team, your whole team can create as many as it wants and change where they lead at any time. Teams without a supporter can create up to 10. See [Link Page advanced features](https://docs.extrachill.com/artist-platform/link-page-advanced-features).
 
 These stay with your account for good.
 
