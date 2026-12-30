@@ -5,8 +5,8 @@
  *
  * Some calendars publish Event JSON-LD only on the page of each show. The
  * candidate walk makes no detail-page follows, so such a listing comes back
- * as raw HTML there. One bounded follow-up pass probes the best of those
- * listings again with a few follows.
+ * as raw HTML, a vision flyer, or an empty scrape there. One bounded
+ * follow-up pass probes the best of those listings again with a few follows.
  *
  * @package ExtraChillEvents\Tests\Unit\Abilities
  */
@@ -78,6 +78,121 @@ class VenueQualificationDetailFollowTest extends TestCase {
 		$this->assertSame( 'qualified', $result['fingerprint']['detail_follow_pass']['outcome'] );
 	}
 
+	public function test_flyer_listing_with_linked_events_outranks_generic_raw_html(): void {
+		$listing                  = self::HOME . '/events.php';
+		$generic                  = self::HOME . '/private-hire';
+		$qualifier                = $this->qualifier();
+		$qualifier->homepage      = '<a href="/private-hire">Private events</a><a href="/events.php">Events</a>';
+		$qualifier->raw_html      = array( self::HOME, $generic );
+		$qualifier->vision        = array( $listing );
+		$qualifier->linked_events = array( $listing => 3 );
+
+		$result = $this->qualify( $qualifier );
+
+		$this->assertSame( QualifyVerdict::QUALIFIED_STRUCTURED, $result['verdict'] );
+		$this->assertSame( $listing, $result['events_url'] );
+		$this->assertSame( array( $listing ), $qualifier->followed() );
+		$this->assertSame( QualifyVerdict::QUALIFIED_FOR_FLYER, $result['fingerprint']['detail_follow_pass']['trigger'] );
+	}
+
+	public function test_empty_scrape_listing_with_linked_events_qualifies(): void {
+		$qualifier                = $this->qualifier();
+		$qualifier->raw_html      = array( self::HOME );
+		$qualifier->errors        = array( self::LISTING => 'Scraper returned no results. ' );
+		$qualifier->linked_events = array( self::LISTING => 3 );
+
+		$result = $this->qualify( $qualifier );
+
+		$this->assertSame( QualifyVerdict::QUALIFIED_STRUCTURED, $result['verdict'] );
+		$this->assertSame( self::LISTING, $result['events_url'] );
+		$this->assertSame( array( self::LISTING ), $qualifier->followed() );
+		$walk_attempt = $result['fingerprint']['extractor_attempts'][1];
+		$this->assertSame( 'scraper_failed', $walk_attempt['error'] );
+		$this->assertSame( 'Scraper returned no results. ', $walk_attempt['error_message'] );
+		$this->assertArrayNotHasKey( 'payload_type', $walk_attempt );
+	}
+
+	public function test_true_flyer_is_retried_but_keeps_its_verdict(): void {
+		$qualifier           = $this->qualifier();
+		$qualifier->raw_html = array();
+		$qualifier->vision   = array( self::LISTING );
+
+		$result = $this->qualify( $qualifier );
+
+		$this->assertSame( QualifyVerdict::QUALIFIED_FOR_FLYER, $result['verdict'] );
+		$this->assertSame( self::LISTING, $result['events_url'] );
+		$this->assertSame( array( self::LISTING ), $qualifier->followed() );
+		$this->assertSame( 'unqualified', $result['fingerprint']['detail_follow_pass']['outcome'] );
+		$this->assertSame( 0, $result['fingerprint']['detail_follow_pass']['events_found'] );
+	}
+
+	public function test_transport_failure_is_not_followed(): void {
+		$qualifier                = $this->qualifier();
+		$qualifier->errors        = array( self::LISTING => 'HTTP request failed: Connection timed out.' );
+		$qualifier->linked_events = array( self::LISTING => 3 );
+
+		$result = $this->qualify( $qualifier );
+
+		$this->assertSame( QualifyVerdict::UNSUPPORTED_SOURCE, $result['verdict'] );
+		$this->assertSame( array( self::HOME ), $qualifier->followed() );
+		$walk_attempt = $result['fingerprint']['extractor_attempts'][1];
+		$this->assertSame( 'scraper_failed', $walk_attempt['error'] );
+		$this->assertArrayNotHasKey( 'fetch_block', $walk_attempt );
+	}
+
+	public function test_empty_scrape_with_appended_failure_is_not_followed(): void {
+		$message                  = 'Scraper returned no results. HTTP Request: Error response 500.';
+		$qualifier                = $this->qualifier();
+		$qualifier->errors        = array( self::LISTING => $message );
+		$qualifier->linked_events = array( self::LISTING => 3 );
+
+		$result = $this->qualify( $qualifier );
+
+		$this->assertSame( QualifyVerdict::UNSUPPORTED_SOURCE, $result['verdict'] );
+		$this->assertSame( array( self::HOME ), $qualifier->followed() );
+		$walk_attempt = $result['fingerprint']['extractor_attempts'][1];
+		$this->assertSame( 'scraper_failed', $walk_attempt['error'] );
+		$this->assertSame( $message, $walk_attempt['error_message'] );
+		$this->assertArrayNotHasKey( 'fetch_block', $walk_attempt );
+	}
+
+	public function test_fetch_block_during_walk_prevents_detail_follow(): void {
+		$qualifier                = $this->qualifier();
+		$qualifier->errors        = array( self::LISTING => 'Fetch failed [plain=error(403)]' );
+		$qualifier->linked_events = array( self::LISTING => 3 );
+
+		$result = $this->qualify( $qualifier );
+
+		$this->assertSame( QualifyVerdict::BOT_BLOCKED, $result['verdict'] );
+		$this->assertSame( 'http_403', $result['fingerprint']['fetch_blocked']['signal'] );
+		$this->assertSame( 'scraper_failed', $result['fingerprint']['extractor_attempts'][1]['error'] );
+		$this->assertSame( array(), $qualifier->followed() );
+		$this->assertArrayNotHasKey( 'detail_follow_pass', $result['fingerprint'] );
+	}
+
+	public function test_capped_walk_still_follows_listings_within_total_attempt_cap(): void {
+		$qualifier                 = $this->qualifier();
+		$qualifier->homepage       = '<a href="/calendar">Calendar</a>' . $this->event_links( 'walk' );
+		$qualifier->errors         = array( self::LISTING => 'Scraper returned no results. ' );
+		$qualifier->render['data'] = $this->event_links( 'rendered' );
+
+		$result = $this->qualify( $qualifier );
+
+		$this->assertTrue( $result['fingerprint']['attempt_cap_reached'] );
+		$this->assertSame( array( self::LISTING, self::HOME ), $qualifier->followed() );
+		$this->assertCount( 2, $result['fingerprint']['headless_render']['candidates'] );
+		$this->assertCount( VenueQualificationAbilities::MAX_SCRAPER_ATTEMPTS, $qualifier->attempts );
+		$this->assertSame( QualifyVerdict::UNSUPPORTED_SOURCE, $result['verdict'] );
+	}
+
+	private function event_links( string $prefix ): string {
+		$html = '';
+		for ( $i = 0; $i < VenueQualificationAbilities::MAX_SCRAPER_ATTEMPTS; ++$i ) {
+			$html .= '<a href="/' . $prefix . '-' . $i . '">Events</a>';
+		}
+		return $html;
+	}
+
 	public function test_listing_whose_links_have_no_event_data_keeps_its_verdict(): void {
 		$qualifier = $this->qualifier();
 
@@ -109,11 +224,14 @@ class VenueQualificationDetailFollowTest extends TestCase {
 
 	public function test_single_linked_event_does_not_displace_a_flyer_verdict(): void {
 		$qualifier                = $this->qualifier();
-		$qualifier->raw_html      = array( self::LISTING );
-		$qualifier->vision        = array( self::HOME );
+		$qualifier->raw_html      = array();
+		$qualifier->vision        = array( self::LISTING );
 		$qualifier->linked_events = array( self::LISTING => 1 );
 
-		$this->assertSame( QualifyVerdict::QUALIFIED_FOR_FLYER, $this->qualify( $qualifier )['verdict'] );
+		$result = $this->qualify( $qualifier );
+
+		$this->assertSame( QualifyVerdict::QUALIFIED_FOR_FLYER, $result['verdict'] );
+		$this->assertSame( 1, $result['fingerprint']['detail_follow_pass']['events_found'] );
 
 		$qualifier->linked_events = array( self::LISTING => 2 );
 		$this->assertSame( QualifyVerdict::QUALIFIED_STRUCTURED, $this->qualify( $qualifier )['verdict'] );
@@ -151,6 +269,15 @@ class VenueQualificationDetailFollowTest extends TestCase {
 		$this->assertSame( 5, $result['event_count'] );
 		$this->assertSame( array(), $qualifier->followed() );
 		$this->assertArrayNotHasKey( 'detail_follow_pass', $result['fingerprint'] );
+	}
+
+	public function test_listing_with_one_structured_event_is_not_followed(): void {
+		$qualifier         = $this->qualifier();
+		$qualifier->events = array( self::LISTING => 1 );
+
+		$this->qualify( $qualifier );
+
+		$this->assertSame( array( self::HOME ), $qualifier->followed() );
 	}
 
 	public function test_candidates_are_ranked_deduplicated_and_capped(): void {
@@ -237,6 +364,9 @@ class DetailFollowTestQualifier extends VenueQualificationAbilities {
 	/** @var array<int, string> URLs the scraper returns as a vision flyer. */
 	public array $vision = array();
 
+	/** @var array<string, string> Scraper error messages keyed by URL. */
+	public array $errors = array();
+
 	/** @var array<string, int> Structured events on the page itself. */
 	public array $events = array();
 
@@ -295,16 +425,17 @@ class DetailFollowTestQualifier extends VenueQualificationAbilities {
 		);
 
 		$attempt = array(
-			'url'                => $url,
-			'events_url'         => $url,
-			'events'             => 0,
-			'ran'                => true,
-			'matched'            => false,
-			'exists'             => true,
-			'name'               => 'TestEventScraper',
-			'source_type'        => '',
-			'payload_type'       => '',
-			'max_detail_follows' => $this->accepts_follow_cap ? $max_detail_follows : null,
+			'url'                  => $url,
+			'events_url'           => $url,
+			'events'               => 0,
+			'unique_source_events' => 0,
+			'ran'                  => true,
+			'matched'              => false,
+			'exists'               => true,
+			'name'                 => 'TestEventScraper',
+			'source_type'          => '',
+			'payload_type'         => '',
+			'max_detail_follows'   => $this->accepts_follow_cap ? $max_detail_follows : null,
 		);
 
 		if ( $max_detail_follows > 0 ) {
@@ -321,16 +452,28 @@ class DetailFollowTestQualifier extends VenueQualificationAbilities {
 			return array_merge(
 				$attempt,
 				array(
-					'events'       => $events,
-					'matched'      => true,
-					'name'         => 'JsonLdExtractor',
-					'payload_type' => 'event',
-					'_scrape'      => array(
+					'events'               => $events,
+					'unique_source_events' => $events,
+					'matched'              => true,
+					'name'                 => 'JsonLdExtractor',
+					'payload_type'         => 'event',
+					'_scrape'              => array(
 						'raw_events'      => array_fill( 0, $events, array( 'title' => 'Show' ) ),
 						'source_metadata' => array(),
 					),
 				)
 			);
+		}
+
+		if ( isset( $this->errors[ $url ] ) ) {
+			unset( $attempt['payload_type'] );
+			$attempt['error']         = 'scraper_failed';
+			$attempt['error_message'] = $this->errors[ $url ];
+			$block                   = QualifyFingerprinter::fetch_block_signal( $attempt['error_message'] );
+			if ( '' !== $block ) {
+				$attempt['fetch_block'] = $block;
+			}
+			return $attempt;
 		}
 
 		$payload_type = in_array( $url, $this->raw_html, true ) ? 'raw_html' : ( in_array( $url, $this->vision, true ) ? 'vision_flyer' : '' );
