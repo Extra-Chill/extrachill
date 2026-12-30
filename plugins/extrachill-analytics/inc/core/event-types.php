@@ -173,6 +173,9 @@ const EC_ANALYTICS_PUBLIC_BROWSER_EVENTS = array(
  */
 const EC_ANALYTICS_EVENT_SUBMISSION_RESULT = 'event_submission_result';
 
+/** Server-only email fallback funnel, with step `link_sent` or `confirmed`. */
+const EC_ANALYTICS_EVENT_SUBMISSION_EMAIL = 'event_submission_email';
+
 /**
  * Server-only submission review history, not a browser funnel event.
  * bot_verdict records decisions, check names/statuses and refusal codes;
@@ -246,6 +249,7 @@ const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS                = array(
 	'turnstile_refresh_failed',
 	'turnstile_timeout',
 	'turnstile_error:unknown',
+	'email_fallback_offered',
 	'invalid_field:contact_name',
 	'invalid_field:contact_email',
 	'invalid_field:flyer',

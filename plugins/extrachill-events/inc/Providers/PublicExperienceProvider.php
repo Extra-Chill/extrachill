@@ -76,6 +76,8 @@ final class PublicExperienceProvider {
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/single-event/scene-digest-offer.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/single-event/comments.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/local-scene-digest-guest.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/class-extrachill-events-held-flyer.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/event-submission-email.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/venue-show-updates.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/calendar-empty-fallback.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/home/actions.php';

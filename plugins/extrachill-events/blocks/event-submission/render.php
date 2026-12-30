@@ -27,11 +27,14 @@ $system_prompt    = $attributes['systemPrompt'] ?? '';
 $endpoint         = esc_url( rest_url( 'extrachill/v1/event-submissions' ) );
 $preview_endpoint = esc_url( rest_url( 'extrachill/v1/event-source/preview' ) );
 $submit_endpoint  = esc_url( rest_url( 'extrachill/v1/event-source/submit' ) );
-$rest_nonce       = wp_create_nonce( 'wp_rest' );
+$is_member        = is_user_logged_in();
+$rest_nonce       = $is_member ? wp_create_nonce( 'wp_rest' ) : '';
 $venue_search     = esc_url( rest_url( 'wp/v2/venue' ) );
 $form_id          = function_exists( 'wp_unique_id' ) ? wp_unique_id( 'ec-event-form-' ) : 'ec-event-form-' . uniqid();
 
-ec_enqueue_turnstile_script();
+if ( ! $is_member ) {
+	ec_enqueue_turnstile_script();
+}
 
 $prefill = function_exists( 'extrachill_events_submit_prefill' )
 	? extrachill_events_submit_prefill()
@@ -56,6 +59,10 @@ if ( $show_landing ) {
 <div
 	class="ec-event-submission"
 	data-endpoint="<?php echo esc_url( $endpoint ); ?>"
+	data-member="<?php echo $is_member ? '1' : '0'; ?>"
+	data-email-endpoint="<?php echo $is_member ? '' : esc_url( rest_url( 'extrachill/v1/event-submissions/email' ) ); ?>"
+	data-nonce-url="<?php echo $is_member ? esc_url( admin_url( 'admin-ajax.php?action=rest-nonce' ) ) : ''; ?>"
+	data-login-url="<?php echo $is_member ? esc_url( wp_login_url() ) : ''; ?>"
 	data-event-source-preview="<?php echo esc_url( $preview_endpoint ); ?>"
 	data-event-source-preview-timeout="<?php echo esc_url( rest_url( 'wp-abilities/v1/abilities/extrachill-events/record-event-source-preview-timeout/run' ) ); ?>"
 	data-event-source-submit="<?php echo esc_url( $submit_endpoint ); ?>"
@@ -267,6 +274,7 @@ if ( $show_landing ) {
 				<textarea name="notes" id="<?php echo esc_attr( $form_id ); ?>-details" rows="4"></textarea>
 			</div>
 
+			<?php if ( ! $is_member ) : ?>
 			<div class="ec-event-submission__turnstile">
 				<?php
 				// The block renders this widget itself to bind callbacks to this form.
@@ -280,16 +288,21 @@ if ( $show_landing ) {
 				if ( '' !== $turnstile_widget ) {
 					echo wp_kses_post( $turnstile_widget );
 				} else {
-					// Turnstile has no keys, so the form cannot be submitted.
-					esc_html_e( 'Security challenge unavailable. Please contact support.', 'extrachill-events' );
+					esc_html_e( 'Security challenge unavailable. Please contact support. You can also press Send Submission to get an email link to finish.', 'extrachill-events' );
 				}
 				?>
 			</div>
+			<?php endif; ?>
 
 			<div class="ec-event-submission__actions">
 				<button type="submit" class="button-primary button-large" data-ec-track="events_submission_form">
 					<?php echo esc_html( $button_label ); ?>
 				</button>
+				<?php if ( ! $is_member ) : ?>
+					<button type="button" class="button-primary button-medium" data-ec-event-email hidden>
+						<?php esc_html_e( 'Email me a link to finish', 'extrachill-events' ); ?>
+					</button>
+				<?php endif; ?>
 				<div class="ec-event-submission__status" aria-live="polite"></div>
 			</div>
 		</form>
