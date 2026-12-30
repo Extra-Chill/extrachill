@@ -41,6 +41,7 @@ final class EventSourceIntakeProvider {
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/ArtistUrlSubmissionsTable.php';
 
 		add_filter( 'datamachine_term_merge_blockers', array( self::class, 'artist_merge_blockers' ), 10, 2 );
+		add_filter( 'datamachine_term_merge_blockers', array( self::class, 'artist_unused_deletion_blockers' ), 10, 3 );
 		self::$registered = true;
 		return true;
 	}
@@ -59,6 +60,29 @@ final class EventSourceIntakeProvider {
 				'message' => __( 'The source artist term is linked to a pending artist URL submission.', 'extrachill-events' ),
 			);
 		}
+		return $blockers;
+	}
+
+	/**
+	 * Protect artists covered on the main site from unused-term deletion, not merges.
+	 *
+	 * @param array         $blockers Existing merge blockers.
+	 * @param \WP_Term      $source   Term about to be deleted.
+	 * @param \WP_Term|null $target   Destination term (the source itself for unused deletion).
+	 * @return array Merge blockers.
+	 */
+	public static function artist_unused_deletion_blockers( array $blockers, \WP_Term $source, ?\WP_Term $target = null ): array {
+		if ( 'artist' !== $source->taxonomy || null === $target || $source->term_taxonomy_id !== $target->term_taxonomy_id || get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) ) {
+			return $blockers;
+		}
+
+		if ( ec_network_artist_coverage_cards( $source->slug, 1, (int) ec_get_blog_id( 'main' ) ) ) {
+			$blockers[] = array(
+				'code'    => 'artist_main_site_coverage',
+				'message' => __( 'The artist is linked to published posts on the main site.', 'extrachill-events' ),
+			);
+		}
+
 		return $blockers;
 	}
 }
