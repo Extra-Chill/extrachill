@@ -15,7 +15,7 @@ const settle = async () => {
 	}
 };
 
-const setup = ( { nonce, hasContactFields = false, ok = true } = {} ) => {
+const setup = ( { nonce, member = false, fallback = false, hasContactFields = false, ok = true } = {} ) => {
 	const contactFields = hasContactFields
 		? `<input name="contact_name" value="Event Submitter" />
 		   <input name="contact_email" value="submitter@example.test" />`
@@ -23,10 +23,14 @@ const setup = ( { nonce, hasContactFields = false, ok = true } = {} ) => {
 	document.body.innerHTML = `
 		<div class="ec-event-submission"
 			data-endpoint="${ endpoint }"
+			data-member="${ Number( member ) }"
+			${ member ? 'data-nonce-url="/wp-admin/admin-ajax.php?action=rest-nonce"' : '' }
+			${ fallback ? `data-email-endpoint="${ endpoint }/email"` : '' }
 			data-success-message="${ successMessage }"
 			${ nonce ? `data-rest-nonce="${ nonce }"` : '' }>
 			<form class="ec-event-submission__form">
-				<div data-ec-event-turnstile="1" data-sitekey="test-site-key"></div>
+				${ member ? '' : '<div data-ec-event-turnstile="1" data-sitekey="test-site-key"></div>' }
+				${ fallback ? '<button type="button" data-ec-event-email hidden>Email me a link to finish</button>' : '' }
 				${ contactFields }
 				<input name="event_title" />
 				<button type="submit">Send Submission</button>
@@ -47,8 +51,10 @@ const setup = ( { nonce, hasContactFields = false, ok = true } = {} ) => {
 	jest.isolateModules( () => require( './view.js' ) );
 	document.dispatchEvent( new Event( 'DOMContentLoaded' ) );
 	const form = document.querySelector( 'form' );
-	const [ widget, options ] = window.turnstile.render.mock.calls[ 0 ];
-	widget.scrollIntoView = jest.fn();
+	const [ widget, options ] = window.turnstile.render.mock.calls[ 0 ] || [];
+	if ( widget ) {
+		widget.scrollIntoView = jest.fn();
+	}
 	return {
 		form,
 		widget,
@@ -59,7 +65,7 @@ const setup = ( { nonce, hasContactFields = false, ok = true } = {} ) => {
 
 const submit = async ( args ) => {
 	const { form, options, status } = setup( args );
-	options.callback( 'test-token' );
+	options?.callback( 'test-token' );
 	dispatchSubmit( form );
 	await settle();
 	return status;
@@ -178,7 +184,7 @@ describe( 'manual event submission', () => {
 		await settle();
 		options[ 'error-callback' ]( '300031' );
 
-		expect( status.textContent ).toMatch( /security check didn’t finish.*still here.*submit again to retry.*reload the page/i );
+		expect( status.textContent ).toMatch( /security check didn’t finish.*still here.*submit again to retry.*email link/i );
 		expect( status.classList.contains( 'is-error' ) ).toBe( true );
 		expect( record.mock.calls.map( ( [ event ] ) => event.detail ) ).toEqual( [
 			{},
@@ -220,16 +226,17 @@ describe( 'manual event submission', () => {
 
 	it( 'ends the wait if Turnstile never responds without auto-submitting on a late callback', async () => {
 		jest.useFakeTimers();
-		const { form, options, status, widget } = setup();
+		const { form, options, status, widget } = setup( { fallback: true } );
 		document.addEventListener( eventName, record );
 		dispatchSubmit( form );
 		jest.advanceTimersByTime( 15000 );
 		await settle();
 		options.callback( 'late-token' );
 
-		expect( record ).toHaveBeenLastCalledWith( expect.objectContaining( {
+		expect( record ).toHaveBeenCalledWith( expect.objectContaining( {
 			detail: { reason: 'turnstile_timeout' },
 		} ) );
+		expect( form.querySelector( '[data-ec-event-email]' ).hidden ).toBe( false );
 		expect( status.classList.contains( 'is-error' ) ).toBe( true );
 		expect( widget.scrollIntoView ).toHaveBeenCalledTimes( 1 );
 		expect( global.fetch ).not.toHaveBeenCalled();
@@ -265,7 +272,9 @@ describe( 'manual event submission', () => {
 	} );
 
 	it( 'sends the REST nonce with same-origin credentials and multipart form data', async () => {
-		const status = await submit( { nonce: 'test-nonce' } );
+		const status = await submit( { nonce: 'test-nonce', member: true } );
+		expect( window.turnstile.render ).not.toHaveBeenCalled();
+		expect( global.fetch.mock.calls[ 0 ][ 1 ].body.has( 'turnstile_response' ) ).toBe( false );
 
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 		expect( global.fetch ).toHaveBeenCalledWith( endpoint, {
@@ -289,13 +298,58 @@ describe( 'manual event submission', () => {
 		expect( status.textContent ).toBe( successMessage );
 	} );
 
-	it( 'asks signed-in submitters to refresh when the REST API requires contact details', async () => {
-		const status = await submit( { nonce: 'test-nonce', ok: false } );
+	it( 'preserves member entries on nonce expiry and refreshes the nonce on retry', async () => {
+		const { form, status } = setup( { nonce: 'test-nonce', member: true } );
+		global.fetch.mockResolvedValueOnce( { ok: false, json: async () => ( { code: 'rest_cookie_invalid_nonce' } ) } );
+		const title = form.elements.namedItem( 'event_title' );
+		title.value = 'Test show';
+		dispatchSubmit( form );
+		await settle();
+		expect( status.textContent ).toMatch( /session expired.*entries are still here/i );
+		expect( title.value ).toBe( 'Test show' );
+		global.fetch.mockResolvedValueOnce( { ok: true, text: async () => 'a123456789' } );
+		dispatchSubmit( form );
+		await settle();
+		expect( global.fetch.mock.calls[ 2 ][ 1 ].headers[ 'X-WP-Nonce' ] ).toBe( 'a123456789' );
+		expect( global.fetch.mock.calls[ 2 ][ 1 ].body.get( 'event_title' ) ).toBe( 'Test show' );
+	} );
 
-		expect( status.textContent ).toBe(
-			'Your session expired. Refresh the page and try again.'
-		);
-		expect( status.classList.contains( 'is-error' ) ).toBe( true );
+	it( 'offers email after a failed challenge and sends the intact form only on click', async () => {
+		const { form, options, status } = setup( { hasContactFields: true, fallback: true } );
+		const button = form.querySelector( '[data-ec-event-email]' );
+		const title = form.elements.namedItem( 'event_title' );
+		title.value = 'Test show';
+		document.addEventListener( eventName, record );
+		expect( button.hidden ).toBe( true );
+		dispatchSubmit( form );
+		options[ 'error-callback' ]( '600010' );
+		await settle();
+		expect( button.hidden ).toBe( false );
+		expect( record ).toHaveBeenLastCalledWith( expect.objectContaining( { detail: { reason: 'email_fallback_offered' } } ) );
+		expect( global.fetch ).not.toHaveBeenCalled();
+		global.fetch.mockResolvedValueOnce( { ok: true, json: async () => ( { sent: true } ) } );
+		button.click();
+		await settle();
+		const [ url, request ] = global.fetch.mock.calls[ 0 ];
+		expect( url ).toBe( `${ endpoint }/email` );
+		expect( request.body.get( 'event_title' ) ).toBe( 'Test show' );
+		expect( request.body.get( 'contact_email' ) ).toBe( 'submitter@example.test' );
+		expect( request.body.has( 'turnstile_response' ) ).toBe( false );
+		expect( title.value ).toBe( 'Test show' );
+		expect( status.textContent ).toMatch( /check your email/i );
+	} );
+
+	it( 'offers email when the server rejects a token, without discarding form entries', async () => {
+		const { form, options } = setup( { hasContactFields: true, fallback: true } );
+		global.fetch.mockResolvedValueOnce( { ok: false, json: async () => ( { code: 'turnstile_failed' } ) } );
+		const title = form.elements.namedItem( 'event_title' );
+		title.value = 'Test show';
+		options.callback( 'refused-token' );
+		dispatchSubmit( form );
+		await settle();
+		expect( form.querySelector( '[data-ec-event-email]' ).hidden ).toBe( false );
+		expect( title.value ).toBe( 'Test show' );
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 	} );
 
 	it( 'preserves the missing-contact message when contact fields are present', async () => {

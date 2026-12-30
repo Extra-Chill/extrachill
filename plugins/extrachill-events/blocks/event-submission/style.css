@@ -126,6 +126,10 @@
 	align-items: center;
 }
 
+.ec-event-submission__actions [data-ec-event-email][hidden] {
+	display: none;
+}
+
 .ec-event-submission__status {
 	min-height: 20px;
 	font-size: 0.95rem;

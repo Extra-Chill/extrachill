@@ -2,52 +2,17 @@
 
 ## Event Submissions
 
+The REST adapters live in Extra Chill API. Successful submissions run the Events plugin's `extrachill/submit-event` ability.
+
 ### POST /wp-json/extrachill/v1/event-submissions
 
-Processes event submission forms and routes data to Data Machine flows.
+- Members: send the WordPress session cookie and `X-WP-Nonce` for `wp_rest`. No Turnstile token is required. Each member can make 10 submissions per fixed hour.
+- Guests: send `turnstile_response`, `contact_name`, and `contact_email`. The server verifies Turnstile before invoking the ability.
 
-**Location**: Defined in theme or separate plugin (not in extrachill-events)
+Send an `event_title` and `event_date` (YYYY-MM-DD), or attach a `flyer` via multipart form data. Optional fields include `event_time` (HH:MM), `venue_name`, `venue_term_id`, `event_city`, `event_lineup`, `event_link`, and `notes`. Accepted submissions return the workflow's message and job ID; errors use the standard WordPress REST error format.
 
-**Parameters**:
-- `flow_id` (string, required): Data Machine flow identifier
-- `contact_name` (string, conditional): Submitter's name (required for anonymous users)
-- `contact_email` (string, conditional): Submitter's email (required for anonymous users)
-- `event_title` (string, required): Event title
-- `event_date` (string, required): Event date (YYYY-MM-DD format)
-- `event_time` (string, optional): Event time (HH:MM format)
-- `venue_name` (string, optional): Venue name
-- `event_city` (string, optional): City or region
-- `event_lineup` (string, optional): Headliners or lineup
-- `event_link` (string, optional): Ticket or information URL
-- `notes` (string, optional): Additional details
-- `flyer` (file, optional): Flyer upload (image/*,.pdf)
-- `cf-turnstile-response` (string, required): Cloudflare Turnstile token
+### POST /wp-json/extrachill/v1/event-submissions/email
 
-**Response**:
-```json
-{
-  "success": true,
-  "message": "Submission processed successfully"
-}
-```
+This separate guest fallback takes the same event and contact fields, without a Turnstile token. It accepts JPG, PNG, WebP, or PDF flyers up to 2 MiB and returns `{"sent":true}` when WordPress accepts the confirmation email for delivery. Limits are three requests per client per fixed minute and two links per normalized recipient address per fixed hour.
 
-**Error Response**:
-```json
-{
-  "success": false,
-  "message": "Error description"
-}
-```
-
-**Validation**:
-- Required fields validated server-side
-- Email format verification
-- File type and size restrictions
-- Cloudflare Turnstile token verification
-- Data sanitization and security checks
-
-**Integration**:
-- Routes submission data to specified Data Machine flow
-- Handles file uploads securely
-- Provides user feedback via AJAX responses
-- Supports both authenticated and anonymous submissions
+The signed link expires after one hour. Opening it displays a confirmation button without submitting anything. Pressing the button consumes the link and sends the show through the usual guest review path, even if a different account is signed in. No account, event, workflow, or team notice is created before confirmation. Held fields and flyer bytes are stored together in a private, non-autoloaded site option, never in public uploads. The option is deleted on confirmation or removed by the hourly expiry sweep. A confirmed flyer is restored to a temporary file only for the ability call, then removed.
