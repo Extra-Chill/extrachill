@@ -106,6 +106,36 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 		$this->assertSame( 'events', $runs[0][0] );
 	}
 
+	/**
+	 * A cross-site hop forwards only the user ID, so an agent token's limits
+	 * must stop the call before it leaves this site.
+	 */
+	public function test_agent_token_reaches_only_the_remote_abilities_it_names(): void {
+		RemoteSites::publish( 'extrachill/get-venue', 'events' );
+		RemoteSites::publish( 'extrachill/update-venue', 'events' );
+
+		$runs                 = array();
+		RemoteSites::$handler = static function ( string $site_key, string $method, string $path ) use ( &$runs ) {
+			if ( str_ends_with( $path, '/run' ) ) {
+				$runs[] = $path;
+			}
+
+			return array( 'venue_id' => 4 );
+		};
+
+		$call = new NetworkAbilityCall( new \ExtraChillMcp\Access( null, static fn( string $name ): bool => 'extrachill/get-venue' === $name ) );
+
+		foreach ( array( array(), array( 'site' => 'events' ) ) as $site ) {
+			$result = $call->execute( array( 'name' => 'extrachill/update-venue' ) + $site );
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 'extrachill_mcp_agent_token_ability_not_allowed', $result->get_error_code() );
+		}
+		$this->assertSame( array(), $runs, 'A refused ability must never be dispatched.' );
+
+		$this->assertIsArray( $call->execute( array( 'name' => 'extrachill/get-venue' ) ) );
+		$this->assertCount( 1, $runs );
+	}
+
 	public function test_remote_base64_image_is_returned_as_adapter_content(): void {
 		RemoteSites::publish( 'datamachine/web-screenshot', 'events' );
 		RemoteSites::$handler = static fn(): array => array(

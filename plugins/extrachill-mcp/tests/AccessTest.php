@@ -231,6 +231,31 @@ class AccessTest extends WP_UnitTestCase {
 	}
 
 	// -----------------------------------------------------------------
+	// Agent tokens.
+	// -----------------------------------------------------------------
+
+	public function test_agent_tokens_are_admitted_on_the_mcp_endpoint_only(): void {
+		$this->assertTrue( $this->access->filter_agent_token_route( false, '/extrachill-mcp/v1/mcp' ) );
+		$this->assertTrue( $this->access->filter_agent_token_route( false, '/extrachill-mcp/v1/mcp/' ) );
+		$this->assertTrue( $this->access->filter_agent_token_route( true, '/datamachine/v1/files' ) );
+		$this->assertFalse( $this->access->filter_agent_token_route( false, '/extrachill-mcp/v1/mcp/other' ) );
+		$this->assertFalse( $this->access->filter_agent_token_route( false, '/wp/v2/users' ) );
+		$this->assertFalse( $this->access->filter_agent_token_route( false, '/' ) );
+	}
+
+	public function test_requests_without_an_agent_token_are_not_limited(): void {
+		$this->assertTrue( $this->access->agent_token_allows( 'core/get-user-info' ) );
+	}
+
+	public function test_agent_token_limits_the_substrate_call_hop(): void {
+		wp_set_current_user( $this->subscriber() );
+		$input = array( 'name' => 'core/get-user-info' );
+
+		$this->assertTrue( ( new Access( $this->tier_resolver( 'public' ), '__return_true' ) )->filter_substrate_call_permission( false, $input ) );
+		$this->assertFalse( ( new Access( $this->tier_resolver( 'public' ), '__return_false' ) )->filter_substrate_call_permission( false, $input ) );
+	}
+
+	// -----------------------------------------------------------------
 	// Registration.
 	// -----------------------------------------------------------------
 

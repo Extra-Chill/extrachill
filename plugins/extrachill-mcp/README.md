@@ -80,6 +80,12 @@ A spec-compliant client needs the endpoint and nothing else. The `401` carries t
 
 That challenge is emitted only when `wp-native-auth` is active — `src/Server/McpServer.php` guards on `wp_native_auth_oauth_protected_resource_url()`. Without it the endpoint still returns `401`, but bare, and a client has to guess where to authorize.
 
+### Agents acting as their own account
+
+An agent with its own Extra Chill account connects with a Data Machine agent token in the `Authorization: Bearer` header. Its calls run as the user who owns that agent.
+
+The token can call only the abilities named in its `ability_allow` list. A token without that list can connect and search, but every call is refused, including tokens with no limits at all. `Access::agent_token_allows()` checks this before dispatch, because a cross-site call forwards only the user ID: **the token's `capabilities` do not limit an ability that runs on another site.** There, the owner's own role on that site is the limit, so give the agent an account with only the access it needs. Do not list `agents/ability-call`, which can call other abilities itself.
+
 ### Headless clients
 
 Authorization ends in a redirect to the client's `redirect_uri`, which for a CLI client means a loopback listener. If the client runs somewhere without a browser — a VPS, a container, a CI runner, an agent sandbox — the browser resolves `127.0.0.1` to the operator's machine rather than the client's, and the authorization code never arrives.
