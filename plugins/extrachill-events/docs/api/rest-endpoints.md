@@ -13,6 +13,6 @@ Send an `event_title` and `event_date` (YYYY-MM-DD), or attach a `flyer` via mul
 
 ### POST /wp-json/extrachill/v1/event-submissions/email
 
-This separate guest fallback takes the same event and contact fields, without a Turnstile token. It accepts JPG, PNG, WebP, or PDF flyers up to 2 MiB and returns `{"sent":true}` when WordPress accepts the confirmation email for delivery. Limits are three requests per client per fixed minute and two links per normalized recipient address per fixed hour.
+This separate guest fallback takes the same event and contact fields, without a Turnstile token. It accepts JPG, PNG, WebP, or PDF flyers up to 2 MiB (the form shrinks larger images first) and returns `{"sent":true}` when WordPress accepts the confirmation email for delivery. Limits are three requests per client per fixed minute and two links per normalized recipient address per fixed hour.
 
 The signed link expires after one hour. Opening it displays a confirmation button without submitting anything. Pressing the button consumes the link and sends the show through the usual guest review path, even if a different account is signed in. No account, event, workflow, or team notice is created before confirmation. Held fields and flyer bytes are stored together in a private, non-autoloaded site option, never in public uploads. The option is deleted on confirmation or removed by the hourly expiry sweep. A confirmed flyer is restored to a temporary file only for the ability call, then removed.

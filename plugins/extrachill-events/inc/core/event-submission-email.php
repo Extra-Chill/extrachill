@@ -116,9 +116,7 @@ function extrachill_events_hold_submission( array $input, $upload ) {
 
 /** Share the server analytics event without including any form data or tokens. */
 function extrachill_events_track_submission_email( string $step ): void {
-	if ( function_exists( 'extrachill_track_analytics_event' ) ) {
-		extrachill_track_analytics_event( 'event_submission_email', array( 'step' => $step ) );
-	}
+	extrachill_track_analytics_event( 'event_submission_email', array( 'step' => $step ) );
 }
 
 /** Resolve a signed hold. Only POST may atomically consume it and run the ability. */

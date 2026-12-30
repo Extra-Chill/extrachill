@@ -198,6 +198,36 @@
 		}
 	};
 
+	// The server holds at most 2 MiB per flyer; phone photos are often larger.
+	const HELD_FLYER_LIMIT = 2 * 1024 * 1024;
+	const shrinkFlyer = async ( body ) => {
+		const flyer = body.get( 'flyer' );
+		if ( ! flyer?.type?.startsWith( 'image/' ) || flyer.size <= HELD_FLYER_LIMIT ) {
+			return;
+		}
+		try {
+			const image = await window.createImageBitmap( flyer );
+			for ( const edge of [ 2400, 1600 ] ) {
+				const scale = Math.min( 1, edge / Math.max( image.width, image.height ) );
+				const canvas = document.createElement( 'canvas' );
+				canvas.width = Math.round( image.width * scale );
+				canvas.height = Math.round( image.height * scale );
+				const context = canvas.getContext( '2d' );
+				// JPEG has no transparency; use white instead of black behind it.
+				context.fillStyle = '#fff';
+				context.fillRect( 0, 0, canvas.width, canvas.height );
+				context.drawImage( image, 0, 0, canvas.width, canvas.height );
+				const blob = await new Promise( ( resolve ) => canvas.toBlob( resolve, 'image/jpeg', 0.85 ) );
+				if ( blob && blob.size <= HELD_FLYER_LIMIT ) {
+					body.set( 'flyer', blob, flyer.name.replace( /\.[^.]*$/, '' ) + '.jpg' );
+					return;
+				}
+			}
+		} catch {
+			// Send the original; the server explains the size and type limits.
+		}
+	};
+
 	const handleEmail = async ( form ) => {
 		const endpoint = form.closest( SELECTOR )?.dataset.emailEndpoint;
 		if ( ! endpoint || form.dataset.submitting === 'true' || ! validateForm( form ) ) {
@@ -211,6 +241,7 @@
 		button.disabled = true;
 		setStatus( status, 'Sending your link…' );
 		try {
+			await shrinkFlyer( body );
 			const response = await fetch( endpoint, { method: 'POST', credentials: 'same-origin', body } );
 			const payload = await response.json().catch( () => ( {} ) );
 			if ( ! response.ok || ! payload.sent ) {

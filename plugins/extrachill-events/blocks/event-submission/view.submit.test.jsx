@@ -339,6 +339,35 @@ describe( 'manual event submission', () => {
 		expect( status.textContent ).toMatch( /check your email/i );
 	} );
 
+	it.each( [
+		[ 'image/png', 3, 'flyer.jpg', 1000 ],
+		[ 'image/png', 1, 'flyer.png', 1024 * 1024 ],
+		[ 'application/pdf', 3, 'flyer.pdf', 3 * 1024 * 1024 ],
+	] )( 'shrinks only oversized images for the email link: %s %i MiB', async ( type, mib, name, size ) => {
+		const { form } = setup( { hasContactFields: true, fallback: true } );
+		const input = document.createElement( 'input' );
+		input.type = 'file';
+		input.name = 'flyer';
+		form.append( input );
+		const file = new File( [ new Uint8Array( mib * 1024 * 1024 ) ], `flyer.${ type.split( '/' )[ 1 ] }`, { type } );
+		Object.defineProperty( input, 'files', { value: [ file ] } );
+		const data = new FormData();
+		data.set( 'contact_name', 'Event Submitter' );
+		data.set( 'flyer', file );
+		const formData = jest.spyOn( global, 'FormData' ).mockImplementation( () => data );
+		window.createImageBitmap = jest.fn().mockResolvedValue( { width: 4000, height: 3000 } );
+		const context = jest.spyOn( window.HTMLCanvasElement.prototype, 'getContext' ).mockReturnValue( { fillRect: jest.fn(), drawImage: jest.fn() } );
+		const toBlob = jest.spyOn( window.HTMLCanvasElement.prototype, 'toBlob' ).mockImplementation( ( done ) => done( new Blob( [ new Uint8Array( 1000 ) ], { type: 'image/jpeg' } ) ) );
+		global.fetch.mockResolvedValueOnce( { ok: true, json: async () => ( { sent: true } ) } );
+		form.querySelector( '[data-ec-event-email]' ).click();
+		await settle();
+		await settle();
+		const sent = global.fetch.mock.calls[ 0 ][ 1 ].body.get( 'flyer' );
+		expect( [ sent.name, sent.size ] ).toEqual( [ name, size ] );
+		[ formData, context, toBlob ].forEach( ( spy ) => spy.mockRestore() );
+		delete window.createImageBitmap;
+	} );
+
 	it( 'offers email when the server rejects a token, without discarding form entries', async () => {
 		const { form, options } = setup( { hasContactFields: true, fallback: true } );
 		global.fetch.mockResolvedValueOnce( { ok: false, json: async () => ( { code: 'turnstile_failed' } ) } );
