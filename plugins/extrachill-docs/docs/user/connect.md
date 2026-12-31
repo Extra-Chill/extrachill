@@ -59,7 +59,7 @@ Your client can help with the same things you can do when signed in:
 - Manage subscriptions to artists, venues, festivals, and scenes.
 - Mark shows you are attending and import your concert history.
 - Submit event sources, venue claims, and booking inquiries.
-- Request artist access.
+- Turn on Artist Platform access for yourself. In Settings → Artist Platform, choose whether you are a musician or work in the music industry, then select Enable Access. Access turns on right away, so you can create artist profiles and link pages.
 
 Artists can also manage the artist profiles and link pages they own. Venue operators can use the guest lists and door check-in available to their venue team. Venue owners can manage their venues. Promoter workspaces are currently available only to Extra Chill team members, and features such as booking, settlement, and reporting are available only to people who have been granted access. Extra Chill team members can reach their team tools.
 
