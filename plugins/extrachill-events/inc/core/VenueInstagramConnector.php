@@ -14,6 +14,7 @@ defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/ArtistUrlSubmissionsTable.php';
 require_once __DIR__ . '/EventSourceHandler.php';
+require_once __DIR__ . '/VenueNameIdentity.php';
 
 /**
  * Find a venue's handle, save it, and submit the profile as an event source.
@@ -28,15 +29,13 @@ class VenueInstagramConnector {
 	public const REJECTED  = 'rejected';
 
 	public const REASON_NO_INSTAGRAM      = 'flyer_no_instagram';
+	public const REASON_PARENT_ACCOUNT    = 'instagram_parent_account';
 	public const REASON_UNREADABLE        = 'instagram_unreadable';
 	public const REASON_PENDING_REVIEW    = 'instagram_pending_review';
 	public const REASON_SUBMISSION_FAILED = 'instagram_submission_failed';
 
 	/** Website fetch timeout, in seconds; shorter than the qualifier's own fetch. */
 	private const FETCH_TIMEOUT_SECONDS = 8;
-
-	/** Shortest name fragment accepted as evidence that a handle is the venue's. */
-	private const MIN_MATCH_LENGTH = 4;
 
 	/** First path segments on instagram.com that are not profiles. */
 	private const RESERVED_PATHS = array( 'p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts', 'share', 'sharer', 'about', 'legal', 'developer', 'direct', 'web', 'embed.js', 'popular' );
@@ -90,31 +89,51 @@ class VenueInstagramConnector {
 	}
 
 	/**
-	 * Connect one venue.
+	 * Look up the handle before the runner writes any venue metadata.
 	 *
-	 * @param array    $venue       Discovery (Places) candidate.
-	 * @param int      $term_id     Known venue term, or 0 when discovery matched none.
-	 * @param array    $venue_data  Canonical venue fields: address, city, state, zip, country, website.
-	 * @param callable $find_flow   Existing flow lookup by source URL: fn( string $url ): ?array.
-	 * @param int      $pipeline_id Expansion pipeline, used when the venue has no city pipeline of its own.
+	 * @return array{handle:string, stored:string, reason:string, detail:string}
+	 */
+	public function discoverHandle( array $venue, int $term_id, string $identity_name, array $venue_data ): array {
+		$stored = $term_id > 0 ? (string) ( $this->stored_handle )( $term_id ) : '';
+		if ( '' !== $stored ) {
+			return array(
+				'handle' => $stored,
+				'stored' => $stored,
+				'reason' => '',
+				'detail' => '',
+			);
+		}
+
+		$website = (string) ( $venue_data['website'] ?? '' );
+		$html    = (string) ( $this->fetch_html )( $website );
+		$link    = self::handleFromHtml( $html, $identity_name, $venue_data, $website );
+		if ( '' !== $link['review'] ) {
+			return array(
+				'handle' => $link['review'],
+				'stored' => '',
+				'reason' => self::REASON_PARENT_ACCOUNT,
+				'detail' => '',
+			);
+		}
+		$handle = '' !== $link['handle'] ? $link['handle'] : self::handleFromPlaces( $venue );
+		return array(
+			'handle' => $handle,
+			'stored' => '',
+			'reason' => '' === $handle ? self::REASON_NO_INSTAGRAM : '',
+			'detail' => '' === $html ? 'website_unreachable' : '',
+		);
+	}
+
+	/**
+	 * Connect one venue using the outcome of discoverHandle().
+	 *
 	 * @return array{status:string, handle:string, term_id:int, flow_id:int, reason:string, detail:string}
 	 */
-	public function connect( array $venue, int $term_id, array $venue_data, callable $find_flow, int $pipeline_id = 0 ): array {
-		$name    = sanitize_text_field( (string) ( $venue['name'] ?? '' ) );
-		$website = (string) ( $venue_data['website'] ?? '' );
-		$stored  = $term_id > 0 ? (string) ( $this->stored_handle )( $term_id ) : '';
-		$handle  = $stored;
-		$detail  = '';
-		if ( '' === $handle ) {
-			$html   = (string) ( $this->fetch_html )( $website );
-			$detail = '' === $html ? 'website_unreachable' : '';
-			$handle = self::handleFromHtml( $html, $name, $website );
-		}
-		if ( '' === $handle ) {
-			$handle = self::handleFromPlaces( $venue );
-		}
-		if ( '' === $handle ) {
-			return self::result( self::REJECTED, '', $term_id, 0, self::REASON_NO_INSTAGRAM, $detail );
+	public function connect( array $discovery, string $name, int $term_id, array $venue_data, callable $find_flow, int $pipeline_id = 0 ): array {
+		$handle = $discovery['handle'];
+		$stored = $discovery['stored'];
+		if ( '' !== $discovery['reason'] ) {
+			return self::result( self::REJECTED, $handle, $term_id, 0, $discovery['reason'], $discovery['detail'] );
 		}
 
 		$flow = $find_flow( self::profileUrl( $handle ) );
@@ -178,13 +197,19 @@ class VenueInstagramConnector {
 	/**
 	 * Find the venue's own handle in its website HTML.
 	 *
-	 * Venue sites also link to performers' accounts. A header, footer, or
-	 * social-block link is trusted when it is the only account there;
-	 * otherwise exactly one handle must resemble the venue name or domain.
+	 * Prefer a unique name match in site chrome, then a unique body match.
+	 * A lone site-wide account or a unique domain match can be nominated
+	 * for review, but neither is evidence of ownership.
+	 *
+	 * @return array{handle:string, review:string}
 	 */
-	public static function handleFromHtml( string $html, string $name, string $website ): string {
+	public static function handleFromHtml( string $html, string $name, array $location = array(), string $website = '' ): array {
+		$empty = array(
+			'handle' => '',
+			'review' => '',
+		);
 		if ( false === stripos( $html, 'instagram.com' ) || ! class_exists( \DOMDocument::class ) ) {
-			return '';
+			return $empty;
 		}
 		$document = new \DOMDocument();
 		$previous = libxml_use_internal_errors( true );
@@ -192,7 +217,7 @@ class VenueInstagramConnector {
 		libxml_clear_errors();
 		libxml_use_internal_errors( $previous );
 		if ( ! $loaded ) {
-			return '';
+			return $empty;
 		}
 
 		$site = array();
@@ -208,16 +233,37 @@ class VenueInstagramConnector {
 				$body[ $handle ] = $handle;
 			}
 		}
-		if ( 1 === count( $site ) ) {
-			return (string) reset( $site );
-		}
 		foreach ( array( $site, $body ) as $handles ) {
-			$matches = array_filter( $handles, static fn( string $handle ): bool => self::resemblesVenue( $handle, $name, $website ) );
+			$matches = array_filter( $handles, static fn( string $handle ): bool => VenueNameIdentity::matchesHandle( $handle, $name, $location ) );
 			if ( 1 === count( $matches ) ) {
-				return (string) reset( $matches );
+				return array(
+					'handle' => (string) reset( $matches ),
+					'review' => '',
+				);
 			}
 		}
-		return '';
+		if ( 1 === count( $site ) ) {
+			return array(
+				'handle' => '',
+				'review' => (string) reset( $site ),
+			);
+		}
+
+		$host   = (string) wp_parse_url( $website, PHP_URL_HOST );
+		$label  = explode( '.', (string) preg_replace( '/^www\./i', '', $host ) )[0];
+		$domain = strtolower( str_replace( '-', '', $label ) );
+		$review = array_filter(
+			$site + $body,
+			static function ( string $handle ) use ( $domain ): bool {
+				$compact = str_replace( array( '.', '_' ), '', $handle );
+				return min( strlen( $compact ), strlen( $domain ) ) >= 4
+					&& ( str_contains( $compact, $domain ) || str_contains( $domain, $compact ) );
+			}
+		);
+		return array(
+			'handle' => '',
+			'review' => 1 === count( $review ) ? (string) reset( $review ) : '',
+		);
 	}
 
 	/** Extract a normalized handle from an Instagram profile URL. */
@@ -267,25 +313,6 @@ class VenueInstagramConnector {
 		}
 		// phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 		return false;
-	}
-
-	/** Whether a handle shares a meaningful fragment with the venue name or domain. */
-	private static function resemblesVenue( string $handle, string $name, string $website ): bool {
-		$handle = self::compact( $handle );
-		$labels = explode( '.', (string) preg_replace( '/^www\./i', '', (string) wp_parse_url( $website, PHP_URL_HOST ) ) );
-		foreach ( array( $name, $labels[0] ) as $identity ) {
-			$identity = self::compact( $identity );
-			if ( min( strlen( $handle ), strlen( $identity ) ) >= self::MIN_MATCH_LENGTH
-				&& ( str_contains( $handle, $identity ) || str_contains( $identity, $handle ) ) ) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/** Lowercase letters and digits only. */
-	private static function compact( string $value ): string {
-		return (string) preg_replace( '/[^a-z0-9]/', '', strtolower( $value ) );
 	}
 
 	/**

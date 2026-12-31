@@ -71,6 +71,9 @@ class VenueExpansionRunner {
 	/** @var VenueInstagramConnector */
 	private $instagram;
 
+	/** @var callable */
+	private $known_venue_name;
+
 	/** @var callable Returns the current time in seconds. */
 	private $clock;
 
@@ -89,8 +92,9 @@ class VenueExpansionRunner {
 	 * @param callable|null                $known_venue_enricher Fill-empty metadata writer for known venues.
 	 * @param callable|null                $clock                Wall-clock source returning Unix time as a float.
 	 * @param VenueInstagramConnector|null $instagram            Connector for flyer-only venues.
+	 * @param callable|null                $known_venue_name     Lookup of the matched term's name.
 	 */
-	public function __construct( ?callable $ability_resolver = null, ?callable $latest_verdict = null, ?callable $flow_for_url = null, ?callable $known_venue_enricher = null, ?callable $clock = null, ?VenueInstagramConnector $instagram = null ) {
+	public function __construct( ?callable $ability_resolver = null, ?callable $latest_verdict = null, ?callable $flow_for_url = null, ?callable $known_venue_enricher = null, ?callable $clock = null, ?VenueInstagramConnector $instagram = null, ?callable $known_venue_name = null ) {
 		$this->clock                = $clock ?? static function (): float {
 			return microtime( true );
 		};
@@ -103,6 +107,10 @@ class VenueExpansionRunner {
 		$this->flow_for_url         = $flow_for_url ?? array( $this, 'findFlowForUrl' );
 		$this->known_venue_enricher = $known_venue_enricher ?? array( $this, 'enrichKnownVenue' );
 		$this->instagram            = $instagram ?? new VenueInstagramConnector( $this->ability_resolver );
+		$this->known_venue_name     = $known_venue_name ?? static function ( int $term_id ): string {
+			$term = get_term( $term_id, 'venue' );
+			return $term instanceof \WP_Term ? $term->name : '';
+		};
 	}
 
 	/**
@@ -242,8 +250,8 @@ class VenueExpansionRunner {
 
 			$name                    = sanitize_text_field( (string) ( $venue['name'] ?? '' ) );
 			$website                 = esc_url_raw( (string) ( $venue['website'] ?? '' ) );
-			$is_known                = ! empty( $venue['is_known'] );
 			$term_id                 = (int) ( $venue['known_term_id'] ?? 0 );
+			$is_known                = $term_id > 0 || ! empty( $venue['is_known'] );
 			$row                     = array(
 				'name'            => $name,
 				'url'             => $website,
@@ -257,52 +265,31 @@ class VenueExpansionRunner {
 			);
 			$qualification_performed = false;
 
+			$location      = array(
+				'city'  => ! empty( $venue['city'] ) ? $venue['city'] : $city,
+				'state' => $venue['state'] ?? '',
+			);
+			$identity_name = $name;
 			if ( $is_known ) {
 				if ( $term_id <= 0 ) {
 					return $this->fail( $report, 'known_venue_missing_term', 'Discovery did not identify the matched venue term.' );
 				}
-				$metadata = $this->knownVenueMetadata( $venue );
-				if ( ! empty( $metadata ) ) {
-					$enrichment = ( $this->known_venue_enricher )( $term_id, $metadata );
-					if ( is_wp_error( $enrichment ) ) {
-						if ( 'known_venue_geography_conflict' === $enrichment->get_error_code() ) {
-							// A stale candidate must not pin a new flow to this term either.
-							$this->reject( $report, $row, 'known_venue_geography_conflict' );
-							continue;
-						}
-						return $this->fail( $report, (string) $enrichment->get_error_code(), $enrichment->get_error_message() );
-					}
-					$row['enriched_fields'] = array_values( (array) ( $enrichment['updated_fields'] ?? array() ) );
-					if ( ! empty( $row['enriched_fields'] ) ) {
-						++$report['counts']['enriched'];
-					}
+				$identity_name = (string) ( $this->known_venue_name )( $term_id );
+				if ( ! VenueNameIdentity::namesAgree( $name, $identity_name, $location ) ) {
+					$row['rejection_reason'] = 'known_venue_name_conflict';
+					$this->reject( $report, $row, $row['rejection_reason'] );
+					continue;
 				}
 			}
 
-			if ( '' === $website ) {
-				$this->reject( $report, $row, 'no_website', $is_known && ! empty( $row['enriched_fields'] ) ? 'known_enriched' : 'rejected' );
-				continue;
-			}
-			$existing_flow = $this->findExistingFlow( $website );
-			if ( is_array( $existing_flow ) ) {
-				$row['status']         = $is_known ? 'known_skipped_current' : 'skipped_existing_flow';
-				$row['current_reason'] = 'existing_flow';
-				$row['flow_id']        = (int) ( $existing_flow['flow_id'] ?? 0 );
-				$report['venues'][]    = $row;
-				++$report['counts']['skipped'];
-				continue;
-			}
-
-			$prior = ( $this->latest_verdict )( $website );
+			$existing_flow = '' !== $website ? $this->findExistingFlow( $website ) : null;
+			$prior         = '' !== $website && ! is_array( $existing_flow ) ? ( $this->latest_verdict )( $website ) : null;
+			$qualification = null;
 			if ( is_array( $prior ) && $this->isReusableVerdict( $prior, $max_verdict_age_days ) ) {
 				$qualification         = $prior;
 				$row['status']         = $is_known ? 'known_skipped_current' : 'resumed_verdict';
 				$row['current_reason'] = 'fresh_verdict';
-			} else {
-				if ( $report['rate']['qualification_used'] >= $qualification_budget ) {
-					$this->reject( $report, $row, 'rate_budget_exhausted', $is_known && ! empty( $row['enriched_fields'] ) ? 'known_enriched' : 'rejected' );
-					continue;
-				}
+			} elseif ( '' !== $website && ! is_array( $existing_flow ) && $report['rate']['qualification_used'] < $qualification_budget ) {
 				++$report['rate']['qualification_used'];
 				$qualification_performed = true;
 				if ( $report['rate']['qualification_used'] > 1 && $request_delay_ms > 0 ) {
@@ -322,11 +309,56 @@ class VenueExpansionRunner {
 				if ( is_wp_error( $qualification ) ) {
 					return $this->fail( $report, (string) $qualification->get_error_code(), $qualification->get_error_message() );
 				}
-				if ( QualifyVerdict::TIMEOUT === (string) ( $qualification['verdict'] ?? '' ) || ! empty( $qualification['timed_out'] ) ) {
-					$row['verdict'] = QualifyVerdict::TIMEOUT;
-					$this->reject( $report, $row, QualifyVerdict::TIMEOUT, QualifyVerdict::TIMEOUT );
-					continue;
+			}
+
+			$instagram = null;
+			if ( QualifyVerdict::QUALIFIED_FOR_FLYER === ( $qualification['verdict'] ?? '' ) && empty( $qualification['timed_out'] ) ) {
+				// Qualification was this run's progress; resume here from its verdict.
+				if ( $qualification_performed && ( (float) ( $this->clock )() - $started_at ) >= $time_budget ) {
+					return $this->partial( $report, $venues, $index, $time_budget, $per_venue_timeout );
 				}
+				$instagram = $this->instagram->discoverHandle( $venue, $term_id, $identity_name, $location + array( 'website' => $website ) );
+			}
+
+			// Check the account before writing even fill-empty metadata.
+			if ( $is_known && VenueInstagramConnector::REASON_PARENT_ACCOUNT !== ( $instagram['reason'] ?? '' ) ) {
+				$metadata = $this->knownVenueMetadata( $venue );
+				if ( ! empty( $metadata ) ) {
+					$enrichment = ( $this->known_venue_enricher )( $term_id, $metadata );
+					if ( is_wp_error( $enrichment ) ) {
+						if ( 'known_venue_geography_conflict' === $enrichment->get_error_code() ) {
+							$this->reject( $report, $row, 'known_venue_geography_conflict' );
+							continue;
+						}
+						return $this->fail( $report, (string) $enrichment->get_error_code(), $enrichment->get_error_message() );
+					}
+					$row['enriched_fields'] = array_values( (array) ( $enrichment['updated_fields'] ?? array() ) );
+					if ( ! empty( $row['enriched_fields'] ) ) {
+						++$report['counts']['enriched'];
+					}
+				}
+			}
+
+			if ( '' === $website ) {
+				$this->reject( $report, $row, 'no_website', $is_known && ! empty( $row['enriched_fields'] ) ? 'known_enriched' : 'rejected' );
+				continue;
+			}
+			if ( is_array( $existing_flow ) ) {
+				$row['status']         = $is_known ? 'known_skipped_current' : 'skipped_existing_flow';
+				$row['current_reason'] = 'existing_flow';
+				$row['flow_id']        = (int) ( $existing_flow['flow_id'] ?? 0 );
+				$report['venues'][]    = $row;
+				++$report['counts']['skipped'];
+				continue;
+			}
+			if ( null === $qualification ) {
+				$this->reject( $report, $row, 'rate_budget_exhausted', $is_known && ! empty( $row['enriched_fields'] ) ? 'known_enriched' : 'rejected' );
+				continue;
+			}
+			if ( QualifyVerdict::TIMEOUT === (string) ( $qualification['verdict'] ?? '' ) || ! empty( $qualification['timed_out'] ) ) {
+				$row['verdict'] = QualifyVerdict::TIMEOUT;
+				$this->reject( $report, $row, QualifyVerdict::TIMEOUT, QualifyVerdict::TIMEOUT );
+				continue;
 			}
 
 			$verdict           = (string) ( $qualification['verdict'] ?? '' );
@@ -340,12 +372,8 @@ class VenueExpansionRunner {
 				'zip'     => sanitize_text_field( (string) ( $venue['zip'] ?? '' ) ),
 				'country' => sanitize_text_field( (string) ( $venue['country'] ?? '' ) ),
 			);
-			if ( QualifyVerdict::QUALIFIED_FOR_FLYER === $verdict ) {
-				// Qualification was this run's progress; resume here from its verdict.
-				if ( $qualification_performed && ( (float) ( $this->clock )() - $started_at ) >= $time_budget ) {
-					return $this->partial( $report, $venues, $index, $time_budget, $per_venue_timeout );
-				}
-				$this->connectInstagram( $report, $row, $venue, $venue_data, $is_known, $qualification_performed );
+			if ( null !== $instagram ) {
+				$this->connectInstagram( $report, $row, $instagram, $venue_data, $is_known, $qualification_performed );
 				continue;
 			}
 			if ( QualifyVerdict::QUALIFIED_STRUCTURED !== $verdict ) {
@@ -545,9 +573,10 @@ class VenueExpansionRunner {
 	}
 
 	/** Connect a flyer-only venue to Instagram, or reject it with the reason. */
-	private function connectInstagram( array &$report, array $row, array $venue, array $venue_data, bool $is_known, bool $qualification_performed ): void {
+	private function connectInstagram( array &$report, array $row, array $instagram, array $venue_data, bool $is_known, bool $qualification_performed ): void {
 		$result = $this->instagram->connect(
-			$venue,
+			$instagram,
+			$row['name'],
 			(int) $row['known_term_id'],
 			$venue_data,
 			function ( string $url ): ?array {
@@ -562,7 +591,9 @@ class VenueExpansionRunner {
 		}
 		if ( VenueInstagramConnector::REJECTED === $result['status'] ) {
 			$row['rejection_reason'] = $result['reason'];
-			$status                  = $is_known ? ( $qualification_performed ? 'known_qualified' : 'known_skipped_current' ) : 'rejected';
+			$status                  = $is_known && VenueInstagramConnector::REASON_PARENT_ACCOUNT !== $result['reason']
+				? ( $qualification_performed ? 'known_qualified' : 'known_skipped_current' )
+				: 'rejected';
 			$this->reject( $report, $row, $result['reason'], $status );
 			return;
 		}

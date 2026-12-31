@@ -133,7 +133,8 @@ class VenueExpansionRunnerTest extends TestCase {
 			},
 			static function () {
 				return array( 'updated_fields' => array() );
-			}
+			},
+			known_venue_name: static fn() => 'Known'
 		);
 		$report    = $runner->runCity(
 			array(
@@ -234,7 +235,8 @@ class VenueExpansionRunnerTest extends TestCase {
 				$term_id  = $known_term_id;
 				$metadata = $candidate;
 				return array( 'updated_fields' => array_keys( $candidate ) );
-			}
+			},
+			known_venue_name: static fn() => 'Known Room'
 		) )->runCity( array( 'city' => 'Boston, MA', 'qualification_budget' => 1 ) );
 
 		$this->assertSame( 55, $term_id );
@@ -269,7 +271,8 @@ class VenueExpansionRunnerTest extends TestCase {
 			},
 			static function () {
 				return array( 'updated_fields' => array( 'website' ) );
-			}
+			},
+			known_venue_name: static fn( int $id ) => 1 === $id ? 'One' : 'Two'
 		) )->runCity( array( 'city' => 'A', 'max_venues' => 2, 'qualification_budget' => 1 ) );
 
 		$this->assertSame( 1, $calls['qualify'] );
@@ -321,7 +324,8 @@ class VenueExpansionRunnerTest extends TestCase {
 			},
 			static function () {
 				return array( 'updated_fields' => array() );
-			}
+			},
+			known_venue_name: static fn() => 'Covered'
 		) )->runCity( array( 'city' => 'A', 'qualification_budget' => 1, 'skip_existing' => false ) );
 
 		$this->assertSame( 0, $calls['qualify'] );
