@@ -5,7 +5,7 @@ Look back at every show you've marked, by date, on a map, or by the artists you'
 - **Upcoming:** shows you plan to see. Tap one to open its page.
 - **Past:** shows you've been to. You can [rate them](rating-your-shows.md) here.
 - **Calendar:** your shows month by month.
-- **Map:** the venues you've been to, joined in the order you went. A venue you've returned to lists each date.
+- **Map:** the venues you've been to, joined in the order you went. A venue you've returned to lists each date. The map connects your venues in the order you visited them.
 - **Stats:** your top artists, venues, and cities.
 
 ## See One Year
