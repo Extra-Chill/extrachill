@@ -15,7 +15,7 @@ name: Docs Agent auto-merge
 # select: finds PRs that pass the other gates and have no claim result yet.
 # claims: a read-only agent checks their claims. It gets the PR as a JSON file and
 #         holds the model key, but no GitHub token.
-# automerge: stores the results as check runs, then merges or holds.
+# automerge: stores the results as check runs, restores needless edits, then merges or holds.
 
 on:
   workflow_run:
@@ -26,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Report decisions without merging or commenting
+        description: Report decisions without restoring, merging or commenting
         type: boolean
         default: true
       pr:
@@ -162,18 +162,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           python plugins/extrachill-docs/scripts/docs-agent-automerge.py
-          --record "$RUNNER_TEMP/snapshots" "$RUNNER_TEMP/results" ${DRY_RUN:+--dry-run}
-      # Merge as the homeboy-ci app: pushes made with github.token start no
-      # workflows on main. Docs commits do not cut a release; they go live with
-      # the component's next release.
+          --record "$RUNNER_TEMP/snapshots" "$RUNNER_TEMP/results"
+          --restore-file "$RUNNER_TEMP/restores.json" ${DRY_RUN:+--dry-run}
+      # Restore and merge as the homeboy-ci app: pushes made with github.token
+      # start no workflows. Docs commits go live with the next component release.
       - name: Mint homeboy-ci app token
         id: app-token
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ secrets.HOMEBOY_APP_ID }}
           private-key: ${{ secrets.HOMEBOY_APP_PRIVATE_KEY }}
-      - name: Evaluate and merge
+      - name: Restore, evaluate and merge
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           ACTIONS_TOKEN: ${{ github.token }}
-        run: python plugins/extrachill-docs/scripts/docs-agent-automerge.py ${DRY_RUN:+--dry-run}
+        run: >-
+          python plugins/extrachill-docs/scripts/docs-agent-automerge.py
+          --restore-file "$RUNNER_TEMP/restores.json" ${DRY_RUN:+--dry-run}

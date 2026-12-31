@@ -155,6 +155,10 @@ A green run means the agent finished, its edits applied, and the drift checks pa
 
 The partner guides are outside `docs/user/`, so a nightly PR that changes them is always held, along with the other components in it. Review it by hand.
 
+Before merging, the homeboy-ci app restores text the claim check marked needless, even if a claim held the PR. It does this only on a branch in this repo that passes the author and path gates, and only if GitHub shows that the app made every commit and was the only one to update the branch. If it cannot verify that, it leaves the branch alone.
+
+The script checks the snapshot patch against the original file and the checked head. If they match and the head has not moved, it puts back just the old lines from the patch. If nothing remains to change, it closes the PR with a comment and does not push. Otherwise it pushes one restore commit. The PR cannot merge in that pass; the new head needs CI and a new claim check. The commit has a marker, so later passes only report needless edits. A dry run prints what it would restore and does not push or close anything.
+
 The nightly PR lands as one commit, `docs: nightly user docs maintenance (#N)`. A `docs:` commit does not cut a release. The docs go live with each component's next release.
 
 Per-component PRs opened before the nightly PR (`docs-agent/<component>-user-docs[-<12hex>]`) still merge under the same gates, limited to the component named by the branch or title. When several open PRs touch one component, the oldest merges first and the others wait for a later pass. If a newer one then conflicts, it is held with a comment; later runs do not rebuild it.
@@ -184,10 +188,12 @@ Claims are judged by what a reader would do or expect in ordinary use. A rare fa
 
 Any contradicted claim holds the PR, and so does an unconfirmed claim in added text. An unconfirmed claim in removed text does not: it is listed as `not holding` in the `Docs claims` check run and the workflow log. The hold comment lists each holding claim with the article file and line, the claim and the evidence, contradicted claims first. Removed text uses the old file's line number.
 
+The same agent judges each run of changed lines that both adds and removes text. A replacement is `needed` if the old text was wrong, out of date, or missing something the reader needs. It is `needless` if the old text was true, complete enough, and at least as clear. When unsure, the agent says `needed`. Pure additions and removals get only claim verdicts. Needless replacements are listed in the check run and log; they do not hold the PR on their own.
+
 - **When it runs:** only on a PR that passes gates 1–5, so a PR that is already held costs nothing. The result is a `Docs claims` check run on the head commit. Each commit is checked once, and a new push needs a new check.
 - **When it fails:** a missing result means wait. An error, a timeout, or output with the wrong shape is a hold with the reason. It never merges unchecked.
-- **What Python verifies without the model:** the diff is complete, every changed article has claims, every changed line with text is accounted for, and every cited line exists. Files in a plugin's `docs/` directory are not accepted as evidence.
-- **Safety:** code runs from `main` only, and the PR reaches the checker as a JSON file. The agent can only list, search and read files inside the checkout. Its job holds the model key and no GitHub token beyond the read-only one used for checkout, which is not kept. A separate job records the result and merges.
+- **What Python verifies without the model:** the diff is complete, every changed article has claims, every changed line with text is accounted for, every replacement has exactly one verdict with a reason, and every cited line exists. Files in a plugin's `docs/` directory are not accepted as evidence.
+- **Safety:** code runs from `main` only, and the PR reaches the checker as a JSON file. The agent can only list, search and read files inside the checkout. Its job holds the model key and no GitHub token beyond the read-only one used for checkout, which is not kept. A separate job records the result, restores needless replacements, and applies the merge gates.
 - **Settings:** the model, turn limit and time limits are at the top of the script. Keep `MODEL` stronger than the writer's `model` in `platform-map.yml`.
 
 What to do with a hold:

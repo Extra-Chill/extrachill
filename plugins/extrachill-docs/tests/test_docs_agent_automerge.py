@@ -1,5 +1,6 @@
 """Pure-function tests for the Docs Agent auto-merge gates."""
 
+import base64
 import contextlib
 import importlib.util
 import io
@@ -372,8 +373,12 @@ def claim(line=2, verdict="supported", change="added", **changes):
                  "evidence": [{"path": SOURCE, "line": 2}], "explanation": "See the constant."}, **changes)
 
 
-def verdicts(*entries, no_claim_lines=()):
-    return {"claims": list(entries), "no_claim_lines": list(no_claim_lines)}
+def replacement(number=1, verdict="needed", reason="The old text needs a correction."):
+    return {"number": number, "verdict": verdict, "reason": reason}
+
+
+def verdicts(*entries, no_claim_lines=(), replacements=(replacement(),)):
+    return {"claims": list(entries), "no_claim_lines": list(no_claim_lines), "replacements": list(replacements)}
 
 
 class ClaimsTest(unittest.TestCase):
@@ -481,6 +486,21 @@ class ClaimsTest(unittest.TestCase):
         self.assertEqual(gate([dict(claim_run("abc"), external_id="job")], "abc")[0], automerge.WAIT)
         self.assertEqual(gate([claim_run("abc"), dict(claim_run("abc", ok=False), id=2)], "abc")[0], automerge.HOLD)
 
+    def test_needless_is_reported_but_not_a_hold_reason(self):
+        answers = [replacement(verdict="needless", reason="The old text is clear.\n- not a hold reason")]
+        for new_claim in (claim(), claim(verdict="contradicted")):
+            result = self.outcome(verdicts(new_claim, claim(change="removed"), replacements=answers))
+            self.assertEqual(result["restore"], {ARTICLE: [1]})
+            run = dict(automerge.claims_check_run("abc", result), app={"slug": "github-actions"})
+            self.assertIn(f"* needless replacement 1 at `{ARTICLE}:2`", run["output"]["text"])
+            self.assertEqual(automerge.gate_claims([run], "abc")[1], result["reasons"])
+
+    def test_one_well_formed_answer_per_replacement(self):
+        for answers in ([], [replacement(), replacement()], [replacement(number=2)],
+                        [replacement(number=True)], [replacement(verdict="optional")], [replacement(reason=" ")]):
+            result = self.assertHeld(verdicts(claim(), claim(change="removed"), replacements=answers), "replacement")
+            self.assertEqual(result["restore"], {})
+
     def test_result_for_another_commit_is_ignored(self):
         self.assertIsNone(self.outcome(self.good, sha="old"))
 
@@ -556,6 +576,9 @@ class ClaimsTest(unittest.TestCase):
         result, payloads = self.run_loop(("read_file", {"path": SOURCE, "start": 1}), ("submit_verdicts", self.good))
         self.assertTrue(result["ok"], result)
         self.assertIn("REFUND_DAYS", payloads[1]["input"][-1]["output"])
+        data = json.loads(payloads[0]["input"][0]["content"])
+        self.assertEqual(data["replacements"], [{"number": 1, "removed_from_line": 2, "added_from_line": 2,
+                          "old_text": "Refunds take 3 days.\n", "new_text": "Refunds take 5 days.\n"}])
 
     def test_loop_returns_problems_and_holds_when_they_remain(self):
         bad = ("submit_verdicts", verdicts(claim()))
@@ -590,9 +613,24 @@ class ClaimsTest(unittest.TestCase):
         if result is not None:
             results.mkdir()
             (results / "9.json").write_text(result)
+        handoff = self.base / "restores.json"
         with contextlib.redirect_stdout(output):
-            automerge.record(gh, snapshots, results, dry_run, self.root)
+            automerge.record(gh, snapshots, results, dry_run, self.root, restore_file=handoff)
+        self.decisions = automerge.read_restores(handoff)
         return gh.request.call_args_list, output.getvalue()
+
+    def test_record_transfers_only_validated_decisions_even_when_claims_hold(self):
+        submission = verdicts(claim(verdict="contradicted"), claim(change="removed"),
+                              replacements=[replacement(verdict="needless")])
+        calls, output = self.record(False, json.dumps({"sha": "abc", "articles": {ARTICLE: submission}}))
+        self.assertEqual(calls[0].args[2]["conclusion"], "failure")
+        self.assertIn("* needless replacement 1", output)
+        self.assertEqual(self.decisions, {"9": {"snapshot": self.snapshot, "needless": {ARTICLE: [1]}}})
+
+    def test_missing_answer_produces_no_restore_decision(self):
+        calls, _ = self.record(False, json.dumps({"sha": "abc", "articles": {ARTICLE: dict(self.good, replacements=[])}}))
+        self.assertEqual(calls[0].args[2]["conclusion"], "failure")
+        self.assertEqual(self.decisions, {})
 
     def test_dry_run_prints_verdicts_without_writing(self):
         calls, output = self.record(True, json.dumps({"sha": "abc", "articles": {ARTICLE: self.good}}))
@@ -610,6 +648,217 @@ class ClaimsTest(unittest.TestCase):
         self.assertIn("more; see the workflow log", run["output"]["text"])
 
 
+# Short fixtures modeled on the four #3323 edits. The original PR patch is not in this checkout.
+EDITS_3323 = (
+    ("extrachill-news-wire", "festival-wire",
+     "After the story, **From Around the Extra Chill Network** may show matching links.",
+     "After the story, you may see matching links."),
+    ("extrachill-users", "account-access", "One free account works on every Extra Chill site.",
+     "Use a single free account across all Extra Chill sites."),
+    ("extrachill-users", "lifetime-membership", "It costs $20, with no subscription.",
+     "You pay $20 once, not a subscription fee."),
+    ("extrachill-users", "profile-and-avatar", "Select **Save Profile Changes** to save your picture.",
+     "Your picture saves as soon as it uploads."),
+)
+
+
+class RestoreTest(unittest.TestCase):
+    def setUp(self):
+        self.pr = {"number": 3323, "title": NIGHTLY_PR["title"], "state": "open", "created_at": "2026-12-30",
+                   "user": {"login": "homeboy-ci[bot]"}, "mergeable": True, "changed_files": 4, "commits": 2,
+                   "head": {"sha": "head", "ref": NIGHTLY_PR["head_ref"], "repo": {"full_name": "o/r"}},
+                   "base": {"sha": "base-tip", "ref": "main"}}
+        bot = {"login": "homeboy-ci[bot]"}
+        commit = {"author": bot, "committer": {"login": "web-flow"}, "commit": {
+            "message": "docs: maintain user guides", "verification": {"verified": True}}}
+        self.commits = [dict(commit, sha="first"), dict(commit, sha="head")]
+        self.files, self.blobs, self.writes = [], {}, []
+        self.ref_sha = "head"
+        ref = f"refs/heads/{self.pr['head']['ref']}"
+        self.activity = [
+            {"ref": ref, "activity_type": "push", "before": "first", "after": "head", "actor": bot},
+            {"ref": ref, "activity_type": "branch_creation", "before": "0" * 40, "after": "first", "actor": bot},
+        ]
+        for i, (component, name, before, after) in enumerate(EDITS_3323):
+            self.files.append(dict(doc(component, name, 1, 1), status="modified",
+                                   patch=f"@@ -1,3 +1,3 @@\n # Heading\n-{before}\n+{after}\n  Keep this space. "))
+            self.blobs[f"old-{i}"] = f"# Heading\n{before}\n Keep this space. \n"
+            self.blobs[f"new-{i}"] = f"# Heading\n{after}\n Keep this space. \n"
+        self.decision = {"snapshot": {"sha": "head", "number": 3323, "files": self.files},
+                         "needless": {item["filename"]: [1] for item in self.files[:3]}}
+        self.claim_ok = True
+
+    def request(self, method, path, body=None):
+        if method != "GET":
+            self.writes.append((method, path, body))
+            return {"sha": "updated"}
+        if path.startswith("/actions/"):
+            return {"workflow_runs": []}
+        if path.startswith("/pulls?state=open"):
+            return [self.pr]
+        if path == "/pulls/3323":
+            return self.pr
+        if path.startswith("/issues/3323/comments?"):
+            return []
+        if "/files?" in path:
+            return self.files
+        if path.startswith("/pulls/3323/commits?"):
+            return self.commits
+        if "/check-runs?" in path:
+            return {"check_runs": GREEN + [claim_run("head", ok=self.claim_ok)]}
+        if path.startswith("/activity?ref=refs%2Fheads%2F"):
+            return self.activity
+        if path == "/compare/base-tip...head?per_page=1":
+            return {"merge_base_commit": {"sha": "base"}}
+        if path.startswith("/git/commits/"):
+            return {"tree": {"sha": "new" if path.endswith("/head") else "old"}}
+        if path.startswith("/git/trees/"):
+            side = "new" if "/new?" in path else "old"
+            return {"truncated": False, "tree": [
+                {"path": item["filename"], "sha": f"{side}-{i}", "type": "blob", "mode": "100644"}
+                for i, item in enumerate(self.files)]}
+        if path.startswith("/git/blobs/"):
+            sha = path.rsplit("/", 1)[-1]
+            return {"sha": sha, "encoding": "base64", "content": base64.b64encode(self.blobs[sha].encode()).decode()}
+        if path.startswith("/git/ref/heads/"):
+            return {"object": {"sha": self.ref_sha}}
+        raise AssertionError(path)
+
+    def run_main(self, *args, handoff="valid"):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "restores.json"
+            if handoff is not None:
+                path.write_text(json.dumps({"3323": self.decision}) if handoff == "valid" else handoff)
+            output = io.StringIO()
+            with mock.patch.object(automerge.GitHub, "request", lambda _, *a: self.request(*a)), \
+                    mock.patch.dict(os.environ, {"GH_TOKEN": "test"}), contextlib.redirect_stdout(output):
+                self.assertEqual(automerge.main(["--repo", "o/r", "--restore-file", str(path), *args]), 0)
+            return output.getvalue()
+
+    def test_3323_only_profile_diff_remains_and_no_merge_with_old_passing_check(self):
+        self.run_main()
+        tree, commit, ref = self.writes
+        self.assertEqual(tree[:2], ("POST", "/git/trees"))
+        self.assertEqual(tree[2]["base_tree"], "new")
+        edited = {entry["path"]: entry["content"].encode() for entry in tree[2]["tree"]}
+        before = {item["filename"]: self.blobs[f"old-{i}"].encode() for i, item in enumerate(self.files)}
+        after = {item["filename"]: self.blobs[f"new-{i}"].encode() for i, item in enumerate(self.files)}
+        after.update(edited)
+        profile = self.files[-1]["filename"]
+        self.assertEqual({p: data for p, data in after.items() if data != before[p]},
+                         {profile: self.blobs["new-3"].encode()})
+        self.assertEqual(commit[:2], ("POST", "/git/commits"))
+        self.assertEqual(commit[2]["parents"], ["head"])
+        self.assertIn(automerge.RESTORE_MARKER, commit[2]["message"].splitlines())
+        self.assertEqual(ref, ("PATCH", f"/git/refs/heads/{self.pr['head']['ref']}", {"sha": "updated", "force": False}))
+
+    def test_restore_also_runs_when_claims_hold(self):
+        self.claim_ok = False
+        self.run_main()
+        self.assertEqual(self.writes[-1][0], "PATCH")
+        self.assertIn("/git/refs/heads/", self.writes[-1][1])
+
+    def test_some_replacements_in_one_file_with_crlf_and_no_final_newline(self):
+        item = {"additions": 5, "deletions": 4, "patch":
+                "@@ -1,7 +1,8 @@\n-Old one\r\n+New one\r\n A\r\n-Old two\r\n+New two\r\n+Another new line\r\n"
+                " B\r\n-Only removed\r\n C\r\n+Only added\r\n-Old end\n\\ No newline at end of file\n"
+                "+New end\n\\ No newline at end of file"}
+        # The addition next to the final deletion is part of that replacement.
+        old = "Old one\r\nA\r\nOld two\r\nB\r\nOnly removed\r\nC\r\nOld end"
+        head = "New one\r\nA\r\nNew two\r\nAnother new line\r\nB\r\nC\r\nOnly added\r\nNew end"
+        self.assertEqual(len(list(claims.replacements(claims.patch_hunks(item)))), 3)
+        self.assertEqual(automerge.restored_text(claims, item, old, head, [1, 3]).encode(),
+                         b"Old one\r\nA\r\nNew two\r\nAnother new line\r\nB\r\nC\r\nOld end")
+
+    def test_pure_additions_and_removals_across_hunks_stay(self):
+        item = {"additions": 2, "deletions": 2, "patch":
+                "@@ -0,0 +1 @@\n+Insert\n@@ -2 +3 @@\n-Old\n+New\n@@ -4 +4,0 @@\n-Delete"}
+        self.assertEqual(list(claims.replacements(claims.patch_hunks(item))), [(1, 2, ["Old\n"], ["New\n"])])
+        self.assertEqual(automerge.restored_text(claims, item, "A\nOld\nB\nDelete\n", "Insert\nA\nNew\nB\n", [1]),
+                         "Insert\nA\nOld\nB\n")
+
+    def test_patch_mismatch_does_not_partially_restore(self):
+        self.claim_ok = False
+        for sha in ("old-2", "new-2"):
+            with self.subTest(sha=sha):
+                self.blobs[sha] += "Unlisted change.\n"
+                self.assertIn("patch does not match", self.run_main())
+                self.assertEqual([call[:2] for call in self.writes], [("POST", "/issues/3323/comments")])
+                self.writes.clear()
+                self.blobs[sha] = self.blobs[sha].removesuffix("Unlisted change.\n")
+
+    def test_head_moved(self):
+        self.ref_sha = "moved"
+        self.assertIn("head or base moved", self.run_main("--dry-run"))
+        self.assertEqual(self.writes, [])
+
+    def test_restore_requires_author_and_path_gates(self):
+        for change in ("author", "path"):
+            with self.subTest(change=change):
+                if change == "author":
+                    self.pr["user"]["login"] = "human"
+                else:
+                    self.pr["user"]["login"] = "homeboy-ci[bot]"
+                    self.files[-1]["filename"] = ".github/workflows/ci.yml"
+                self.assertIn("author or path gate did not pass", self.run_main())
+                self.assertEqual([call[:2] for call in self.writes], [("POST", "/issues/3323/comments")])
+                self.writes.clear()
+
+    def test_human_commit_on_app_branch(self):
+        self.commits[0]["committer"] = {"login": "human"}
+        self.assertIn("not every commit", self.run_main("--dry-run"))
+        self.assertEqual(self.writes, [])
+
+    def test_human_push_is_detected_even_with_app_commit_metadata(self):
+        self.activity[0]["actor"] = {"login": "human"}
+        self.assertIn("someone other than the homeboy-ci app", self.run_main("--dry-run"))
+        self.assertEqual(self.writes, [])
+
+    def test_incomplete_branch_activity_is_not_enough(self):
+        self.activity.pop()
+        self.assertIn("could not verify app-only branch activity", self.run_main("--dry-run"))
+        self.assertEqual(self.writes, [])
+
+    def test_head_moves_while_creating_commit(self):
+        original = self.request
+
+        def request(method, path, body=None):
+            if (method, path) == ("POST", "/git/commits"):
+                self.ref_sha = "moved"
+            return original(method, path, body)
+
+        self.request = request
+        self.assertIn("did not update the branch", self.run_main())
+        self.assertEqual([call[:2] for call in self.writes], [("POST", "/git/trees"), ("POST", "/git/commits")])
+
+    def test_second_pass_only_reports_and_can_merge(self):
+        self.commits[-1]["commit"] = dict(self.commits[-1]["commit"], message=f"subject\n\n{automerge.RESTORE_MARKER}")
+        self.assertIn("already restored once", self.run_main())
+        self.assertEqual([call[:2] for call in self.writes], [("PUT", "/pulls/3323/merge")])
+
+    def test_dry_run_reports_what_would_be_restored_and_does_not_merge(self):
+        output = self.run_main("--dry-run")
+        self.assertIn("would restore needless replacements", output)
+        self.assertIn("festival-wire.md (1)", output)
+        self.assertNotIn("would squash-merge", output)
+        self.assertEqual(self.writes, [])
+
+    def test_nothing_remaining_closes_with_a_comment_but_does_not_push(self):
+        self.decision["needless"][self.files[-1]["filename"]] = [1]
+        self.assertIn("would close", self.run_main("--dry-run"))
+        self.assertFalse(self.writes)
+        self.run_main()
+        self.assertEqual([call[:2] for call in self.writes], [("PATCH", "/pulls/3323"), ("POST", "/issues/3323/comments")])
+        self.assertEqual(self.writes[0][2], {"state": "closed"})
+
+    def test_missing_or_unreadable_handoff_leaves_normal_gates_in_charge(self):
+        for handoff in (None, "{", "[]"):
+            with self.subTest(handoff=handoff):
+                self.writes.clear()
+                self.run_main(handoff=handoff)
+                self.assertEqual([call[:2] for call in self.writes], [("PUT", "/pulls/3323/merge")])
+
+
 class ClaimsWorkflowTest(unittest.TestCase):
     def test_the_model_job_holds_no_github_token(self):
         text = (ROOT / ".github/workflows/docs-agent-automerge.yml").read_text()
@@ -621,6 +870,16 @@ class ClaimsWorkflowTest(unittest.TestCase):
         self.assertFalse(job["steps"][0]["with"]["persist-credentials"])
         self.assertGreater(job["timeout-minutes"] * 60, claims.TIME_LIMIT)
         self.assertEqual([name for name in jobs if "OPENAI_API_KEY" in json.dumps(jobs[name])], ["claims"])
+
+    def test_workflow_records_with_github_token_before_restoring_with_app_token(self):
+        text = (ROOT / ".github/workflows/docs-agent-automerge.yml").read_text()
+        steps = automerge.load_script("docs-agent-config").yaml.safe_load(text)["jobs"]["automerge"]["steps"]
+        record_step, app_step, merge_step = steps[-3:]
+        self.assertEqual(record_step["env"]["GH_TOKEN"], "${{ github.token }}")
+        self.assertEqual(app_step["id"], "app-token")
+        self.assertEqual(merge_step["env"]["GH_TOKEN"], "${{ steps.app-token.outputs.token }}")
+        for step in (record_step, merge_step):
+            self.assertIn('--restore-file "$RUNNER_TEMP/restores.json"', step["run"])
 
     def test_checker_model_is_not_the_writer(self):
         self.assertNotIn(claims.MODEL, (ROOT / "plugins/extrachill-docs/runner-configs/platform-map.yml").read_text())
