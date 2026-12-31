@@ -1344,6 +1344,8 @@ function activationStep(code, scope) {
 
 function activatePluginsSteps(matrix) {
   const network = activationStep(`${activationPreludePhp(matrix)}$activation_errors = array();
+// Production enables this so the shop can read network Stripe credentials.
+update_site_option( 'datamachine_sites_work_together', 1 );
 extrachill_network_activate_with_retries($matrix['network'], true, $activation_errors);
 $expected_network = array_values(array_unique($matrix['network']));
 $still_missing_network = array_values(array_diff($expected_network, array_keys(get_site_option('active_sitewide_plugins', array()))));

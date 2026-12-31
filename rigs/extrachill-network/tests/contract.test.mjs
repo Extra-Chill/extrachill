@@ -174,8 +174,13 @@ try {
   // Each site activates in its own PHP request: activating every site in one
   // process left Co-Authors Plus (extrachill.com) hooked but uninitialised
   // when WooCommerce's activation saved its Shop page on shop.extrachill.com.
-  const activationScopes = withoutTheme.workflow.steps.filter((step) => step.metadata?.kind === 'extrachill-network-activation').map((step) => step.metadata.scope);
-  assert.deepEqual(activationScopes, ['network', ...topology.sites.map((site) => site.domain), 'report']);
+  const activationSteps = withoutTheme.workflow.steps.filter((step) => step.metadata?.kind === 'extrachill-network-activation');
+  assert.deepEqual(activationSteps.map((step) => step.metadata.scope), ['network', ...topology.sites.map((site) => site.domain), 'report']);
+  assert.match(
+    activationSteps[0].args[0],
+    /update_site_option\( 'datamachine_sites_work_together', 1 \);[\s\S]*extrachill_network_activate_with_retries\(\$matrix\['network'\], true, \$activation_errors\);/,
+    'the rig must enable Data Machine credential sharing before activating network plugins',
+  );
 
   // 1b. The domain-ID mu-plugin is mounted on every boot: file mount exists,
   // the source was generated into the artifacts root, and the generated PHP
