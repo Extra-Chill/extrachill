@@ -3,6 +3,7 @@
 
 namespace ExtraChillEvents\Abilities;
 
+use DataMachine\Engine\AI\Tools\ToolPolicyResolver;
 use DataMachineEvents\Core\VenueTimezoneResolver;
 
 defined( 'ABSPATH' ) || exit;
@@ -704,12 +705,49 @@ POLICY;
 			),
 			'operation_key' => 'events-bot-review:' . $post_id . ':' . $action_id,
 		);
-		$result = $helper::run_as_agent_context( $agent['agent_id'], $agent['owner_id'], static fn() => $execute->execute( $input ) );
+		$result = $helper::run_as_agent_context(
+			$agent['agent_id'],
+			$agent['owner_id'],
+			static function () use ( $agent, $post_id, $execute, $input ) {
+				self::logPolicyToolDrops( $agent['agent_id'], $post_id );
+				return $execute->execute( $input );
+			}
+		);
 		if ( is_wp_error( $result ) || ! is_array( $result ) || empty( $result['success'] ) ) {
 			return false;
 		}
 		update_post_meta( $post_id, self::JOB_META, (int) ( $result['job_id'] ?? 0 ) );
 		return true;
+	}
+
+	/** Compare the review's tool set with and without the stored agent policy. */
+	private static function logPolicyToolDrops( int $agent_id, int $post_id ): void {
+		if ( ! class_exists( ToolPolicyResolver::class ) ) {
+			return;
+		}
+		$context = array(
+			'post_id'    => $post_id,
+			'agent_id'   => $agent_id,
+			'agent_slug' => self::agentSlug(),
+		);
+		try {
+			$resolver = new ToolPolicyResolver();
+			if ( null === $resolver->getAgentToolPolicy( $agent_id ) ) {
+				return;
+			}
+			$args     = array(
+				'modes'               => array( ToolPolicyResolver::MODE_PIPELINE ),
+				'allow_only'          => self::enabledTools(),
+				'allow_only_explicit' => true,
+			);
+			$expected = array_intersect( self::enabledTools(), array_keys( $resolver->resolve( $args ) ) );
+			$missing  = array_values( array_diff( $expected, array_keys( $resolver->resolve( $args + array( 'agent_id' => $agent_id ) ) ) ) );
+			if ( $missing ) {
+				do_action( 'datamachine_log', 'error', 'Events Bot review agent tool policy excludes enabled tools: ' . implode( ', ', $missing ), $context + array( 'missing_tools' => $missing ) );
+			}
+		} catch ( \Throwable $error ) {
+			do_action( 'datamachine_log', 'error', 'Could not check the Events Bot review agent tool policy.', $context + array( 'error' => $error->getMessage() ) );
+		}
 	}
 
 	/**

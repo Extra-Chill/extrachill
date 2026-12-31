@@ -6,9 +6,13 @@
  */
 
 use DataMachine\Abilities\PermissionHelper;
+use DataMachine\Core\Database\Agents\Agents;
 use DataMachine\Core\Database\Jobs\Jobs;
+use DataMachine\Core\EngineData;
 use DataMachineEvents\Core\EventDatesTable;
 use DataMachineEvents\Core\Venue_Taxonomy;
+use DataMachineEvents\Steps\Upsert\Events\EventTaxonomyAssigner;
+use ExtraChillEvents\Abilities\EventSubmissionAbilities;
 use ExtraChillEvents\Abilities\EventSubmissionApproval as Approval;
 use ExtraChillEvents\Abilities\EventSubmissionAutoReview as Bot;
 use ExtraChillEvents\Abilities\EventSubmissionCorrection as Correction;
@@ -284,6 +288,43 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 		$this->assertTrue( Bot::isBotResolver( 'agent:' . $job['agent_id'] ) );
 		$this->assertTrue( Bot::isBotResolver( 'system_task:' . $job['agent_id'] ) );
 		$this->assertFalse( Bot::isBotResolver( 'agent:' . $other ) );
+	}
+
+	/** @dataProvider reviewer_tool_policies */
+	public function test_issue_3334_queue_logs_policy_tool_drops_without_blocking_review( array $missing ): void {
+		$this->assertTrue(
+			( new Agents() )->update_agent(
+				$this->bot_id,
+				array( 'agent_config' => array( 'tool_policy' => array( 'mode' => 'allow', 'tools' => array_values( array_diff( Bot::enabledTools(), $missing ) ) ) ) )
+			)
+		);
+		$errors = array();
+		add_action(
+			'datamachine_log',
+			static function ( $level, $message, $context ) use ( &$errors ): void {
+				if ( 'error' === $level && str_contains( $message, 'Events Bot review agent tool policy' ) ) {
+					$errors[] = array( $message, $context );
+				}
+			},
+			10,
+			3
+		);
+
+		$this->assertTrue( Bot::queue( $this->event_id ) );
+		$this->assertGreaterThan( 0, (int) get_post_meta( $this->event_id, Bot::JOB_META, true ) );
+		$this->assertCount( $missing ? 1 : 0, $errors );
+		if ( $missing ) {
+			$this->assertStringContainsString( Bot::CORRECT_TOOL, $errors[0][0] );
+			$this->assertSame( $missing, $errors[0][1]['missing_tools'] );
+			$this->assertSame( $this->event_id, $errors[0][1]['post_id'] );
+		}
+	}
+
+	public static function reviewer_tool_policies(): array {
+		return array(
+			'missing correction tool' => array( array( Bot::CORRECT_TOOL ) ),
+			'complete'                => array( array() ),
+		);
 	}
 
 	public function test_queue_fails_without_agent(): void {
@@ -801,6 +842,37 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 
 	private function correct_as_current_user( string $field, string $value, string $evidence ) {
 		return Correction::apply( compact( 'field', 'value', 'evidence' ) + array( 'post_id' => $this->event_id ) );
+	}
+
+	public function test_issue_3334_bot_can_fill_blank_city_on_new_venue_and_approve(): void {
+		add_filter( 'query', array( $this, 'hide_test_transaction' ) );
+		$name           = 'Issue 3334 New Venue';
+		$this->event_id = $this->submission( $this->baltimore, array( 'venue' => $name, 'city' => '', 'state' => 'TN' ) );
+		$reflection    = new ReflectionClass( EventSubmissionAbilities::class );
+		$ability       = $reflection->newInstanceWithoutConstructor();
+		$submission    = $reflection->getMethod( 'splitTypedVenueLocation' )->invoke( $ability, array( 'venue_name' => $name, 'event_city' => 'Tennessee' ) );
+		$engine        = $reflection->getMethod( 'buildVenueSourceEvidence' )->invoke( $ability, $submission );
+		$assigner      = ( new ReflectionClass( EventTaxonomyAssigner::class ) )->newInstanceWithoutConstructor();
+		$engine         = new EngineData( $engine );
+		$resolution     = $assigner->resolveVenue( array(), $engine );
+		$result         = $assigner->processVenue( $this->event_id, array(), $engine, array(), $resolution );
+		$venue_id       = $resolution['term_id'];
+
+		$this->assertTrue( $result['success'] );
+		$this->assertGreaterThan( 0, $venue_id );
+		$this->assertSame( 'TN', get_term_meta( $venue_id, '_venue_state', true ) );
+		$this->assertSame( '', get_term_meta( $venue_id, '_venue_city', true ) );
+		$this->assertSame( 'unknown', Bot::venueCity( Bot::facts( $this->event_id ) )['status'] );
+
+		$corrected = $this->as_agent(
+			$this->bot_id,
+			fn() => wp_get_ability( Bot::CORRECT_ABILITY )->execute( array( 'post_id' => $this->event_id, 'field' => 'venue_city', 'value' => 'Nashville', 'evidence' => 'Official listing: Issue 3334 New Venue, Nashville, TN.' ) )
+		);
+		$this->assertNotWPError( $corrected );
+		$this->assertSame( array( 'venue_city' ), $corrected['corrected_fields'] );
+		$this->assertSame( 'Nashville', get_term_meta( $venue_id, '_venue_city', true ) );
+		$this->assertSame( 'match', Bot::venueCity( Bot::facts( $this->event_id ) )['status'] );
+		$this->assertTrue( $this->decide( $this->event_id, 'approve', $this->checks() )['success'] );
 	}
 
 	public function test_venue_corrections_are_applied_before_approval_and_audited(): void {

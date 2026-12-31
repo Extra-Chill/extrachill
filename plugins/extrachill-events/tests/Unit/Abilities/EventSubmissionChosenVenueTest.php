@@ -350,6 +350,63 @@ final class EventSubmissionChosenVenueTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( "City: Los Angeles\nState: CA\n", self::ai_message( $call ) );
 	}
 
+	/** @dataProvider state_city_inputs */
+	public function test_issue_3334_state_only_city_is_normalized( string $typed, string $state, string $city, string $region ): void {
+		$call   = $this->submit_typed( $this->submission( array( 'event_city' => $typed, 'venue_state' => $state ) ) );
+		$engine = $call['initial_data'];
+		$this->assertSame( $city, $engine['submission']['event_city'] );
+		$this->assertSame( $region, $engine['submission']['venue_state'] );
+		$this->assertSame( $city, $engine['venueCity'] ?? '' );
+		$this->assertSame( $region, $engine['venueState'] ?? '' );
+		$this->assertSame( $city, EventSubmissionAbilities::parseCityLocation( $typed, $state )['city'] );
+		if ( '' === $city ) {
+			$this->assertArrayNotHasKey( 'venueCity', $engine );
+		}
+	}
+
+	public static function state_city_inputs(): array {
+		return array(
+			'Tennessee'        => array( 'Tennessee', '', '', 'TN' ),
+			'New Hampshire'    => array( 'New Hampshire', '', '', 'NH' ),
+			'explicit state'   => array( 'Tennessee', 'KY', '', 'KY' ),
+			'New York'         => array( 'New York', '', 'New York', '' ),
+			'Washington'       => array( 'Washington', '', 'Washington', '' ),
+			'Kansas City'      => array( 'Kansas City', '', 'Kansas City', '' ),
+			'city and state'   => array( 'Nashville, Tennessee', '', 'Nashville', 'Tennessee' ),
+		);
+	}
+
+	public function test_issue_3334_unique_state_match_pins_canonical_venue(): void {
+		foreach ( array(
+			array( 'The Rex Theatre', 'New Hampshire', 'Rex Theatre', 'Manchester', 'NH' ),
+			array( 'Nile Theater - AZ', 'Arizona', 'Nile Theater', 'Mesa', 'Arizona' ),
+		) as list( $typed_name, $state, $name, $city, $stored_state ) ) {
+			$id = $this->create_term( 'venue', $name );
+			update_term_meta( $id, '_venue_city', $city );
+			update_term_meta( $id, '_venue_state', $stored_state );
+
+			$call   = $this->submit_typed( $this->submission( array( 'venue_name' => $typed_name, 'event_city' => $state ) ) );
+			$engine = $call['initial_data'];
+			$this->assertSame( $id, $engine['venue_term_id'] );
+			$this->assertSame( $name, $engine['submission']['venue_name'] );
+			$this->assertSame( $city, $engine['submission']['event_city'] );
+		}
+	}
+
+	public function test_issue_3334_does_not_pin_cross_state_or_ambiguous_matches(): void {
+		$rex = $this->create_term( 'venue', 'Rex Theatre' );
+		update_term_meta( $rex, '_venue_state', 'MA' );
+		$submission = $this->submission( array( 'venue_name' => 'The Rex Theatre', 'event_city' => 'New Hampshire' ) );
+		$this->assertArrayNotHasKey( 'venue_term_id', $this->submit_typed( $submission )['initial_data'] );
+
+		update_term_meta( $rex, '_venue_state', 'NH' );
+		$this->assertArrayNotHasKey( 'venue_term_id', $this->submit_typed( array_replace( $submission, array( 'venue_name' => 'Rex Theatre - MA' ) ) )['initial_data'] );
+
+		$other = $this->create_term( 'venue', 'The Rex Theatre' );
+		update_term_meta( $other, '_venue_state', 'New Hampshire' );
+		$this->assertArrayNotHasKey( 'venue_term_id', $this->submit_typed( $submission )['initial_data'] );
+	}
+
 	/** @dataProvider country_qualified_cities */
 	public function test_country_qualified_city_seeds_location_and_currency( array $input, string $city, string $region, string $country, string $currency ): void {
 		$call         = $this->submit_typed( $this->submission( $input ) );
