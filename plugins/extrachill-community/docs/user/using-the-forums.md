@@ -8,7 +8,7 @@ Find conversations about music and local scenes, or start your own. Anyone can r
 2. Choose the option to create a topic.
 3. Add a clear title and write your post. Add an image if it helps.
 4. If you see a **Forum** list, pick where your topic belongs.
-5. Choose **Submit**. Your topic appears in that forum.
+5. Choose **Submit**. Your topic appears in that forum. Supported YouTube and Vimeo video links in topics and replies appear as playable videos, including links placed within a sentence.
 
 ## Reply to a topic
 

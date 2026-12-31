@@ -13,7 +13,7 @@ Share a song, release, or recommendation and start a conversation with other fan
 4. Add an image if it helps show the release or artist.
 5. Choose **Submit**.
 
-Your topic shows up in the forum right away. Want fans of an artist or city to find it? See how to [add tags](using-the-forums.md).
+Your topic shows up in the forum right away. Links to supported YouTube and Vimeo videos appear as playable videos in your topic or reply. A video link can appear on its own or alongside other text. Want fans of an artist or city to find your topic? See how to [add tags](using-the-forums.md).
 
 ## What to expect
 
