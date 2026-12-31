@@ -52,6 +52,7 @@ function extrachill_events_performer_maintenance_limits( array $limits ): array 
 			'archive_limit' => 500,
 			'merge_limit'   => 50,
 			'unused_limit'  => 1000,
+			'scan_limit'    => 50000,
 		)
 	);
 }

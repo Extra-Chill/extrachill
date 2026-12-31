@@ -193,7 +193,12 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 	public function test_maintenance_filters_leave_the_main_site_unchanged(): void {
 		$this->assertNotSame( ec_get_blog_id( 'events' ), get_current_blog_id() );
 		$modes  = array_fill_keys( array( 'changed', 'archive', 'merge', 'unused' ), 'off' );
-		$limits = array( 'archive_limit' => 5, 'merge_limit' => 5, 'unused_limit' => 5 );
+		$limits = array(
+			'archive_limit' => 5,
+			'merge_limit'   => 5,
+			'unused_limit'  => 5,
+			'scan_limit'    => 5000,
+		);
 		$this->assertSame( 10, has_filter( 'datamachine_events_performer_maintenance_modes', 'extrachill_events_performer_maintenance_modes' ) );
 		$this->assertSame( 10, has_filter( 'datamachine_events_performer_maintenance_limits', 'extrachill_events_performer_maintenance_limits' ) );
 		$this->assertSame( $modes, apply_filters( 'datamachine_events_performer_maintenance_modes', $modes ) );

@@ -132,8 +132,10 @@ final class EventSourceIntakeTest extends WP_UnitTestCase {
 		return $intake;
 	}
 
-	/** Let approval create real pipelines, flows and jobs. */
+	/** Let approval create real pipelines, flows and jobs on the shared Extra Chill network. */
 	private function bind_approval_workflow(): void {
+		// Data Machine isolates sites by default; Extra Chill shares its system agent across sites.
+		add_filter( 'datamachine_sites_work_together', '__return_true' );
 		$this->bind_workflow_abilities(
 			array(
 				'datamachine/get-pipelines',
