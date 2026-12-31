@@ -177,7 +177,7 @@ class VenueExpansionInstagramTest extends TestCase {
 		$this->readable          = new \WP_Error( 'instagram_rate_limit', 'Retry later.' );
 		$this->preflight_seconds = 20.0;
 		$params                  = array( 'time_budget_seconds' => 20, 'qualification_budget' => 2 );
-		$other_venues            = array( array( 'name' => 'Second Room', 'website' => 'https://second.test' ) );
+		$other_venues            = array( array( 'name' => 'SeaWorld Annex', 'website' => 'https://second.test' ) );
 		$first = $this->expand( array(), $params, $other_venues );
 		$this->assertTrue( $first['time_budget']['exhausted'] );
 		$this->assertArrayNotHasKey( 'continuation_scheduled_at', $first );
@@ -190,7 +190,7 @@ class VenueExpansionInstagramTest extends TestCase {
 		$this->assertSame( $first['instagram_waiting'], $next['instagram_waiting'] );
 		$this->assertFalse( $next['time_budget']['exhausted'] );
 		$this->assertSame( 1, $next['counts']['added_instagram'] );
-		$this->assertSame( 'Second Room', $next['venues'][0]['name'] );
+		$this->assertSame( 'SeaWorld Annex', $next['venues'][0]['name'] );
 		$this->assertSame( 1, $next['remaining_venues'] );
 	}
 
@@ -225,6 +225,34 @@ class VenueExpansionInstagramTest extends TestCase {
 		$report           = $this->expand( array(), array( 'resume' => $partial['resume'] ) );
 		$this->assertSame( array( 'preflight', 'submit' ), array_column( $this->calls, 0 ) );
 		$this->assertSame( 1, $report['counts']['added_instagram'] );
+	}
+
+	public function test_handle_saved_by_a_curator_during_the_cooldown_wins(): void {
+		$success          = $this->submission;
+		$this->submission = new \WP_Error( 'instagram_rate_limit', 'Retry later.' );
+		$partial          = $this->expand();
+
+		$this->calls      = array();
+		$this->stored[88] = 'curatorpick';
+		$this->submission = $success;
+		$this->now        = (float) $partial['continuation_scheduled_at'];
+		$report           = $this->expand( array(), array( 'resume' => $partial['resume'] ) );
+		$this->assertSame( array( 'preflight', 'submit' ), array_column( $this->calls, 0 ) );
+		$this->assertSame( 'curatorpick', $report['venues'][0]['instagram'] );
+	}
+
+	public function test_waiting_venue_survives_a_time_stop_after_qualification(): void {
+		$this->readable        = new \WP_Error( 'instagram_rate_limit', 'Retry later.' );
+		$this->qualify_seconds = 12.0;
+		$report                = $this->expand(
+			array(),
+			array( 'time_budget_seconds' => 20, 'qualification_budget' => 2 ),
+			array( array( 'name' => 'Second Room', 'website' => 'https://second.test' ) )
+		);
+		$this->assertSame( 'partial', $report['status'] );
+		$this->assertTrue( $report['time_budget']['exhausted'] );
+		$this->assertSame( 2, $report['remaining_venues'] );
+		$this->assertCount( 1, $report['resume']['instagram_pending'] );
 	}
 
 	public function test_submission_waiting_for_review_is_rejected_with_its_reason(): void {
