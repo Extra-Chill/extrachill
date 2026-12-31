@@ -6,9 +6,16 @@
  */
 
 use DataMachine\Abilities\AuthAbilities;
+use DataMachine\Abilities\HandlerAbilities;
 use DataMachine\Core\Database\Flows\Flows;
+use DataMachine\Core\EngineData;
+use DataMachine\Engine\AI\Tools\ToolManager;
+use DataMachineEvents\Core\DuplicateDetection\EventIdentity;
+use DataMachineEvents\Steps\Upsert\Events\EventUpsert;
 use ExtraChillEvents\Abilities\VenueAddAbilities;
 use ExtraChillEvents\Core\EventSourceHandler;
+use ExtraChillEvents\Core\InstagramVenueBinding;
+use ExtraChillEvents\Core\InstagramVenueUpsert;
 use ExtraChillEvents\Core\TeamAuthorization;
 use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
@@ -267,6 +274,7 @@ final class VenueAddAbilitiesTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'upsert_event' ), $steps['upsert']['handler_slugs'] );
 		$this->assertSame( (string) $this->locations['charleston'], (string) $upsert['taxonomy_location_selection'] );
 		$this->assertSame( 'publish', $upsert['post_status'] );
+		$this->assertArrayNotHasKey( 'extrachill_default_venue', $upsert );
 		$this->assertTrue( $steps['upsert']['enabled'] );
 		$this->assertSame( array(), array_column( $steps['ai']['prompt_queue'] ?? array(), 'prompt' ) );
 		$this->assertWPError( wp_get_ability( 'datamachine/create-flow' )->execute( $direct ), 'Elevation is scoped to each Data Machine call.' );
@@ -319,7 +327,24 @@ final class VenueAddAbilitiesTest extends WP_UnitTestCase {
 		$this->assertSame( '', get_term_meta( $this->venue_id, '_venue_address', true ) );
 	}
 
+	public function test_instagram_binding_registration_refreshes_cached_upsert_settings(): void {
+		$filter = array( InstagramVenueBinding::class, 'registerSettings' );
+		$this->assertSame( 20, has_filter( 'datamachine_handler_settings', $filter ), 'The plugin provider installs the binding.' );
+
+		remove_filter( 'datamachine_handler_settings', $filter, 20 );
+		HandlerAbilities::clearCache();
+		$handlers = new HandlerAbilities();
+		try {
+			$this->assertArrayNotHasKey( 'extrachill_default_venue', $handlers->getConfigFields( 'upsert_event' ) );
+		} finally {
+			InstagramVenueBinding::register();
+		}
+		$this->assertArrayHasKey( 'extrachill_default_venue', $handlers->getConfigFields( 'upsert_event' ) );
+	}
+
 	public function test_events_staff_can_create_daily_instagram_publishing_flow(): void {
+		update_term_meta( $this->venue_id, '_venue_address', '1 Hed Hi Way' );
+		update_term_meta( $this->venue_id, '_venue_city', 'Charleston' );
 		// The standalone Data Machine Socials release has no URL claim; the monorepo release declares this one.
 		add_filter(
 			'datamachine_handlers',
@@ -335,6 +360,9 @@ final class VenueAddAbilitiesTest extends WP_UnitTestCase {
 			array(
 				'location'      => 'Charleston',
 				'venue_term_id' => $this->venue_id,
+				'name'          => 'Hed Hi',
+				'address'       => '100 Different St',
+				'city'          => 'Different City',
 				'url'           => 'https://www.instagram.com/hedhi/',
 				'interval'      => 'hourly',
 			)
@@ -350,7 +378,67 @@ final class VenueAddAbilitiesTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'taxonomy_venue_selection', $upsert );
 		// Data Machine stores a step's message as its one static prompt.
 		$this->assertSame( 'static', $steps['ai']['queue_mode'] );
-		$this->assertSame( array( EventSourceHandler::EVENT_POLICY ), array_column( $steps['ai']['prompt_queue'], 'prompt' ) );
+		$this->assertSame( $this->venue_id, (int) $upsert['extrachill_default_venue'] );
+		$prompt = $steps['ai']['prompt_queue'][0]['prompt'];
+		$this->assertStringStartsWith( EventSourceHandler::EVENT_POLICY, $prompt );
+		$this->assertStringContainsString( 'Hed Hi Studio. Street address: 1 Hed Hi Way. City: Charleston.', $prompt );
+
+		$manager = new ToolManager();
+		$tools   = $manager->resolveHandlerTools( 'upsert_event', $upsert, array() );
+		$this->assertSame( InstagramVenueUpsert::class, $tools['upsert_event']['class'] );
+		unset( $upsert['extrachill_default_venue'] );
+		$unbound = $manager->resolveHandlerTools( 'upsert_event', $upsert, array() );
+		$this->assertSame( EventUpsert::class, $unbound['upsert_event']['class'] );
+		$this->assertSame( $unbound['upsert_event']['parameters'], $tools['upsert_event']['parameters'] );
+	}
+
+	/**
+	 * @dataProvider instagram_venue_cases
+	 */
+	public function test_instagram_upsert_venue_identity( string $name, string $address, string $city, array $event, bool $at_default ): void {
+		$bound_id = $this->create_term( 'venue', $name );
+		update_term_meta( $bound_id, '_venue_address', $address );
+		update_term_meta( $bound_id, '_venue_city', $city );
+
+		// Recreate the already-split venue, or an existing off-site venue.
+		$expected_id = $bound_id;
+		if ( isset( $event['venue'] ) && $name !== $event['venue'] ) {
+			$other_id = $this->create_term( 'venue', $event['venue'] );
+			update_term_meta( $other_id, '_venue_address', $event['venueAddress'] ?? '' );
+			update_term_meta( $other_id, '_venue_city', $event['venueCity'] ?? '' );
+			$expected_id = $at_default ? $bound_id : $other_id;
+		}
+
+		require_once dirname( __DIR__, 3 ) . '/inc/core/data-machine-events/InstagramVenueUpsert.php';
+		$engine = new EngineData( array() );
+		$bound  = InstagramVenueUpsert::bindVenue( $engine, $event, $bound_id );
+		$this->assertSame( $expected_id, EventIdentity::resolveVenue( $event, $bound )['venue_term_id'] );
+		$this->assertSame( array(), $engine->all(), 'Binding one event must not affect another event from the same post.' );
+		if ( $at_default ) {
+			$this->assertSame( $name, $bound->get( 'venue' ) );
+			$this->assertSame( $address, $bound->get( 'venueAddress' ) );
+			$this->assertSame( $city, $bound->get( 'venueCity' ) );
+		} else {
+			$this->assertSame( $engine, $bound );
+		}
+	}
+
+	public static function instagram_venue_cases(): array {
+		$ctrl  = array( 'CTRL Room', '2511 Swiss Ave', 'Dallas' );
+		$elrey = array( 'El Rey - NM', '622 Central Ave. S.W.', 'Albuquerque' );
+		return array(
+			'CTRL Room Dallas' => array_merge( $ctrl, array( array( 'venue' => 'CTRL Room Dallas', 'venueAddress' => '2511 Swiss Avenue', 'venueCity' => 'Dallas' ), true ) ),
+			'CTRL Room & Tree Haus' => array_merge( $ctrl, array( array( 'venue' => 'CTRL Room & Tree Haus', 'venueAddress' => '2511 Swiss Ave', 'venueCity' => 'Dallas' ), true ) ),
+			'Tree Haus' => array_merge( $ctrl, array( array( 'venue' => 'Tree Haus', 'venueAddress' => '2511 Swiss Ave', 'venueCity' => 'Dallas' ), true ) ),
+			'Verse' => array( 'VERSE LA', '4212 Lankershim Blvd', 'Los Angeles', array( 'venue' => 'Verse', 'venueAddress' => '4212 Lankershim Blvd', 'venueCity' => 'Los Angeles' ), true ),
+			'Verse without a city' => array( 'VERSE LA', '4212 Lankershim Blvd', 'Los Angeles', array( 'venue' => 'Verse', 'venueAddress' => '4212 Lankershim Blvd' ), true ),
+			'El Rey punctuation' => array_merge( $elrey, array( array( 'venue' => 'El Rey', 'venueAddress' => '622 Central Ave SW', 'venueCity' => 'Albuquerque' ), true ) ),
+			'Club Cafe missing venue' => array( 'Club Cafe', '209 Columbus Ave', 'Boston', array(), true ),
+			'Launchpad in the same city' => array_merge( $elrey, array( array( 'venue' => 'Launchpad', 'venueAddress' => '618 Central Ave SW', 'venueCity' => 'Albuquerque' ), false ) ),
+			'Launchpad without an address' => array_merge( $elrey, array( array( 'venue' => 'Launchpad' ), false ) ),
+			'Meow Wolf in another city' => array_merge( $elrey, array( array( 'venue' => 'Meow Wolf Santa Fe', 'venueAddress' => '1352 Rufina Cir', 'venueCity' => 'Santa Fe' ), false ) ),
+			'same street in another city' => array_merge( $ctrl, array( array( 'venue' => 'Tree Haus', 'venueAddress' => '2511 Swiss Ave', 'venueCity' => 'Austin' ), false ) ),
+		);
 	}
 
 	public function test_unreadable_instagram_has_clear_verdict(): void {

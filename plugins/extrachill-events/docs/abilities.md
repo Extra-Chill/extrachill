@@ -239,7 +239,8 @@ Registration: [`VenueAddAbilities.php`](../inc/Abilities/VenueAddAbilities.php).
 
 ### `extrachill/add-venue`
 
-- **Purpose:** Add a venue scraper flow to an existing city pipeline. Creates the venue taxonomy term and configures the universal web scraper.
+- **Purpose:** Add a venue event import flow to an existing city pipeline. Creates or reuses the venue taxonomy term and configures the source handler.
+- **Venue-owned Instagram:** New flows give the AI the bound term's canonical name, street address, and city. At upsert, a missing venue without conflicting geography or a matching street address with the same city or no city stated uses the bound term; a distinct off-site venue follows ordinary venue resolution. The flow's `upsert_event` handler config stores the default as `extrachill_default_venue` (venue term ID), not as a forced taxonomy selection.
 - **Input:** `name` (string, required); `url` (string, required); one of `pipeline_id` (integer) or `location` (location term ID, slug, or exact name); `venue_term_id` (integer, optional); `address` (string, optional); `city` (string, optional); `state` (string, optional); `zip` (string, optional); `website` (string, optional); `interval` (string, optional); `dry_run` (boolean, optional).
 - **City resolution:** with `location` alone, the city pipeline is the one whose flows bind that location term (the canonical binding `validateCityPipeline()` reads), never a pipeline name. No match returns `no_city_pipeline`. Several matches return `ambiguous_city_pipeline` with `pipeline_ids`; pass `pipeline_id` to choose one. A `pipeline_id` bound to a different location than `location` returns `pipeline_location_mismatch`.
 - **Output:** `object {message: string, flow_id: integer, venue_term_id: integer, pipeline_id: integer}`.

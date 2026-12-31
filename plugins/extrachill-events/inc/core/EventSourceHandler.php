@@ -54,6 +54,16 @@ class EventSourceHandler {
 		return $result;
 	}
 
+	/** Add the bound venue to the extraction prompt without implying every show is there. */
+	public static function venueAccountPrompt( array $venue ): string {
+		return self::EVENT_POLICY . "\n\n" . sprintf(
+			'The default venue for this account is %1$s. Street address: %2$s. City: %3$s. Use this venue when the post does not give a venue or gives the same street address with the same city or no city stated. Preserve the venue and location stated for an off-site show; never fill in its address or city from the default. Use the current post and its flyer as venue evidence, not other posts from the account. Extract any street address and city actually stated.',
+			(string) ( $venue['name'] ?? '' ),
+			(string) ( $venue['address'] ?? '' ),
+			(string) ( $venue['city'] ?? '' )
+		);
+	}
+
 	/** Canonical domain policy; item-shape guidance belongs to the producing handler. */
 	public const EVENT_POLICY = 'Create an event only for a specific upcoming public event with live music, a DJ, or comedy and a determinable date. Create each distinct dated show on a calendar. Use the venue named in the source; for a venue account use that venue unless stated otherwise. Title with the headliner or event name, not a caption opening or hashtags. Write 1-3 plain description sentences, including ticket or RSVP links when given, otherwise the source permalink. Call reject_source for recaps, photo dumps, merch, menus, hiring posts, giveaways without a show, memes, undated posts and past events.';
 }

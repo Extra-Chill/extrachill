@@ -720,8 +720,7 @@ class VenueAddAbilities {
 			? array_merge( $import_config, array_filter( $address_fields ), $source['handler_config'] )
 			: $source['handler_config'];
 
-		// Only fields upsert_event declares. The venue term is carried by
-		// the scraper's `venue` config, not by an upsert taxonomy selection.
+		// Web scrapers carry their venue in the import config.
 		$upsert_config = array(
 			'post_status'                 => 'publish',
 			'include_images'              => false,
@@ -732,8 +731,13 @@ class VenueAddAbilities {
 			'taxonomy_promoter_selection' => 'skip',
 		);
 
-		// Apply the location guard using its persisted-flow shape before
-		// handing the singular handler config to create-flow.
+		$ai_message = '';
+		if ( \ExtraChillEvents\Core\EventSourceHandler::is_social( $source ) ) {
+			$upsert_config['extrachill_default_venue'] = $venue_term_id;
+			$ai_message                                = \ExtraChillEvents\Core\EventSourceHandler::venueAccountPrompt( \DataMachineEvents\Core\Venue_Taxonomy::get_venue_data( $venue_term_id ) );
+		}
+
+		// Apply the location guard in persisted-flow shape before calling create-flow.
 		$guard = FlowLocationGuard::coerceUpsertEventLocation(
 			array( 'upsert' => array( 'handler_configs' => array( 'upsert_event' => $upsert_config ) ) ),
 			$location_term
@@ -758,8 +762,7 @@ class VenueAddAbilities {
 				'handler_config' => $import_config,
 			),
 			'ai'           => array(
-				// Web flows carry venue identity structurally; social flows need the event policy.
-				'user_message' => \ExtraChillEvents\Core\EventSourceHandler::is_social( $source ) ? \ExtraChillEvents\Core\EventSourceHandler::EVENT_POLICY : '',
+				'user_message' => $ai_message,
 			),
 			'upsert'       => array(
 				'handler_slug'   => 'upsert_event',
