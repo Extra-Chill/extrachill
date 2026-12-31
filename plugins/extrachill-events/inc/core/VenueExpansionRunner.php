@@ -56,6 +56,9 @@ class VenueExpansionRunner {
 
 	public const MAX_TIME_BUDGET_SECONDS = 180;
 
+	private const INSTAGRAM_MAX_ATTEMPTS        = 3;
+	private const INSTAGRAM_RETRY_DELAY_SECONDS = 45 * 60;
+
 	/** @var callable */
 	private $ability_resolver;
 
@@ -239,12 +242,14 @@ class VenueExpansionRunner {
 			}
 		}
 
-		$venue_count = count( $venues );
+		$instagram_pending           = (array) ( $resume['instagram_pending'] ?? array() );
+		$report['instagram_waiting'] = array_values( array_map( array( self::class, 'waitingInstagramRow' ), $instagram_pending ) );
+		$venue_count                 = count( $venues );
 		for ( $index = $start_index; $index < $venue_count; $index++ ) {
 			// Bound wall-clock time so a long city never outlives its runner.
 			// Always make progress on at least one venue per run.
 			if ( $index > $start_index && ( (float) ( $this->clock )() - $started_at ) >= $time_budget ) {
-				return $this->partial( $report, $venues, $index, $time_budget, $per_venue_timeout );
+				return $this->partial( $report, $venues, $index, $time_budget, $per_venue_timeout, $instagram_pending );
 			}
 			$venue = (array) $venues[ $index ];
 
@@ -315,7 +320,7 @@ class VenueExpansionRunner {
 			if ( QualifyVerdict::QUALIFIED_FOR_FLYER === ( $qualification['verdict'] ?? '' ) && empty( $qualification['timed_out'] ) ) {
 				// Qualification was this run's progress; resume here from its verdict.
 				if ( $qualification_performed && ( (float) ( $this->clock )() - $started_at ) >= $time_budget ) {
-					return $this->partial( $report, $venues, $index, $time_budget, $per_venue_timeout );
+					return $this->partial( $report, $venues, $index, $time_budget, $per_venue_timeout, $instagram_pending );
 				}
 				$instagram = $this->instagram->discoverHandle( $venue, $term_id, $identity_name, $location + array( 'website' => $website ) );
 			}
@@ -373,7 +378,12 @@ class VenueExpansionRunner {
 				'country' => sanitize_text_field( (string) ( $venue['country'] ?? '' ) ),
 			);
 			if ( null !== $instagram ) {
-				$this->connectInstagram( $report, $row, $instagram, $venue_data, $is_known, $qualification_performed );
+				$connection = compact( 'row', 'instagram', 'venue_data', 'is_known', 'qualification_performed' );
+				$deferred   = $this->connectInstagram( $report, $connection );
+				if ( null !== $deferred ) {
+					$instagram_pending[]           = $deferred;
+					$report['instagram_waiting'][] = self::waitingInstagramRow( $deferred );
+				}
 				continue;
 			}
 			if ( QualifyVerdict::QUALIFIED_STRUCTURED !== $verdict ) {
@@ -427,7 +437,31 @@ class VenueExpansionRunner {
 			$report['venues'][] = $row;
 		}
 
-		$report['status'] = 'completed';
+		$made_progress = $start_index < $venue_count;
+		foreach ( $instagram_pending as $key => $connection ) {
+			$now = (float) ( $this->clock )();
+			if ( $now < $connection['retry_at'] ) {
+				continue;
+			}
+			if ( $made_progress && $now - $started_at >= $time_budget ) {
+				return $this->partial( $report, $venues, $venue_count, $time_budget, $per_venue_timeout, $instagram_pending );
+			}
+			$made_progress = true;
+			$deferred      = $this->connectInstagram( $report, $connection );
+			if ( null === $deferred ) {
+				unset( $instagram_pending[ $key ] );
+			} else {
+				$instagram_pending[ $key ] = $deferred;
+			}
+		}
+		if ( $instagram_pending ) {
+			// Group cooling venues into one job instead of scheduling a job per handle.
+			$retry_at = max( array_column( $instagram_pending, 'retry_at' ) );
+			return $this->partial( $report, $venues, $venue_count, $time_budget, $per_venue_timeout, $instagram_pending, $retry_at );
+		}
+
+		$report['instagram_waiting'] = array();
+		$report['status']            = 'completed';
 		return $report;
 	}
 
@@ -462,15 +496,19 @@ class VenueExpansionRunner {
 	}
 
 	/** Stop with a resumable partial report carrying the full continuation state. */
-	private function partial( array $report, array $venues, int $next_index, int $time_budget, int $per_venue_timeout ): array {
-		$report['status']           = 'partial';
-		$report['time_budget']      = array(
+	private function partial( array $report, array $venues, int $next_index, int $time_budget, int $per_venue_timeout, array $instagram_pending, int $retry_at = 0 ): array {
+		$report['status']            = 'partial';
+		$report['time_budget']       = array(
 			'seconds'                   => $time_budget,
 			'per_venue_timeout_seconds' => $per_venue_timeout,
-			'exhausted'                 => true,
+			'exhausted'                 => 0 === $retry_at,
 		);
-		$report['remaining_venues'] = count( $venues ) - $next_index;
-		$report['resume']           = array(
+		$report['remaining_venues']  = count( $venues ) - $next_index + count( $instagram_pending );
+		$report['instagram_waiting'] = array_values( array_map( array( self::class, 'waitingInstagramRow' ), $instagram_pending ) );
+		if ( $retry_at > 0 ) {
+			$report['continuation_scheduled_at'] = $retry_at;
+		}
+		$report['resume']                      = array(
 			'pipeline'          => $report['pipeline'],
 			'candidates'        => array_values( $venues ),
 			'next_index'        => $next_index,
@@ -482,6 +520,7 @@ class VenueExpansionRunner {
 			'web_search_errors' => $report['web_search_errors'],
 			'warnings'          => $report['warnings'],
 		);
+		$report['resume']['instagram_pending'] = array_values( $instagram_pending );
 		return $report;
 	}
 
@@ -540,6 +579,7 @@ class VenueExpansionRunner {
 				'qualification_used'   => 0,
 			),
 			'web_search_errors' => array(),
+			'instagram_waiting' => array(),
 			'warnings'          => array(),
 			'venues'            => array(),
 		);
@@ -572,13 +612,15 @@ class VenueExpansionRunner {
 		$report['rejection_reasons'][ $reason ] = 1 + (int) ( $report['rejection_reasons'][ $reason ] ?? 0 );
 	}
 
-	/** Connect a flyer-only venue to Instagram, or reject it with the reason. */
-	private function connectInstagram( array &$report, array $row, array $instagram, array $venue_data, bool $is_known, bool $qualification_performed ): void {
-		$result = $this->instagram->connect(
-			$instagram,
+	/** Connect a flyer-only venue, returning continuation state only when rate limited. */
+	private function connectInstagram( array &$report, array $connection ): ?array {
+		$row      = $connection['row'];
+		$attempts = (int) ( $connection['attempts'] ?? 0 ) + 1;
+		$result   = $this->instagram->connect(
+			$connection['instagram'],
 			$row['name'],
-			(int) $row['known_term_id'],
-			$venue_data,
+			(int) ( $connection['term_id'] ?? $row['known_term_id'] ),
+			$connection['venue_data'],
 			function ( string $url ): ?array {
 				return $this->findExistingFlow( $url );
 			},
@@ -589,18 +631,29 @@ class VenueExpansionRunner {
 		if ( '' !== $result['detail'] ) {
 			$row['instagram_detail'] = $result['detail'];
 		}
-		if ( VenueInstagramConnector::REJECTED === $result['status'] ) {
+		if ( $attempts > 1 || VenueInstagramConnector::DEFERRED === $result['status'] ) {
+			$row['instagram_attempts'] = $attempts;
+		}
+		if ( VenueInstagramConnector::DEFERRED === $result['status'] && $attempts < self::INSTAGRAM_MAX_ATTEMPTS ) {
+			$connection['term_id']  = $result['term_id'];
+			$connection['attempts'] = $attempts;
+			$connection['handle']   = $result['handle'];
+			$connection['detail']   = $result['detail'];
+			$connection['retry_at'] = (int) ceil( ( $this->clock )() ) + self::INSTAGRAM_RETRY_DELAY_SECONDS * $attempts;
+			return $connection;
+		}
+		if ( in_array( $result['status'], array( VenueInstagramConnector::REJECTED, VenueInstagramConnector::DEFERRED ), true ) ) {
 			$row['rejection_reason'] = $result['reason'];
-			$status                  = $is_known && VenueInstagramConnector::REASON_PARENT_ACCOUNT !== $result['reason']
-				? ( $qualification_performed ? 'known_qualified' : 'known_skipped_current' )
+			$status                  = $connection['is_known'] && VenueInstagramConnector::REASON_PARENT_ACCOUNT !== $result['reason']
+				? ( $connection['qualification_performed'] ? 'known_qualified' : 'known_skipped_current' )
 				: 'rejected';
 			$this->reject( $report, $row, $result['reason'], $status );
-			return;
+			return null;
 		}
 
 		$row['flow_id'] = $result['flow_id'];
 		if ( VenueInstagramConnector::COVERED === $result['status'] ) {
-			$row['status']         = $is_known ? 'known_skipped_current' : 'skipped_existing_flow';
+			$row['status']         = $connection['is_known'] ? 'known_skipped_current' : 'skipped_existing_flow';
 			$row['current_reason'] = $result['reason'];
 			++$report['counts']['skipped'];
 		} else {
@@ -611,6 +664,20 @@ class VenueExpansionRunner {
 			++$report['counts']['added_instagram'];
 		}
 		$report['venues'][] = $row;
+		return null;
+	}
+
+	/** Public report fields for a venue whose next attempt is still queued. */
+	private static function waitingInstagramRow( array $connection ): array {
+		return array(
+			'name'               => $connection['row']['name'],
+			'url'                => $connection['row']['url'],
+			'instagram'          => $connection['handle'],
+			'reason'             => VenueInstagramConnector::REASON_RATE_LIMITED,
+			'instagram_detail'   => $connection['detail'],
+			'instagram_attempts' => $connection['attempts'],
+			'retry_at'           => $connection['retry_at'],
+		);
 	}
 
 	/** Enrich only compatible terms, using the canonical fill-empty writer. */

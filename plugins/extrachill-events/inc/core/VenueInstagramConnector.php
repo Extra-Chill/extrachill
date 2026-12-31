@@ -19,18 +19,20 @@ require_once __DIR__ . '/VenueNameIdentity.php';
 /**
  * Find a venue's handle, save it, and submit the profile as an event source.
  *
- * Nothing is written until the handle is known to be readable. Every failure
- * is returned as a rejection reason, so one venue never fails a city run.
+ * Nothing is written until the handle is known to be readable. A rate limit
+ * defers the connection; other failures are returned as rejections.
  */
 class VenueInstagramConnector {
 
 	public const CONNECTED = 'connected';
 	public const COVERED   = 'covered';
 	public const REJECTED  = 'rejected';
+	public const DEFERRED  = 'deferred';
 
 	public const REASON_NO_INSTAGRAM      = 'flyer_no_instagram';
 	public const REASON_PARENT_ACCOUNT    = 'instagram_parent_account';
 	public const REASON_UNREADABLE        = 'instagram_unreadable';
+	public const REASON_RATE_LIMITED      = 'instagram_rate_limited';
 	public const REASON_PENDING_REVIEW    = 'instagram_pending_review';
 	public const REASON_SUBMISSION_FAILED = 'instagram_submission_failed';
 
@@ -91,14 +93,13 @@ class VenueInstagramConnector {
 	/**
 	 * Look up the handle before the runner writes any venue metadata.
 	 *
-	 * @return array{handle:string, stored:string, reason:string, detail:string}
+	 * @return array{handle:string, reason:string, detail:string}
 	 */
 	public function discoverHandle( array $venue, int $term_id, string $identity_name, array $venue_data ): array {
 		$stored = $term_id > 0 ? (string) ( $this->stored_handle )( $term_id ) : '';
 		if ( '' !== $stored ) {
 			return array(
 				'handle' => $stored,
-				'stored' => $stored,
 				'reason' => '',
 				'detail' => '',
 			);
@@ -110,7 +111,6 @@ class VenueInstagramConnector {
 		if ( '' !== $link['review'] ) {
 			return array(
 				'handle' => $link['review'],
-				'stored' => '',
 				'reason' => self::REASON_PARENT_ACCOUNT,
 				'detail' => '',
 			);
@@ -118,7 +118,6 @@ class VenueInstagramConnector {
 		$handle = '' !== $link['handle'] ? $link['handle'] : self::handleFromPlaces( $venue );
 		return array(
 			'handle' => $handle,
-			'stored' => '',
 			'reason' => '' === $handle ? self::REASON_NO_INSTAGRAM : '',
 			'detail' => '' === $html ? 'website_unreachable' : '',
 		);
@@ -127,14 +126,17 @@ class VenueInstagramConnector {
 	/**
 	 * Connect one venue using the outcome of discoverHandle().
 	 *
+	 * The term's saved handle is read again here, because a delayed retry can
+	 * follow a curator's edit or an earlier attempt that already saved it.
+	 *
 	 * @return array{status:string, handle:string, term_id:int, flow_id:int, reason:string, detail:string}
 	 */
 	public function connect( array $discovery, string $name, int $term_id, array $venue_data, callable $find_flow, int $pipeline_id = 0 ): array {
-		$handle = $discovery['handle'];
-		$stored = $discovery['stored'];
 		if ( '' !== $discovery['reason'] ) {
-			return self::result( self::REJECTED, $handle, $term_id, 0, $discovery['reason'], $discovery['detail'] );
+			return self::result( self::REJECTED, $discovery['handle'], $term_id, 0, $discovery['reason'], $discovery['detail'] );
 		}
+		$stored = $term_id > 0 ? (string) ( $this->stored_handle )( $term_id ) : '';
+		$handle = '' !== $stored ? $stored : $discovery['handle'];
 
 		$flow = $find_flow( self::profileUrl( $handle ) );
 		if ( is_array( $flow ) ) {
@@ -143,7 +145,11 @@ class VenueInstagramConnector {
 
 		$readable = ( $this->preflight )( $handle );
 		if ( is_wp_error( $readable ) || empty( $readable['success'] ) ) {
-			return self::result( self::REJECTED, $handle, $term_id, 0, self::REASON_UNREADABLE, is_wp_error( $readable ) ? (string) $readable->get_error_code() : '' );
+			$code = is_wp_error( $readable ) ? (string) $readable->get_error_code() : '';
+			if ( 'instagram_rate_limit' === $code ) {
+				return self::result( self::DEFERRED, $handle, $term_id, 0, self::REASON_RATE_LIMITED, $code );
+			}
+			return self::result( self::REJECTED, $handle, $term_id, 0, self::REASON_UNREADABLE, $code );
 		}
 
 		$update = ( $this->ability_resolver )( 'data-machine-events/update-venue' );
@@ -333,6 +339,9 @@ class VenueInstagramConnector {
 					return self::result( self::REJECTED, $handle, $term_id, 0, self::REASON_PENDING_REVIEW, $code );
 				}
 				return self::result( self::COVERED, $handle, $term_id, 0, $code, (string) ( $data['existing_status'] ?? '' ) );
+			}
+			if ( 'instagram_rate_limit' === $code ) {
+				return self::result( self::DEFERRED, $handle, $term_id, 0, self::REASON_RATE_LIMITED, $code );
 			}
 			$unreadable = 'source_not_admissible' === $code || str_starts_with( $code, 'instagram_' );
 			return self::result( self::REJECTED, $handle, $term_id, 0, $unreadable ? self::REASON_UNREADABLE : self::REASON_SUBMISSION_FAILED, $code );

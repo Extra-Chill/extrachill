@@ -115,14 +115,15 @@ class VenueExpansionSystemTask extends SystemTask {
 			)
 		);
 
-		$scheduled = $this->scheduleContinuation( $next_params, $context, 'extrachill-venue-expansion-continuation:' . $job_id );
+		$scheduled_at = (int) ( $report['continuation_scheduled_at'] ?? 0 );
+		$scheduled    = $this->scheduleContinuation( $next_params, $context, 'extrachill-venue-expansion-continuation:' . $job_id, $scheduled_at );
 		if ( ! is_int( $scheduled ) || $scheduled <= 0 ) {
 			$reason                      = is_string( $scheduled ) && '' !== $scheduled ? $scheduled : 'unknown scheduling error';
 			$report['status']            = 'failed';
 			$report['retryable_failure'] = true;
 			$report['error']             = array(
 				'code'    => 'continuation_schedule_failed',
-				'message' => sprintf( 'Venue expansion for %s ran out of time with %d venues remaining and the continuation job could not be scheduled: %s', $city, $remaining, $reason ),
+				'message' => sprintf( 'Venue expansion for %s has %d venues remaining and the continuation job could not be scheduled: %s', $city, $remaining, $reason ),
 			);
 			$this->persistPartialReport( $job_id, $report );
 			$this->failJob( $job_id, $report['error']['message'] );
@@ -139,9 +140,12 @@ class VenueExpansionSystemTask extends SystemTask {
 	 *
 	 * @return int|string Job ID on success, or a failure reason.
 	 */
-	protected function scheduleContinuation( array $params, array $context, string $operation_key ) {
+	protected function scheduleContinuation( array $params, array $context, string $operation_key, int $scheduled_at = 0 ) {
 		if ( ! class_exists( TaskScheduler::class ) ) {
 			return 'Data Machine task scheduling is unavailable.';
+		}
+		if ( $scheduled_at > 0 ) {
+			$params['scheduled_at'] = $scheduled_at;
 		}
 		$job_id = TaskScheduler::schedule( self::TASK_TYPE, $params, $context, 0, $operation_key );
 		if ( ! is_int( $job_id ) ) {
