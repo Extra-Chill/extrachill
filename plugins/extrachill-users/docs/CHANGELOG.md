@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.104.1] - 2027-01-01
+
+### Fixed
+- remove the Get Tickets attendance offer
+
 ## [0.104.0] - 2026-12-30
 
 ### Added
