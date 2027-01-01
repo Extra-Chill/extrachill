@@ -58,6 +58,7 @@ add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_ingest_reven
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_bot_filter_impact_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_delivery_coverage_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_email_delivery_abilities' );
+add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_ses_ingest_ability' );
 
 /**
  * Register analytics ability category.
@@ -164,6 +165,13 @@ function extrachill_analytics_ability_track_event( $input ) {
 		return new WP_Error(
 			'protected_event_type',
 			__( 'Event submission results are accepted only from the submission workflow.', 'extrachill-analytics' ),
+			array( 'status' => 403 )
+		);
+	}
+	if ( EC_ANALYTICS_EVENT_EMAIL_OUTCOME === $event_type ) {
+		return new WP_Error(
+			'protected_event_type',
+			__( 'Email outcomes require a verified SNS envelope.', 'extrachill-analytics' ),
 			array( 'status' => 403 )
 		);
 	}

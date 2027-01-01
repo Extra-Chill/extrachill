@@ -615,7 +615,7 @@ final class EmailTrackingPrivacyTest extends Extrachill_Analytics_TestCase {
 		$this->assertNotContains( $other, array_column( $result['events'], 'id' ) );
 		$this->assertSame( 'data-machine', $result['events'][0]['context'] );
 		$this->assertSame( 4, $result['events'][0]['blog_id'] );
-		$this->assertSame( array( 'id', 'blog_id', 'event_type', 'context', 'error_code', 'created_at' ), array_keys( $result['events'][0] ) );
+		$this->assertSame( array( 'id', 'blog_id', 'event_type', 'context', 'error_code', 'created_at', 'outcome', 'bounce_type', 'bounce_subtype', 'diagnostic_code', 'outcome_at', 'message_id' ), array_keys( $result['events'][0] ) );
 
 		$since = extrachill_analytics_ability_lookup_email_delivery(
 			array(

@@ -158,10 +158,16 @@ function extrachill_analytics_ability_get_email_delivery_status() {
 	$cut_7d  = gmdate( 'Y-m-d H:i:s', $now - 7 * DAY_IN_SECONDS );
 
 	$counts = array(
-		'sent_24h'   => 0,
-		'failed_24h' => 0,
-		'sent_7d'    => 0,
-		'failed_7d'  => 0,
+		'sent_24h'       => 0,
+		'failed_24h'     => 0,
+		'sent_7d'        => 0,
+		'failed_7d'      => 0,
+		'delivered_24h'  => 0,
+		'delivered_7d'   => 0,
+		'bounced_24h'    => 0,
+		'bounced_7d'     => 0,
+		'complained_24h' => 0,
+		'complained_7d'  => 0,
 	);
 	$rows   = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Operator health read against the plugin-owned table.
 		$wpdb->prepare(
@@ -177,6 +183,21 @@ function extrachill_analytics_ability_get_email_delivery_status() {
 
 		$counts[ $prefix . '_24h' ] = (int) $row->total_24h;
 		$counts[ $prefix . '_7d' ]  = (int) $row->total_7d;
+	}
+
+	foreach ( array( 'delivered', 'bounced', 'complained' ) as $outcome ) {
+		$row                         = $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Operator health read against the plugin-owned table.
+			$wpdb->prepare(
+				'SELECT COUNT(*) AS total_7d, SUM(CASE WHEN created_at >= %s THEN 1 ELSE 0 END) AS total_24h FROM %i WHERE event_type = %s AND created_at >= %s AND event_data LIKE %s',
+				$cut_24h,
+				$table,
+				EC_ANALYTICS_EVENT_EMAIL_OUTCOME,
+				$cut_7d,
+				'%"outcome":"' . $wpdb->esc_like( $outcome ) . '"%'
+			)
+		);
+		$counts[ $outcome . '_24h' ] = (int) ( $row->total_24h ?? 0 );
+		$counts[ $outcome . '_7d' ]  = (int) ( $row->total_7d ?? 0 );
 	}
 
 	$last = array();
@@ -256,9 +277,10 @@ function extrachill_analytics_ability_lookup_email_delivery( $input ) {
 
 	$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Operator lookup against the plugin-owned table.
 		$wpdb->prepare(
-			"SELECT id, blog_id, event_type, event_data, created_at FROM {$table} WHERE event_type IN (%s, %s) AND created_at >= %s AND event_data LIKE %s ORDER BY id DESC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name; values are prepared.
+			"SELECT id, blog_id, event_type, event_data, created_at FROM {$table} WHERE event_type IN (%s, %s, %s) AND created_at >= %s AND event_data LIKE %s ORDER BY id DESC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name; values are prepared.
 			EC_ANALYTICS_EVENT_EMAIL_SENT,
 			EC_ANALYTICS_EVENT_EMAIL_FAILED,
+			EC_ANALYTICS_EVENT_EMAIL_OUTCOME,
 			$floor,
 			$like,
 			$limit
@@ -270,12 +292,18 @@ function extrachill_analytics_ability_lookup_email_delivery( $input ) {
 		$data     = json_decode( (string) $row->event_data, true );
 		$data     = is_array( $data ) ? $data : array();
 		$events[] = array(
-			'id'         => (int) $row->id,
-			'blog_id'    => (int) $row->blog_id,
-			'event_type' => (string) $row->event_type,
-			'context'    => isset( $data['context'] ) ? (string) $data['context'] : '',
-			'error_code' => isset( $data['error_code'] ) ? (string) $data['error_code'] : '',
-			'created_at' => (string) $row->created_at,
+			'id'              => (int) $row->id,
+			'blog_id'         => (int) $row->blog_id,
+			'event_type'      => (string) $row->event_type,
+			'context'         => isset( $data['context'] ) ? (string) $data['context'] : '',
+			'error_code'      => isset( $data['error_code'] ) ? (string) $data['error_code'] : '',
+			'created_at'      => (string) $row->created_at,
+			'outcome'         => (string) ( $data['outcome'] ?? '' ),
+			'bounce_type'     => (string) ( $data['bounce_type'] ?? '' ),
+			'bounce_subtype'  => (string) ( $data['bounce_subtype'] ?? '' ),
+			'diagnostic_code' => (string) ( $data['diagnostic_code'] ?? '' ),
+			'outcome_at'      => (string) ( $data['outcome_at'] ?? '' ),
+			'message_id'      => (string) ( $data['message_id'] ?? '' ),
 		);
 	}
 

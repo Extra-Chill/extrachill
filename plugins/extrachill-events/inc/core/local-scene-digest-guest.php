@@ -241,15 +241,18 @@ function extrachill_events_normalize_guest_digest_request( array $entry ): array
 	$status = isset( $entry['email_status'] ) && in_array( $entry['email_status'], array( 'queued', 'failed', 'sent' ), true ) ? $entry['email_status'] : null;
 
 	return array(
-		'requested_at'    => $int( 'requested_at' ),
-		'confirmed_at'    => $int( 'confirmed_at' ),
-		'email_status'    => $status,
-		'email_queued_at' => $int( 'email_queued_at' ),
-		'email_action_id' => $int( 'email_action_id' ),
-		'email_error'     => isset( $entry['email_error'] ) && is_scalar( $entry['email_error'] ) && '' !== (string) $entry['email_error'] ? (string) $entry['email_error'] : null,
-		'email_sent_at'   => $int( 'email_sent_at' ),
-		'sends'           => $int( 'sends' ),
-		'reminded_at'     => $int( 'reminded_at' ),
+		'requested_at'           => $int( 'requested_at' ),
+		'confirmed_at'           => $int( 'confirmed_at' ),
+		'email_status'           => $status,
+		'email_queued_at'        => $int( 'email_queued_at' ),
+		'email_action_id'        => $int( 'email_action_id' ),
+		'email_error'            => isset( $entry['email_error'] ) && is_scalar( $entry['email_error'] ) && '' !== (string) $entry['email_error'] ? (string) $entry['email_error'] : null,
+		'email_sent_at'          => $int( 'email_sent_at' ),
+		'email_outcome'          => in_array( $entry['email_outcome'] ?? null, array( 'delivered', 'bounced', 'complained' ), true ) ? $entry['email_outcome'] : null,
+		'email_outcome_at'       => $int( 'email_outcome_at' ),
+		'email_permanent_bounce' => true === ( $entry['email_permanent_bounce'] ?? null ) ? true : null,
+		'sends'                  => $int( 'sends' ),
+		'reminded_at'            => $int( 'reminded_at' ),
 	);
 }
 
@@ -502,6 +505,62 @@ function extrachill_events_handle_guest_digest_email_result( $status, $correlati
 }
 add_action( 'datamachine_queued_email_result', 'extrachill_events_handle_guest_digest_email_result', 10, 3 );
 
+/** Compare outcomes independently of the order SNS delivered them. */
+function extrachill_events_digest_outcome_rank( ?string $outcome, bool $permanent ): int {
+	return match ( $outcome ) {
+		'complained' => 4,
+		'bounced' => $permanent ? 3 : 1,
+		'delivered' => 2,
+		default => 0,
+	};
+}
+
+/** Attribute only a unique recipient-and-send-time match to the guest ledger. */
+function extrachill_events_record_guest_digest_outcome( array $outcome ): void {
+	$sent = $outcome['sent_at'] ?? null;
+	$time = strtotime( (string) ( $outcome['outcome_at'] ?? '' ) );
+	if ( ! is_int( $sent ) || false === $time || ! function_exists( 'extrachill_analytics_email_recipient_hash' ) ) {
+		return;
+	}
+
+	$matches = array();
+	foreach ( extrachill_events_guest_digest_request_user_ids() as $user_id ) {
+		$user = get_userdata( $user_id );
+		if ( ! $user || ! in_array( extrachill_analytics_email_recipient_hash( $user->user_email ), $outcome['recipient_hashes'] ?? array(), true ) ) {
+			continue;
+		}
+		foreach ( extrachill_events_get_guest_digest_requests( $user_id ) as $slug => $entry ) {
+			if ( 'sent' === $entry['email_status'] && null !== $entry['email_sent_at'] && abs( $entry['email_sent_at'] - $sent ) <= 30 ) {
+				$matches[] = array( $user_id, $slug );
+			}
+		}
+	}
+	if ( 1 !== count( $matches ) ) {
+		return;
+	}
+
+	list( $user_id, $slug ) = $matches[0];
+	$requests               = extrachill_events_get_guest_digest_requests( $user_id );
+	$entry                  = $requests[ $slug ] ?? null;
+	$kind                   = $outcome['outcome'] ?? null;
+	$permanent              = 'bounced' === $kind && 'Permanent' === ( $outcome['bounce_type'] ?? null );
+	if ( ! $entry || 'sent' !== $entry['email_status'] || null === $entry['email_sent_at'] || abs( $entry['email_sent_at'] - $sent ) > 30 ) {
+		return;
+	}
+
+	$rank     = extrachill_events_digest_outcome_rank( $kind, $permanent );
+	$previous = extrachill_events_digest_outcome_rank( $entry['email_outcome'], true === $entry['email_permanent_bounce'] );
+	if ( ! $rank || $rank < $previous || ( $rank === $previous && $time <= $entry['email_outcome_at'] ) ) {
+		return;
+	}
+	$entry['email_outcome']          = $kind;
+	$entry['email_outcome_at']       = $time;
+	$entry['email_permanent_bounce'] = $permanent ? true : null;
+	$requests[ $slug ]               = $entry;
+	extrachill_events_save_guest_digest_requests( $user_id, $requests );
+}
+add_action( 'extrachill_analytics_email_outcome', 'extrachill_events_record_guest_digest_outcome' );
+
 /**
  * Mask an address for operator output: first character and domain only.
  *
@@ -674,13 +733,13 @@ function extrachill_events_guest_digest_subscribed_to_any_city( int $user_id, ar
  * The reminder is capped at one per person, ever (#2268). An account is out
  * once it has been reminded (account meta, or a legacy per-city stamp), has
  * confirmed any city, already gets any Local Scene digest, had any confirm
- * send fail, or has an unusable or typo-domain address. extrachill-users has
- * no bounce or suppression flag today; a failed send is the bounce signal.
+ * send fail, or has an unusable or typo-domain address. Permanent bounces
+ * and complaints also disqualify the account.
  *
  * @param int                                 $user_id  User ID.
  * @param string                              $email    Account email.
  * @param array<string, array<string, mixed>> $requests Slug-keyed request map.
- * @return string|null `reminded`, `confirmed`, `failed`, `email` or `subscribed`.
+ * @return string|null `reminded`, `confirmed`, `failed`, `suppressed`, `email` or `subscribed`.
  */
 function extrachill_events_guest_digest_reminder_blocked( int $user_id, string $email, array $requests ): ?string {
 	if ( null !== extrachill_events_guest_digest_account_reminded_at( $user_id ) ) {
@@ -696,6 +755,9 @@ function extrachill_events_guest_digest_reminder_blocked( int $user_id, string $
 		}
 		if ( 'failed' === $entry['email_status'] ) {
 			return 'failed';
+		}
+		if ( 'complained' === ( $entry['email_outcome'] ?? null ) || true === ( $entry['email_permanent_bounce'] ?? null ) ) {
+			return 'suppressed';
 		}
 	}
 
@@ -917,6 +979,18 @@ function extrachill_events_export_guest_digest_requests( string $email_address, 
 					array(
 						'name'  => __( 'Confirmation email sent', 'extrachill-events' ),
 						'value' => null === $entry['email_sent_at'] ? '' : gmdate( 'c', $entry['email_sent_at'] ),
+					),
+					array(
+						'name'  => __( 'Receiving server outcome', 'extrachill-events' ),
+						'value' => (string) $entry['email_outcome'],
+					),
+					array(
+						'name'  => __( 'Receiving server outcome recorded at', 'extrachill-events' ),
+						'value' => null === $entry['email_outcome_at'] ? '' : gmdate( 'c', $entry['email_outcome_at'] ),
+					),
+					array(
+						'name'  => __( 'Permanent bounce', 'extrachill-events' ),
+						'value' => true === $entry['email_permanent_bounce'] ? __( 'Yes', 'extrachill-events' ) : '',
 					),
 					array(
 						'name'  => __( 'Confirmation emails queued', 'extrachill-events' ),

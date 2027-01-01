@@ -97,15 +97,18 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 	/** A normalized entry with no delivery record, as legacy rows read back. */
 	private function legacy_entry( ?int $requested_at, ?int $confirmed_at = null ): array {
 		return array(
-			'requested_at'    => $requested_at,
-			'confirmed_at'    => $confirmed_at,
-			'email_status'    => null,
-			'email_queued_at' => null,
-			'email_action_id' => null,
-			'email_error'     => null,
-			'email_sent_at'   => null,
-			'sends'           => null,
-			'reminded_at'     => null,
+			'requested_at'           => $requested_at,
+			'confirmed_at'           => $confirmed_at,
+			'email_status'           => null,
+			'email_queued_at'        => null,
+			'email_action_id'        => null,
+			'email_error'            => null,
+			'email_sent_at'          => null,
+			'email_outcome'          => null,
+			'email_outcome_at'       => null,
+			'email_permanent_bounce' => null,
+			'sends'                  => null,
+			'reminded_at'            => null,
 		);
 	}
 
@@ -917,6 +920,53 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( array(), $this->deliver_queued_mail() );
 		$this->assertNull( $this->account_reminded_at( $user_id ) );
+	}
+
+	public function test_ses_outcomes_match_and_keep_suppression(): void {
+		if ( ! function_exists( 'extrachill_analytics_email_recipient_hash' ) ) {
+			require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/email-tracking.php';
+			remove_action( 'wp_mail_succeeded', 'extrachill_analytics_log_email_sent' );
+			remove_action( 'wp_mail_failed', 'extrachill_analytics_log_email_failed' );
+			remove_action( 'init', 'extrachill_analytics_schedule_email_cleanup' );
+			remove_filter( 'wp_privacy_personal_data_exporters', 'extrachill_analytics_register_email_event_exporter' );
+			remove_filter( 'wp_privacy_personal_data_erasers', 'extrachill_analytics_register_email_event_eraser' );
+		}
+		$email   = 'ses-digest@example.com';
+		$user_id = self::factory()->user->create( array( 'user_email' => $email ) );
+		$sent    = time();
+		update_user_meta( $user_id, EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META, array(
+			'charleston' => array(
+				'email_status'  => 'sent',
+				'email_sent_at' => $sent,
+			),
+		) );
+		$outcome = array(
+			'outcome'          => 'bounced',
+			'bounce_type'      => 'Transient',
+			'recipient_hashes' => array( extrachill_analytics_email_recipient_hash( $email ) ),
+			'sent_at'          => $sent - 31,
+			'outcome_at'       => gmdate( 'c', $sent + 60 ),
+		);
+		do_action( 'extrachill_analytics_email_outcome', $outcome );
+		$this->assertNull( extrachill_events_get_guest_digest_requests( $user_id )['charleston']['email_outcome'] );
+		$outcome['sent_at'] = $sent;
+		do_action( 'extrachill_analytics_email_outcome', $outcome );
+		$requests = extrachill_events_get_guest_digest_requests( $user_id );
+		$this->assertSame( 'bounced', $requests['charleston']['email_outcome'] );
+		$this->assertNull( extrachill_events_guest_digest_reminder_blocked( $user_id, $email, $requests ) );
+		$outcome['bounce_type'] = 'Permanent';
+		do_action( 'extrachill_analytics_email_outcome', $outcome );
+		$outcome['outcome'] = 'delivered';
+		do_action( 'extrachill_analytics_email_outcome', $outcome );
+		$requests = extrachill_events_get_guest_digest_requests( $user_id );
+		$this->assertSame( 'sent', $requests['charleston']['email_status'] );
+		$this->assertTrue( $requests['charleston']['email_permanent_bounce'] );
+		$this->assertSame( 'suppressed', extrachill_events_guest_digest_reminder_blocked( $user_id, $email, $requests ) );
+		$outcome['outcome'] = 'complained';
+		do_action( 'extrachill_analytics_email_outcome', $outcome );
+		$requests = extrachill_events_get_guest_digest_requests( $user_id );
+		$this->assertSame( 'complained', $requests['charleston']['email_outcome'] );
+		$this->assertSame( 'suppressed', extrachill_events_guest_digest_reminder_blocked( $user_id, $email, $requests ) );
 	}
 
 	public function test_failed_send_blocks_the_reminder(): void {

@@ -10,6 +10,8 @@ The ExtraChill Analytics plugin provides comprehensive view tracking and analyti
 
 - [Abilities reference](docs/abilities.md) — inputs, outputs, permissions, transport exposure, and side effects for all registered abilities.
 
+- [SES delivery notifications](docs/ses-notifications.md) — AWS setup, operator diagnostics, and rollback.
+
 ## Features
 
 - **Unified Event Tracking**: Network-wide custom table for tracking newsletters, registrations, and more

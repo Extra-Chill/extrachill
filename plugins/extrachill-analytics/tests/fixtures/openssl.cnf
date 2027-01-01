@@ -1,0 +1,5 @@
+# WP Codebox PHP does not ship a default OpenSSL config.
+[req]
+distinguished_name = dn
+
+[dn]
