@@ -212,7 +212,6 @@ describe( 'AttendanceButton click', () => {
 		act( () => root.unmount() );
 		container.remove();
 		jest.restoreAllMocks();
-		window.sessionStorage.clear();
 		jest.resetAllMocks();
 	} );
 
@@ -248,102 +247,6 @@ describe( 'AttendanceButton click', () => {
 			analyticsContext: 'partner_rsvp',
 		} );
 	} );
-
-	test( 'returning after a ticket click offers one-tap marking without marking automatically', async () => {
-		const mark = jest.fn().mockResolvedValue( { marked: true, count: 1 } );
-		useMarkAttendance.mockReturnValue( { mark, isMarking: false } );
-		await act( async () => {
-			root.render(
-				<AttendanceButton { ...clickProps } timing="ongoing" />
-			);
-		} );
-
-		const ticket = document.createElement( 'a' );
-		ticket.className = 'ticket-button';
-		ticket.href = 'https://tickets.example/show';
-		ticket.target = '_blank';
-		container.before( ticket );
-		try {
-			await act( async () => ticket.click() );
-			expect( ticket.href ).toBe( 'https://tickets.example/show' );
-			expect( mark ).not.toHaveBeenCalled();
-			const button = container.querySelector( 'button' );
-			expect( button.textContent ).toBe( 'Going' );
-			showPage( false );
-			expect( button.textContent ).toBe( 'Going' );
-			changeVisibility( 'hidden' );
-			expect( button.textContent ).toBe( 'Going' );
-			changeVisibility( 'visible' );
-			expect( button.textContent ).toBe( 'Mark me going' );
-
-			await act( async () => button.click() );
-			expect( mark ).toHaveBeenCalledTimes( 1 );
-			expect( mark ).toHaveBeenCalledWith( {
-				eventId: 123,
-				blogId: 7,
-				marked: true,
-				analyticsContext: 'ticket_click',
-			} );
-			expect( button.getAttribute( 'aria-pressed' ) ).toBe( 'true' );
-			expect( container.textContent ).not.toContain(
-				'Got your tickets?'
-			);
-
-			mark.mockResolvedValue( { marked: false, count: 0 } );
-			await act( async () => button.click() );
-			expect( mark ).toHaveBeenLastCalledWith( {
-				eventId: 123,
-				blogId: 7,
-				marked: false,
-			} );
-			await act( async () => ticket.click() );
-			changeVisibility( 'hidden' );
-			changeVisibility( 'visible' );
-			expect( button.textContent ).toBe( 'Going' );
-		} finally {
-			ticket.remove();
-		}
-	} );
-
-	test.each( [
-		[ 'already marked', { initialMarked: true } ],
-		[ 'past', { timing: 'past' } ],
-		[ 'hidden ticket button', { hidden: true } ],
-	] )(
-		'does not prompt when %s',
-		async ( _scenario, { hidden, ...overrides } ) => {
-			const mark = jest.fn();
-			useMarkAttendance.mockReturnValue( { mark, isMarking: false } );
-			await act( async () => {
-				root.render(
-					<AttendanceButton
-						{ ...clickProps }
-						timing="upcoming"
-						{ ...overrides }
-					/>
-				);
-			} );
-
-			const ticket = document.createElement( 'a' );
-			ticket.className = 'ticket-button';
-			ticket.hidden = !! hidden;
-			container.before( ticket );
-			try {
-				await act( async () => ticket.click() );
-				changeVisibility( 'hidden' );
-				changeVisibility( 'visible' );
-				expect( container.textContent ).not.toContain(
-					'Got your tickets?'
-				);
-				expect(
-					container.querySelector( 'button' ).textContent
-				).not.toBe( 'Mark me going' );
-				expect( mark ).not.toHaveBeenCalled();
-			} finally {
-				ticket.remove();
-			}
-		}
-	);
 
 	test( 'dispatches ec:attendance-changed with the server-reconciled marked state after a click', async () => {
 		const mark = jest.fn().mockResolvedValue( {
@@ -534,219 +437,95 @@ describe( 'AttendanceButton click', () => {
 	} );
 } );
 
-describe( 'AttendanceButton ticket return', () => {
+describe( 'Get Tickets is independent of attendance', () => {
 	let container;
 	let root;
 	let ticket;
-	let navigation;
 	let mark;
-
-	const guestProps = {
-		...props,
-		isLoggedIn: false,
-		pendingIntent: false,
-		timing: 'upcoming',
-		guest: { endpoint: '/guest', promptEndpoint: '/prompt' },
-	};
-	const render = ( overrides = {} ) => {
-		act( () =>
-			root.render(
-				<AttendanceButton { ...guestProps } { ...overrides } />
-			)
-		);
-	};
-	const remount = ( overrides ) => {
-		act( () => root.unmount() );
-		root = createRoot( container );
-		render( overrides );
-	};
-	const clickTicket = () => act( () => ticket.click() );
-	const email = () => container.querySelector( 'input[type="email"]' );
-	const go = () => act( () => container.querySelector( 'button' ).click() );
-	const ticketPrompt = {
-		url: '/prompt',
-		method: 'POST',
-		data: { blog_id: 7, analytics_context: 'ticket_click' },
-	};
+	const ticketKey = 'ec-attendance-ticket:7:123';
 
 	beforeEach( () => {
 		global.IS_REACT_ACT_ENVIRONMENT = true;
 		setVisibility( 'visible' );
-		navigation = { type: 'navigate' };
-		// jsdom does not implement navigation timing.
-		Object.defineProperty( window.performance, 'getEntriesByType', {
-			configurable: true,
-			value: () => [ navigation ],
-		} );
 		container = document.createElement( 'div' );
 		ticket = document.createElement( 'a' );
 		ticket.className = 'ticket-button';
-		ticket.href = '#tickets';
+		ticket.href = 'https://tickets.example/show';
+		ticket.target = '_blank';
+		ticket.textContent = 'Get Tickets';
 		document.body.append( ticket, container );
 		root = createRoot( container );
-		mark = jest.fn().mockResolvedValue( { marked: true, count: 1 } );
+		mark = jest.fn();
 		useMarkAttendance.mockReturnValue( { mark, isMarking: false } );
-		apiFetch.mockResolvedValue( {} );
 	} );
 
 	afterEach( () => {
 		act( () => root.unmount() );
 		container.remove();
 		ticket.remove();
-		delete window.performance.getEntriesByType;
 		jest.restoreAllMocks();
-		window.sessionStorage.clear();
+		window.sessionStorage.removeItem( ticketKey );
 		jest.resetAllMocks();
 	} );
 
-	test( 'opens and records the guest prompt once, only after a hidden tab becomes visible', () => {
-		const scroll = jest
-			.spyOn( window, 'scrollBy' )
-			.mockImplementation( () => {} );
-		jest.spyOn(
-			window.Element.prototype,
-			'getBoundingClientRect'
-		).mockReturnValue( {
-			top: window.innerHeight + 100,
-			bottom: window.innerHeight + 300,
-			height: 200,
-		} );
-		render();
-		ticket.focus();
-		const click = new window.MouseEvent( 'click', {
-			bubbles: true,
-			cancelable: true,
-		} );
-		act( () => ticket.dispatchEvent( click ) );
-		expect( click.defaultPrevented ).toBe( false );
-		changeVisibility( 'visible' );
-		expect( email() ).toBeNull();
-		expect( container.textContent ).not.toContain( 'Got your tickets?' );
-		expect( scroll ).not.toHaveBeenCalled();
+	const render = ( isLoggedIn ) => {
+		act( () =>
+			root.render(
+				<AttendanceButton
+					{ ...props }
+					isLoggedIn={ isLoggedIn }
+					pendingIntent={ false }
+					timing="upcoming"
+					guest={ { endpoint: '/guest', promptEndpoint: '/prompt' } }
+				/>
+			)
+		);
+	};
+
+	const expectNoOffer = () => {
+		const button = container.querySelector( 'button' );
+		expect( button.textContent ).toBe( 'Going' );
+		expect( button.getAttribute( 'aria-pressed' ) ).toBe( 'false' );
+		expect( container.querySelector( '.ec-attendance__prompt' ) ).toBeNull();
+		expect( mark ).not.toHaveBeenCalled();
 		expect( apiFetch ).not.toHaveBeenCalled();
+	};
 
-		changeVisibility( 'hidden' );
-		expect( email() ).toBeNull();
-		changeVisibility( 'visible' );
-		expect( email() ).not.toBeNull();
-		expect( scroll ).toHaveBeenCalledTimes( 1 );
-		expect( document.activeElement ).toBe( ticket );
-		expect( apiFetch ).toHaveBeenCalledWith( ticketPrompt );
+	test.each( [
+		[ 'guests', false ],
+		[ 'members', true ],
+	] )(
+		'clicking Get Tickets and returning offers nothing to %s',
+		( _name, isLoggedIn ) => {
+			render( isLoggedIn );
+			const click = new window.MouseEvent( 'click', {
+				bubbles: true,
+				cancelable: true,
+			} );
+			act( () => ticket.dispatchEvent( click ) );
+			expect( click.defaultPrevented ).toBe( false );
+			expect( ticket.href ).toBe( 'https://tickets.example/show' );
+			expect( ticket.target ).toBe( '_blank' );
+			expect( window.sessionStorage.getItem( ticketKey ) ).toBeNull();
+			expectNoOffer();
 
-		go(); // Dismiss the offer, then return again.
-		clickTicket();
-		changeVisibility( 'hidden' );
-		changeVisibility( 'visible' );
-		showPage( true );
-		expect( email() ).toBeNull();
-		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
-	} );
-
-	test( 'resumes on a persisted pageshow even without a visibility transition', () => {
-		render();
-		clickTicket();
-		showPage( false );
-		expect( email() ).toBeNull();
-		showPage( true );
-		showPage( true );
-		expect( email() ).not.toBeNull();
-		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
-		expect( apiFetch ).toHaveBeenCalledWith( ticketPrompt );
-	} );
-
-	test.each( [ 'back_forward', 'reload' ] )(
-		'resumes once after a %s load',
-		( type ) => {
-			render();
-			clickTicket();
-			navigation.type = type;
-			remount();
-			expect( email() ).not.toBeNull();
-			expect( apiFetch ).toHaveBeenCalledWith( ticketPrompt );
-			remount();
-			expect( email() ).toBeNull();
-			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+			changeVisibility( 'hidden' );
+			changeVisibility( 'visible' );
+			expectNoOffer();
+			showPage( true );
+			expect( window.sessionStorage.getItem( ticketKey ) ).toBeNull();
+			expectNoOffer();
 		}
 	);
 
-	test.each( [
-		[ 'another event', 'back_forward', { eventId: 456 } ],
-		[ 'another blog', 'back_forward', { blogId: 8 } ],
-		[ 'an ordinary visit', 'navigate', {} ],
-	] )( 'does not carry the offer to %s', ( _scenario, type, overrides ) => {
-		render();
-		clickTicket();
-		navigation.type = type;
-		remount( overrides );
-		expect( email() ).toBeNull();
-		expect( apiFetch ).not.toHaveBeenCalled();
-	} );
-
-	test( 'ignores an expired offer after reload', () => {
-		const clock = jest.spyOn( Date, 'now' ).mockReturnValue( 1 );
-		render();
-		clickTicket();
-		clock.mockReturnValue( 30 * 60 * 1000 );
-		navigation.type = 'back_forward';
-		remount();
-		expect( email() ).toBeNull();
-		expect( apiFetch ).not.toHaveBeenCalled();
-	} );
-
-	test( 'can offer on tab return with sessionStorage unavailable', () => {
-		jest.spyOn( window, 'sessionStorage', 'get' ).mockImplementation(
-			() => {
-				throw new Error( 'Storage unavailable' );
-			}
-		);
-		navigation.type = 'reload';
-		render();
-		expect( email() ).toBeNull();
-		clickTicket();
-		changeVisibility( 'hidden' );
-		changeVisibility( 'visible' );
-		expect( email() ).not.toBeNull();
-		expect( apiFetch ).toHaveBeenCalledWith( ticketPrompt );
-	} );
-
-	test( 'opening email with Going drops the waiting ticket offer', () => {
-		render();
-		clickTicket();
-		go();
-		expect( document.activeElement ).toBe( email() );
-		expect( apiFetch ).toHaveBeenCalledWith( {
-			url: '/prompt',
-			method: 'POST',
-			data: { blog_id: 7 },
+	test( 'ignores an old pending offer on a fresh history traversal', () => {
+		// jsdom does not implement navigation timing.
+		jest.spyOn( window, 'performance', 'get' ).mockReturnValue( {
+			getEntriesByType: () => [ { type: 'back_forward' } ],
 		} );
-		go();
-		changeVisibility( 'hidden' );
-		changeVisibility( 'visible' );
-		expect( email() ).toBeNull();
-		navigation.type = 'back_forward';
-		remount();
-		expect( email() ).toBeNull();
-		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
-	} );
-
-	test( 'marking Going first cancels the member offer without ticket attribution', async () => {
-		render( { isLoggedIn: true } );
-		clickTicket();
-		await act( async () => container.querySelector( 'button' ).click() );
-		expect( mark ).toHaveBeenCalledWith( {
-			eventId: 123,
-			blogId: 7,
-			marked: true,
-		} );
-		changeVisibility( 'hidden' );
-		changeVisibility( 'visible' );
-		// Even a stale server-rendered unmarked state cannot revive the offer.
-		navigation.type = 'back_forward';
-		remount( { isLoggedIn: true } );
-		expect( container.querySelector( 'button' ).textContent ).toBe(
-			'Going'
-		);
-		expect( apiFetch ).not.toHaveBeenCalled();
+		window.sessionStorage.setItem( ticketKey, String( Date.now() + 60_000 ) );
+		render( false );
+		expectNoOffer();
 	} );
 } );
 

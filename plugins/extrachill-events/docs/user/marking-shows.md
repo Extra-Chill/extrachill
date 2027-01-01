@@ -10,13 +10,13 @@ Mark a show to save it in [My Shows](https://events.extrachill.com/my-shows/) an
    - **Check In** if it's happening now.
    - **I Was There** if it's over.
 
-The show is saved in My Shows. You don't need to update it after the show ends. Buying tickets doesn't mark a show for you.
+The show is saved in My Shows. You don't need to update it after the show ends. **Get Tickets** is separate: it doesn't mark the show or open an attendance prompt.
 
 ### Not Signed In?
 
 You can mark a show with just your email:
 
-1. Tap the button on the show's page, enter your email, and tap **Remind me**. If the form opened because you tapped a ticket link during a show, the button says **Send me the show details**.
+1. Tap **Going**, **Check In**, or **I Was There** on the show's page, enter your email, and tap **Remind me**.
 2. Open the email we send and tap **Count me in**.
 3. Tap **Yes, confirm** on the page that opens.
 

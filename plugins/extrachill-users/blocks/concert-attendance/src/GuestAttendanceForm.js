@@ -33,9 +33,6 @@ const noop = () => {};
  * @param {string}                 props.turnstileHtml    Server-rendered Turnstile widget.
  * @param {string}                 props.digestCity       City name for the digest opt-in, or ''.
  * @param {string}                 props.analyticsContext Optional path attribution.
- * @param {boolean}                props.autoFocusEmail   Focus the email input when the form opens.
- * @param {string}                 props.label            Optional email label when the offer supplies its own copy.
- * @param {string}                 props.submitLabel      Optional submit button copy.
  * @param {() => void}             props.onLogin          Fallback to the login continuation.
  * @param {(step: string) => void} props.onStep           Told each step reached: viewed|started|failed. Keep it stable.
  */
@@ -46,9 +43,6 @@ const GuestAttendanceForm = ( {
 	turnstileHtml,
 	digestCity,
 	analyticsContext,
-	autoFocusEmail = true,
-	label,
-	submitLabel,
 	onLogin,
 	onStep = noop,
 } ) => {
@@ -61,10 +55,8 @@ const GuestAttendanceForm = ( {
 	const [ error, setError ] = useState( '' );
 
 	useEffect( () => {
-		if ( autoFocusEmail ) {
-			emailRef.current?.focus();
-		}
-	}, [ autoFocusEmail ] );
+		emailRef.current?.focus();
+	}, [] );
 
 	useEffect( () => {
 		if ( turnstileHtml && typeof window.ecTurnstileBoot === 'function' ) {
@@ -72,8 +64,7 @@ const GuestAttendanceForm = ( {
 		}
 	}, [ turnstileHtml ] );
 
-	// Viewed: the email field is at least half on screen in a visible tab. A
-	// ticket click usually hides this tab, so wait for the visitor's return.
+	// Viewed: the email field is at least half on screen in a visible tab.
 	useEffect( () => {
 		if ( done || typeof window.IntersectionObserver !== 'function' ) {
 			return;
@@ -166,11 +157,10 @@ const GuestAttendanceForm = ( {
 			noValidate
 		>
 			<label htmlFor={ emailId }>
-				{ label ||
-					__(
-						'Enter your email and we will remind you before the show.',
-						'extrachill-users'
-					) }
+				{ __(
+					'Enter your email and we will remind you before the show.',
+					'extrachill-users'
+				) }
 			</label>
 			<input
 				ref={ emailRef }
@@ -217,7 +207,7 @@ const GuestAttendanceForm = ( {
 			>
 				{ sending
 					? __( 'Sending…', 'extrachill-users' )
-					: submitLabel || __( 'Remind me', 'extrachill-users' ) }
+					: __( 'Remind me', 'extrachill-users' ) }
 			</button>{ ' ' }
 			<button
 				type="button"
