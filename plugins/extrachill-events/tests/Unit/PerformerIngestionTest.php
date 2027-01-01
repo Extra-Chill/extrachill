@@ -190,6 +190,31 @@ final class PerformerIngestionTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_maintenance_overrides_leave_leak_cleanup_at_upstream_defaults(): void {
+		$overrides = extrachill_events_performer_maintenance_overrides();
+
+		$this->assertSame(
+			array(
+				'changed'   => 'apply',
+				'archive'   => 'apply',
+				'merge'     => 'apply',
+				'unused'    => 'apply',
+				'fragments' => 'apply',
+			),
+			$overrides['modes']
+		);
+		$this->assertSame(
+			array(
+				'archive_limit'  => 500,
+				'merge_limit'    => 50,
+				'unused_limit'   => 1000,
+				'scan_limit'     => 50000,
+				'fragment_limit' => 25000,
+			),
+			$overrides['limits']
+		);
+	}
+
 	public function test_maintenance_filters_leave_the_main_site_unchanged(): void {
 		$this->assertNotSame( ec_get_blog_id( 'events' ), get_current_blog_id() );
 		$modes  = array_fill_keys( array( 'changed', 'archive', 'merge', 'unused', 'fragments', 'leaks' ), 'off' );

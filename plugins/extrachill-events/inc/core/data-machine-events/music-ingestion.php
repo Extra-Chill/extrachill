@@ -32,7 +32,7 @@ function extrachill_events_performer_maintenance_modes( array $modes ): array {
 		return $modes;
 	}
 
-	return array_replace( $modes, array_fill_keys( array( 'changed', 'archive', 'merge', 'unused', 'fragments', 'leaks' ), 'apply' ) );
+	return array_replace( $modes, extrachill_events_performer_maintenance_overrides()['modes'] );
 }
 
 /**
@@ -46,16 +46,24 @@ function extrachill_events_performer_maintenance_limits( array $limits ): array 
 		return $limits;
 	}
 
-	return array_replace(
-		$limits,
-		array(
+	return array_replace( $limits, extrachill_events_performer_maintenance_overrides()['limits'] );
+}
+
+/**
+ * Overrides for the nightly cleanup on Events; leak cleanup uses upstream defaults.
+ *
+ * @return array{modes: array<string, string>, limits: array<string, int>}
+ */
+function extrachill_events_performer_maintenance_overrides(): array {
+	return array(
+		'modes'  => array_fill_keys( array( 'changed', 'archive', 'merge', 'unused', 'fragments' ), 'apply' ),
+		'limits' => array(
 			'archive_limit'  => 500,
 			'merge_limit'    => 50,
 			'unused_limit'   => 1000,
 			'scan_limit'     => 50000,
-			'fragment_limit' => 10000,
-			'leak_limit'     => 1000,
-		)
+			'fragment_limit' => 25000,
+		),
 	);
 }
 
