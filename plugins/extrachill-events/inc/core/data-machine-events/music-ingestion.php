@@ -22,7 +22,7 @@ function extrachill_events_init_music_ingestion(): void {
 }
 
 /**
- * Enable all four daily repair steps on Events only.
+ * Enable the daily repair steps on Events only.
  *
  * @param array $modes Existing maintenance modes.
  * @return array
@@ -32,7 +32,7 @@ function extrachill_events_performer_maintenance_modes( array $modes ): array {
 		return $modes;
 	}
 
-	return array_replace( $modes, array_fill_keys( array( 'changed', 'archive', 'merge', 'unused' ), 'apply' ) );
+	return array_replace( $modes, array_fill_keys( array( 'changed', 'archive', 'merge', 'unused', 'fragments' ), 'apply' ) );
 }
 
 /**
@@ -49,10 +49,11 @@ function extrachill_events_performer_maintenance_limits( array $limits ): array 
 	return array_replace(
 		$limits,
 		array(
-			'archive_limit' => 500,
-			'merge_limit'   => 50,
-			'unused_limit'  => 1000,
-			'scan_limit'    => 50000,
+			'archive_limit'  => 500,
+			'merge_limit'    => 50,
+			'unused_limit'   => 1000,
+			'scan_limit'     => 50000,
+			'fragment_limit' => 25000,
 		)
 	);
 }
