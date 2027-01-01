@@ -183,6 +183,50 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->resolutions );
 	}
 
+	public function test_resale_ticket_link_must_be_corrected_before_approval(): void {
+		$resale         = 'https://shows.ticketsmarter.com/ernest-aines';
+		$official       = 'https://www.axs.com/events/ernest-aines';
+		$this->event_id = $this->submission( $this->baltimore, array( 'info_url' => $resale ), array( 'ticketUrl' => $resale ) );
+		// The intake snapshot can be stale. The Event Details block controls approval.
+		$this->change_facts( array( 'info_url' => $official ) );
+
+		$step = Bot::buildWorkflow( Bot::facts( $this->event_id ) )['steps'][0];
+		$this->assertStringContainsString( 'Current ticket link is on a resale host: shows.ticketsmarter.com', $step['user_message'] );
+		$this->assertStringContainsString( 'official venue, event, artist or official ticket seller page', $step['system_prompt'] );
+		$this->assertStringContainsString( 'verify that it matches the artist (or presenter for organizer-only events), date and city', $step['system_prompt'] );
+		$this->assertStringContainsString( 'Use events_bot_correct_submission to set ticket_url', $step['system_prompt'] );
+		$this->assertStringContainsString( 'escalate and say in the rationale that no matching official page was found', $step['system_prompt'] );
+
+		$refusal = $this->decide( $this->event_id, 'approve', $this->checks() );
+		$this->assertWPError( $refusal );
+		$this->assertSame( 'events_bot_resale_ticket_url', $refusal->get_error_code() );
+		$this->assertStringContainsString( 'shows.ticketsmarter.com', $refusal->get_error_message() );
+		$this->assertSame( array(), $this->resolutions );
+		$this->assertSame( 'pending', get_post_status( $this->event_id ) );
+
+		$rationale = 'No matching official page was found.';
+		$this->assertTrue( $this->decide( $this->event_id, 'escalate', $this->checks(), $rationale )['success'] );
+		$this->assertSame( $rationale, $this->review( $this->event_id )['rationale'] );
+
+		$refusal = $this->correct( 'ticket_url', 'https://vividseats.com/ernest-aines' );
+		$this->assertWPError( $refusal );
+		$this->assertSame( 'events_bot_resale_ticket_url', $refusal->get_error_code() );
+		$this->assertSame( array(), Correction::history( $this->event_id ) );
+		$this->assertSame( $resale, Bot::facts( $this->event_id )['ticket_url'] );
+
+		$this->change_facts( array( 'info_url' => $resale ) );
+		$this->assertSame( array( 'ticket_url' ), $this->correct( 'ticket_url', $official, $official )['corrected_fields'] );
+		$this->assertSame( $official, Bot::facts( $this->event_id )['info_url'] );
+		$this->assertStringNotContainsString( 'Current ticket link is on a resale host', $this->message( $this->event_id ) );
+		$this->assertTrue( $this->decide( $this->event_id, 'approve', $this->checks() )['success'] );
+		$this->assertSame( 'publish', get_post_status( $this->event_id ) );
+	}
+
+	public function test_missing_ticket_link_does_not_block_approval(): void {
+		$this->change_facts( array( 'info_url' => '' ) );
+		$this->assertTrue( $this->decide( $this->event_id, 'approve', $this->checks() )['success'] );
+	}
+
 	public function test_presenter_must_be_named_in_passing_source_evidence(): void {
 		$this->change_facts(
 			array(
@@ -1017,6 +1061,18 @@ final class EventSubmissionAutoReviewTest extends WP_UnitTestCase {
 			$this->assertSame( 'events_bot_checks_incomplete', $this->decide( $this->event_id, 'approve', array_merge( $checks, array( $name => $check ) ) )->get_error_code() );
 		}
 		$this->assertTrue( $this->decide( $this->event_id, 'approve', $checks )['success'] );
+	}
+
+	public function test_resale_ticket_link_blocks_even_a_trusted_repeat_submitter(): void {
+		update_site_option( Trust::REPEAT_OPTION, array( 'enabled' => true ) );
+		$this->repeat_history( 3 );
+		$event_id = $this->submission( $this->baltimore, array(), array( 'ticketUrl' => 'https://stubhub.com/ernest-aines' ) );
+		$this->assertTrue( Trust::trustsRepeatSubmitter( $event_id ) );
+		$refusal = $this->decide( $event_id, 'approve', $this->unreadable_checks() );
+		$this->assertWPError( $refusal );
+		$this->assertSame( 'events_bot_resale_ticket_url', $refusal->get_error_code() );
+		$this->assertStringContainsString( 'stubhub.com', $refusal->get_error_message() );
+		$this->assertSame( array(), $this->resolutions );
 	}
 
 	public function test_non_pending_posts_are_left_alone(): void {

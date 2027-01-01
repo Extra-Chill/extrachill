@@ -7,6 +7,8 @@ use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/ResaleTicketHosts.php';
+
 final class EventSubmissionCorrection {
 	public const META          = '_extrachill_events_bot_correction';
 	public const ESCALATE_META = '_extrachill_events_bot_correction_escalation';
@@ -40,6 +42,10 @@ final class EventSubmissionCorrection {
 			$value = esc_url_raw( $value, array( 'https', 'http' ) );
 			if ( ! preg_match( '~^https?://~i', $value ) || ! wp_parse_url( $value, PHP_URL_HOST ) ) {
 				return new WP_Error( 'events_bot_invalid_ticket_url', 'A complete HTTP(S) ticket URL is required.' );
+			}
+			$resale_host = ResaleTicketHosts::match( $value );
+			if ( null !== $resale_host ) {
+				return new WP_Error( 'events_bot_resale_ticket_url', 'Ticket URL correction refused: ' . $resale_host . ' is a resale host. Use a verified official link.' );
 			}
 		}
 
