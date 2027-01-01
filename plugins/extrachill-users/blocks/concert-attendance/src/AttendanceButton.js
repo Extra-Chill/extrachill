@@ -19,7 +19,6 @@
  * WordPress dependencies
  */
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
@@ -29,30 +28,6 @@ import dispatchAttendanceChanged from './dispatchAttendanceChanged';
 import dispatchLoginPrompted from './dispatchLoginPrompted';
 import GuestAttendanceForm from './GuestAttendanceForm';
 import recordGuestPrompt from './recordGuestPrompt';
-import revealPrompt from './revealPrompt';
-
-const TICKET_CONTEXT = 'ticket_click';
-const TICKET_WAIT_MS = 15 * 60 * 1000;
-
-const readTicketExpiry = ( key ) => {
-	try {
-		return Number( window.sessionStorage.getItem( key ) );
-	} catch {
-		return 0;
-	}
-};
-
-const storeTicketExpiry = ( key, expiresAt ) => {
-	try {
-		if ( expiresAt ) {
-			window.sessionStorage.setItem( key, String( expiresAt ) );
-		} else {
-			window.sessionStorage.removeItem( key );
-		}
-	} catch {
-		// Returning to the same document still works without storage.
-	}
-};
 
 /**
  * @param {Object}  props                  Component properties.
@@ -101,169 +76,26 @@ const AttendanceButton = ( {
 	const buttonRef = useRef( null );
 	const attemptedIntent = useRef( false );
 	const [ status, setStatus ] = useState( '' );
-	const [ guestOrigin, setGuestOrigin ] = useState( '' );
-	const [ ticketOffer, setTicketOffer ] = useState( false );
-	const ticketOffered = useRef( false );
-	// Undefined until the first eligible effect checks for a persisted offer.
-	const pendingTicket = useRef();
+	const [ guestOpen, setGuestOpen ] = useState( false );
 	const promptRecorded = useRef( false );
-	const promptRef = useRef( null );
-	const revealed = useRef( false );
 	const recordedSteps = useRef( new Set() );
 	const guestEndpoint = guest?.endpoint;
 	const promptEndpoint = guest?.promptEndpoint;
-	const ticketKey = `ec-attendance-ticket:${ blogId }:${ eventId }`;
-	const clearPendingTicket = useCallback( () => {
-		pendingTicket.current = null;
-		storeTicketExpiry( ticketKey, 0 );
-	}, [ ticketKey ] );
 
-	useEffect( () => {
-		if (
-			( timing !== 'upcoming' && timing !== 'ongoing' ) ||
-			marked ||
-			isMarking ||
-			guestOrigin || // Do not replace or reattribute an open email step.
-			( ! isLoggedIn && ! guestEndpoint )
-		) {
-			return;
-		}
-
-		const openOnReturn = () => {
-			const pending = pendingTicket.current;
-			if (
-				! pending?.returning ||
-				document.visibilityState !== 'visible'
-			) {
-				return;
-			}
-
-			clearPendingTicket();
-			if ( pending.expiresAt <= Date.now() || ticketOffered.current ) {
-				return;
-			}
-
-			ticketOffered.current = true;
-			if ( isLoggedIn ) {
-				setTicketOffer( true );
-			} else {
-				setGuestOrigin( TICKET_CONTEXT );
-			}
-		};
-
-		const onVisibilityChange = () => {
-			if (
-				document.visibilityState === 'hidden' &&
-				pendingTicket.current
-			) {
-				pendingTicket.current.returning = true;
-			}
-			openOnReturn();
-		};
-		const onPageShow = ( event ) => {
-			if ( event.persisted && pendingTicket.current ) {
-				pendingTicket.current.returning = true;
-				openOnReturn();
-			}
-		};
-
-		// A newly loaded document only resumes on reload or history traversal,
-		// not on an ordinary visit to the event URL.
-		if ( pendingTicket.current === undefined ) {
-			pendingTicket.current = null;
-			const [ navigation ] =
-				window.performance.getEntriesByType?.( 'navigation' ) || [];
-			if (
-				navigation?.type === 'back_forward' ||
-				navigation?.type === 'reload'
-			) {
-				const expiresAt = readTicketExpiry( ticketKey );
-				if ( Number.isFinite( expiresAt ) && expiresAt > 0 ) {
-					pendingTicket.current = { expiresAt, returning: true };
-					openOnReturn();
-				}
-			}
-		}
-
-		const onTicketClick = ( event ) => {
-			// DME owns the link and its activation. The href is not part of
-			// this contract: an affiliate anchor may be rendered without one.
-			const ticket = event.target?.closest?.( 'a.ticket-button' );
-			if (
-				ticketOffered.current ||
-				! ticket ||
-				ticket.closest( '[hidden]' ) ||
-				ticket.checkVisibility?.( { visibilityProperty: true } ) ===
-					false
-			) {
-				return;
-			}
-
-			const expiresAt = Date.now() + TICKET_WAIT_MS;
-			pendingTicket.current = { expiresAt, returning: false };
-			storeTicketExpiry( ticketKey, expiresAt );
-		};
-
-		document.addEventListener( 'click', onTicketClick, { passive: true } );
-		document.addEventListener( 'visibilitychange', onVisibilityChange );
-		window.addEventListener( 'pageshow', onPageShow );
-		return () => {
-			document.removeEventListener( 'click', onTicketClick );
-			document.removeEventListener(
-				'visibilitychange',
-				onVisibilityChange
-			);
-			window.removeEventListener( 'pageshow', onPageShow );
-		};
-	}, [
-		clearPendingTicket,
-		guestEndpoint,
-		guestOrigin,
-		isLoggedIn,
-		isMarking,
-		marked,
-		ticketKey,
-		timing,
-	] );
-
-	const guestTicketOffer = guestOrigin === TICKET_CONTEXT;
-	const memberTicketOffer = ticketOffer && ! marked;
-	const ticketOfferOpen = guestTicketOffer || memberTicketOffer;
-
-	// Reveal the offer once on return. A failed mark that reopens the member
-	// offer must not scroll again.
-	useEffect( () => {
-		if ( ! ticketOfferOpen || revealed.current ) {
-			return;
-		}
-		revealed.current = true;
-		if ( guestTicketOffer ) {
-			recordGuestPrompt( promptEndpoint, {
-				blogId,
-				analyticsContext: TICKET_CONTEXT,
-			} );
-		}
-		return revealPrompt( promptRef.current );
-	}, [ blogId, guestTicketOffer, promptEndpoint, ticketOfferOpen ] );
-
-	const guestContext = guestTicketOffer ? TICKET_CONTEXT : analyticsContext;
-
-	// Like the prompt event, each step counts once per page load for each way
-	// the email step was opened (button or ticket click).
+	// Like the prompt event, each step counts once per page load.
 	const recordStep = useCallback(
 		( step ) => {
-			const key = `${ guestOrigin }:${ step }`;
-			if ( recordedSteps.current.has( key ) ) {
+			if ( recordedSteps.current.has( step ) ) {
 				return;
 			}
-			recordedSteps.current.add( key );
+			recordedSteps.current.add( step );
 			recordGuestPrompt( promptEndpoint, {
 				blogId,
-				analyticsContext: guestContext,
+				analyticsContext,
 				step,
 			} );
 		},
-		[ blogId, guestContext, guestOrigin, promptEndpoint ]
+		[ analyticsContext, blogId, promptEndpoint ]
 	);
 
 	useEffect( () => {
@@ -275,9 +107,6 @@ const AttendanceButton = ( {
 	const completeIntent = useCallback(
 		( response = null ) => {
 			const resolvedMarked = response ? !! response.marked : true;
-			if ( resolvedMarked ) {
-				clearPendingTicket();
-			}
 			setMarked( resolvedMarked );
 			if ( response ) {
 				setCountLabel(
@@ -296,7 +125,7 @@ const AttendanceButton = ( {
 				firstMark: !! ( response && response.first_mark ),
 			} );
 		},
-		[ blogId, clearPendingTicket, eventId ]
+		[ blogId, eventId ]
 	);
 
 	useEffect( () => {
@@ -367,9 +196,8 @@ const AttendanceButton = ( {
 		// Logged-out with the email step available: open it inline instead
 		// of the login wall, and record the prompt once.
 		if ( ! isLoggedIn && guestEndpoint ) {
-			clearPendingTicket();
-			setGuestOrigin( guestOrigin ? '' : 'button' );
-			if ( ! guestOrigin && ! promptRecorded.current ) {
+			setGuestOpen( ! guestOpen );
+			if ( ! guestOpen && ! promptRecorded.current ) {
 				promptRecorded.current = true;
 				recordGuestPrompt( promptEndpoint, {
 					blogId,
@@ -388,18 +216,15 @@ const AttendanceButton = ( {
 			return;
 		}
 
-		clearPendingTicket();
 		// Optimistic flip.
 		const previous = marked;
-		const context =
-			ticketOffer && ! previous ? TICKET_CONTEXT : analyticsContext;
 		setMarked( ! previous );
 
 		mark( {
 			eventId,
 			blogId,
 			marked: ! previous,
-			...( context && { analyticsContext: context } ),
+			...( analyticsContext && { analyticsContext } ),
 		} )
 			.then( ( response ) => {
 				if ( ! response ) {
@@ -407,9 +232,6 @@ const AttendanceButton = ( {
 				}
 				// Reconcile with server truth.
 				setMarked( !! response.marked );
-				if ( response.marked ) {
-					setTicketOffer( false );
-				}
 				setStatus(
 					response.marked
 						? 'Attendance saved.'
@@ -435,20 +257,7 @@ const AttendanceButton = ( {
 			} );
 	};
 
-	const ticketMessage =
-		timing === 'ongoing'
-			? __(
-					'Got your tickets? Save this show to My Shows.',
-					'extrachill-users'
-				)
-			: __(
-					"Got your tickets? We'll remind you before the show.",
-					'extrachill-users'
-				);
-	let label = marked ? labelActive : labelDefault;
-	if ( memberTicketOffer ) {
-		label = __( 'Mark me going', 'extrachill-users' );
-	}
+	const label = marked ? labelActive : labelDefault;
 	const unmarkedClass = primary ? 'button-primary' : 'button-tertiary';
 	const buttonClass = marked ? 'button-secondary' : unmarkedClass;
 
@@ -465,11 +274,8 @@ const AttendanceButton = ( {
 				disabled={ isMarking }
 				aria-pressed={ marked }
 				aria-busy={ isMarking }
-				aria-describedby={
-					memberTicketOffer ? `ec-attendance-ticket-${ eventId }` : undefined
-				}
 				{ ...( ! isLoggedIn &&
-					guestEndpoint && { 'aria-expanded': !! guestOrigin } ) }
+					guestEndpoint && { 'aria-expanded': guestOpen } ) }
 			>
 				{ marked && (
 					<span className="ec-attendance__check" aria-hidden="true">
@@ -486,43 +292,18 @@ const AttendanceButton = ( {
 					{ error }
 				</span>
 			) }
-			{ ( memberTicketOffer || guestOrigin ) && (
-				<div ref={ promptRef } className="ec-attendance__prompt">
-					{ ticketOfferOpen && (
-						<p
-							id={ `ec-attendance-ticket-${ eventId }` }
-							className="notice notice-info"
-							role="status"
-						>
-							{ ticketMessage }
-						</p>
-					) }
-					{ guestOrigin && (
-						<GuestAttendanceForm
-							eventId={ eventId }
-							blogId={ blogId }
-							endpoint={ guestEndpoint }
-							turnstileHtml={ guest.turnstileHtml || '' }
-							digestCity={ guest.digestCity || '' }
-							analyticsContext={ guestContext }
-							autoFocusEmail={ ! guestTicketOffer }
-							label={
-								guestTicketOffer
-									? __( 'Email address', 'extrachill-users' )
-									: undefined
-							}
-							submitLabel={
-								guestTicketOffer && timing === 'ongoing'
-									? __(
-											'Send me the show details',
-											'extrachill-users'
-										)
-									: undefined
-							}
-							onLogin={ showLoginGate }
-							onStep={ recordStep }
-						/>
-					) }
+			{ guestOpen && (
+				<div className="ec-attendance__prompt">
+					<GuestAttendanceForm
+						eventId={ eventId }
+						blogId={ blogId }
+						endpoint={ guestEndpoint }
+						turnstileHtml={ guest.turnstileHtml || '' }
+						digestCity={ guest.digestCity || '' }
+						analyticsContext={ analyticsContext }
+						onLogin={ showLoginGate }
+						onStep={ recordStep }
+					/>
 				</div>
 			) }
 			<span

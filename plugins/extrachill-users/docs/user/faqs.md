@@ -6,7 +6,7 @@ Yes. You only need an email address.
 
 1. On the show page, choose **Going**.
 2. Enter your email address and choose **Remind me**.
-3. Open the email we send and choose **Count me in**. The show isn't saved until you do.
+3. Open the email we send and choose **Count me in**, then choose **Yes, confirm** on the page that opens. The show isn't saved until you confirm.
 
 The email also has the show details. After you confirm, you get a reminder about two days before the show, as long as email notifications are on.
 
@@ -17,7 +17,7 @@ The email also has the show details. After you confirm, you get a reminder about
 
 ### What happens when I choose a show's ticket link?
 
-The ticket link still takes you to tickets. If the show is upcoming and you haven't marked it, the show page offers to save it too. If you're signed in, choose **Mark me going**. If not, an email form opens on the show page. Enter your email and choose **Remind me**, then open the email, choose **Count me in**, and choose **Yes, confirm** to save the show.
+**Get Tickets** takes you to tickets without opening an attendance prompt. To save an upcoming show, choose **Going** on the show page.
 
 ### Why did I get an email asking how a show was?
 
