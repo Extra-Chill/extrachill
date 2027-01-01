@@ -32,7 +32,7 @@ function extrachill_events_performer_maintenance_modes( array $modes ): array {
 		return $modes;
 	}
 
-	return array_replace( $modes, array_fill_keys( array( 'changed', 'archive', 'merge', 'unused', 'fragments' ), 'apply' ) );
+	return array_replace( $modes, array_fill_keys( array( 'changed', 'archive', 'merge', 'unused', 'fragments', 'leaks' ), 'apply' ) );
 }
 
 /**
@@ -53,7 +53,8 @@ function extrachill_events_performer_maintenance_limits( array $limits ): array 
 			'merge_limit'    => 50,
 			'unused_limit'   => 1000,
 			'scan_limit'     => 50000,
-			'fragment_limit' => 25000,
+			'fragment_limit' => 10000,
+			'leak_limit'     => 1000,
 		)
 	);
 }
