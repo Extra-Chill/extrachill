@@ -15,7 +15,9 @@ Live SES was not exercised during development. The simulator check is a deployme
 
 ## Matching and retention
 
-Analytics joins send and outcome records via the random `ec_message_id` SMTP tag when SES includes it. Data Machine's queued result provides the caller correlation but does not return the generated SMTP-layer tag. Events therefore matches a unique ledger entry by keyed recipient hash and a send timestamp within 30 seconds of the SES mail timestamp. Ambiguous matches, stale sends, and notifications arriving before the queue result marks the send as sent can remain analytics-only. A complaint outranks a permanent bounce, which outranks delivery; transient bounces do not block reminders. The ledger retains the strongest observed outcome separately from the send status.
+Analytics joins sends and outcomes via the random `ec_message_id` SMTP tag. In the queued worker, `wp_mail_succeeded` leaves a one-use, in-memory send receipt. Events accepts the receipt only if the recipient hash and the fingerprint of the per-send confirmation token match the queued request. The token and its fingerprint never go in the SES tag or analytics records. Events saves the tag to the city ledger and immediately replays already-stored outcomes for that tag and account. Later notifications use the same exact match. Two city requests for one address are independent; there is no send-time guessing or backfill for untagged legacy mail. Outcomes without a matching tagged request remain analytics-only.
+
+A complaint outranks a permanent bounce, which outranks delivery. Transient bounces do not block reminders. A newly accepted send clears delivery or transient bounce for the previous send but preserves a complaint or permanent bounce. The outcome remains separate from the send status.
 
 SNS MessageId deduplication lasts while the analytics row is retained. The normal 30-day email analytics retention and export/erasure apply. Only bounded SMTP reply codes are stored, not the provider's free-text diagnostics or plaintext addresses. The provider summary groups masked email domains; it does not infer providers for custom domains or exclude suspected bots.
 

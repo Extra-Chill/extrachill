@@ -45,7 +45,9 @@ const EXTRACHILL_EVENTS_GUEST_DIGEST_QUERY_VAR   = 'ec_digest_confirm';
  *     requested_at:int|null, confirmed_at:int|null,
  *     email_status:string|null, email_queued_at:int|null,
  *     email_action_id:int|null, email_error:string|null,
- *     email_sent_at:int|null, sends:int|null, reminded_at:int|null
+ *     email_sent_at:int|null, sends:int|null, reminded_at:int|null,
+ *     email_message_tag:string|null, email_outcome:string|null,
+ *     email_outcome_at:int|null, email_permanent_bounce:bool|null
  *   }>
  *
  * Unix timestamps. `requested_at` is the first request (repeats never move
@@ -248,6 +250,7 @@ function extrachill_events_normalize_guest_digest_request( array $entry ): array
 		'email_action_id'        => $int( 'email_action_id' ),
 		'email_error'            => isset( $entry['email_error'] ) && is_scalar( $entry['email_error'] ) && '' !== (string) $entry['email_error'] ? (string) $entry['email_error'] : null,
 		'email_sent_at'          => $int( 'email_sent_at' ),
+		'email_message_tag'      => isset( $entry['email_message_tag'] ) && is_string( $entry['email_message_tag'] ) && preg_match( '/\A[a-f0-9]{32}\z/', $entry['email_message_tag'] ) ? $entry['email_message_tag'] : null,
 		'email_outcome'          => in_array( $entry['email_outcome'] ?? null, array( 'delivered', 'bounced', 'complained' ), true ) ? $entry['email_outcome'] : null,
 		'email_outcome_at'       => $int( 'email_outcome_at' ),
 		'email_permanent_bounce' => true === ( $entry['email_permanent_bounce'] ?? null ) ? true : null,
@@ -430,30 +433,35 @@ function extrachill_events_mark_guest_digest_request_confirmed( int $user_id, st
  * @param array<string, mixed> $result  `ec_send_email_queued()` result.
  */
 function extrachill_events_record_guest_digest_queue_result( int $user_id, string $slug, array $result ): void {
-	$slug     = sanitize_title( $slug );
-	$requests = extrachill_events_get_guest_digest_requests( $user_id );
-	if ( ! isset( $requests[ $slug ] ) ) {
-		return;
-	}
+	$slug = sanitize_title( $slug );
+	for ( $attempt = 0; $attempt < 5; ++$attempt ) {
+		$stored = extrachill_events_read_guest_digest_ledger_for_update( $user_id );
+		if ( ! is_array( $stored[ $slug ] ?? null ) ) {
+			return;
+		}
 
-	$entry = $requests[ $slug ];
-	if ( true === ( $result['success'] ?? false ) ) {
-		$action_id                = (int) ( $result['action_id'] ?? 0 );
-		$entry['email_status']    = 'queued';
-		$entry['email_queued_at'] = time();
-		$entry['email_action_id'] = $action_id > 0 ? $action_id : null;
-		$entry['email_error']     = null;
-		$entry['email_sent_at']   = null;
-		$entry['sends']           = (int) $entry['sends'] + 1;
-	} else {
-		$error                    = (string) ( $result['error_code'] ?? '' );
-		$entry['email_status']    = 'failed';
-		$entry['email_action_id'] = null;
-		$entry['email_error']     = '' !== $error ? $error : ( '' !== (string) ( $result['error'] ?? '' ) ? (string) $result['error'] : 'not_queued' );
-	}
+		$entry = extrachill_events_normalize_guest_digest_request( $stored[ $slug ] );
+		if ( true === ( $result['success'] ?? false ) ) {
+			$action_id                = (int) ( $result['action_id'] ?? 0 );
+			$entry['email_status']    = 'queued';
+			$entry['email_queued_at'] = time();
+			$entry['email_action_id'] = $action_id > 0 ? $action_id : null;
+			$entry['email_error']     = null;
+			$entry['email_sent_at']   = null;
+			$entry['sends']           = (int) $entry['sends'] + 1;
+		} else {
+			$error                    = (string) ( $result['error_code'] ?? '' );
+			$entry['email_status']    = 'failed';
+			$entry['email_action_id'] = null;
+			$entry['email_error']     = '' !== $error ? $error : ( '' !== (string) ( $result['error'] ?? '' ) ? (string) $result['error'] : 'not_queued' );
+		}
 
-	$requests[ $slug ] = $entry;
-	extrachill_events_save_guest_digest_requests( $user_id, $requests );
+		$updated          = $stored;
+		$updated[ $slug ] = $entry;
+		if ( $updated === $stored || update_user_meta( $user_id, EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META, wp_slash( $updated ), $stored ) ) {
+			return;
+		}
+	}
 }
 
 /**
@@ -472,36 +480,75 @@ function extrachill_events_record_guest_digest_queue_result( int $user_id, strin
  * @param mixed  $meta        Result details (`action_id`, `error`, ...).
  */
 function extrachill_events_handle_guest_digest_email_result( $status, $correlation = array(), $meta = array() ): void {
+	$receipt = extrachill_analytics_ses_send_receipt();
 	if ( ! is_array( $correlation ) || EXTRACHILL_EVENTS_GUEST_DIGEST_CORRELATION_PURPOSE !== ( $correlation['purpose'] ?? null ) || ! in_array( $status, array( 'sent', 'failed' ), true ) ) {
 		return;
 	}
 
-	$user_id  = (int) ( $correlation['user_id'] ?? 0 );
-	$slug     = sanitize_title( (string) ( $correlation['slug'] ?? '' ) );
-	$requests = extrachill_events_get_guest_digest_requests( $user_id );
-	if ( '' === $slug || ! isset( $requests[ $slug ] ) ) {
+	$user_id = (int) ( $correlation['user_id'] ?? 0 );
+	$slug    = sanitize_title( (string) ( $correlation['slug'] ?? '' ) );
+	if ( $user_id <= 0 || '' === $slug ) {
 		return;
 	}
 
 	$meta      = is_array( $meta ) ? $meta : array();
-	$entry     = $requests[ $slug ];
 	$action_id = (int) ( $meta['action_id'] ?? 0 );
-	if ( $action_id > 0 && null !== $entry['email_action_id'] && $action_id !== $entry['email_action_id'] ) {
-		return;
+	$tag       = null;
+	$hash      = '';
+	if ( 'sent' === $status && isset( $receipt['message_tag'], $correlation['confirm_token_hash'] ) ) {
+		$user = get_userdata( $user_id );
+		$hash = $user ? extrachill_analytics_email_recipient_hash( $user->user_email ) : '';
+		// The last success could be unrelated (even mail to the same account).
+		// Require the exact confirmation token that was queued with this send.
+		if ( in_array( $hash, $receipt['recipient_hashes'], true ) && preg_match_all( '/[?&]token=([A-Za-z0-9_-]+\.[a-f0-9]{64})(?![A-Za-z0-9_-])/', html_entity_decode( $receipt['message'], ENT_QUOTES | ENT_HTML5 ), $tokens ) ) {
+			foreach ( $tokens[1] as $token ) {
+				if ( hash( 'sha256', $token ) === $correlation['confirm_token_hash'] ) {
+					$tag = $receipt['message_tag'];
+					break;
+				}
+			}
+		}
 	}
 
-	if ( 'sent' === $status ) {
-		$entry['email_status']  = 'sent';
-		$entry['email_sent_at'] = time();
-		$entry['email_error']   = null;
-	} else {
-		$error                 = (string) ( $meta['error_code'] ?? $meta['error'] ?? '' );
-		$entry['email_status'] = 'failed';
-		$entry['email_error']  = '' !== $error ? $error : 'send_failed';
-	}
+	for ( $attempt = 0; $attempt < 5; ++$attempt ) {
+		$stored = extrachill_events_read_guest_digest_ledger_for_update( $user_id );
+		if ( ! is_array( $stored[ $slug ] ?? null ) ) {
+			return;
+		}
+		$entry = extrachill_events_normalize_guest_digest_request( $stored[ $slug ] );
+		if ( $action_id > 0 && null !== $entry['email_action_id'] && $action_id !== $entry['email_action_id'] ) {
+			return;
+		}
+		if ( 'sent' === $status ) {
+			$new_send = 'sent' !== $entry['email_status'] || ( null !== $tag && $tag !== $entry['email_message_tag'] );
+			if ( $new_send ) {
+				if ( extrachill_events_digest_outcome_rank( $entry['email_outcome'], true === $entry['email_permanent_bounce'] ) < 3 ) {
+					$entry['email_outcome']          = null;
+					$entry['email_outcome_at']       = null;
+					$entry['email_permanent_bounce'] = null;
+				}
+				$entry['email_message_tag'] = $tag;
+				$entry['email_sent_at']     = time();
+			}
+			$entry['email_status'] = 'sent';
+			$entry['email_error']  = null;
+		} else {
+			$error                 = (string) ( $meta['error_code'] ?? $meta['error'] ?? '' );
+			$entry['email_status'] = 'failed';
+			$entry['email_error']  = '' !== $error ? $error : 'send_failed';
+		}
 
-	$requests[ $slug ] = $entry;
-	extrachill_events_save_guest_digest_requests( $user_id, $requests );
+		$updated          = $stored;
+		$updated[ $slug ] = $entry;
+		if ( $updated === $stored || update_user_meta( $user_id, EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META, wp_slash( $updated ), $stored ) ) {
+			// Store the tag first, then replay. If SNS commits after this read,
+			// its live listener instead sees the tag and applies the outcome.
+			if ( null !== $tag ) {
+				extrachill_analytics_ses_replay_outcomes( $tag, $hash, $user_id );
+			}
+			return;
+		}
+	}
 }
 add_action( 'datamachine_queued_email_result', 'extrachill_events_handle_guest_digest_email_result', 10, 3 );
 
@@ -515,51 +562,52 @@ function extrachill_events_digest_outcome_rank( ?string $outcome, bool $permanen
 	};
 }
 
-/** Attribute only a unique recipient-and-send-time match to the guest ledger. */
-function extrachill_events_record_guest_digest_outcome( array $outcome ): void {
-	$sent = $outcome['sent_at'] ?? null;
-	$time = strtotime( (string) ( $outcome['outcome_at'] ?? '' ) );
-	if ( ! is_int( $sent ) || false === $time || ! function_exists( 'extrachill_analytics_email_recipient_hash' ) ) {
+/** Read through the metadata cache before a compare-and-swap or live SNS match. */
+function extrachill_events_read_guest_digest_ledger_for_update( int $user_id ): array {
+	wp_cache_delete( $user_id, 'user_meta' );
+	$stored = get_user_meta( $user_id, EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META, true );
+	return is_array( $stored ) ? $stored : array();
+}
+
+/** Attribute a notification only to the exact tagged send and affected account. */
+function extrachill_events_record_guest_digest_outcome( array $outcome, array $user_ids ): void {
+	$tag       = $outcome['message_id'] ?? '';
+	$time      = strtotime( (string) ( $outcome['outcome_at'] ?? '' ) );
+	$kind      = $outcome['outcome'] ?? null;
+	$permanent = 'bounced' === $kind && 'Permanent' === ( $outcome['bounce_type'] ?? null );
+	$rank      = extrachill_events_digest_outcome_rank( $kind, $permanent );
+	if ( '' === $tag || false === $time || ! $rank ) {
 		return;
 	}
 
-	$matches = array();
-	foreach ( extrachill_events_guest_digest_request_user_ids() as $user_id ) {
+	foreach ( $user_ids as $user_id ) {
 		$user = get_userdata( $user_id );
 		if ( ! $user || ! in_array( extrachill_analytics_email_recipient_hash( $user->user_email ), $outcome['recipient_hashes'] ?? array(), true ) ) {
 			continue;
 		}
-		foreach ( extrachill_events_get_guest_digest_requests( $user_id ) as $slug => $entry ) {
-			if ( 'sent' === $entry['email_status'] && null !== $entry['email_sent_at'] && abs( $entry['email_sent_at'] - $sent ) <= 30 ) {
-				$matches[] = array( $user_id, $slug );
+		for ( $attempt = 0; $attempt < 5; ++$attempt ) {
+			$stored  = extrachill_events_read_guest_digest_ledger_for_update( $user_id );
+			$updated = $stored;
+			foreach ( $stored as $slug => $entry ) {
+				if ( ! is_array( $entry ) || ( $entry['email_message_tag'] ?? null ) !== $tag ) {
+					continue;
+				}
+				$entry    = extrachill_events_normalize_guest_digest_request( $entry );
+				$previous = extrachill_events_digest_outcome_rank( $entry['email_outcome'], true === $entry['email_permanent_bounce'] );
+				if ( $rank < $previous || ( $rank === $previous && $time <= $entry['email_outcome_at'] ) ) {
+					continue;
+				}
+				$updated[ $slug ]['email_outcome']          = $kind;
+				$updated[ $slug ]['email_outcome_at']       = $time;
+				$updated[ $slug ]['email_permanent_bounce'] = $permanent ? true : null;
+			}
+			if ( $updated === $stored || update_user_meta( $user_id, EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META, wp_slash( $updated ), $stored ) ) {
+				break;
 			}
 		}
 	}
-	if ( 1 !== count( $matches ) ) {
-		return;
-	}
-
-	list( $user_id, $slug ) = $matches[0];
-	$requests               = extrachill_events_get_guest_digest_requests( $user_id );
-	$entry                  = $requests[ $slug ] ?? null;
-	$kind                   = $outcome['outcome'] ?? null;
-	$permanent              = 'bounced' === $kind && 'Permanent' === ( $outcome['bounce_type'] ?? null );
-	if ( ! $entry || 'sent' !== $entry['email_status'] || null === $entry['email_sent_at'] || abs( $entry['email_sent_at'] - $sent ) > 30 ) {
-		return;
-	}
-
-	$rank     = extrachill_events_digest_outcome_rank( $kind, $permanent );
-	$previous = extrachill_events_digest_outcome_rank( $entry['email_outcome'], true === $entry['email_permanent_bounce'] );
-	if ( ! $rank || $rank < $previous || ( $rank === $previous && $time <= $entry['email_outcome_at'] ) ) {
-		return;
-	}
-	$entry['email_outcome']          = $kind;
-	$entry['email_outcome_at']       = $time;
-	$entry['email_permanent_bounce'] = $permanent ? true : null;
-	$requests[ $slug ]               = $entry;
-	extrachill_events_save_guest_digest_requests( $user_id, $requests );
 }
-add_action( 'extrachill_analytics_email_outcome', 'extrachill_events_record_guest_digest_outcome' );
+add_action( 'extrachill_analytics_email_outcome', 'extrachill_events_record_guest_digest_outcome', 10, 2 );
 
 /**
  * Mask an address for operator output: first character and domain only.
@@ -981,6 +1029,10 @@ function extrachill_events_export_guest_digest_requests( string $email_address, 
 						'value' => null === $entry['email_sent_at'] ? '' : gmdate( 'c', $entry['email_sent_at'] ),
 					),
 					array(
+						'name'  => __( 'Confirmation email message tag', 'extrachill-events' ),
+						'value' => (string) $entry['email_message_tag'],
+					),
+					array(
 						'name'  => __( 'Receiving server outcome', 'extrachill-events' ),
 						'value' => (string) $entry['email_outcome'],
 					),
@@ -1042,13 +1094,14 @@ function extrachill_events_erase_guest_digest_requests( string $email_address, i
  *
  * Venue confirm links add a `scope: venue` claim and land on the venue page.
  *
- * @param int      $user_id User ID.
- * @param WP_Term  $term    City (or venue) term.
- * @param int|null $expires Optional expiry timestamp.
- * @param string   $scope   location|venue.
+ * @param int      $user_id    User ID.
+ * @param WP_Term  $term       City (or venue) term.
+ * @param int|null $expires    Optional expiry timestamp.
+ * @param string   $scope      location|venue.
+ * @param string   $send_nonce Opaque identifier unique to this queued email.
  * @return string
  */
-function extrachill_events_guest_digest_confirm_url( int $user_id, WP_Term $term, ?int $expires = null, string $scope = 'location' ): string {
+function extrachill_events_guest_digest_confirm_url( int $user_id, WP_Term $term, ?int $expires = null, string $scope = 'location', string $send_nonce = '' ): string {
 	$expires = $expires ?? ( time() + EXTRACHILL_EVENTS_GUEST_DIGEST_CONFIRM_TTL );
 	$base    = get_term_link( $term );
 	$base    = is_wp_error( $base ) ? home_url( '/' ) : (string) $base;
@@ -1058,6 +1111,9 @@ function extrachill_events_guest_digest_confirm_url( int $user_id, WP_Term $term
 	);
 	if ( 'venue' === extrachill_events_normalize_digest_scope( $scope ) ) {
 		$claims['scope'] = 'venue';
+	}
+	if ( '' !== $send_nonce ) {
+		$claims['send_nonce'] = $send_nonce;
 	}
 
 	return extrachill_events_local_scene_digest_add_query_args(
@@ -1198,7 +1254,8 @@ function extrachill_events_render_guest_digest_email_body( WP_Term $term, string
 function extrachill_events_send_guest_digest_confirm_email( int $user_id, string $email, WP_Term $term, string $claim_url = '', string $scope = 'location', bool $eventbrite_import = false, bool $reminder = false ): bool {
 	$scope       = extrachill_events_normalize_digest_scope( $scope );
 	$is_venue    = 'venue' === $scope;
-	$confirm_url = extrachill_events_guest_digest_confirm_url( $user_id, $term, null, $scope );
+	$send_nonce  = ! $is_venue && '' !== extrachill_analytics_ses_configuration_set() ? bin2hex( random_bytes( 16 ) ) : '';
+	$confirm_url = extrachill_events_guest_digest_confirm_url( $user_id, $term, null, $scope, $send_nonce );
 	if ( $is_venue ) {
 		/* translators: %s: Venue name. */
 		$subject = sprintf( __( 'Confirm to get %s show updates', 'extrachill-events' ), $term->name );
@@ -1237,6 +1294,12 @@ function extrachill_events_send_guest_digest_confirm_email( int $user_id, string
 			'user_id' => $user_id,
 			'slug'    => $term->slug,
 		);
+		if ( '' !== $send_nonce ) {
+			wp_parse_str( (string) wp_parse_url( $confirm_url, PHP_URL_QUERY ), $confirm_params );
+			if ( isset( $confirm_params['token'] ) && is_string( $confirm_params['token'] ) ) {
+				$args['correlation']['confirm_token_hash'] = hash( 'sha256', $confirm_params['token'] );
+			}
+		}
 	}
 
 	$result = ec_send_email_queued( $args );

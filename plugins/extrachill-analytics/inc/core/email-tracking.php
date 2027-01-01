@@ -161,6 +161,15 @@ function extrachill_analytics_log_email_sent( $mail_data ) {
 	$message_id = extrachill_analytics_ses_sent_id( $mail_data );
 	if ( '' !== $message_id ) {
 		$data['message_id'] = $message_id;
+		$message            = $mail_data['message'] ?? '';
+		// Keep the body only in memory until the queued sender consumes the receipt.
+		extrachill_analytics_ses_send_receipt(
+			array(
+				'message_tag'      => $message_id,
+				'recipient_hashes' => $data['recipient_hashes'],
+				'message'          => is_string( $message ) ? $message : '',
+			)
+		);
 	}
 	extrachill_track_analytics_event( EC_ANALYTICS_EVENT_EMAIL_SENT, $data );
 }
@@ -529,7 +538,7 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 			),
 		);
 
-		foreach ( array( 'context', 'recipient_count', 'error_code', 'bounce_type', 'bounce_subtype', 'diagnostic_code', 'outcome_at' ) as $key ) {
+		foreach ( array( 'context', 'recipient_count', 'error_code', 'message_id', 'bounce_type', 'bounce_subtype', 'diagnostic_code', 'outcome_at' ) as $key ) {
 			if ( isset( $event_data[ $key ] ) && '' !== (string) $event_data[ $key ] ) {
 				$fields[] = array(
 					'name'  => ucwords( str_replace( '_', ' ', $key ) ),

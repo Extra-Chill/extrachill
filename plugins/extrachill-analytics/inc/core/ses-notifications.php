@@ -13,10 +13,17 @@ function extrachill_analytics_ses_setting( string $name ): string {
 	return is_string( $value ) ? $value : '';
 }
 
+/** Return a valid configuration set, or an empty string when disabled. */
+function extrachill_analytics_ses_configuration_set(): string {
+	$set = extrachill_analytics_ses_setting( 'EXTRACHILL_SES_CONFIGURATION_SET' );
+	return preg_match( '/\A[A-Za-z0-9_-]{1,64}\z/', $set ) ? $set : '';
+}
+
 /** Add opaque per-send tags without modifying unconfigured mail. */
 function extrachill_analytics_ses_mail_headers( array $mail ): array {
-	$set = extrachill_analytics_ses_setting( 'EXTRACHILL_SES_CONFIGURATION_SET' );
-	if ( ! preg_match( '/\A[A-Za-z0-9_-]{1,64}\z/', $set ) ) {
+	extrachill_analytics_ses_send_receipt();
+	$set = extrachill_analytics_ses_configuration_set();
+	if ( '' === $set ) {
 		return $mail;
 	}
 
@@ -55,6 +62,38 @@ function extrachill_analytics_ses_sent_id( array $mail ): string {
 		}
 	}
 	return '';
+}
+
+/** Replace or consume the last tagged send receipt in this worker request. */
+function extrachill_analytics_ses_send_receipt( array $replacement = array() ): array {
+	static $receipt = array();
+	$previous       = $receipt;
+	$receipt        = $replacement;
+	return $previous;
+}
+
+/** Replay stored outcomes for this exact tag and recipient after the ledger commits. */
+function extrachill_analytics_ses_replay_outcomes( string $tag, string $hash, int $user_id ): void {
+	global $wpdb;
+
+	if ( ! preg_match( '/\A[a-f0-9]{32}\z/', $tag ) || ! extrachill_analytics_events_ensure_ready() ) {
+		return;
+	}
+	$rows = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read committed SNS outcomes, including events arriving in another request.
+		$wpdb->prepare(
+			'SELECT event_data FROM %i WHERE event_type = %s AND created_at >= %s AND event_data LIKE %s ORDER BY id ASC',
+			extrachill_analytics_events_table(),
+			EC_ANALYTICS_EVENT_EMAIL_OUTCOME,
+			gmdate( 'Y-m-d H:i:s', time() - EXTRACHILL_ANALYTICS_EMAIL_EVENT_RETENTION_DAYS * DAY_IN_SECONDS ),
+			'%"message_id":"' . $wpdb->esc_like( $tag ) . '"%'
+		)
+	);
+	foreach ( $rows as $row ) {
+		$outcome = json_decode( $row, true );
+		if ( ( $outcome['message_id'] ?? null ) === $tag && in_array( $hash, $outcome['recipient_hashes'] ?? array(), true ) ) {
+			do_action( 'extrachill_analytics_email_outcome', $outcome, array( $user_id ) );
+		}
+	}
 }
 
 /** Assemble only fields AWS signs, in SNS's prescribed order. */
@@ -190,14 +229,15 @@ function extrachill_analytics_ingest_ses_notification( array $input ): array|WP_
 	if ( 'Notification' !== $envelope['Type'] ) {
 		return array( 'status' => 'ignored' );
 	}
-	$message = $envelope['Message'] ?? null;
-	$payload = is_string( $message ) ? json_decode( $message, true, 32 ) : null;
-	$outcome = is_array( $payload ) ? extrachill_analytics_ses_outcome( $payload ) : null;
-	return null === $outcome ? array( 'status' => 'ignored' ) : extrachill_analytics_store_ses_outcome( strtolower( $id ), $outcome );
+	$message  = $envelope['Message'] ?? null;
+	$payload  = is_string( $message ) ? json_decode( $message, true, 32 ) : null;
+	$accounts = array();
+	$outcome  = is_array( $payload ) ? extrachill_analytics_ses_outcome( $payload, $accounts ) : null;
+	return null === $outcome ? array( 'status' => 'ignored' ) : extrachill_analytics_store_ses_outcome( strtolower( $id ), $outcome, array_keys( $accounts ) );
 }
 
 /** Convert SES payloads to one bounded outcome with no plaintext addresses. */
-function extrachill_analytics_ses_outcome( array $payload ): ?array {
+function extrachill_analytics_ses_outcome( array $payload, array &$accounts ): ?array {
 	$type = $payload['eventType'] ?? $payload['notificationType'] ?? null;
 	if ( ! in_array( $type, array( 'Delivery', 'Bounce', 'Complaint' ), true ) ) {
 		return null;
@@ -220,7 +260,11 @@ function extrachill_analytics_ses_outcome( array $payload ): ?array {
 			continue;
 		}
 		$addresses[] = $address;
-		$diagnostic  = is_array( $recipient ) ? ( $recipient['diagnosticCode'] ?? '' ) : ( $detail['smtpResponse'] ?? '' );
+		$account     = get_user_by( 'email', $address );
+		if ( $account ) {
+			$accounts[ (int) $account->ID ] = true;
+		}
+		$diagnostic = is_array( $recipient ) ? ( $recipient['diagnosticCode'] ?? '' ) : ( $detail['smtpResponse'] ?? '' );
 		// Retain only SMTP reply codes, not any free text (including addresses).
 		if ( is_string( $diagnostic ) && preg_match( '/\A(?:smtp;\s*)?([245][0-9]{2}(?: [245]\.[0-9]{1,3}\.[0-9]{1,3})?)(?:\s|\z)/i', $diagnostic, $match ) ) {
 			$codes[] = $match[1];
@@ -258,7 +302,7 @@ function extrachill_analytics_ses_outcome( array $payload ): ?array {
 }
 
 /** Serialize concurrent outcome writes and their ledger updates. */
-function extrachill_analytics_store_ses_outcome( string $id, array $outcome ): array|WP_Error {
+function extrachill_analytics_store_ses_outcome( string $id, array $outcome, array $user_ids ): array|WP_Error {
 	global $wpdb;
 
 	$lock  = 'ec_sns_' . md5( extrachill_analytics_events_table() );
@@ -297,7 +341,7 @@ function extrachill_analytics_store_ses_outcome( string $id, array $outcome ): a
 		) ) {
 			return $error;
 		}
-		do_action( 'extrachill_analytics_email_outcome', $outcome );
+		do_action( 'extrachill_analytics_email_outcome', $outcome, $user_ids );
 		return array( 'status' => 'stored' );
 	} finally {
 		extrachill_analytics_release_email_cleanup_lock( $lock );

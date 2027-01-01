@@ -105,9 +105,31 @@ final class SesNotificationsTest extends Extrachill_Analytics_TestCase {
 		$export = extrachill_analytics_email_event_exporter( 'person@example.com' );
 		$this->assertCount( 2, $export['data'] );
 		$this->assertStringContainsString( '550 5.1.1', wp_json_encode( $export['data'] ) );
+		$this->assertStringContainsString( 'abcdef0123456789abcdef0123456789', wp_json_encode( $export['data'] ) );
 		$this->assertStringNotContainsString( 'person@example.com', wp_json_encode( $export['data'] ) );
 		$this->assertTrue( extrachill_analytics_email_event_eraser( 'person@example.com' )['items_removed'] );
 		$this->assertSame( array(), extrachill_analytics_email_event_exporter( 'person@example.com' )['data'] );
+	}
+
+	public function test_live_and_replayed_outcomes_identify_the_affected_account(): void {
+		$user_id = self::factory()->user->create( array( 'user_email' => 'person@example.com' ) );
+		$hash    = extrachill_analytics_email_recipient_hash( 'person@example.com' );
+		$tag     = 'abcdef0123456789abcdef0123456789';
+		$seen    = array();
+		$collect = static function ( array $outcome, array $accounts ) use ( &$seen ): void {
+			$seen[] = array( $outcome['message_id'], $accounts );
+		};
+		add_action( 'extrachill_analytics_email_outcome', $collect, 10, 2 );
+		try {
+			$this->assertSame( array( 'status' => 'stored' ), $this->ingest( $this->sign( $this->envelope() ) ) );
+			$this->assertSame( array( array( $tag, array( $user_id ) ) ), $seen );
+			extrachill_analytics_ses_replay_outcomes( $tag, extrachill_analytics_email_recipient_hash( 'other@example.com' ), $user_id );
+			$this->assertCount( 1, $seen );
+			extrachill_analytics_ses_replay_outcomes( $tag, $hash, $user_id );
+			$this->assertSame( array( $seen[0], $seen[0] ), $seen );
+		} finally {
+			remove_action( 'extrachill_analytics_email_outcome', $collect );
+		}
 	}
 
 	public function test_rejects_untrusted_envelopes_without_storing(): void {
