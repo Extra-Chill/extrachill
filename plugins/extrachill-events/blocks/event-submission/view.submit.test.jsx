@@ -173,6 +173,72 @@ describe( 'manual event submission', () => {
 		expect( status.textContent ).toBe( successMessage );
 	} );
 
+	it( 'offers a correction email link after a failed challenge and keeps every entry', async () => {
+		const { form, options, status } = setup( { fallback: true } );
+		form.querySelector( '[name="event_title"]' ).remove();
+		form.insertAdjacentHTML( 'afterbegin', `
+			<input type="hidden" name="correction_event_id" value="897409" />
+			<textarea name="correction_problem" required>Wrong time</textarea>
+			<textarea name="correction_detail" required>Doors at 8</textarea>
+			<input type="url" name="correction_source" value="https://venue.example.test/show" />
+			<label data-ec-event-email-contact hidden><input type="email" name="contact_email" disabled /></label>
+		` );
+		const button = form.querySelector( '[data-ec-event-email]' );
+		const contact = form.querySelector( '[data-ec-event-email-contact]' );
+		const address = contact.querySelector( 'input' );
+		document.addEventListener( eventName, record );
+		expect( button.hidden ).toBe( true );
+		expect( contact.hidden ).toBe( true );
+		dispatchSubmit( form );
+		options[ 'error-callback' ]( '600010' );
+		await settle();
+
+		expect( button.hidden ).toBe( false );
+		expect( contact.hidden ).toBe( false );
+		expect( record ).toHaveBeenCalledWith( expect.objectContaining( { detail: { reason: 'email_fallback_offered' } } ) );
+		button.click();
+		expect( global.fetch ).not.toHaveBeenCalled();
+		address.value = 'reporter@example.test';
+		global.fetch.mockResolvedValueOnce( { ok: true, json: async () => ( { sent: true } ) } );
+		button.click();
+		await settle();
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		const [ url, { body } ] = global.fetch.mock.calls[ 0 ];
+		expect( url ).toBe( `${ endpoint }/email` );
+		expect( Object.fromEntries( body ) ).toEqual( {
+			correction_event_id: '897409',
+			correction_problem: 'Wrong time',
+			correction_detail: 'Doors at 8',
+			correction_source: 'https://venue.example.test/show',
+			contact_email: 'reporter@example.test',
+		} );
+		expect( form.elements.namedItem( 'correction_detail' ).value ).toBe( 'Doors at 8' );
+		expect( status.textContent ).toMatch( /check your email.*send your correction/i );
+	} );
+
+	it( 'lets a correction retry Turnstile without sending the fallback address', async () => {
+		const { form, options } = setup( { fallback: true } );
+		form.insertAdjacentHTML( 'afterbegin', `
+			<input type="hidden" name="correction_event_id" value="897409" />
+			<div data-ec-event-email-contact hidden><input type="email" name="contact_email" disabled /></div>
+		` );
+		dispatchSubmit( form );
+		options[ 'error-callback' ]( '600010' );
+		await settle();
+		form.elements.namedItem( 'contact_email' ).value = 'not-an-address';
+		dispatchSubmit( form );
+		options.callback( 'retry-token' );
+		await settle();
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		const [ url, { body } ] = global.fetch.mock.calls[ 0 ];
+		expect( url ).toBe( endpoint );
+		expect( body.get( 'turnstile_response' ) ).toBe( 'retry-token' );
+		expect( body.has( 'contact_email' ) ).toBe( false );
+		expect( form.querySelector( '[data-ec-event-email-contact]' ).hidden ).toBe( true );
+	} );
+
 	it( 'uses a solved token from the standard response field without a refresh', async () => {
 		const { form, status } = setup();
 		const field = document.createElement( 'input' );

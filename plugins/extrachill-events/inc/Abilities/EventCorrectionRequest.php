@@ -19,8 +19,8 @@ final class EventCorrectionRequest {
 		return $post && 'data_machine_events' === $post->post_type && 'publish' === $post->post_status && '' === $post->post_password ? $post : null;
 	}
 
-	/** Queue a report, never an import or a listing edit. */
-	public static function submit( array $input ): array|WP_Error {
+	/** Validate the target and normalize a report without delivering it. */
+	public static function validate( array $input ): array|WP_Error {
 		$id   = (int) ( $input['correction_event_id'] ?? 0 );
 		$post = self::target( $id );
 		if ( ! $post ) {
@@ -40,6 +40,18 @@ final class EventCorrectionRequest {
 			}
 		}
 
+		return array( $post, $problem, $detail, $source );
+	}
+
+	/** Queue a report, never an import or a listing edit. */
+	public static function submit( array $input ): array|WP_Error {
+		$report = self::validate( $input );
+		if ( is_wp_error( $report ) ) {
+			return $report;
+		}
+		list( $post, $problem, $detail, $source ) = $report;
+
+		$id      = $post->ID;
 		$edit    = admin_url( 'post.php?post=' . $id . '&action=edit' );
 		$view    = (string) get_permalink( $id );
 		$subject = sprintf( '[%s] Review event correction #%d', get_bloginfo( 'name' ), $id );

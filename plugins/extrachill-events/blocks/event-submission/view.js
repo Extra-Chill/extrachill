@@ -178,12 +178,24 @@
 		};
 	};
 
-	const validateForm = ( form ) => {
+	const validateForm = ( form, isEmailFallback = false ) => {
+		// A correction's fallback-only address must not block a normal retry.
+		const contact = form.querySelector( '[data-ec-event-email-contact] input' );
+		const wasDisabled = contact?.disabled;
+		if ( contact ) {
+			contact.disabled = ! isEmailFallback;
+			contact.required = isEmailFallback;
+		}
 		// Keep native focus on the invalid field and track just the first blocker.
-		if ( form.reportValidity() ) {
+		const valid = form.reportValidity();
+		const invalid = valid ? null : form.querySelector( ':invalid' );
+		if ( contact ) {
+			contact.disabled = wasDisabled;
+			contact.required = false;
+		}
+		if ( valid ) {
 			return true;
 		}
-		const invalid = form.querySelector( ':invalid' );
 		if ( fields.has( invalid?.name ) ) {
 			track( `invalid_field:${ invalid.name }` );
 		}
@@ -194,6 +206,11 @@
 		const button = form.querySelector( '[data-ec-event-email]' );
 		if ( button?.hidden ) {
 			button.hidden = false;
+			const contact = form.querySelector( '[data-ec-event-email-contact]' );
+			if ( contact ) {
+				contact.hidden = false;
+				contact.querySelector( 'input' ).disabled = false;
+			}
 			track( 'email_fallback_offered' );
 		}
 	};
@@ -230,7 +247,10 @@
 
 	const handleEmail = async ( form ) => {
 		const endpoint = form.closest( SELECTOR )?.dataset.emailEndpoint;
-		if ( ! endpoint || form.dataset.submitting === 'true' || ! validateForm( form ) ) {
+		if ( ! endpoint || form.dataset.submitting === 'true' ) {
+			return;
+		}
+		if ( ! validateForm( form, true ) ) {
 			return;
 		}
 		const status = form.querySelector( '.ec-event-submission__status' );
@@ -248,7 +268,9 @@
 				throw new Error( payload.message || 'Could not send your link. Please try again.' );
 			}
 			button.hidden = true;
-			setStatus( status, 'Check your email. Open the link and press Confirm submission within one hour to send your show for review.' );
+			setStatus( status, form.querySelector( '[data-ec-event-email-contact]' )
+				? 'Check your email. Open the link and press Confirm submission within one hour to send your correction for review.'
+				: 'Check your email. Open the link and press Confirm submission within one hour to send your show for review.' );
 		} catch ( error ) {
 			setStatus( status, error.message, true );
 		} finally {
@@ -319,6 +341,9 @@
 		setStatus( statusEl, 'Sending…' );
 
 		const formData = new FormData( form );
+		if ( form.querySelector( '[data-ec-event-email-contact]' ) ) {
+			formData.delete( 'contact_email' );
+		}
 		if ( systemPrompt ) {
 			formData.set( 'system_prompt', systemPrompt );
 		}
@@ -370,6 +395,11 @@
 			const emailButton = form.querySelector( '[data-ec-event-email]' );
 			if ( emailButton ) {
 				emailButton.hidden = true;
+			}
+			const contact = form.querySelector( '[data-ec-event-email-contact]' );
+			if ( contact ) {
+				contact.hidden = true;
+				contact.querySelector( 'input' ).disabled = true;
 			}
 			setStatus( statusEl, successMessage, false );
 			// Link the docs URL without rendering configurable messages as HTML.

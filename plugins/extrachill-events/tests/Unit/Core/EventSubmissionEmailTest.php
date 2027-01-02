@@ -110,6 +110,18 @@ class EventSubmissionEmailTest extends WP_UnitTestCase {
 		$this->assertCount( 2, $this->mail );
 	}
 
+	public function test_hold_accepts_a_1500_character_multibyte_correction(): void {
+		$input = array(
+			'contact_email'       => 'guest@example.test',
+			'correction_event_id' => self::factory()->post->create( array( 'post_type' => 'data_machine_events' ) ),
+			'correction_problem'  => 'The listing is missing part of the description.',
+			'correction_detail'   => str_repeat( '音', 1500 ),
+		);
+
+		$this->assertSame( array( 'sent' => true ), extrachill_events_hold_submission( $input, null ) );
+		$this->assertCount( 1, $this->mail );
+	}
+
 	public function test_held_flyer_survives_until_post_and_expired_bytes_are_swept(): void {
 		$file = tmpfile();
 		$this->assertIsResource( $file );

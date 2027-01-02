@@ -15,6 +15,7 @@ use ExtraChillEvents\Abilities\EventCorrectionRequest;
 ?>
 <div class="ec-event-submission" data-endpoint="<?php echo esc_url( $endpoint ); ?>"
 	data-member="<?php echo $is_member ? '1' : '0'; ?>"
+	data-email-endpoint="<?php echo $is_member || ! $event ? '' : esc_url( rest_url( 'extrachill/v1/event-submissions/email' ) ); ?>"
 	data-nonce-url="<?php echo $is_member ? esc_url( admin_url( 'admin-ajax.php?action=rest-nonce' ) ) : ''; ?>"
 	data-login-url="<?php echo $is_member ? esc_url( wp_login_url() ) : ''; ?>"
 	data-rest-nonce="<?php echo esc_attr( $rest_nonce ); ?>"
@@ -41,11 +42,20 @@ use ExtraChillEvents\Abilities\EventCorrectionRequest;
 					<input type="url" id="<?php echo esc_attr( $form_id ); ?>-source" name="correction_source" maxlength="2048" />
 				</div>
 				<?php
-				$has_email_fallback = false;
+				$has_email_fallback = true;
 				require __DIR__ . '/turnstile.php';
 				?>
+				<?php if ( ! $is_member ) : ?>
+					<div class="ec-event-submission__field" data-ec-event-email-contact hidden>
+						<label for="<?php echo esc_attr( $form_id ); ?>-contact-email"><?php esc_html_e( 'Email address (only used to send your confirmation link)', 'extrachill-events' ); ?></label>
+						<input type="email" id="<?php echo esc_attr( $form_id ); ?>-contact-email" name="contact_email" autocomplete="email" maxlength="254" disabled />
+					</div>
+				<?php endif; ?>
 				<div class="ec-event-submission__actions">
 					<button type="submit" class="button-primary button-large"><?php esc_html_e( 'Send correction', 'extrachill-events' ); ?></button>
+					<?php if ( ! $is_member ) : ?>
+						<button type="button" class="button-primary button-medium" data-ec-event-email hidden><?php esc_html_e( 'Email me a link to finish', 'extrachill-events' ); ?></button>
+					<?php endif; ?>
 					<div class="ec-event-submission__status" aria-live="polite"></div>
 				</div>
 			</form>

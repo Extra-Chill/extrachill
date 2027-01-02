@@ -28,7 +28,7 @@ if ( $is_member ) {
 		esc_html_e( 'Security challenge unavailable. Please contact support.', 'extrachill-events' );
 		if ( $has_email_fallback ) {
 			echo ' ';
-			esc_html_e( 'You can also press Send Submission to get an email link to finish.', 'extrachill-events' );
+			esc_html_e( 'You can submit the form to get an email link to finish.', 'extrachill-events' );
 		}
 	}
 	?>
