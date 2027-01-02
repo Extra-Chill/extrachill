@@ -16,9 +16,13 @@ Get your show in front of fans on the Events Calendar. It's free, and a flyer ca
 
 **No performers billed?** Leave **Lineup / Headliners** blank and add a link that shows who is presenting the event.
 
-If the security check doesn't finish, try sending again. If no check appears and the page says **Security challenge unavailable. Please contact support.**, contact support before submitting. If no check appears and no notice is shown, reload the page.
+If the security check doesn't finish, try sending again. If it still won't go through, choose **Email me a link to finish**. Open the email link and select **Confirm submission** within one hour to send your show for review. If the page says **Security challenge unavailable. Please contact support.**, you can still use **Email me a link to finish**.
 
 Have a page that lists all your dates? See [Add Your Tour or Venue Calendar](add-your-tour.md).
+
+## Suggest a Correction
+
+See **Suggest a correction** on a live show? Use it to tell the team what is wrong, provide the correct detail, and add a source link if you have one. The team reviews your suggestion before changing the listing. This form is for an existing listing, not a new show.
 
 ## What Happens Next
 
