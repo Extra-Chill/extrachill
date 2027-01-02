@@ -59,7 +59,7 @@ add_action( 'customize_save_after', 'extrachill_cache_purge_current_blog', 10, 0
 // callers keep working. The namespaced post action is for trusted, in-process
 // callers that have already authorized and committed their domain mutation.
 add_action( 'purge_post_cache', 'extrachill_cache_purge_on_post_change', 10, 1 );
-add_action( 'extrachill_cache_purge_post', 'extrachill_cache_purge_post', 10, 1 );
+add_action( 'extrachill_cache_purge_post', 'extrachill_cache_purge_post', 10, 2 );
 add_action( 'extrachill_cache_flush', 'extrachill_cache_purge_current_blog', 10, 0 );
 
 /**
@@ -125,10 +125,11 @@ function extrachill_cache_purge_on_post_change( $post_id ) {
  * This function and its same-named action are an internal PHP contract only.
  * Repeated calls are harmless: URL and directory deletion are idempotent.
  *
- * @param int $post_id Post ID.
+ * @param int  $post_id        Post ID.
+ * @param bool $permalink_only Whether to skip invalidation of related pages.
  * @return void
  */
-function extrachill_cache_purge_post( $post_id ) {
+function extrachill_cache_purge_post( $post_id, $permalink_only = false ) {
 	if ( ! is_int( $post_id ) && ( ! is_string( $post_id ) || ! ctype_digit( $post_id ) ) ) {
 		return;
 	}
@@ -144,6 +145,11 @@ function extrachill_cache_purge_post( $post_id ) {
 
 	$post = get_post( $post_id );
 	if ( ! $post || wp_is_post_autosave( $post_id ) || wp_is_post_revision( $post_id ) ) {
+		return;
+	}
+
+	if ( true === $permalink_only ) {
+		extrachill_cache_delete_url( get_permalink( $post ), get_current_blog_id() );
 		return;
 	}
 

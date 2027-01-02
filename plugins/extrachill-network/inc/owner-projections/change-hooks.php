@@ -168,11 +168,12 @@ function ec_owner_projection_event_terms_set( $object_id, $terms, $tt_ids, $taxo
  * Events requests a targeted purge of the event on every offer change: ticket
  * settings, cancellation, sales (including the one that sells out), and refunds.
  *
- * @param int $post_id Purged post ID.
+ * @param int  $post_id        Purged post ID.
+ * @param bool $permalink_only Whether to skip invalidation of related pages.
  * @return void
  */
-function ec_owner_projection_event_offer_changed( $post_id ) {
-	if ( ! ec_owner_projection_on_site( 'events' ) || EC_OWNER_PROJECTION_EVENT_POST_TYPE !== get_post_type( (int) $post_id ) ) {
+function ec_owner_projection_event_offer_changed( $post_id, $permalink_only = false ) {
+	if ( true === $permalink_only || ! ec_owner_projection_on_site( 'events' ) || EC_OWNER_PROJECTION_EVENT_POST_TYPE !== get_post_type( (int) $post_id ) ) {
 		return;
 	}
 
@@ -330,7 +331,7 @@ function ec_owner_projection_comment_changed( $comment_id ) {
 add_action( 'wp_after_insert_post', 'ec_owner_projection_event_saved', 10, 2 );
 add_action( 'before_delete_post', 'ec_owner_projection_event_deleted', 10, 1 );
 add_action( 'set_object_terms', 'ec_owner_projection_event_terms_set', 10, 6 );
-add_action( 'extrachill_cache_purge_post', 'ec_owner_projection_event_offer_changed', 10, 1 );
+add_action( 'extrachill_cache_purge_post', 'ec_owner_projection_event_offer_changed', 10, 2 );
 add_action( 'transition_post_status', 'ec_owner_projection_artist_profile_transition', 10, 3 );
 add_action( 'added_post_meta', 'ec_owner_projection_artist_profile_bound', 10, 4 );
 add_action( 'updated_post_meta', 'ec_owner_projection_artist_profile_bound', 10, 4 );

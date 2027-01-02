@@ -15,24 +15,52 @@ add_filter( 'extrachill_cache_post_change_urls', 'extrachill_events_cache_invali
 add_action( 'extrachill_events_venue_booking_config_updated', 'extrachill_events_purge_booking_archive_cache', 10, 1 );
 
 /**
- * Purge cached event pages when ticket settings or cancellation change.
+ * Purge cached event pages when public metadata changes without a post save.
  *
  * @param int|int[] $meta_ids Metadata row ID(s).
  * @param int       $post_id  Changed post ID.
  * @param string    $meta_key Changed metadata key.
  */
-function extrachill_events_purge_ticket_offer_cache( $meta_ids, $post_id, $meta_key ): void {
-	if ( ! class_exists( TicketAbilities::class ) || ! in_array( $meta_key, array( TicketAbilities::META_KEY, TicketAbilities::CANCELLED_META ), true ) ) {
+function extrachill_events_purge_post_meta_cache( $meta_ids, $post_id, $meta_key ): void {
+	$permalink_only = in_array( $meta_key, array( '_event_room', '_thumbnail_id' ), true );
+	if ( ! $permalink_only && ( ! class_exists( TicketAbilities::class ) || ! in_array( $meta_key, array( TicketAbilities::META_KEY, TicketAbilities::CANCELLED_META ), true ) ) ) {
 		return;
 	}
 
-	if ( 'data_machine_events' === get_post_type( $post_id ) ) {
+	if ( 'data_machine_events' !== get_post_type( $post_id ) ) {
+		return;
+	}
+
+	if ( $permalink_only ) {
+		do_action( 'extrachill_cache_purge_post', (int) $post_id, true );
+	} else {
 		do_action( 'extrachill_cache_purge_post', (int) $post_id );
 	}
 }
-add_action( 'added_post_meta', 'extrachill_events_purge_ticket_offer_cache', 20, 3 );
-add_action( 'updated_post_meta', 'extrachill_events_purge_ticket_offer_cache', 20, 3 );
-add_action( 'deleted_post_meta', 'extrachill_events_purge_ticket_offer_cache', 20, 3 );
+add_action( 'added_post_meta', 'extrachill_events_purge_post_meta_cache', 20, 3 );
+add_action( 'updated_post_meta', 'extrachill_events_purge_post_meta_cache', 20, 3 );
+add_action( 'deleted_post_meta', 'extrachill_events_purge_post_meta_cache', 20, 3 );
+
+/**
+ * Purge after update-event changes term assignments without saving the post.
+ *
+ * Observe the completed update, not individual relationship writes: replacing
+ * a term can both add and remove relationships in the same operation.
+ *
+ * @param array      $context Event update context.
+ * @param array|null $result  Event update result, if available.
+ */
+function extrachill_events_purge_updated_event_terms_cache( array $context, ?array $result ): void {
+	if ( 'updated' !== ( $result['status'] ?? '' ) || ! array_intersect( array( 'artists', 'promoters', 'venue' ), $result['updated_fields'] ?? array() ) ) {
+		return;
+	}
+
+	$post_id = (int) $context['post_id'];
+	if ( 'data_machine_events' === get_post_type( $post_id ) ) {
+		do_action( 'extrachill_cache_purge_post', $post_id, true );
+	}
+}
+add_action( 'datamachine_events_after_event_update_persistence', 'extrachill_events_purge_updated_event_terms_cache', 20, 2 );
 
 /**
  * Purge the off-site pages that list an event's ticket offer.
@@ -44,9 +72,14 @@ add_action( 'deleted_post_meta', 'extrachill_events_purge_ticket_offer_cache', 2
  * event's artists, venues and promoters. Stored Upcoming Shows sections are
  * rebuilt as well, which purges their Link Page again.
  *
- * @param int $post_id Purged post ID.
+ * @param int  $post_id        Purged post ID.
+ * @param bool $permalink_only Whether to skip invalidation of related pages.
  */
-function extrachill_events_purge_offer_listing_cache( $post_id ): void {
+function extrachill_events_purge_offer_listing_cache( $post_id, $permalink_only = false ): void {
+	if ( true === $permalink_only ) {
+		return;
+	}
+
 	$post_id = (int) $post_id;
 	if ( $post_id < 1 || get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) || 'data_machine_events' !== get_post_type( $post_id ) ) {
 		return;
@@ -72,7 +105,7 @@ function extrachill_events_purge_offer_listing_cache( $post_id ): void {
 		}
 	}
 }
-add_action( 'extrachill_cache_purge_post', 'extrachill_events_purge_offer_listing_cache', 20, 1 );
+add_action( 'extrachill_cache_purge_post', 'extrachill_events_purge_offer_listing_cache', 20, 2 );
 
 /**
  * Artist profiles and Link Page owners that list an event.
