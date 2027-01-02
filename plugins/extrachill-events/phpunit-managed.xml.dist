@@ -82,6 +82,7 @@
 			<file>tests/Integration/GuestListDocsLinksTest.php</file>
 			<file>tests/Unit/Abilities/ArtistUrlImportNotificationTest.php</file>
 			<file>tests/Integration/TicketSetupSaveTest.php</file>
+			<file>tests/Integration/EventPageCacheTest.php</file>
 			<file>tests/Integration/RsvpPassInteractivityTest.php</file>
 			<file>tests/Integration/CalendarRouterTest.php</file>
 			<file>tests/Integration/TicketCheckoutTest.php</file>

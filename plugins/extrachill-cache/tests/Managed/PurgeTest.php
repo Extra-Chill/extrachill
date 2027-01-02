@@ -26,7 +26,7 @@ final class PurgeTest extends CacheTestCase {
 			'transition receives both statuses and the post' => array( 'transition_post_status', 'extrachill_cache_purge_on_post_transition', 3 ),
 			'deletion receives the post object'              => array( 'before_delete_post', 'extrachill_cache_purge_on_post_delete', 2 ),
 			'legacy action receives one post ID'             => array( 'purge_post_cache', 'extrachill_cache_purge_on_post_change', 1 ),
-			'internal action receives one post ID'           => array( 'extrachill_cache_purge_post', 'extrachill_cache_purge_post', 1 ),
+			'internal action receives a post ID and scope'    => array( 'extrachill_cache_purge_post', 'extrachill_cache_purge_post', 2 ),
 			'plugin or theme update'                         => array( 'upgrader_process_complete', 'extrachill_cache_purge_all', 0 ),
 			'plugin activation'                              => array( 'activated_plugin', 'extrachill_cache_purge_all', 0 ),
 			'plugin deactivation'                            => array( 'deactivated_plugin', 'extrachill_cache_purge_all', 0 ),
@@ -214,6 +214,18 @@ final class PurgeTest extends CacheTestCase {
 		$this->assert_not_cached( $one );
 		$this->assert_not_cached( $two );
 		$this->assert_cached( $one, 1 );
+		$this->assert_site_purged( false );
+	}
+
+	public function test_permalink_only_action_leaves_other_pages_cached(): void {
+		$post_id = $this->create_post( 'publish' );
+		$url     = get_permalink( $post_id );
+		$this->cache_both_sites();
+		$this->cache_page( $url );
+
+		do_action( 'extrachill_cache_purge_post', $post_id, true );
+
+		$this->assert_not_cached( $url );
 		$this->assert_site_purged( false );
 	}
 
