@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.68.1] - 2027-01-02
+
+### Fixed
+- purge event pages after edits that skip post saves
+
 ## [2.68.0] - 2026-12-29
 
 ### Added

@@ -2,6 +2,11 @@
 
 All notable changes to extrachill-cache are documented here.
 
+## [0.6.5] - 2027-01-02
+
+### Fixed
+- purge event pages after edits that skip post saves
+
 ## [0.6.4] - 2026-12-26
 
 ### Changed

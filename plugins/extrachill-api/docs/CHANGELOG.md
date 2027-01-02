@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.82.1] - 2027-01-02
+
+### Fixed
+- let guests finish a correction by email when Turnstile refuses them
+
 ## [0.82.0] - 2026-12-30
 
 ### Added
