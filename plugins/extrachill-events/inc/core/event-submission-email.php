@@ -59,27 +59,30 @@ function extrachill_events_read_held_flyer_file( string $path, string $name ) {
 
 /** Validate and hold a guest submission; send only a confirmation email. */
 function extrachill_events_hold_submission( array $input, $upload ) {
-	$email = strtolower( $input['contact_email'] ?? '' );
-	if ( empty( $input['contact_name'] ) || strlen( $email ) > 254 || ! is_email( $email ) ) {
-		return new WP_Error( 'missing_contact', __( 'Enter your name and a valid email address.', 'extrachill-events' ), array( 'status' => 400 ) );
+	$is_correction = array_key_exists( 'correction_event_id', $input );
+	$email         = strtolower( $input['contact_email'] ?? '' );
+	if ( strlen( $email ) > 254 || ! is_email( $email ) || ( ! $is_correction && empty( $input['contact_name'] ) ) ) {
+		$message = $is_correction ? __( 'Enter a valid email address.', 'extrachill-events' ) : __( 'Enter your name and a valid email address.', 'extrachill-events' );
+		return new WP_Error( 'missing_contact', $message, array( 'status' => 400 ) );
 	}
-	foreach ( $input as $value ) {
-		if ( is_string( $value ) && strlen( $value ) > 4096 ) {
-			return new WP_Error( 'submission_too_long', __( 'One of the event fields is too long.', 'extrachill-events' ), array( 'status' => 400 ) );
+	if ( $is_correction ) {
+		$report = \ExtraChillEvents\Abilities\EventCorrectionRequest::validate( $input );
+		if ( is_wp_error( $report ) ) {
+			return $report;
 		}
-	}
-	$date = $input['event_date'] ?? '';
-	$time = $input['event_time'] ?? '';
-	if ( ( '' !== $date && ( ! preg_match( '/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $date, $parts ) || ! checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) ) )
-		|| ( '' !== $time && ! preg_match( '/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $time ) ) ) {
-		return new WP_Error( 'invalid_event_date', __( 'Enter a valid event date and time.', 'extrachill-events' ), array( 'status' => 400 ) );
-	}
-	$flyer = extrachill_events_read_held_flyer( $upload );
-	if ( is_wp_error( $flyer ) ) {
-		return $flyer;
-	}
-	if ( null === $flyer && ( empty( $input['event_title'] ) || '' === $date ) ) {
-		return new WP_Error( 'missing_fields', __( 'Add a flyer, or an event title and date.', 'extrachill-events' ), array( 'status' => 400 ) );
+		// The reporter's address is only needed to send the link.
+		unset( $input['contact_email'] );
+		$flyer = null;
+	} else {
+		foreach ( $input as $value ) {
+			if ( is_string( $value ) && strlen( $value ) > 4096 ) {
+				return new WP_Error( 'submission_too_long', __( 'One of the event fields is too long.', 'extrachill-events' ), array( 'status' => 400 ) );
+			}
+		}
+		$flyer = extrachill_events_validate_show_hold( $input, $upload );
+		if ( is_wp_error( $flyer ) ) {
+			return $flyer;
+		}
 	}
 	$admitted = extrachill_rate_limit_admit( 'event-submission:email:' . hash_hmac( 'sha256', $email, wp_salt( 'nonce' ) ), 2, HOUR_IN_SECONDS );
 	if ( is_wp_error( $admitted ) ) {
@@ -99,19 +102,37 @@ function extrachill_events_hold_submission( array $input, $upload ) {
 		return new WP_Error( 'submission_hold_failed', __( 'Could not hold this submission. Please try again.', 'extrachill-events' ), array( 'status' => 503 ) );
 	}
 
-	$url = add_query_arg( 'ec_confirm_show', $token, home_url( '/' ) );
-	if ( ! wp_mail(
-		$email,
-		__( 'Confirm your Extra Chill show submission', 'extrachill-events' ),
+	$url     = add_query_arg( 'ec_confirm_show', $token, home_url( '/' ) );
+	$subject = $is_correction ? __( 'Confirm your Extra Chill event correction', 'extrachill-events' ) : __( 'Confirm your Extra Chill show submission', 'extrachill-events' );
+	/* translators: %s: Confirmation link. */
+	$message = $is_correction ? __( "Open this link and press Confirm submission to send your correction for review. The link expires in one hour. If you didn't request it, ignore this email.\n\n%s", 'extrachill-events' )
 		/* translators: %s: Confirmation link. */
-		sprintf( __( "Open this link and press Confirm submission to send your show for review. The link expires in one hour. If you didn't request it, ignore this email.\n\n%s", 'extrachill-events' ), $url )
-	) ) {
+		: __( "Open this link and press Confirm submission to send your show for review. The link expires in one hour. If you didn't request it, ignore this email.\n\n%s", 'extrachill-events' );
+	if ( ! wp_mail( $email, $subject, sprintf( $message, $url ) ) ) {
 		delete_option( $key );
 		return new WP_Error( 'submission_email_failed', __( 'Could not send the confirmation email. Please try again.', 'extrachill-events' ), array( 'status' => 503 ) );
 	}
 
 	extrachill_events_track_submission_email( 'link_sent' );
 	return array( 'sent' => true );
+}
+
+/** Validate a held new show and return its optional flyer. */
+function extrachill_events_validate_show_hold( array $input, $upload ) {
+	$date = $input['event_date'] ?? '';
+	$time = $input['event_time'] ?? '';
+	if ( ( '' !== $date && ( ! preg_match( '/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $date, $parts ) || ! checkdate( (int) $parts[2], (int) $parts[3], (int) $parts[1] ) ) )
+		|| ( '' !== $time && ! preg_match( '/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $time ) ) ) {
+		return new WP_Error( 'invalid_event_date', __( 'Enter a valid event date and time.', 'extrachill-events' ), array( 'status' => 400 ) );
+	}
+	$flyer = extrachill_events_read_held_flyer( $upload );
+	if ( is_wp_error( $flyer ) ) {
+		return $flyer;
+	}
+	if ( null === $flyer && ( empty( $input['event_title'] ) || '' === $date ) ) {
+		return new WP_Error( 'missing_fields', __( 'Add a flyer, or an event title and date.', 'extrachill-events' ), array( 'status' => 400 ) );
+	}
+	return $flyer;
 }
 
 /** Share the server analytics event without including any form data or tokens. */
@@ -177,14 +198,14 @@ function extrachill_events_handle_submission_email_confirm(): void {
 	header( 'Content-Type: text/html; charset=utf-8' );
 	header( 'X-Robots-Tag: noindex, nofollow' );
 	$result  = extrachill_events_confirm_held_submission( $token, $is_post );
-	$title   = __( 'Confirm your show submission', 'extrachill-events' );
-	$message = __( 'Press Confirm submission to send your show for review.', 'extrachill-events' );
+	$title   = __( 'Confirm your event submission', 'extrachill-events' );
+	$message = __( 'Press Confirm submission to send this to the team for review.', 'extrachill-events' );
 	$form    = '';
 	if ( is_wp_error( $result ) ) {
 		status_header( (int) ( $result->get_error_data()['status'] ?? 500 ) );
 		$message = $result->get_error_message();
 	} elseif ( $is_post ) {
-		$message = __( 'Thanks! Your show was sent for review.', 'extrachill-events' );
+		$message = __( 'Thanks! Your submission was sent for review.', 'extrachill-events' );
 	} else {
 		$form = '<form method="post" action="' . esc_url( home_url( '/' ) ) . '">'
 			. '<input type="hidden" name="ec_confirm_show" value="' . esc_attr( $token ) . '">'

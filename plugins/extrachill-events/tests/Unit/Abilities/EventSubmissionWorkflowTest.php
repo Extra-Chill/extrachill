@@ -219,6 +219,37 @@ final class EventSubmissionWorkflowTest extends \WP_UnitTestCase {
 		$this->assertFalse( $data['published'] );
 	}
 
+	public function test_emailed_new_show_still_starts_a_guest_review_workflow(): void {
+		$mail = array();
+		add_filter( 'pre_wp_mail', static function ( $sent, array $atts ) use ( &$mail ): bool {
+			$mail[] = $atts;
+			return true;
+		}, 10, 2 );
+		add_filter( 'extrachill_rate_limit_store', static fn() => static fn() => 1 );
+		$input = array(
+			'contact_name'  => 'Anonymous Submitter',
+			'contact_email' => self::EMAIL,
+			'event_title'   => 'DIY Basement Show',
+			'event_date'    => gmdate( 'Y-m-d', strtotime( '+20 days' ) ),
+			'event_time'    => '20:00',
+			'venue_name'    => 'The Venue',
+			'event_city'    => 'Oakland',
+		);
+		$this->assertSame( array( 'sent' => true ), extrachill_events_hold_submission( $input, null ) );
+		$this->assertCount( 1, $mail );
+		$this->assertSame( array(), $this->calls );
+		$this->assertSame( 1, preg_match( '/ec_confirm_show=([A-Za-z0-9_.-]+)/', $mail[0]['message'], $matches ) );
+
+		$result = extrachill_events_confirm_held_submission( $matches[1], true );
+		$this->assertIsArray( $result );
+		$this->assertGreaterThan( 0, $result['job_id'] );
+		$this->assertCount( 1, $this->calls );
+		$call = $this->calls[0];
+		$this->assertSame( self::EMAIL, $call['initial_data']['submission']['contact_email'] );
+		$this->assertSame( 'pending', $call['workflow']['steps'][1]['handler_configs']['upsert_event']['post_status'] );
+		$this->assertSame( 0, get_current_user_id() );
+	}
+
 	/** A logged-in member without operator capabilities is elevated the same way. */
 	public function test_member_submission_runs_as_the_system_agent_owner(): void {
 		$member_id = $this->create_user();

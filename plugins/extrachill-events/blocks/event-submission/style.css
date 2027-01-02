@@ -126,7 +126,8 @@
 	align-items: center;
 }
 
-.ec-event-submission__actions [data-ec-event-email][hidden] {
+.ec-event-submission__actions [data-ec-event-email][hidden],
+.ec-event-submission__field[data-ec-event-email-contact][hidden] {
 	display: none;
 }
 

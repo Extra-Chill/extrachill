@@ -135,7 +135,11 @@ final class SubmitLandingTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'name="correction_problem"', $html );
 			$this->assertStringContainsString( 'name="correction_detail"', $html );
 			$this->assertStringContainsString( 'name="correction_source"', $html );
-			$this->assertStringNotContainsString( 'name="contact_email"', $html );
+			$this->assertStringContainsString( 'name="contact_email"', $html );
+			$this->assertStringContainsString( 'data-email-endpoint="' . esc_url( rest_url( 'extrachill/v1/event-submissions/email' ) ) . '"', $html );
+			$this->assertStringContainsString( 'data-ec-event-email-contact hidden', $html );
+			$this->assertStringContainsString( 'data-ec-event-email hidden', $html );
+			$this->assertStringNotContainsString( 'name="contact_name"', $html );
 			$this->assertStringNotContainsString( 'name="flyer"', $html );
 			$this->assertStringContainsString( 'data-member="0"', $html );
 			$this->assertStringContainsString( 'ec-event-submission__turnstile', $html );
@@ -147,6 +151,8 @@ final class SubmitLandingTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'data-member="1"', $member );
 			$this->assertStringContainsString( 'admin-ajax.php?action=rest-nonce', $member );
 			$this->assertStringNotContainsString( 'ec-event-submission__turnstile', $member );
+			$this->assertStringNotContainsString( 'data-ec-event-email', $member );
+			$this->assertStringNotContainsString( 'name="contact_email"', $member );
 			wp_update_post(
 				array(
 					'ID'          => $id,

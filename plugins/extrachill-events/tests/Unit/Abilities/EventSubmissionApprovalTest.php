@@ -24,12 +24,22 @@ require_once dirname( __DIR__, 2 ) . '/Support/EventSubmissionReviewFixtures.php
 final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 	use EventSubmissionReviewFixtures {
 		set_up as private enter_review;
+		wpSetUpBeforeClass as private install_review_tables;
 	}
 
 	private int $event_id;
 	private string $date;
 	/** @var int[] */
 	private array $artists;
+
+	public static function wpSetUpBeforeClass(): void {
+		self::install_review_tables();
+		// The email hold records server analytics even when run in isolation.
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/event-types.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/database/events-db.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/events.php';
+		extrachill_analytics_events_create_table();
+	}
 
 	public function set_up(): void {
 		$this->enter_review();
@@ -553,6 +563,64 @@ final class EventSubmissionApprovalTest extends WP_UnitTestCase {
 		$this->assertSame( $approved_ticket_url, $reimported_blocks[0]['attrs']['ticketUrl'] );
 		$this->assertStringContainsString( 'Updated Instructor', $content );
 		$this->assertStringNotContainsString( 'Original Instructor', $content );
+	}
+
+	public function test_emailed_correction_reaches_the_team_only_on_first_confirmation_post(): void {
+		// A published listing without submitter metadata cannot send a publication email.
+		$id = $this->create_event( array(
+			'post_title'   => 'Published workshop',
+			'post_status'  => 'publish',
+			'post_content' => wp_slash( $this->event_details( $this->attrs() ) ),
+		) );
+		$original = get_post_field( 'post_content', $id );
+		$this->assertSame( 'publish', get_post_status( $id ) );
+		$this->assertSame( array(), $this->emails );
+		add_filter( 'extrachill_rate_limit_store', static fn() => static fn() => 1 );
+		add_filter( 'extrachill_pending_event_submissions_recipient', static fn() => 'team@example.test' );
+		wp_set_current_user( 0 );
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/event-submissions/email' );
+		extrachill_api_set_route_affinity_context( $request, array(
+			'client'      => str_repeat( 'a', 64 ),
+			'remote_addr' => '198.51.100.12',
+		) );
+		$request->set_body_params( array(
+			'correction_event_id' => (string) $id,
+			'correction_problem'  => 'Wrong ticket link.',
+			'correction_detail'   => 'Use the venue ticket link.',
+			'correction_source'   => 'https://tickets.example.test/correct',
+			'contact_email'       => 'reporter@example.test',
+		) );
+		$response = rest_do_request( $request );
+		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		$this->assertSame( array( 'sent' => true ), $response->get_data() );
+		$this->assertCount( 1, $this->emails );
+		$this->assertSame( array( 'reporter@example.test' ), (array) $this->emails[0]['to'] );
+		$this->assertSame( array(), $this->team_notices() );
+		$this->assertSame( 1, preg_match( '/ec_confirm_show=([A-Za-z0-9_.-]+)/', $this->emails[0]['message'], $matches ) );
+		$token = $matches[1];
+		$this->assertTrue( extrachill_events_confirm_held_submission( $token, false ) );
+		$this->assertCount( 1, $this->emails );
+		$this->assertSame( array(), $this->team_notices() );
+
+		$this->assertNotWPError( extrachill_events_confirm_held_submission( $token, true ) );
+		$this->assertSame( 'invalid_submission_link', extrachill_events_confirm_held_submission( $token, true )->get_error_code() );
+		$this->assertCount( 1, $this->emails );
+		$notices = array_values( $this->team_notices() );
+		$this->assertCount( 1, $notices );
+		$this->assertSame( 'event-correction', $notices[0]['kind'] );
+		$this->assertSame( array(), $this->staged_actions() );
+		$this->assertSame( $original, get_post_field( 'post_content', $id ) );
+		$this->assertSame( 'publish', get_post_status( $id ) );
+		$this->assertFalse( email_exists( 'reporter@example.test' ) );
+
+		$this->deliver_team_notices();
+		$this->assertCount( 2, $this->emails );
+		$this->assertSame( array( 'team@example.test' ), (array) $this->emails[1]['to'] );
+		$this->assertStringContainsString( 'Review event correction #' . $id, $this->emails[1]['subject'] );
+		foreach ( array( 'Wrong ticket link.', 'Use the venue ticket link.', 'https://tickets.example.test/correct' ) as $text ) {
+			$this->assertStringContainsString( $text, $this->emails[1]['message'] );
+		}
+		$this->assertStringNotContainsString( 'reporter@example.test', $this->emails[1]['message'] );
 	}
 
 	public function test_invalid_corrections_never_reach_review(): void {
