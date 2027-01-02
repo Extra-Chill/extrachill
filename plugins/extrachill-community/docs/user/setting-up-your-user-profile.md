@@ -10,7 +10,7 @@ A profile helps other members recognize you and learn about your music or other 
 4. Open **Your Links** to add links you want to share, such as a website or music page. You can add more than one link and change their order.
 5. Choose **Save Profile Changes**, then **View Public Profile** to see what other members can see.
 
-Your picture also appears beside your community posts. If you leave the custom title blank, it appears as **Extra Chillian**. You can manage artist profiles you have access to when that option appears on your profile.
+Your picture also appears beside your community posts. If you leave the custom title blank, it appears as **Extra Chillian**. If you have access to create artist profiles, the **Artist Profiles** tab lets you create one or manage profiles you already have. If you do not have access yet, share an introduction in **Artist Corner**. After you post, you may see an invitation to create a profile for yourself or an artist you represent. Choose **Create your artist profile** to review and edit the details before creating the profile. If you do not already have access, choosing this option turns on access right away and takes you to profile setup. If you dismiss the invitation, it will not appear again for that introduction. You can also choose **Create Artist Profile** from the community home page when you have access.
 
 ## Your activity calendar
 
