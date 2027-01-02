@@ -75,23 +75,39 @@ final class EventsDigestRequestsCommandTest extends CommandTestCase {
 		$rows = $this->cli->tables()[0];
 		$this->assertSame(
 			array(
-				'user_id'         => (string) $this->guest_id,
-				'email'           => 'j***@yahoo.con',
-				'slug'            => 'fort-lauderdale',
-				'status'          => 'pending',
-				'requested_at'    => '2025-12-05 00:00',
-				'confirmed_at'    => '',
-				'email_status'    => 'queued',
-				'sends'           => '1',
-				'email_queued_at' => '2025-12-05 00:00',
-				'email_sent_at'   => '',
-				'reminded_at'     => '',
-				'email_error'     => '',
+				'user_id'          => (string) $this->guest_id,
+				'email'            => 'j***@yahoo.con',
+				'slug'             => 'fort-lauderdale',
+				'status'           => 'pending',
+				'requested_at'     => '2025-12-05 00:00',
+				'confirmed_at'     => '',
+				'email_status'     => 'queued',
+				'sends'            => '1',
+				'email_queued_at'  => '2025-12-05 00:00',
+				'email_sent_at'    => '',
+				'email_outcome'    => '',
+				'email_outcome_at' => '',
+				'reminded_at'      => '',
+				'email_error'      => '',
 			),
 			$rows[0]
 		);
 		$this->assertSame( array( 'fort-lauderdale', 'austin' ), array_column( $rows, 'slug' ) );
 		$this->assertSame( '2 request(s).', end( $this->cli->output ) );
+	}
+
+	public function test_provider_summary_uses_stored_outcomes_and_confirmation(): void {
+		update_user_meta(
+			$this->create_user( 'subscriber', 'guest@gmail.com' ),
+			EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META,
+			array( 'austin' => array( 'email_outcome' => 'delivered' ) )
+		);
+		$this->run_cli( $this->command( array( 'by-provider' => true ) ) );
+		$rows = array_column( $this->cli->tables()[0], null, 'provider' );
+		$this->assertSame( '1', $rows['Gmail']['delivered'] );
+		$this->assertSame( '2', $rows['Other']['requested'] );
+		$this->assertSame( '1', $rows['Other']['confirmed'] );
+		$this->assertContains( 'Delivered means accepted by the receiving server, not inbox placement.', $this->cli->output );
 	}
 
 	public function test_json_prints_the_stored_rows_with_one_status(): void {

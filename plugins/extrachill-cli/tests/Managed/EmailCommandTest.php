@@ -149,7 +149,7 @@ final class EmailCommandTest extends CommandTestCase {
 		);
 		$events = $this->cli->json();
 		$this->assertSame( $this->ability_results( self::LOOKUP )[0]['events'], $events );
-		$this->assertSame( array( 'id', 'blog_id', 'event_type', 'context', 'error_code', 'created_at' ), array_keys( $events[0] ) );
+		$this->assertSame( EmailCommand::LOOKUP_FIELDS, array_keys( $events[0] ) );
 		$this->assertSame( array( $refused, $sent ), array_column( $events, 'id' ), 'Newest first, without older mail or other addresses.' );
 		$this->assertSame( array( 'email_failed', 'email_sent' ), array_column( $events, 'event_type' ) );
 		$this->assertSame( array( 'smtp_refused', '' ), array_column( $events, 'error_code' ) );

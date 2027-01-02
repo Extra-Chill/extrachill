@@ -28,6 +28,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 	use DigestFixtures {
 		set_up as private set_up_digest;
 		tear_down as private tear_down_digest;
+		wpSetUpBeforeClass as private install_digest_tables;
 	}
 
 	private WP_Term $city;
@@ -35,8 +36,26 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 	/** @var array<int,array> Input of every queued email. */
 	private array $queued_args = array();
 
+	public static function wpSetUpBeforeClass(): void {
+		self::install_digest_tables();
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/database/events-db.php';
+		extrachill_analytics_events_create_table();
+	}
+
 	public function set_up(): void {
 		$this->set_up_digest();
+		// The managed Events suite mounts Analytics without activating it.
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/event-types.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/email-tracking.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/ses-notifications.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/events.php';
+		remove_filter( 'wp_mail', 'extrachill_analytics_ses_mail_headers', 100 );
+		remove_action( 'wp_mail_succeeded', 'extrachill_analytics_log_email_sent' );
+		remove_action( 'wp_mail_failed', 'extrachill_analytics_log_email_failed' );
+		remove_action( 'init', 'extrachill_analytics_schedule_email_cleanup' );
+		remove_filter( 'wp_privacy_personal_data_exporters', 'extrachill_analytics_register_email_event_exporter' );
+		remove_filter( 'wp_privacy_personal_data_erasers', 'extrachill_analytics_register_email_event_eraser' );
+		extrachill_analytics_ses_send_receipt();
 		$this->city = get_term( $this->create_city( 'Charleston' ) );
 		extrachill_events_digest_subscription_context( array() );
 		add_action(
@@ -97,15 +116,19 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 	/** A normalized entry with no delivery record, as legacy rows read back. */
 	private function legacy_entry( ?int $requested_at, ?int $confirmed_at = null ): array {
 		return array(
-			'requested_at'    => $requested_at,
-			'confirmed_at'    => $confirmed_at,
-			'email_status'    => null,
-			'email_queued_at' => null,
-			'email_action_id' => null,
-			'email_error'     => null,
-			'email_sent_at'   => null,
-			'sends'           => null,
-			'reminded_at'     => null,
+			'requested_at'           => $requested_at,
+			'confirmed_at'           => $confirmed_at,
+			'email_status'           => null,
+			'email_queued_at'        => null,
+			'email_action_id'        => null,
+			'email_error'            => null,
+			'email_sent_at'          => null,
+			'email_message_tag'      => null,
+			'email_outcome'          => null,
+			'email_outcome_at'       => null,
+			'email_permanent_bounce' => null,
+			'sends'                  => null,
+			'reminded_at'            => null,
 		);
 	}
 
@@ -229,22 +252,22 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 		$params  = $this->confirm_params();
 		$user_id = $this->guest_id();
 
-		$other_user         = $params;
+		$other_user          = $params;
 		$other_user['token'] = extrachill_sign( 'events.guest_digest_confirm', array(
-		'user_id' => $user_id + 1000,
-		'slug' => 'charleston'
+			'user_id' => $user_id + 1000,
+			'slug'    => 'charleston',
 		), 3600 );
 		$this->assertWPError( extrachill_events_confirm_guest_digest( $other_user ) );
 
-		$bad_sig              = $params;
+		$bad_sig          = $params;
 		$bad_sig['token'] = 'invalid';
 		$this->assertWPError( extrachill_events_confirm_guest_digest( $bad_sig ) );
 
 		// An unsubscribe token for the same user and city is not a confirm.
-		$unsub              = $params;
+		$unsub          = $params;
 		$unsub['token'] = extrachill_sign( 'events.digest_unsubscribe', array(
-		'user_id' => $user_id,
-		'slug' => 'charleston'
+			'user_id' => $user_id,
+			'slug'    => 'charleston',
 		), 3600 );
 		$this->assertWPError( extrachill_events_confirm_guest_digest( $unsub ) );
 
@@ -316,18 +339,20 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 		// A city confirm token cannot be replayed as venue consent, and vice versa.
 		$forged = array(
-		'token' => extrachill_sign( 'events.guest_digest_confirm', array(
-		'user_id' => $this->guest_id(),
-		'slug' => 'charleston',
-		'scope' => 'venue'
-		), 3600 ) );
+			'token' => extrachill_sign( 'events.guest_digest_confirm', array(
+				'user_id' => $this->guest_id(),
+				'slug'    => 'charleston',
+				'scope'   => 'venue',
+			), 3600 ),
+		);
 		$this->assertWPError( extrachill_events_confirm_guest_digest( $forged ) );
 		$unknown = array(
-		'token' => extrachill_sign( 'events.guest_digest_confirm', array(
-		'user_id' => $this->guest_id(),
-		'slug' => 'lofi-brewing',
-		'scope' => 'artist'
-		), 3600 ) );
+			'token' => extrachill_sign( 'events.guest_digest_confirm', array(
+				'user_id' => $this->guest_id(),
+				'slug'    => 'lofi-brewing',
+				'scope'   => 'artist',
+			), 3600 ),
+		);
 		$this->assertWPError( extrachill_events_confirm_guest_digest( $unknown ) );
 	}
 
@@ -359,7 +384,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 	public function test_failed_confirm_leaves_the_request_pending(): void {
 		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
-		$params              = $this->confirm_params();
+		$params          = $this->confirm_params();
 		$params['token'] = 'invalid';
 
 		$this->assertWPError( extrachill_events_confirm_guest_digest( $params ) );
@@ -612,7 +637,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 	public function test_invalid_confirm_link_gets_no_form_assets_or_subscription(): void {
 		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
-		$params              = $this->confirm_params();
+		$params          = $this->confirm_params();
 		$params['token'] = 'invalid';
 
 		foreach ( array( false, true ) as $is_post ) {
@@ -776,7 +801,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 	public function test_reminder_sweep_picks_the_most_recent_due_request_and_stamps_the_account(): void {
 		$user_id = $this->guest();
-		$now = 1800000000;
+		$now     = 1800000000;
 		foreach ( array( 'austin', 'denver', 'boston', 'toronto' ) as $slug ) {
 			$this->add_city( $slug );
 		}
@@ -824,7 +849,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 	public function test_multi_city_user_gets_exactly_one_reminder_across_sweeps(): void {
 		$user_id = $this->guest();
-		$now = 1800000000;
+		$now     = 1800000000;
 		$this->add_city( 'austin' );
 		$this->add_city( 'denver' );
 		$this->seed_requests(
@@ -874,7 +899,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 	public function test_legacy_per_city_reminder_stamp_also_blocks_the_account(): void {
 		$user_id = $this->guest();
-		$now = 1800000000;
+		$now     = 1800000000;
 		$this->add_city( 'athens' );
 		$this->seed_requests(
 			$user_id,
@@ -893,7 +918,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 	public function test_user_confirmed_in_one_city_gets_no_reminder_for_the_others(): void {
 		$user_id = $this->guest();
-		$now = 1800000000;
+		$now     = 1800000000;
 		$this->add_city( 'dallas' );
 		$this->seed_requests(
 			$user_id,
@@ -919,9 +944,178 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 		$this->assertNull( $this->account_reminded_at( $user_id ) );
 	}
 
+	public function test_ses_outcomes_match_and_keep_suppression(): void {
+		$email   = 'ses-digest@example.com';
+		$user_id = self::factory()->user->create( array( 'user_email' => $email ) );
+		$sent    = time();
+		update_user_meta( $user_id, EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META, array(
+			'charleston' => array(
+				'email_status'      => 'sent',
+				'email_sent_at'     => $sent,
+				'email_message_tag' => str_repeat( 'a', 32 ),
+			),
+		) );
+		$outcome = array(
+			'outcome'          => 'bounced',
+			'bounce_type'      => 'Transient',
+			'recipient_hashes' => array( extrachill_analytics_email_recipient_hash( $email ) ),
+			'message_id'       => str_repeat( 'b', 32 ),
+			'outcome_at'       => gmdate( 'c', $sent + 60 ),
+		);
+		do_action( 'extrachill_analytics_email_outcome', $outcome, array( $user_id ) );
+		$this->assertNull( extrachill_events_get_guest_digest_requests( $user_id )['charleston']['email_outcome'] );
+		$outcome['message_id'] = str_repeat( 'a', 32 );
+		do_action( 'extrachill_analytics_email_outcome', $outcome, array( $user_id ) );
+		$requests = extrachill_events_get_guest_digest_requests( $user_id );
+		$this->assertSame( 'bounced', $requests['charleston']['email_outcome'] );
+		$this->assertNull( extrachill_events_guest_digest_reminder_blocked( $user_id, $email, $requests ) );
+		$outcome['bounce_type'] = 'Permanent';
+		do_action( 'extrachill_analytics_email_outcome', $outcome, array( $user_id ) );
+		$outcome['outcome'] = 'delivered';
+		do_action( 'extrachill_analytics_email_outcome', $outcome, array( $user_id ) );
+		$requests = extrachill_events_get_guest_digest_requests( $user_id );
+		$this->assertSame( 'sent', $requests['charleston']['email_status'] );
+		$this->assertTrue( $requests['charleston']['email_permanent_bounce'] );
+		$this->assertSame( 'suppressed', extrachill_events_guest_digest_reminder_blocked( $user_id, $email, $requests ) );
+		$outcome['outcome'] = 'complained';
+		do_action( 'extrachill_analytics_email_outcome', $outcome, array( $user_id ) );
+		$requests = extrachill_events_get_guest_digest_requests( $user_id );
+		$this->assertSame( 'complained', $requests['charleston']['email_outcome'] );
+		$this->assertSame( 'suppressed', extrachill_events_guest_digest_reminder_blocked( $user_id, $email, $requests ) );
+	}
+
+	public function test_two_cities_get_exact_outcomes_before_and_after_the_worker_result(): void {
+		global $wpdb;
+		$this->add_city( 'austin' );
+		update_site_option( 'extrachill_ses_configuration_set', 'digest-test' );
+		$count = 0;
+		$after = array();
+		add_filter( 'wp_mail', 'extrachill_analytics_ses_mail_headers', 100 );
+		add_filter(
+			'pre_wp_mail',
+			function ( $sent, array $mail ) use ( &$count, &$after, $wpdb ): bool {
+				// Simulate the SMTP success callback, which Core skips on pre_wp_mail.
+				do_action( 'wp_mail_succeeded', $mail );
+				$outcome = array(
+					'outcome'          => 'delivered',
+					'outcome_at'       => gmdate( 'c' ),
+					'message_id'       => extrachill_analytics_ses_sent_id( $mail ),
+					'recipient_hashes' => array( extrachill_analytics_email_recipient_hash( 'new@example.com' ) ),
+				);
+				$this->assertNotSame( '', $outcome['message_id'] );
+				if ( 0 === $count++ ) {
+					$wpdb->insert( extrachill_analytics_events_table(), array(
+						'event_type' => EC_ANALYTICS_EVENT_EMAIL_OUTCOME,
+						'event_data' => wp_json_encode( $outcome ),
+						'created_at' => gmdate( 'Y-m-d H:i:s' ),
+					) );
+					do_action( 'extrachill_analytics_email_outcome', $outcome, array( $this->guest_id() ) );
+					$this->assertNull( extrachill_events_get_guest_digest_requests( $this->guest_id() )['charleston']['email_outcome'] );
+				} else {
+					$after = $outcome;
+				}
+				return true;
+			},
+			20,
+			2
+		);
+		add_action( 'wp_mail_succeeded', 'extrachill_analytics_log_email_sent' );
+		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
+		extrachill_events_guest_subscribe_local_scene_digest( 'austin', 'new@example.com' );
+		$this->assertCount( 2, $this->deliver_queued_mail() );
+		$user_id = $this->guest_id();
+		$entries = extrachill_events_get_guest_digest_requests( $user_id );
+		$this->assertSame( 'delivered', $entries['charleston']['email_outcome'] );
+		$this->assertNull( $entries['austin']['email_outcome'] );
+		$this->assertSame( $after['message_id'], $entries['austin']['email_message_tag'] );
+		$this->assertNotSame( $entries['charleston']['email_message_tag'], $entries['austin']['email_message_tag'] );
+		$this->assertLessThan( 30, abs( $entries['charleston']['email_sent_at'] - $entries['austin']['email_sent_at'] ) );
+		do_action( 'extrachill_analytics_email_outcome', $after, array( $user_id ) );
+		$this->assertSame( 'delivered', extrachill_events_get_guest_digest_requests( $user_id )['austin']['email_outcome'] );
+	}
+
+	public function test_ses_delivery_cannot_overwrite_a_complaint_committed_during_its_write(): void {
+		$user_id = $this->guest();
+		$tag     = str_repeat( 'a', 32 );
+		$this->seed_requests( $user_id, array( 'charleston' => array( 'email_message_tag' => $tag ) ) );
+		$outcome = array(
+			'outcome'          => 'delivered',
+			'outcome_at'       => gmdate( 'c' ),
+			'message_id'       => $tag,
+			'recipient_hashes' => array( extrachill_analytics_email_recipient_hash( 'new@example.com' ) ),
+		);
+		$inject  = static function ( $pre, $id, $key ) use ( &$inject, $user_id, $outcome ) {
+			if ( $user_id === $id && EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META === $key ) {
+				remove_filter( 'update_user_metadata', $inject, 10 );
+				do_action( 'extrachill_analytics_email_outcome', array_replace( $outcome, array( 'outcome' => 'complained' ) ), array( $user_id ) );
+			}
+			return $pre;
+		};
+		add_filter( 'update_user_metadata', $inject, 10, 3 );
+		do_action( 'extrachill_analytics_email_outcome', $outcome, array( $user_id ) );
+		remove_filter( 'update_user_metadata', $inject, 10 );
+		$this->assertSame( 'complained', extrachill_events_get_guest_digest_requests( $user_id )['charleston']['email_outcome'] );
+	}
+
+	public function test_ses_resend_resets_soft_outcomes_and_rejects_an_unrelated_receipt(): void {
+		$user_id = $this->guest();
+		$token   = extrachill_sign( 'events.guest_digest_confirm', array( 'user_id' => $user_id ), 60 );
+		$hash    = extrachill_analytics_email_recipient_hash( 'new@example.com' );
+		$tag     = str_repeat( 'c', 32 );
+		foreach ( array( 'delivered', 'bounced', 'permanent', 'complained' ) as $kind ) {
+			$this->seed_requests( $user_id, array(
+				'charleston' => array(
+					'email_status'           => 'queued',
+					'email_message_tag'      => str_repeat( 'a', 32 ),
+					'email_outcome'          => 'permanent' === $kind ? 'bounced' : $kind,
+					'email_outcome_at'       => time(),
+					'email_permanent_bounce' => 'permanent' === $kind ? true : null,
+				),
+			) );
+			extrachill_analytics_ses_send_receipt( array(
+				'message_tag'      => $tag,
+				'recipient_hashes' => array( $hash ),
+				'message'          => 'https://example.com/?ec_digest_confirm=1&#038;token=' . $token,
+			) );
+			do_action( 'datamachine_queued_email_result', 'sent', array(
+				'purpose'            => 'guest_digest_confirm',
+				'user_id'            => $user_id,
+				'slug'               => 'charleston',
+				'confirm_token_hash' => hash( 'sha256', $token ),
+			) );
+			$entry = extrachill_events_get_guest_digest_requests( $user_id )['charleston'];
+			$this->assertSame( $tag, $entry['email_message_tag'] );
+			$this->assertSame( array(
+				'permanent'  => 'bounced',
+				'complained' => 'complained',
+			)[ $kind ] ?? null, $entry['email_outcome'] );
+		}
+
+		extrachill_events_record_guest_digest_queue_result( $user_id, 'charleston', array(
+			'success'   => true,
+			'action_id' => 51,
+		) );
+		extrachill_analytics_ses_send_receipt( array(
+			'message_tag'      => str_repeat( 'd', 32 ),
+			'recipient_hashes' => array( $hash ),
+			'message'          => '<p>An unrelated message to the same account.</p>',
+		) );
+		do_action( 'datamachine_queued_email_result', 'sent', array(
+			'purpose'            => 'guest_digest_confirm',
+			'user_id'            => $user_id,
+			'slug'               => 'charleston',
+			'confirm_token_hash' => hash( 'sha256', $token ),
+		), array( 'action_id' => 51 ) );
+		$entry = extrachill_events_get_guest_digest_requests( $user_id )['charleston'];
+		$this->assertSame( 'sent', $entry['email_status'] );
+		$this->assertNull( $entry['email_message_tag'] );
+		$this->assertSame( 'complained', $entry['email_outcome'] );
+		$this->assertSame( array(), extrachill_analytics_ses_send_receipt() );
+	}
+
 	public function test_failed_send_blocks_the_reminder(): void {
 		$user_id = $this->guest();
-		$now = 1800000000;
+		$now     = 1800000000;
 		$this->add_city( 'austin' );
 		$this->seed_requests(
 			$user_id,
@@ -951,7 +1145,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 	public function test_reminder_body_carries_the_ignore_line(): void {
 		$user_id = $this->guest();
-		$now = 1800000000;
+		$now     = 1800000000;
 		$this->seed_requests( $user_id, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
 
 		extrachill_events_run_guest_digest_reminder_sweep( $now );
@@ -966,7 +1160,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 	public function test_reminder_sweep_respects_the_filterable_max_age(): void {
 		$user_id = $this->guest();
-		$now = 1800000000;
+		$now     = 1800000000;
 		$this->add_city( 'denver' );
 		$this->seed_requests( $user_id, array( 'denver' => array( 'requested_at' => $now - 40 * DAY_IN_SECONDS ) ) );
 
@@ -980,7 +1174,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 	}
 
 	public function test_reminder_sweep_skips_typo_domains_and_accounts_subscribed_to_any_city(): void {
-		$now = 1800000000;
+		$now     = 1800000000;
 		$user_id = $this->guest();
 		$typo_id = $this->guest( 'x@yahoo.con' );
 		$this->seed_requests( $typo_id, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
@@ -1021,7 +1215,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 	}
 
 	public function test_reminder_sweep_is_bounded_per_run(): void {
-		$now = 1800000000;
+		$now      = 1800000000;
 		$user_id  = $this->guest();
 		$other_id = $this->guest( 'other@example.com' );
 		$this->seed_requests( $user_id, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
@@ -1037,7 +1231,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 
 	public function test_privacy_exporter_and_eraser_cover_the_account_reminder_stamp(): void {
 		$user_id = $this->guest();
-		$now = 1800000000;
+		$now     = 1800000000;
 		$this->seed_requests( $user_id, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
 		extrachill_events_run_guest_digest_reminder_sweep( $now );
 
@@ -1088,6 +1282,7 @@ class LocalSceneDigestGuestTest extends WP_UnitTestCase {
 		$this->assertSame( '1', $fields['Confirmation emails queued'] );
 		$this->assertSame( '', $fields['Reminder sent'] );
 		$this->assertSame( '', $fields['Confirmation email sent'] );
+		$this->assertSame( '', $fields['Confirmation email message tag'] );
 		$this->assertArrayHasKey( 'Confirmation email queued', $fields );
 		$this->assertArrayHasKey( 'Confirmation email error', $fields );
 	}

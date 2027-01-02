@@ -70,6 +70,7 @@ const EC_ANALYTICS_EVENT_SEARCH_ATTACK     = 'search_attack';
 const EC_ANALYTICS_EVENT_404_ERROR         = '404_error';
 const EC_ANALYTICS_EVENT_EMAIL_SENT        = 'email_sent';
 const EC_ANALYTICS_EVENT_EMAIL_FAILED      = 'email_failed';
+const EC_ANALYTICS_EVENT_EMAIL_OUTCOME     = 'email_outcome';
 const EC_ANALYTICS_EVENT_REDIRECT_FIRE     = 'redirect_fire';
 
 /**

@@ -153,14 +153,25 @@ function extrachill_analytics_normalize_email_context( $context ) {
  * @param array $mail_data Data about the sent email.
  */
 function extrachill_analytics_log_email_sent( $mail_data ) {
-	extrachill_track_analytics_event(
-		EC_ANALYTICS_EVENT_EMAIL_SENT,
-		array(
-			'recipient_count'  => extrachill_analytics_email_recipient_count( $mail_data['to'] ?? array() ),
-			'recipient_hashes' => extrachill_analytics_email_recipient_hashes( $mail_data['to'] ?? array() ),
-			'context'          => extrachill_analytics_normalize_email_context( extrachill_analytics_detect_email_context() ),
-		)
+	$data       = array(
+		'recipient_count'  => extrachill_analytics_email_recipient_count( $mail_data['to'] ?? array() ),
+		'recipient_hashes' => extrachill_analytics_email_recipient_hashes( $mail_data['to'] ?? array() ),
+		'context'          => extrachill_analytics_normalize_email_context( extrachill_analytics_detect_email_context() ),
 	);
+	$message_id = extrachill_analytics_ses_sent_id( $mail_data );
+	if ( '' !== $message_id ) {
+		$data['message_id'] = $message_id;
+		$message            = $mail_data['message'] ?? '';
+		// Keep the body only in memory until the queued sender consumes the receipt.
+		extrachill_analytics_ses_send_receipt(
+			array(
+				'message_tag'      => $message_id,
+				'recipient_hashes' => $data['recipient_hashes'],
+				'message'          => is_string( $message ) ? $message : '',
+			)
+		);
+	}
+	extrachill_track_analytics_event( EC_ANALYTICS_EVENT_EMAIL_SENT, $data );
 }
 add_action( 'wp_mail_succeeded', 'extrachill_analytics_log_email_sent' );
 
@@ -242,9 +253,10 @@ function extrachill_analytics_run_email_cleanup_batch() {
 
 	$expired       = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded maintenance query against the plugin-owned analytics table.
 		$wpdb->prepare(
-			"DELETE FROM {$table} WHERE event_type IN (%s, %s) AND created_at < %s ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name; values are prepared.
+			"DELETE FROM {$table} WHERE event_type IN (%s, %s, %s) AND created_at < %s ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name; values are prepared.
 			EC_ANALYTICS_EVENT_EMAIL_SENT,
 			EC_ANALYTICS_EVENT_EMAIL_FAILED,
+			EC_ANALYTICS_EVENT_EMAIL_OUTCOME,
 			$cutoff,
 			EXTRACHILL_ANALYTICS_EMAIL_CLEANUP_BATCH_SIZE
 		)
@@ -467,8 +479,8 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 	if ( 1 === $page ) {
 		$max_id = (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Snapshot boundary for a stable Core privacy export.
 			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Match fragment carries its own placeholders.
-				"SELECT MAX(id) FROM {$table} WHERE {$match['sql']} AND event_type IN (%s, %s)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name and placeholder fragment; values are prepared.
-				array_merge( $match['args'], array( EC_ANALYTICS_EVENT_EMAIL_SENT, EC_ANALYTICS_EVENT_EMAIL_FAILED ) )
+				"SELECT MAX(id) FROM {$table} WHERE {$match['sql']} AND event_type IN (%s, %s, %s)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name and placeholder fragment; values are prepared.
+				array_merge( $match['args'], array( EC_ANALYTICS_EVENT_EMAIL_SENT, EC_ANALYTICS_EVENT_EMAIL_FAILED, EC_ANALYTICS_EVENT_EMAIL_OUTCOME ) )
 			)
 		);
 		$state  = array(
@@ -487,12 +499,13 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 	$cursor = (int) $state['cursors'][ $page ];
 	$rows   = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Core privacy request requires current plugin-owned rows.
 		$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Match fragment carries its own placeholders.
-			"SELECT id, blog_id, event_type, event_data, created_at FROM {$table} WHERE {$match['sql']} AND event_type IN (%s, %s) AND id > %d AND id <= %d ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name and placeholder fragment; values are prepared.
+			"SELECT id, blog_id, event_type, event_data, created_at FROM {$table} WHERE {$match['sql']} AND event_type IN (%s, %s, %s) AND id > %d AND id <= %d ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name and placeholder fragment; values are prepared.
 			array_merge(
 				$match['args'],
 				array(
 					EC_ANALYTICS_EVENT_EMAIL_SENT,
 					EC_ANALYTICS_EVENT_EMAIL_FAILED,
+					EC_ANALYTICS_EVENT_EMAIL_OUTCOME,
 					$cursor,
 					(int) $state['max_id'],
 					EXTRACHILL_ANALYTICS_EMAIL_PRIVACY_BATCH_SIZE,
@@ -509,7 +522,11 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 		$fields     = array(
 			array(
 				'name'  => __( 'Delivery result', 'extrachill-analytics' ),
-				'value' => EC_ANALYTICS_EVENT_EMAIL_SENT === $row->event_type ? __( 'Sent', 'extrachill-analytics' ) : __( 'Failed', 'extrachill-analytics' ),
+				'value' => match ( $row->event_type ) {
+					EC_ANALYTICS_EVENT_EMAIL_SENT => __( 'Sent', 'extrachill-analytics' ),
+					EC_ANALYTICS_EVENT_EMAIL_FAILED => __( 'Failed', 'extrachill-analytics' ),
+					default => (string) ( $event_data['outcome'] ?? '' ),
+				},
 			),
 			array(
 				'name'  => __( 'Recorded at', 'extrachill-analytics' ),
@@ -521,7 +538,7 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 			),
 		);
 
-		foreach ( array( 'context', 'recipient_count', 'error_code' ) as $key ) {
+		foreach ( array( 'context', 'recipient_count', 'error_code', 'message_id', 'bounce_type', 'bounce_subtype', 'diagnostic_code', 'outcome_at' ) as $key ) {
 			if ( isset( $event_data[ $key ] ) && '' !== (string) $event_data[ $key ] ) {
 				$fields[] = array(
 					'name'  => ucwords( str_replace( '_', ' ', $key ) ),
@@ -610,8 +627,8 @@ function extrachill_analytics_email_event_eraser( $email_address, $page = 1 ) {
 	$table   = extrachill_analytics_events_table();
 	$deleted = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Core erasure must delete plugin-owned personal data.
 		$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Match fragment carries its own placeholders.
-			"DELETE FROM {$table} WHERE {$match['sql']} AND event_type IN (%s, %s) ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name and placeholder fragment; values are prepared.
-			array_merge( $match['args'], array( EC_ANALYTICS_EVENT_EMAIL_SENT, EC_ANALYTICS_EVENT_EMAIL_FAILED, EXTRACHILL_ANALYTICS_EMAIL_PRIVACY_BATCH_SIZE ) )
+			"DELETE FROM {$table} WHERE {$match['sql']} AND event_type IN (%s, %s, %s) ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name and placeholder fragment; values are prepared.
+			array_merge( $match['args'], array( EC_ANALYTICS_EVENT_EMAIL_SENT, EC_ANALYTICS_EVENT_EMAIL_FAILED, EC_ANALYTICS_EVENT_EMAIL_OUTCOME, EXTRACHILL_ANALYTICS_EMAIL_PRIVACY_BATCH_SIZE ) )
 		)
 	);
 

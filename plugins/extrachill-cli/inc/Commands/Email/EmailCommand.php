@@ -28,7 +28,10 @@ class EmailCommand {
 	 *
 	 * @var string[]
 	 */
-	const LOOKUP_FIELDS = array( 'id', 'blog_id', 'event_type', 'context', 'error_code', 'created_at' );
+	const LOOKUP_FIELDS = array( 'id', 'blog_id', 'event_type', 'context', 'error_code', 'created_at', 'outcome', 'bounce_type', 'bounce_subtype', 'diagnostic_code', 'outcome_at', 'message_id' );
+
+	/** Meaning of SES delivery for operators. */
+	const DELIVERY_NOTE = 'Delivered means accepted by the receiving server, not inbox placement.';
 
 	/**
 	 * Show email delivery logging health.
@@ -102,6 +105,7 @@ class EmailCommand {
 				);
 			}
 			Utils\format_items( 'table', $rows, array( 'field', 'value' ) );
+			WP_CLI::log( self::DELIVERY_NOTE );
 		} else {
 			WP_CLI::print_value( $result, array( 'format' => $format ) );
 		}
@@ -169,6 +173,9 @@ class EmailCommand {
 		}
 
 		Utils\format_items( $format, $events, self::LOOKUP_FIELDS );
+		if ( 'table' === $format ) {
+			WP_CLI::log( self::DELIVERY_NOTE );
+		}
 	}
 
 	/**

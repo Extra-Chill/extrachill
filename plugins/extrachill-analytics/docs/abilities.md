@@ -483,6 +483,15 @@ Revenue storage belongs to the Data Machine Business revenue ledger. Every reven
 - **Permission:** `manage_network_options` capability or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill email lookup <email>`.
 
+### `extrachill/ingest-ses-notification`
+
+- **Purpose:** Verify and ingest SES outcomes published through an allowlisted SNS topic.
+- **Input:** `body` (string, required), the raw SNS envelope.
+- **Output:** `status` (`stored`, `duplicate`, `ignored` or `confirmed`), or an error.
+- **Permission:** Verified SNS signature and configured topic ARN; no WordPress session required.
+- **Exposure:** `show_in_rest`: false. API: `POST /wp-json/extrachill/v1/analytics/ses-notifications`.
+- **Side effects:** Records a verified event once and emits `extrachill_analytics_email_outcome`; confirms verified subscriptions with SNS.
+
 ### `extrachill/check-fatal-alarm`
 
 - **Purpose:** Evaluate the live debug.log tail for new or spiking PHP fatal signatures. With dry_run, reports what would alarm without delivering. With test_delivery, sends a labelled synthetic alarm to verify delivery.
